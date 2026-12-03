@@ -2,8 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import path from "node:path";
 import readline from "node:readline";
-import type { EngineEvent, LimitWindow, SandboxMode } from "@sheberhana/shared";
-import { nowSecond } from "../core/time.ts";
+import type { EngineEvent, SandboxMode } from "@sheberhana/shared";
 import { sheberhanaHome } from "../home.ts";
 import { starsHelp } from "../ratings/stars.ts";
 import { boardScript, Channel, installBoardScript, killGroup, startBoard } from "./board-server.ts";
@@ -11,9 +10,11 @@ import { type ClaudeLogin, claudeHomeDir, isTokenRejected, prepareClaudeHome, st
 import { allowUnsandboxed, CommandNotFound, sandboxed } from "./sandbox.ts";
 import { currentSandboxMode, type StrictRun } from "./sandbox-strict.ts";
 import { permissionRule } from "../core/permission-request.ts";
-import type { EngineAdapter, EngineDenial, EngineJob } from "./types.ts";
+import type { EngineAdapter, EngineJob } from "./types.ts";
+import { type Json, parseLine, parseResult } from "./claude-stream.ts";
 
 export { boardScript };
+export { parseLimitWindows, parseLine, parseResult } from "./claude-stream.ts";
 
 /**
  * Claude Code через CLI (`claude -p … --output-format stream-json --verbose`) — перенос kit/engines/claude.sh и parse.py.
@@ -76,8 +77,6 @@ export async function claudeStrictLaunch(
   }
   return { ...l, run: claudeStrictRun(job, "strict", configDir)! };
 }
-
-type Usage = Extract<EngineEvent, { type: "usage" }>;
 
 const STOPPED = "остановлен";
 const KILL_AFTER_MS = 3000;
@@ -204,126 +203,6 @@ export function claudeBoardHelp(job: EngineJob): string {
     `Каждую команду доски вызывай отдельным вызовом Bash ровно так, полным путём ${sheber}: без переменных, без cd и без склейки через && или ; с git, проверкой или другими командами — иначе движок откажет во всей команде.`,
     `Если движок отказал — не сдавайся, вызови нужное отдельно. ${sheber} hold доступен всегда.`,
   ].join("\n");
-}
-
-// ---------- разбор потока ----------
-
-function num(x: unknown): number {
-  const n = Math.trunc(Number(x ?? 0));
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
-type Json = Record<string, unknown>;
-const obj = (x: unknown): Json => (x && typeof x === "object" && !Array.isArray(x) ? (x as Json) : {});
-
-/** Строка `result` → расход по правилам parse.py, текст об отказах в правах (если были) и сами отказы структурно. */
-export function parseResult(d: Json): { usage: Usage; denials: string | null; denied: EngineDenial[] } {
-  const us = obj(d.usage);
-  const cost = Number(d.total_cost_usd ?? 0);
-  const usage: Usage = {
-    type: "usage",
-    status: d.subtype === "success" && !d.is_error ? "ok" : String(d.subtype || "error"),
-    turns: num(d.num_turns),
-    input: num(us.input_tokens),
-    output: num(us.output_tokens),
-    cache_read: num(us.cache_read_input_tokens),
-    cache_write: num(us.cache_creation_input_tokens),
-    cost_usd: Number.isFinite(cost) && cost > 0 ? cost : 0,
-    model: Object.keys(obj(d.modelUsage)).join(","),
-  };
-  const raw = Array.isArray(d.permission_denials) ? d.permission_denials : [];
-  const denied: EngineDenial[] = raw.map((x) => {
-    const o = obj(x);
-    const command = obj(o.tool_input).command;
-    const tool = typeof o.tool_name === "string" ? o.tool_name : "";
-    return typeof command === "string" && command.trim() !== "" ? { tool, command } : { tool };
-  });
-  let denials: string | null = null;
-  if (denied.length > 0) {
-    const names = denied.map((x) => String(x.command || x.tool).slice(0, 120));
-    denials = `[sheberhana] движок отказал модели в ${denied.length} действиях: ${names.slice(0, 8).join("; ")}`;
-  }
-  return { usage, denials, denied };
-}
-
-/**
- * Событие `rate_limit_event` → окна из `unifiedWindows` (utilization 0..1, resetsAt — unix-секунды → местное время).
- * Битые окна пропускаются молча; годных нет — пустой список.
- */
-export function parseLimitWindows(d: Json): LimitWindow[] {
-  const windows: LimitWindow[] = [];
-  for (const [name, v] of Object.entries(obj(obj(d.rate_limit_info).unifiedWindows))) {
-    const w = obj(v);
-    const utilization = w.utilization;
-    const resets = w.resetsAt;
-    if (typeof utilization !== "number" || !Number.isFinite(utilization) || utilization < 0) continue;
-    if (typeof resets !== "number" || !Number.isFinite(resets) || resets <= 0) continue;
-    windows.push({ window: name, utilization, resets_at: nowSecond(new Date(resets * 1000)) });
-  }
-  return windows;
-}
-
-function extraField(name: string, val: unknown): string | null {
-  if (typeof val === "number" && Number.isFinite(val)) return `${name}=${val}`;
-  if (typeof val === "string" && val !== "") return `${name}=${val.slice(0, 120)}`;
-  return null;
-}
-
-/** Подпись вызова инструмента для сравнения повторов (Read с offset/limit, Grep/Glob с областью поиска). */
-function stepKey(tool: string, input: Json, text: string): string | undefined {
-  const extras: string[] = [];
-  let base = text;
-  if (tool === "Read") {
-    if (typeof input.file_path === "string" && input.file_path !== "") base = input.file_path.slice(0, 400);
-    for (const k of ["offset", "limit", "pages"] as const) {
-      const f = extraField(k, input[k]);
-      if (f) extras.push(f);
-    }
-  } else if (tool === "Grep") {
-    for (const k of ["path", "glob", "type", "output_mode", "offset", "head_limit"] as const) {
-      const f = extraField(k, input[k]);
-      if (f) extras.push(f);
-    }
-  } else if (tool === "Glob") {
-    const f = extraField("path", input.path);
-    if (f) extras.push(f);
-  }
-  const key = [base, ...extras].filter(Boolean).join(" ");
-  return key !== text ? key : undefined;
-}
-
-/** Одна строка потока → события (кроме result, окон лимита и session_id: их разбирает вызывающий). */
-export function parseLine(line: string): { events: EngineEvent[]; result?: Json; limits?: LimitWindow[]; sessionId?: string } {
-  if (line.trim() === "") return { events: [] };
-  let d: unknown;
-  try {
-    d = JSON.parse(line);
-  } catch {
-    return { events: [{ type: "text", text: line }] };
-  }
-  const o = obj(d);
-  if (o.type === "result") return { events: [], result: o, ...(typeof o.session_id === "string" && o.session_id !== "" ? { sessionId: o.session_id } : {}) };
-  if (o.type === "system" && typeof o.session_id === "string" && o.session_id !== "") return { events: [], sessionId: o.session_id };
-  if (o.type === "rate_limit_event") {
-    const limits = parseLimitWindows(o);
-    return limits.length > 0 ? { events: [], limits } : { events: [] };
-  }
-  if (o.type !== "assistant") return { events: [] };
-  const content = obj(o.message).content;
-  const events: EngineEvent[] = [];
-  for (const item of Array.isArray(content) ? content : []) {
-    const c = obj(item);
-    if (c.type === "text" && typeof c.text === "string" && c.text !== "") {
-      events.push({ type: "text", text: c.text });
-    } else if (c.type === "tool_use") {
-      const tool = String(c.name ?? "");
-      const input = obj(c.input);
-      const text = String(input.command ?? input.file_path ?? input.pattern ?? "").slice(0, 200);
-      const key = stepKey(tool, input, text);
-      events.push(key !== undefined ? { type: "step", tool, text, key } : { type: "step", tool, text });
-    }
-  }
-  return { events };
 }
 
 // ---------- запуск ----------

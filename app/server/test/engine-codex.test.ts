@@ -12,7 +12,8 @@ import {
   codexAuthPaths,
   codexErrorTail,
   codexPermissionsValue,
-  createCodexAdapter,
+  type CodexAdapterOptions,
+  createCodexAdapter as realCodexAdapter,
   unwrapShell,
 } from "../src/engines/codex.ts";
 import { SECRET_FILES, secretPaths } from "../src/engines/sandbox.ts";
@@ -20,6 +21,15 @@ import { detectEngineLimit } from "../src/engines/limit.ts";
 import type { EngineJob, EngineRole, EngineSession } from "../src/engines/types.ts";
 import { start } from "../src/main.ts";
 import { makeScenario } from "./helpers/scenario.ts";
+
+// Адаптер по умолчанию берёт os.homedir() и готовит там ~/.sheberhana/codex-home со ссылкой на вход владельца.
+// В тестах без своего `home` — общая временная папка с поддельным входом codex: настоящая домашняя не меняется,
+// и тесты не зависят от того, вошёл ли владелец машины в codex.
+const TEST_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "sheber-codex-test-home-"));
+fs.mkdirSync(path.join(TEST_HOME, ".codex"));
+fs.writeFileSync(path.join(TEST_HOME, ".codex", "auth.json"), `{"tokens":"test"}\n`);
+process.on("exit", () => fs.rmSync(TEST_HOME, { recursive: true, force: true }));
+const createCodexAdapter = (o: CodexAdapterOptions = {}) => realCodexAdapter({ home: TEST_HOME, ...o });
 
 // Заглушка codex: пишет аргументы (по строке) и stdin в файлы и ведёт себя по STUB_MODE:
 // stream — печатает заготовленный поток, fail — код 2 без вывода, sleep — ждёт в дочернем sleep,

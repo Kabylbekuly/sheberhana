@@ -5,7 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { changelogDate, insertChangelogSection, releaseNumber, releaseTagName } from "../src/core/changelog-file.ts";
 
-const CHANGELOG_MD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../CHANGELOG.md");
+// Образец списка изменений: сам CHANGELOG.md в открытом репозитории не хранится.
+const CHANGELOG_MD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures/changelog-sample.md");
 
 test("releaseNumber и releaseTagName: X.Y → X.Y.0 / vX.Y.0, X.Y.Z и прочее — как есть", () => {
   assert.equal(releaseNumber("0.3"), "0.3.0");
@@ -59,7 +60,7 @@ test("insertChangelogSection: файл только с шапкой и файл 
   );
 });
 
-test("insertChangelogSection: вставка в нынешний CHANGELOG.md — между «Не выпущено» и 0.2.0, идемпотентна", () => {
+test("insertChangelogSection: вставка в список изменений (образец test/fixtures) — между «Не выпущено» и 0.2.0, идемпотентна", () => {
   const current = fs.readFileSync(CHANGELOG_MD, "utf8");
   const section = "## 0.3.0 — 01.12.2026\n\n**Идея до релиза.** Полный цикл.\n\n### Сервис\n\n- Раздел (SPR-51-SERVER-CHANGELOG_SECTION)\n";
 

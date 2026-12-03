@@ -154,7 +154,8 @@ test("команды проекта доходят до job.allowedCommands и -
   assert.deepEqual(job.allowedCommands, ["sh"]);
   const args = claudeArgs(job);
   const allow = args.slice(args.indexOf("--allowedTools") + 1);
-  assert.ok(allow.includes("Bash(sh:*)"), "команда проекта в --allowedTools");
+  assert.ok(allow.includes("Bash(sh)"), "команда проекта в --allowedTools точным правилом");
+  assert.ok(!allow.includes("Bash(sh:*)"), "шелл не разрешается префиксом со звёздочкой");
 
   // задание: (а) доска отдельно и полным путём, (б) git отдельно, (в) разрешённые команды и check, (г) не сдаваться, hold доступен
   const p = job.prompt;
@@ -206,7 +207,8 @@ test("проверяющий команды проекта не получает
   assert.deepEqual(worker.allowedCommands, ["sh"]);
   assert.deepEqual(reviewer.allowedCommands, []);
   const args = claudeArgs(reviewer);
-  assert.ok(!args.slice(args.indexOf("--allowedTools") + 1).includes("Bash(sh:*)"));
+  const reviewerAllow = args.slice(args.indexOf("--allowedTools") + 1);
+  assert.ok(!reviewerAllow.includes("Bash(sh)") && !reviewerAllow.includes("Bash(sh:*)"));
 });
 
 test("без команд проекта задание так и говорит; запускаемый check — разрешён проверять", async () => {
