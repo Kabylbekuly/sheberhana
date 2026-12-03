@@ -1,0 +1,143 @@
+import type { EngineEvent, LimitWindow } from "@sheberhana/shared";
+
+export type EngineRole = "worker" | "reviewer" | "lead";
+
+export interface DiscoverInput {
+  title: string;
+  scope: string[];
+  body?: string;
+  priority?: string;
+  area?: string;
+}
+
+/** Действия над доской, доступные модели (то же, что `sheber note/hold/done/approve/reject` в kit/). Реализует исполнитель. */
+export interface EngineSession {
+  note(text: string): Promise<{ ok: boolean; message: string }>;
+  hold(reason: string): Promise<{ ok: boolean; message: string }>;
+  done(opts?: { review?: boolean }): Promise<{ ok: boolean; message: string }>;
+  approve(text?: string): Promise<{ ok: boolean; message: string }>;
+  reject(text: string): Promise<{ ok: boolean; message: string }>;
+  expandScope?(path: string, reason: string): Promise<{ ok: boolean; message: string }>;
+  discover?(input: DiscoverInput): Promise<{ ok: boolean; message: string }>;
+}
+
+/**
+ * Песочница хода чата проекта (sandbox.ts, chatSandboxRules): сверх секретов закрыты весь SHEBERHANA_HOME (база доски,
+ * логи, чужие чаты), папки других проектов и папки Claude Code других проектов в `~/.claude/projects/`.
+ */
+export interface ChatIsolation {
+  /** Папка своего проекта (cwd хода): её папка в `~/.claude/projects/` остаётся доступной. */
+  projectDir: string;
+  /** Пути других проектов (таблица projects): закрыты; кроме равных `projectDir` (свой проект в них открыт обратно). */
+  otherProjects: string[];
+  /** Папки внутри SHEBERHANA_HOME, открытые обратно на чтение и запись: папка чата и выгрузка базы знаний хода. */
+  allow: string[];
+}
+
+/**
+ * Отказ движка модели в действии (claude: `permission_denials` в строке result): инструмент и, для Bash, команда
+ * целиком. Из них исполнитель собирает вопрос владельцу «Разрешить команду в проекте?» (core/permission-request.ts).
+ */
+export interface EngineDenial {
+  tool: string;
+  /** Команда Bash, как модель её вызвала; у других инструментов поля нет. */
+  command?: string;
+}
+
+export interface EngineJob {
+  role: EngineRole;
+  /** Ход чата проекта: свой профиль песочницы (ChatIsolation). Нет поля — профиль исполнителя (только секреты). */
+  chatIsolation?: ChatIsolation;
+  /**
+   * Только чтение (линзы): ни правки файлов, ни команд доски — только чтение и git diff/show/log.
+   * Ставится вместе с role "reviewer": движки без своей поддержки флага и так запускают проверяющего только на чтение.
+   */
+  readOnly?: boolean;
+  /**
+   * Ход без инструментов (⌘K в документе): только текст, без Read/Glob/Grep, Bash, правок и доски (`claude --tools ""`).
+   * Ставится вместе с `readOnly: true`, чтобы движки без своей поддержки флага тоже не давали записи и доски.
+   */
+  textOnly?: boolean;
+  /**
+   * Без оболочки (ход чата проекта): вместе с `readOnly` — только Read/Glob/Grep, без Bash вовсе, даже `git diff`
+   * (его `--output=<файл>` пишет на диск). Линзы флаг не ставят: им нужен `git diff`.
+   */
+  noShell?: boolean;
+  /**
+   * Руки хода чата на доске (SPR-59-SERVER-CHAT_HANDS): конфигурация MCP JSON-текстом (сервер `sheberhana` с ключом своего
+   * чата) — не файлом: папку хода модель читает. Только вместе с `readOnly`; применяют движки с
+   * `EngineAdapter.mcp === true`, остальные поле игнорируют. Ход с руками по-прежнему без записи файлов и без Bash.
+   */
+  mcpConfig?: string;
+  agent: string;
+  taskId: string | null;
+  taskFile: string | null;
+  cwd: string;
+  /**
+   * Абсолютная папка, в которую роли `lead` разрешено писать файлы (папка плана).
+   * Единственное место записи для lead; у остальных ролей не используется.
+   */
+  outDir?: string;
+  /** Папка выгрузки базы знаний, только чтение для любой роли. */
+  kbDir?: string;
+  prompt: string;
+  model?: string;
+  maxTurns: number;
+  mainBranch: string;
+  allowedCommands: string[];
+  session: EngineSession;
+  signal: AbortSignal;
+  /**
+   * Вызывается сразу после запуска процесса движка: pid — он же id группы процессов (движки стартуют
+   * в своей группе). Записывается в запуск, чтобы после падения сервиса найти и снять процесс.
+   */
+  onStart?: (pid: number) => void;
+  /**
+   * Снимок окон лимита подписки из потока движка (утилизация 0..1, время сброса). Не событие потока:
+   * вызывается по ходу запуска; движки без такой информации не вызывают.
+   */
+  onLimit?: (windows: LimitWindow[]) => void;
+  /** Идентификатор сессии CLI из потока движка (claude `session_id`, codex `thread_id`); вызывается, когда он стал известен. */
+  onSession?: (sessionId: string) => void;
+  /**
+   * Отказы движка в правах за запуск — структурно, не строкой лога. Вызывается не больше раза, до `end`, и только
+   * если отказы были; движки, которые отказов не сообщают, не вызывают.
+   */
+  onDenials?: (denials: EngineDenial[]) => void;
+  /**
+   * Продолжить прежнюю сессию CLI (`claude --resume <id>`) коротким сообщением `resumePrompt` вместо полного
+   * `prompt`. Только для движков с `resume: true`; остальные поле игнорируют.
+   */
+  resumeSessionId?: string;
+  resumePrompt?: string;
+}
+
+/**
+ * Движок — адаптер: получает задание и отдаёт поток событий.
+ *
+ * Договор потока событий:
+ * - последним событием всегда идёт ровно одно `end`, после него событий нет;
+ * - `usage` — не больше одного и только до `end`;
+ * - «движок не запустился» (или упал без ответа модели) = `end` с `exit_code ≠ 0` без `usage`;
+ * - при `signal.abort()` поток сразу, не дожидаясь завершения шага, заканчивается
+ *   `end {exit_code: null, error: "остановлен"}`.
+ */
+export interface EngineAdapter {
+  readonly name: string;
+  /** Умеет продолжать сессию по `resumeSessionId`. */
+  readonly resume?: boolean;
+  /** Запуск стоит денег сверх подписки: в запасную цепочку по умолчанию не входит. */
+  readonly paid?: boolean;
+  /**
+   * Применяет `EngineJob.chatIsolation` (профиль песочницы хода чата) и `noShell`. Нет — ход чата на этом движке
+   * не запускается: молча пропущенное поле сняло бы защиту.
+   */
+  readonly chatIsolation?: boolean;
+  /** Подключает MCP-сервер из `EngineJob.mcpConfig` (руки хода чата на доске). Нет — ход чата идёт без рук. */
+  readonly mcp?: boolean;
+  run(job: EngineJob): AsyncIterable<EngineEvent>;
+  /** Абзац задания «как управлять доской» — у каждого движка свой способ. */
+  boardHelp?(job: EngineJob): string;
+  /** Установлен ли CLI движка (без обращения к модели). */
+  probe?(): Promise<{ installed: boolean; version?: string; message?: string }>;
+}

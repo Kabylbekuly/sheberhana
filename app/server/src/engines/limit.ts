@@ -1,0 +1,99 @@
+// Отказ движка из-за исчерпанного лимита подписки: распознаём по тексту ошибки запуска.
+// Временные «rate limit»/429/overloaded сюда НЕ относятся.
+
+/** Образцы по движку (без учёта регистра). Дополнять здесь, когда увидим живой текст. */
+const PATTERNS: Record<string, RegExp[]> = {
+  claude: [
+    /usage limit reached/i,
+    /hit your limit/i,
+    /\b(?:5-hour|session|weekly|opus weekly|sonnet weekly) limit reached/i,
+    /limit reached[\s\S]*resets/i,
+    /credit balance is too low/i,
+    /spend cap/i,
+  ],
+  "claude-api": [
+    /credit balance is too low/i,
+    /spend cap/i,
+    /usage limit/i,
+  ],
+  codex: [
+    /spend cap/i,
+    /usage limit/i,
+    /quota exceeded|exceeded your (?:current )?quota/i,
+    /insufficient[_ ]quota/i,
+    /hit your (?:usage )?limit/i,
+  ],
+  antigravity: [
+    /usage limit/i,
+    /spend cap/i,
+    /quota exceeded|exceeded your (?:current )?quota/i,
+    /resource[_ ]exhausted[\s\S]*quota/i,
+  ],
+};
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const TIME = String.raw`(\d{1,2})(?::(\d{2}))?\s*(am|pm)`;
+
+function clock(h: string, m: string | undefined, ap: string): [number, number] | null {
+  const hh = Number(h);
+  const mm = m === undefined ? 0 : Number(m);
+  if (hh < 1 || hh > 12 || mm > 59) return null;
+  return [(hh % 12) + (ap.toLowerCase() === "pm" ? 12 : 0), mm];
+}
+
+/** Время сброса из текста; не разобрали — null. Время в тексте считаем местным. */
+function parseUntil(text: string, now: Date): Date | null {
+  const unix = /\|\s*(\d{9,11})\b/.exec(text);
+  if (unix) return new Date(Number(unix[1]) * 1000);
+
+  const tail = /resets?\s+(?:at\s+)?([^()\n]*)/i.exec(text)?.[1]?.trim();
+  if (!tail) return null;
+
+  // «Oct 7, 1am»
+  const dm = new RegExp(String.raw`^([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:at\s+)?${TIME}`, "i").exec(tail);
+  if (dm) {
+    const mon = MONTHS.indexOf(dm[1]!.toLowerCase());
+    const t = clock(dm[3]!, dm[4], dm[5]!);
+    if (mon < 0 || !t) return null;
+    let d = new Date(now.getFullYear(), mon, Number(dm[2]), t[0], t[1], 0, 0);
+    if (d.getMonth() !== mon) return null;
+    if (d.getTime() <= now.getTime()) d = new Date(now.getFullYear() + 1, mon, Number(dm[2]), t[0], t[1], 0, 0);
+    return d;
+  }
+
+  // «Mon 9am»
+  const wm = new RegExp(String.raw`^([a-z]{3})[a-z]*\.?,?\s+(?:at\s+)?${TIME}`, "i").exec(tail);
+  if (wm) {
+    const wd = DAYS.indexOf(wm[1]!.toLowerCase());
+    const t = clock(wm[2]!, wm[3], wm[4]!);
+    if (wd < 0 || !t) return null;
+    for (let add = 0; add <= 7; add++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + add, t[0], t[1], 0, 0);
+      if (d.getDay() === wd && d.getTime() > now.getTime()) return d;
+    }
+    return null;
+  }
+
+  // «3pm», «3:30pm»
+  const tm = new RegExp(`^(?:at\\s+)?${TIME}`, "i").exec(tail);
+  if (tm) {
+    const t = clock(tm[1]!, tm[2], tm[3]!);
+    if (!t) return null;
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), t[0], t[1], 0, 0);
+    if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+    return d;
+  }
+  return null;
+}
+
+/** Текст ошибки запуска → отказ по лимиту подписки (и время сброса, если удалось разобрать) или null. */
+export function detectEngineLimit(
+  engine: string,
+  text: string,
+  now: Date = new Date(),
+): { text: string; until: Date | null } | null {
+  const patterns = PATTERNS[engine];
+  if (!patterns || !patterns.some((p) => p.test(text))) return null;
+  return { text: text.slice(0, 500), until: parseUntil(text, now) };
+}

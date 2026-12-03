@@ -1,0 +1,29 @@
+{
+  "name": "sheberhana-app",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "bin": {
+    "sheberhana": "bin/sheberhana"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"scripts/*.test.ts\" && npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "check:affected": "node scripts/check-affected.ts",
+    "build": "npm run build -w @sheberhana/web",
+    "dev": "node scripts/dev.ts",
+    "sheberhana": "node scripts/sheberhana.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^7.0.2"
+  }
+}

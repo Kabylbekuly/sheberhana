@@ -1,0 +1,548 @@
+import { useId, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { engineProvider, type EngineInfo, type Model, type ModelTier } from "@sheberhana/shared";
+import { createModel, listEngines, listModels, qk, updateModel } from "../../api.ts";
+import { money } from "../../format.ts";
+import { PencilIcon } from "lucide-react";
+import {
+  EmptyState,
+  ErrorState,
+  IconButton,
+  InlineError,
+  LoadingState,
+  Page,
+  PageHeader,
+  SelectField,
+  TextField,
+  notifyOk,
+} from "@/components/app";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
+type Connection = Model["connection"];
+type PriceKey = "price_input" | "price_output" | "price_cache_read" | "price_cache_write";
+
+/** Движки, которые есть всегда: у каждого раздел, даже пустой. */
+const KNOWN_ENGINES: readonly string[] = ["claude", "codex", "antigravity"];
+const DEFAULT_ENGINE = "claude";
+const ENGINE_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
+const engineLabel = (engine: string) => ENGINE_LABEL[engine] ?? engine;
+
+const TIERS: ModelTier[] = ["strong", "mid", "cheap"];
+const TIER_LABEL: Record<ModelTier, string> = { cheap: "дешёвая", mid: "средняя", strong: "сильная" };
+const TIER_RANK: Record<ModelTier, number> = { strong: 0, mid: 1, cheap: 2 };
+const NO_TIER_RANK = 3;
+const TIER_OPTIONS = [{ value: "", label: "без уровня" }, ...TIERS.map((value) => ({ value, label: TIER_LABEL[value] }))];
+
+const PRICES: { key: PriceKey; label: string }[] = [
+  { key: "price_input", label: "Цена входа, $ за 1 млн" },
+  { key: "price_output", label: "Цена выхода, $ за 1 млн" },
+  { key: "price_cache_read", label: "Цена чтения кэша, $ за 1 млн" },
+  { key: "price_cache_write", label: "Цена записи кэша, $ за 1 млн" },
+];
+
+const CONNECTION_LABEL: Record<Connection, string> = {
+  cli: "подписка через CLI",
+  api_key: "ключ API (запуск пока не поддерживается)",
+};
+
+const CONNECTION_OPTIONS = (Object.keys(CONNECTION_LABEL) as Connection[]).map((value) => ({
+  value,
+  label: CONNECTION_LABEL[value],
+}));
+
+interface FormState {
+  engine: string;
+  provider: string;
+  model_id: string;
+  name: string;
+  tier: "" | ModelTier;
+  connection: Connection;
+  prices: Record<PriceKey, string>;
+}
+
+type FormErrors = Partial<Record<"engine" | "provider" | "model_id" | "name" | PriceKey, string>>;
+
+function emptyForm(engine: string): FormState {
+  return {
+    engine,
+    provider: engineProvider(engine),
+    model_id: "",
+    name: "",
+    tier: "",
+    connection: "cli",
+    prices: { price_input: "", price_output: "", price_cache_read: "", price_cache_write: "" },
+  };
+}
+
+function fromModel(m: Model): FormState {
+  return {
+    engine: m.engine ?? "",
+    provider: m.provider,
+    model_id: m.model_id,
+    name: m.name ?? m.model_id,
+    tier: m.tier ?? "",
+    connection: m.connection,
+    prices: {
+      price_input: String(m.price_input),
+      price_output: String(m.price_output),
+      price_cache_read: String(m.price_cache_read),
+      price_cache_write: String(m.price_cache_write),
+    },
+  };
+}
+
+/** Цена: пусто = 0, запятая как точка; не число или меньше нуля — `null`. */
+function parsePrice(text: string): number | null {
+  const s = text.trim().replace(",", ".");
+  if (s === "") return 0;
+  if (!/^\d+(\.\d*)?$|^\.\d+$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function price(usd: number) {
+  return usd === 0 ? (
+    <span className="text-muted-foreground">
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">не задана</span>
+    </span>
+  ) : (
+    money(usd)
+  );
+}
+
+interface Saved {
+  engine: string;
+  provider: string;
+  model_id: string;
+  name: string;
+  tier: ModelTier | null;
+  connection: Connection;
+  prices: Record<PriceKey, number>;
+}
+
+function ModelDialog({
+  editing,
+  engine,
+  engines,
+  onClose,
+}: {
+  editing: Model | null;
+  engine: string;
+  engines: string[];
+  onClose: () => void;
+}) {
+  const client = useQueryClient();
+  const [form, setForm] = useState<FormState>(editing ? fromModel(editing) : emptyForm(engine));
+  const [errors, setErrors] = useState<FormErrors>({});
+  const engineOptions = engines.map((value) => ({ value, label: engineLabel(value) }));
+
+  const save = useMutation({
+    mutationFn: (v: Saved) =>
+      editing
+        ? updateModel(editing.id, { name: v.name, tier: v.tier, connection: v.connection, ...v.prices })
+        : createModel({
+            ...v.prices,
+            engine: v.engine,
+            provider: v.provider,
+            model_id: v.model_id,
+            name: v.name,
+            tier: v.tier,
+            connection: v.connection,
+          }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: qk.models() });
+      notifyOk(editing ? "Сохранено" : "Модель добавлена");
+      onClose();
+    },
+  });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const next: FormErrors = {};
+    const provider = form.provider.trim();
+    const model_id = form.model_id.trim();
+    const name = form.name.trim();
+    if (!name) next.name = "Укажите имя";
+    if (!editing) {
+      if (!form.engine) next.engine = "Выберите движок";
+      if (!provider) next.provider = "Укажите провайдера";
+      if (!model_id) next.model_id = "Укажите идентификатор модели";
+    }
+    const prices = {} as Record<PriceKey, number>;
+    for (const { key } of PRICES) {
+      const n = parsePrice(form.prices[key]);
+      if (n === null) next[key] = "Цена — число не меньше 0";
+      else prices[key] = n;
+    }
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+    save.mutate({
+      engine: form.engine,
+      provider,
+      model_id,
+      name,
+      tier: form.tier || null,
+      connection: form.connection,
+      prices,
+    });
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>
+            {editing ? `Изменить модель ${editing.provider} / ${editing.model_id}` : "Добавить модель"}
+          </DialogTitle>
+          <DialogDescription className="sr-only">Параметры модели и цены за 1 млн токенов.</DialogDescription>
+        </DialogHeader>
+        <form id="model-form" className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
+          {editing ? null : (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <SelectField
+                  label="Движок"
+                  required
+                  options={engineOptions}
+                  value={form.engine}
+                  error={errors.engine}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setForm((f) => ({
+                      ...f,
+                      engine: next,
+                      provider: f.provider === "" || f.provider === engineProvider(f.engine) ? engineProvider(next) : f.provider,
+                    }));
+                  }}
+                />
+                <TextField
+                  label="Провайдер"
+                  required
+                  list="models-providers"
+                  value={form.provider}
+                  error={errors.provider}
+                  onChange={(e) => setForm((f) => ({ ...f, provider: e.target.value }))}
+                />
+                <datalist id="models-providers">
+                  <option value="anthropic" />
+                  <option value="google" />
+                  <option value="openai" />
+                </datalist>
+                <TextField
+                  label="Идентификатор"
+                  required
+                  value={form.model_id}
+                  error={errors.model_id}
+                  onChange={(e) => setForm((f) => ({ ...f, model_id: e.target.value }))}
+                />
+                <TextField
+                  label="Имя"
+                  required
+                  value={form.name}
+                  error={errors.name}
+                  hint="Короткое имя в списке, например Opus."
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <SelectField
+                  label="Уровень"
+                  options={TIER_OPTIONS}
+                  value={form.tier}
+                  onChange={(e) => setForm((f) => ({ ...f, tier: e.target.value as "" | ModelTier }))}
+                />
+                <SelectField
+                  label="Подключение"
+                  value={form.connection}
+                  options={CONNECTION_OPTIONS}
+                  hint="Сам ключ API на сайте не вводится."
+                  onChange={(e) => setForm((f) => ({ ...f, connection: e.target.value as Connection }))}
+                />
+              </div>
+            </>
+          )}
+          {editing ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <TextField
+                  label="Имя"
+                  required
+                  value={form.name}
+                  error={errors.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                />
+                <SelectField
+                  label="Уровень"
+                  options={TIER_OPTIONS}
+                  value={form.tier}
+                  onChange={(e) => setForm((f) => ({ ...f, tier: e.target.value as "" | ModelTier }))}
+                />
+              </div>
+              <SelectField
+                label="Подключение"
+                value={form.connection}
+                options={CONNECTION_OPTIONS}
+                hint="Сам ключ API на сайте не вводится."
+                onChange={(e) => setForm((f) => ({ ...f, connection: e.target.value as Connection }))}
+              />
+            </>
+          ) : null}
+          <div className="grid grid-cols-2 gap-3">
+            {PRICES.map(({ key, label }) => (
+              <TextField
+                key={key}
+                label={label}
+                inputMode="decimal"
+                value={form.prices[key]}
+                error={errors[key]}
+                hint={editing ? undefined : "Пусто — 0 (не задана)."}
+                onChange={(e) => setForm((f) => ({ ...f, prices: { ...f.prices, [key]: e.target.value } }))}
+              />
+            ))}
+          </div>
+          <InlineError error={save.error} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Отмена
+            </Button>
+            <Button type="submit" disabled={save.isPending} aria-busy={save.isPending || undefined}>
+              {save.isPending ? <Spinner aria-hidden="true" /> : null}
+              {editing ? "Сохранить" : "Добавить"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PriceCell({ usd }: { usd: number }) {
+  return <TableCell className="text-right tabular-nums">{price(usd)}</TableCell>;
+}
+
+function ConnectionBadge({ connection }: { connection: Connection }) {
+  if (connection === "cli") return <Badge variant="secondary">{CONNECTION_LABEL.cli}</Badge>;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Badge variant="outline" className="border-warning text-warning">
+          {CONNECTION_LABEL.api_key}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent>запуск пока не поддерживается</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function TierBadge({ tier }: { tier: ModelTier | null | undefined }) {
+  if (!tier) return <span className="text-xs text-muted-foreground">без уровня</span>;
+  return (
+    <Badge variant={tier === "strong" ? "default" : tier === "mid" ? "secondary" : "outline"}>{TIER_LABEL[tier]}</Badge>
+  );
+}
+
+function EngineStatus({ info }: { info: EngineInfo }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2 text-sm">
+      <span
+        aria-hidden="true"
+        className={info.installed ? "size-2 rounded-full bg-success" : "size-2 rounded-full bg-warning"}
+      />
+      <span>{info.installed ? "установлен" : "не установлен"}</span>
+      {info.version ? <span className="font-mono text-xs text-muted-foreground">{info.version}</span> : null}
+    </span>
+  );
+}
+
+function tierRank(tier: Model["tier"]): number {
+  return tier ? TIER_RANK[tier] : NO_TIER_RANK;
+}
+
+interface EngineGroup {
+  key: string;
+  /** Раздел показывается и без моделей: движок известный или есть в сервисе. */
+  always: boolean;
+  models: Model[];
+}
+
+/**
+ * Разделы по движку: известные и движки сервиса — всегда (известные по порядку, остальные по имени),
+ * прочие — если есть модели, потом «Без движка».
+ */
+function engineGroups(models: Model[], always: readonly string[]): EngineGroup[] {
+  const byEngine = new Map<string, Model[]>();
+  for (const m of models) {
+    const key = m.engine ?? "";
+    byEngine.set(key, [...(byEngine.get(key) ?? []), m]);
+  }
+  const others = [...new Set([...always, ...byEngine.keys()])]
+    .filter((key) => key !== "" && !KNOWN_ENGINES.includes(key))
+    .sort((a, b) => a.localeCompare(b));
+  const keys = [...KNOWN_ENGINES, ...others, ...(byEngine.has("") ? [""] : [])];
+  return keys.map((key) => ({
+    key,
+    always: always.includes(key),
+    models: [...(byEngine.get(key) ?? [])].sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || a.id - b.id),
+  }));
+}
+
+function EngineSection({
+  group,
+  info,
+  onAdd,
+  onEdit,
+}: {
+  group: EngineGroup;
+  info: EngineInfo | undefined;
+  onAdd: (engine: string) => void;
+  onEdit: (m: Model) => void;
+}) {
+  const headingId = useId();
+  const { key, models, always: known } = group;
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 id={headingId} className="m-0 text-base font-semibold">
+          {key ? engineLabel(key) : "Без движка"}
+        </h2>
+        {info ? <EngineStatus info={info} /> : null}
+        {key ? (
+          <Link to="/engines" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
+            Движки
+          </Link>
+        ) : null}
+      </div>
+      {models.length === 0 ? (
+        known ? (
+          <EmptyState
+            title="Моделей нет"
+            action={
+              <Button size="sm" onClick={() => onAdd(key)}>
+                Добавить модель
+              </Button>
+            }
+          />
+        ) : null
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Модель</TableHead>
+              <TableHead>Уровень</TableHead>
+              <TableHead>Подключение</TableHead>
+              <TableHead className="text-right">Вход</TableHead>
+              <TableHead className="text-right">Выход</TableHead>
+              <TableHead className="text-right">Кэш чтение</TableHead>
+              <TableHead className="text-right">Кэш запись</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {models.map((m) => (
+              <TableRow key={m.id}>
+                <TableCell className="whitespace-normal">
+                  <div className="text-base font-medium">{m.name ?? m.model_id}</div>
+                  {m.name && m.name !== m.model_id ? (
+                    <div className="font-mono text-xs text-muted-foreground">{m.model_id}</div>
+                  ) : null}
+                </TableCell>
+                <TableCell>
+                  <TierBadge tier={m.tier} />
+                </TableCell>
+                <TableCell>
+                  <ConnectionBadge connection={m.connection} />
+                </TableCell>
+                <PriceCell usd={m.price_input} />
+                <PriceCell usd={m.price_output} />
+                <PriceCell usd={m.price_cache_read} />
+                <PriceCell usd={m.price_cache_write} />
+                <TableCell className="whitespace-nowrap">
+                  {[m.price_input, m.price_output, m.price_cache_read, m.price_cache_write].includes(0) ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Задать цены ${m.model_id}`}
+                      onClick={() => onEdit(m)}
+                    >
+                      Задать цены
+                    </Button>
+                  ) : null}
+                  <IconButton label={`Изменить ${m.model_id}`} icon={<PencilIcon />} onClick={() => onEdit(m)} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
+  );
+}
+
+export function ModelsPage() {
+  const q = useQuery({ queryKey: qk.models(), queryFn: listModels });
+  const engines = useQuery({ queryKey: qk.engines(), queryFn: listEngines });
+  const [dialog, setDialog] = useState<{ editing: Model | null; engine: string } | null>(null);
+  const add = (engine: string = DEFAULT_ENGINE) => setDialog({ editing: null, engine });
+  const edit = (m: Model) => setDialog({ editing: m, engine: m.engine ?? DEFAULT_ENGINE });
+
+  const engineInfo = new Map<string, EngineInfo>((engines.data ?? []).map((e) => [e.name, e] as const));
+  const engineNames = [...new Set([...KNOWN_ENGINES, ...engineInfo.keys()])];
+
+  return (
+    <Page
+      header={
+        <PageHeader
+          actions={
+            <Button size="sm" onClick={() => add()}>
+              Добавить модель
+            </Button>
+          }
+        />
+      }
+    >
+      <p className="m-0 text-muted-foreground">Цены — $ за 1 млн токенов; по подписке расход расчётный.</p>
+      <p className="m-0 max-w-3xl text-muted-foreground">
+        Пока цена не задана (прочерк), расход этой модели считается по цене, которую сообщает движок, а сравнение
+        «всё на сильной модели» не считается.
+      </p>
+      {q.isPending ? (
+        <LoadingState />
+      ) : q.isError ? (
+        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+      ) : (
+        engineGroups(q.data ?? [], engineNames).map((group) => (
+          <EngineSection
+            key={group.key || "none"}
+            group={group}
+            info={engineInfo.get(group.key)}
+            onAdd={add}
+            onEdit={edit}
+          />
+        ))
+      )}
+      {dialog ? (
+        <ModelDialog
+          key={dialog.editing?.id ?? `new-${dialog.engine}`}
+          editing={dialog.editing}
+          engine={dialog.engine}
+          engines={engineNames}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+    </Page>
+  );
+}

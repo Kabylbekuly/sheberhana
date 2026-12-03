@@ -1,0 +1,842 @@
+import { useState, type FormEvent, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
+import type { AttentionItem, AttentionKind, ReturnTask } from "@sheberhana/shared";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ErrorState, InlineError, LoadingState, PersonBadge, TaskId, TextAreaField, errorText, notifyError, notifyOk } from "@/components/app";
+import { ago } from "../../../format.ts";
+import {
+  answerTask,
+  approveMcpRequest,
+  archiveTask,
+  getAttention,
+  getQuota,
+  listEngines,
+  moveToEngine,
+  qk,
+  rejectMcpRequest,
+  resumeTask,
+  retryOnOtherEngine,
+  stopRunners,
+} from "../../../api.ts";
+import { ArchiveDialog, splitNumbered } from "./dialogs.tsx";
+import { MergeDialog, mergeAndRate, type MergeRating } from "../../task/TaskRating.tsx";
+import { useTaskPanelState } from "../../task/panel-navigation.tsx";
+import { ReturnDialog } from "./ReturnDialog.tsx";
+import { clearDrafts } from "../../task/diff/drafts.ts";
+import { returnTask } from "../../task/diff/api.ts";
+import { chatUrl } from "../../chats/labels.ts";
+import { orchestraUrl } from "../../orchestra/labels.tsx";
+import { ATTENTION_KIND_LABEL, projectUrl, taskUrl } from "../labels.tsx";
+
+const LIMIT = 5;
+const STORE_KEY = "sheberhana.attention.all";
+
+/** Блоки «Ждёт меня»: что решить, что принять, что сломалось. Порядок видов внутри — как отдал сервис (по важности). */
+export type AttentionBlock = "decide" | "accept" | "fails";
+
+const BLOCK_OF: Record<AttentionKind, AttentionBlock> = {
+  question: "decide",
+  hold: "decide",
+  plan_ready: "decide",
+  kb_question: "decide",
+  idea_waiting: "decide",
+  mcp_request: "decide",
+  room_waiting: "decide",
+  unmerged: "accept",
+  review_waiting: "accept",
+  stalled: "fails",
+  bounced: "fails",
+  check_failed: "fails",
+  plan_failed: "fails",
+  engine_limit: "fails",
+  budget_stop: "fails",
+  automation_off: "fails",
+  run_silent: "fails",
+  cost_drift: "fails",
+  backup_failed: "fails",
+};
+
+const BLOCK_TITLE: Record<AttentionBlock, string> = { decide: "Решить", accept: "Принять", fails: "Сбои" };
+
+/** Раскладка по блокам; в «Решить» вопросы — первыми, по убыванию `blocks` (сколько задач держат), дальше остальное. */
+export function splitBlocks(items: AttentionItem[]): Record<AttentionBlock, AttentionItem[]> {
+  const out: Record<AttentionBlock, AttentionItem[]> = { decide: [], accept: [], fails: [] };
+  for (const it of items) out[BLOCK_OF[it.kind]].push(it);
+  const rank = (it: AttentionItem) => (it.kind === "question" ? 0 : 1);
+  out.decide = out.decide
+    .map((it, i) => ({ it, i }))
+    .sort((a, b) => rank(a.it) - rank(b.it) || (rank(a.it) === 0 ? (b.it.blocks ?? 0) - (a.it.blocks ?? 0) : 0) || a.i - b.i)
+    .map((x) => x.it);
+  return out;
+}
+
+/** «держит 7 задач». */
+export function blocksText(n: number): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  const word = m10 === 1 && m100 !== 11 ? "задачу" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "задачи" : "задач";
+  return `держит ${n} ${word}`;
+}
+
+/** «Claude дважды вышел, не закрыв задачу · 3 файла изменено». */
+export function stalledText(item: AttentionItem): string {
+  const who = item.engine ? item.engine : "Исполнитель";
+  const n = item.changed_files;
+  if (n === null || n === undefined) return `${who} дважды вышел, не закрыв задачу`;
+  const m10 = n % 10;
+  const m100 = n % 100;
+  const word = m10 === 1 && m100 !== 11 ? "файл" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "файла" : "файлов";
+  return `${who} дважды вышел, не закрыв задачу · ${n} ${word} изменено`;
+}
+
+function readAll(): boolean {
+  try {
+    return sessionStorage.getItem(STORE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Действие пункта: занятость, ошибка и перечитывание панели после удачи. */
+function useRun() {
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function run(fn: () => Promise<void>): Promise<boolean> {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      await client.invalidateQueries({ queryKey: ["dashboard"] });
+      return true;
+    } catch (e) {
+      setError(e);
+      notifyError(errorText(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, error, setError, run };
+}
+
+/** На узком экране (телефон, 375 px) кнопки не ниже 44 px (`min-h-11`); на широком — компактные 32 px. */
+const BTN = "h-auto min-h-11 sm:h-8 sm:min-h-8";
+
+function MoreMenu({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className={`${BTN} min-w-11 sm:min-w-8`}
+          aria-label="Другие действия"
+          title="Другие действия"
+          disabled={busy}
+        >
+          ⋯
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function MenuBtn({ label, busy, onClick }: { label: string; busy: boolean; onClick: () => unknown }) {
+  return (
+    <DropdownMenuItem className="min-h-11 sm:min-h-8" disabled={busy} onSelect={() => void onClick()}>
+      {label}
+    </DropdownMenuItem>
+  );
+}
+
+function MenuLink({ to, label, state }: { to: string; label: string; state?: unknown }) {
+  return (
+    <DropdownMenuItem className="min-h-11 sm:min-h-8" asChild>
+      <Link to={to} state={state}>
+        {label}
+      </Link>
+    </DropdownMenuItem>
+  );
+}
+
+/** Текст с нумерованными частями «1) … 2) …» — списком. */
+function RichText({ text }: { text: string }) {
+  const parts = splitNumbered(text);
+  if (parts.length === 0) return <p className="m-0 break-words whitespace-pre-line">{text}</p>;
+  const leadEnd = text.search(/(?:^|[\s:;])\d{1,2}\)\s+/);
+  const lead = text.slice(0, Math.max(leadEnd, 0)).trim();
+  return (
+    <div className="break-words">
+      {lead ? <p className="m-0">{lead}</p> : null}
+      <ol className="m-0 list-decimal pl-5">
+        {parts.map((p) => (
+          <li key={p.n} value={p.n}>
+            {p.text}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** «Подробнее»: свёрнутое пояснение агента. */
+function More({ text }: { text: string }) {
+  return (
+    <details className="text-ui text-muted-foreground">
+      <summary className="w-fit cursor-pointer text-xs text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        Подробнее
+      </summary>
+      <div className="mt-1">
+        <RichText text={text} />
+      </div>
+    </details>
+  );
+}
+
+/** Шапка карточки: проект, название задачи и мелко ID; справа — кто и когда. */
+function CardHead({ item, aside }: { item: AttentionItem; aside?: ReactNode }) {
+  const panel = useTaskPanelState();
+  const pid = item.project_id;
+  const id = item.task_id;
+  return (
+    <div className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <Link to={projectUrl(pid)} className="shrink-0 text-muted-foreground">
+        {item.project_name}
+      </Link>
+      {id ? (
+        <Link
+          to={taskUrl(pid, id)}
+          state={panel(taskUrl(pid, id))}
+          data-panel-task
+          className="flex max-w-full min-w-0 items-baseline gap-1.5 overflow-hidden no-underline"
+        >
+          {item.title ? <span className="truncate text-sm text-foreground">{item.title}</span> : null}
+          <TaskId id={id} />
+        </Link>
+      ) : null}
+      <span className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+        {aside}
+        {item.who ? <PersonBadge name={item.who} /> : null}
+        <span className="whitespace-nowrap">{ago(item.time)}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Поле своего ответа: пустой не уходит. */
+function AnswerForm({
+  busy,
+  onSend,
+  autoFocus,
+  primary,
+}: {
+  busy: boolean;
+  onSend: (text: string) => Promise<boolean>;
+  autoFocus?: boolean;
+  primary?: boolean;
+}) {
+  const [text, setText] = useState("");
+  const [empty, setEmpty] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (text.trim() === "") {
+      setEmpty(true);
+      return;
+    }
+    setEmpty(false);
+    if (await onSend(text.trim())) setText("");
+  };
+  return (
+    <form aria-label="Свой ответ" className="flex flex-col gap-1.5" onSubmit={(e) => void submit(e)}>
+      <TextAreaField
+        label="Ваш ответ"
+        rows={2}
+        value={text}
+        autoFocus={autoFocus}
+        disabled={busy}
+        error={empty ? "Заполните поле" : undefined}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <Button
+        type="submit"
+        size="sm"
+        variant={primary ? "default" : "outline"}
+        className={`${BTN} w-full sm:w-auto sm:self-start`}
+        disabled={busy}
+        aria-busy={busy || undefined}
+      >
+        Ответить
+      </Button>
+    </form>
+  );
+}
+
+/** «Решить»: вопрос агента или пауза. Вопрос — крупно одной строкой; варианты — кнопками (клик = ответ). */
+function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
+  const { busy, error, setError, run } = useRun();
+  const [own, setOwn] = useState(false);
+  const [archive, setArchive] = useState(false);
+  const panel = useTaskPanelState();
+  const pid = item.project_id;
+  const id = item.task_id!;
+  const question = item.kind === "question";
+  const options = item.options ?? [];
+  const shown = (question ? item.question : null) || item.text;
+  const details = (item.details ?? "").trim();
+  const blocks = item.blocks ?? 0;
+
+  const answer = (body: { option?: number; text?: string }, what: string) =>
+    run(async () => {
+      await answerTask(pid, id, body);
+      notifyOk("Ответ отправлен", `${id}: ${what}`);
+    });
+
+  const resume = () =>
+    run(async () => {
+      await resumeTask(pid, id);
+      notifyOk("Снята с паузы", id);
+    });
+
+  const doArchive = async (reason: string) => {
+    const ok = await run(async () => {
+      await archiveTask(pid, id, reason);
+      notifyOk("Закрыта как ненужную", id);
+    });
+    if (ok) setArchive(false);
+  };
+
+  return (
+    <li data-kind={item.kind} className="flex w-full min-w-0 flex-col gap-2 border-b border-border px-3 py-3 last:border-b-0">
+      <CardHead
+        item={item}
+        aside={
+          blocks > 0 ? (
+            <Badge variant="secondary" data-blocks={blocks}>
+              {blocksText(blocks)}
+            </Badge>
+          ) : !question ? (
+            <Badge variant="secondary">{ATTENTION_KIND_LABEL[item.kind]}</Badge>
+          ) : null
+        }
+      />
+      {question ? (
+        <p data-question className="m-0 text-base font-medium break-words text-foreground">
+          {shown}
+        </p>
+      ) : (
+        <div className="text-ui text-foreground">
+          <RichText text={shown} />
+        </div>
+      )}
+      {question && options.length > 0 ? (
+        <div role="group" aria-label="Варианты ответа" className="flex flex-wrap items-center gap-2 sm:gap-1.5">
+          {options.map((o, i) => (
+            <Button
+              key={i}
+              size="sm"
+              variant={first && i === 0 ? "default" : "outline"}
+              className="h-auto min-h-11 py-2 text-left whitespace-normal sm:min-h-8 sm:py-1"
+              disabled={busy}
+              aria-busy={busy || undefined}
+              onClick={() => void answer({ option: i + 1 }, o)}
+            >
+              {o}
+            </Button>
+          ))}
+          <Button size="sm" variant="ghost" className={BTN} aria-expanded={own} disabled={busy} onClick={() => setOwn(!own)}>
+            Свой ответ
+          </Button>
+        </div>
+      ) : null}
+      {question && (own || options.length === 0) ? (
+        <AnswerForm busy={busy} autoFocus={own} primary={first && options.length === 0} onSend={(text) => answer({ text }, text)} />
+      ) : null}
+      {details && details !== shown.trim() ? <More text={details} /> : null}
+      {error && !archive ? <InlineError error={error} /> : null}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {question ? null : (
+          <Button size="sm" className={BTN} variant={first ? "default" : "outline"} disabled={busy} onClick={() => void resume()}>
+            Снять с паузы
+          </Button>
+        )}
+        <Button asChild size="sm" variant="ghost" className={BTN}>
+          <Link to={taskUrl(pid, id)} state={panel(taskUrl(pid, id))} data-panel-task>
+            Открыть
+          </Link>
+        </Button>
+        <span className="ml-auto">
+          <MoreMenu busy={busy}>
+            {question ? <MenuBtn label="Снять с паузы" busy={busy} onClick={resume} /> : null}
+            <MenuBtn label="Закрыть как ненужную" busy={busy} onClick={() => setArchive(true)} />
+            <MenuLink to={`/p/${pid}/tasks/${id}/edit`} label="Править карточку" />
+          </MoreMenu>
+        </span>
+      </div>
+      <ArchiveDialog
+        open={archive}
+        id={id}
+        busy={busy}
+        error={error}
+        onConfirm={(reason) => void doArchive(reason)}
+        onClose={() => {
+          setError(null);
+          setArchive(false);
+        }}
+      />
+    </li>
+  );
+}
+
+/** «Сбои»: исполнитель дважды вышел, не закрыв задачу. Это не пауза — предлагаем повтор на другом движке. */
+function StalledCard({ item, first }: { item: AttentionItem; first: boolean }) {
+  const { busy, error, run } = useRun();
+  const panel = useTaskPanelState();
+  const pid = item.project_id;
+  const id = item.task_id!;
+  const details = (item.details ?? item.text).trim();
+
+  const retry = () =>
+    run(async () => {
+      const next = await retryOnOtherEngine(pid, id, item.engine);
+      notifyOk(`Повтор на ${next}`, id);
+    });
+
+  return (
+    <li data-kind={item.kind} className="flex w-full min-w-0 flex-col gap-2 border-b border-border px-3 py-3 last:border-b-0">
+      <CardHead item={item} aside={<Badge variant="destructive">{ATTENTION_KIND_LABEL.stalled}</Badge>} />
+      <p data-stalled className="m-0 font-medium break-words text-foreground">
+        {stalledText(item)}
+      </p>
+      {item.model ? <p className="m-0 text-xs text-muted-foreground">модель: {item.model}</p> : null}
+      {details ? <More text={details} /> : null}
+      {error ? <InlineError error={error} /> : null}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          size="sm"
+          className={BTN}
+          variant={first ? "default" : "outline"}
+          disabled={busy}
+          aria-busy={busy || undefined}
+          onClick={() => void retry()}
+        >
+          Повторить на другом движке
+        </Button>
+        <Button asChild size="sm" variant="outline" className={BTN}>
+          <Link to={taskUrl(pid, id)} state={panel(taskUrl(pid, id))} data-panel-task>
+            Открыть
+          </Link>
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** «Решить»: внешний ИИ (ключ MCP в режиме «спросить владельца») просит выполнить действие уровня «Управление». */
+function McpRequestCard({ item, first }: { item: AttentionItem; first: boolean }) {
+  const { busy, error, run } = useRun();
+  const id = item.mcp_request_id!;
+  const pid = item.project_id;
+
+  const approve = () =>
+    run(async () => {
+      const r = await approveMcpRequest(id);
+      if (r.status === "failed") notifyError(r.result || "действие не выполнено", "Разрешено, но не выполнилось");
+      else notifyOk("Разрешено и выполнено", r.result.slice(0, 200) || item.mcp_tool);
+    });
+  const reject = () =>
+    run(async () => {
+      await rejectMcpRequest(id);
+      notifyOk("Запрос отклонён", item.mcp_tool);
+    });
+
+  return (
+    <li data-kind={item.kind} className="flex w-full min-w-0 flex-col gap-2 border-b border-border px-3 py-3 last:border-b-0">
+      <div className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <Badge variant="secondary">{ATTENTION_KIND_LABEL.mcp_request}</Badge>
+        {pid > 0 && item.project_name ? (
+          <Link to={projectUrl(pid)} className="shrink-0 text-muted-foreground">
+            {item.project_name}
+          </Link>
+        ) : null}
+        {item.mcp_tool ? <code className="font-mono break-all">{item.mcp_tool}</code> : null}
+        <span className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+          {item.who ? <PersonBadge name={item.who} /> : null}
+          <span className="whitespace-nowrap">{ago(item.time)}</span>
+        </span>
+      </div>
+      <p className="m-0 text-ui break-words text-foreground">{item.text}</p>
+      {error ? <InlineError error={error} /> : null}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          size="sm"
+          className={BTN}
+          variant={first ? "default" : "outline"}
+          disabled={busy}
+          aria-busy={busy || undefined}
+          onClick={() => void approve()}
+        >
+          Разрешить
+        </Button>
+        <Button size="sm" className={BTN} variant="outline" disabled={busy} onClick={() => void reject()}>
+          Отклонить
+        </Button>
+        <Button asChild size="sm" variant="ghost" className={BTN}>
+          <Link to="/mcp-keys">Ключи</Link>
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** Движок из текста «лимит движка X исчерпан…» — для ответа старого сервиса без поля `engine`. */
+function limitedEngine(text: string): string | null {
+  return /^лимит движка (\S+)/.exec(text)?.[1] ?? null;
+}
+
+/**
+ * «Лимит движка»: перенести задачу на другой движок и сразу запустить.
+ * В списке — установленные движки, кроме упёршегося; движок со своим активным лимитом показан, но недоступен.
+ */
+function EngineSwitch({ pid, id, limited, primary }: { pid: number; id: string; limited: string | null; primary: boolean }) {
+  const { busy, run } = useRun();
+  const [open, setOpen] = useState(false);
+  const engines = useQuery({ queryKey: qk.engines(), queryFn: listEngines, enabled: open, staleTime: 60_000 });
+  const quota = useQuery({ queryKey: qk.quota(), queryFn: getQuota, enabled: open });
+  const hitUntil = (name: string): string | null => {
+    const q = quota.data?.engines.find((e) => e.engine === name);
+    return q?.hit && q.level === "over" ? q.hit.until : null;
+  };
+  const options = (engines.data ?? []).filter((e) => e.installed && e.name !== "fake" && e.name !== limited);
+
+  const move = (engine: string) =>
+    run(async () => {
+      const r = await moveToEngine(pid, id, engine);
+      if (r.runner) notifyOk(`Перенесена на ${engine}, исполнитель запущен`, `${r.runner} возьмёт ${id}`);
+      else notifyOk(`Перенесена на ${engine}`, `запуск отложен: ${errorText(r.startError) ?? "причина неизвестна"} — задача ждёт в «Новых»`);
+    });
+
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" className={BTN} variant={primary ? "default" : "outline"} disabled={busy} aria-busy={busy || undefined}>
+          Запустить на другом движке
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-60">
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+          Модель возьмётся по правилам нового движка
+        </DropdownMenuLabel>
+        {engines.isPending ? <DropdownMenuItem disabled>загружаю движки…</DropdownMenuItem> : null}
+        {engines.isError ? <DropdownMenuItem disabled>не удалось получить движки</DropdownMenuItem> : null}
+        {engines.isSuccess && options.length === 0 ? (
+          <DropdownMenuItem disabled>других установленных движков нет</DropdownMenuItem>
+        ) : null}
+        {options.map((e) => {
+          const until = hitUntil(e.name);
+          return (
+            <DropdownMenuItem key={e.name} disabled={until !== null} onSelect={() => void move(e.name)}>
+              {e.name}
+              {until ? (
+                <DropdownMenuShortcut className="tracking-normal">лимит до {until.slice(11, 16)}</DropdownMenuShortcut>
+              ) : e.version ? (
+                <DropdownMenuShortcut className="tracking-normal">{e.version}</DropdownMenuShortcut>
+              ) : null}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Строка остальных видов: сведения, одно основное действие и меню «⋯». */
+function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) {
+  const { busy, error, setError, run } = useRun();
+  const [open, setOpen] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const panel = useTaskPanelState();
+  const pid = item.project_id;
+  const id = item.task_id;
+
+  const doMerge = async (rating: MergeRating): Promise<boolean> => {
+    if (!id) return false;
+    // не влито (ветка вернулась исполнителю) — итог уже показан уведомлением, окно больше не нужно
+    let merged = false;
+    const ok = await run(async () => {
+      merged = (await mergeAndRate(pid, id, rating)).result === "merged";
+    });
+    if (ok) setMerging(false);
+    return ok && merged;
+  };
+
+  const doReturn = async (body: ReturnTask) => {
+    if (!id) return;
+    const ok = await run(async () => {
+      await returnTask(pid, id, body);
+      clearDrafts(pid, id);
+      notifyOk("Возвращена исполнителю", id);
+    });
+    if (ok) setReturning(false);
+  };
+
+  const link = (to: string, label: string, state?: unknown): ReactNode => (
+    <Button asChild variant="outline" size="sm" className={BTN}>
+      <Link to={to} state={state}>
+        {label}
+      </Link>
+    </Button>
+  );
+  // синяя — только у верхнего пункта блока
+  const btn = (label: string, onClick: () => unknown, primary = false): ReactNode => (
+    <Button
+      size="sm"
+      className={BTN}
+      variant={primary && first ? "default" : "outline"}
+      disabled={busy}
+      aria-busy={busy || undefined}
+      onClick={() => void onClick()}
+    >
+      {label}
+    </Button>
+  );
+
+  let actions: ReactNode = null;
+  let more: ReactNode = null;
+  const isPrReady = item.kind === "unmerged" && item.text === "PR готов к слиянию";
+  switch (item.kind) {
+    case "unmerged":
+      if (id) {
+        actions = (
+          <>
+            {btn(isPrReady ? "Влить" : "Принять", () => setMerging(true), true)}
+            {btn("Вернуть", () => setReturning(true))}
+          </>
+        );
+        more = <MenuLink to={taskUrl(pid, id)} label="Изменения" state={panel(taskUrl(pid, id))} />;
+      }
+      break;
+    case "engine_limit":
+      actions = (
+        <>
+          {id ? <EngineSwitch pid={pid} id={id} limited={item.engine ?? limitedEngine(item.text)} primary={first} /> : null}
+          {link("/limits", "К лимитам")}
+        </>
+      );
+      break;
+    case "automation_off":
+      actions = link(projectUrl(pid), "К проекту");
+      break;
+    case "run_silent": {
+      // без имени исполнителя «Остановить» не показываем: пустое имя остановило бы всех исполнителей проекта
+      const who = item.who;
+      actions = (
+        <>
+          {id ? link(taskUrl(pid, id), "Запуски", panel(taskUrl(pid, id))) : link(`/p/${pid}/agents`, "Запуски")}
+          {who
+            ? btn(
+                "Остановить",
+                () =>
+                  run(async () => {
+                    await stopRunners(pid, who);
+                    notifyOk(`${who} остановлен`, id ?? undefined);
+                  }),
+                true,
+              )
+            : null}
+        </>
+      );
+      break;
+    }
+    case "cost_drift":
+      actions = link("/usage", "К расходу");
+      break;
+    case "backup_failed":
+      actions = link("/backup", "К копиям");
+      break;
+    case "budget_stop":
+      actions = link(`/p/${pid}/agents`, "К запуску");
+      break;
+    case "plan_ready":
+    case "plan_failed":
+      actions = link(item.plan_id !== undefined ? `/p/${pid}/plans/${item.plan_id}` : `/p/${pid}/plans`, "Открыть план");
+      break;
+    case "kb_question":
+      actions = link(`/p/${pid}/kb/questions#q-${item.question_id ?? ""}`, "Ответить");
+      break;
+    case "idea_waiting": {
+      const l = item.idea_links;
+      actions = link(
+        l?.orchestra != null ? orchestraUrl(pid, l.orchestra) : l?.chat != null ? chatUrl(pid, l.chat) : projectUrl(pid),
+        "Ответить",
+      );
+      break;
+    }
+    default:
+      actions = id ? link(taskUrl(pid, id), "Открыть", panel(taskUrl(pid, id))) : link(projectUrl(pid), "Открыть");
+      break;
+  }
+
+  const parts = splitNumbered(item.text);
+  const long = item.text.length > 110 || parts.length > 0;
+
+  return (
+    <li
+      data-kind={item.kind}
+      className="flex w-full min-w-0 flex-col gap-2 border-b border-border px-3 py-3 text-ui last:border-b-0 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-1 sm:py-2"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:contents">
+        <Badge variant={item.kind === "plan_ready" || item.kind === "kb_question" ? "default" : "secondary"} className="shrink-0">
+          {isPrReady ? "PR готов" : ATTENTION_KIND_LABEL[item.kind]}
+        </Badge>
+        {pid > 0 && item.project_name ? (
+          <Link to={projectUrl(pid)} className="min-w-0 truncate text-xs text-muted-foreground sm:shrink-0">
+            {item.project_name}
+          </Link>
+        ) : null}
+      </div>
+      {id ? (
+        <Link
+          to={taskUrl(pid, id)}
+          state={panel(taskUrl(pid, id))}
+          data-panel-task
+          className="flex max-w-full min-w-0 items-baseline gap-1.5 overflow-hidden no-underline"
+        >
+          <TaskId id={id} />
+          {item.title ? <span className="truncate text-foreground">{item.title}</span> : null}
+        </Link>
+      ) : null}
+      <div className="w-full min-w-0 text-muted-foreground sm:w-auto sm:flex-1 sm:basis-48">
+        {open ? <RichText text={item.text} /> : <p className="m-0 line-clamp-2 break-words">{item.text}</p>}
+        {long ? (
+          <button
+            type="button"
+            className="min-h-11 cursor-pointer border-0 bg-transparent p-0 text-xs text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:h-8 sm:min-h-8"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Свернуть" : "Показать полностью"}
+          </button>
+        ) : null}
+        {item.kind === "run_silent" && item.last_output ? (
+          <p data-last-output className="m-0 text-xs">
+            последний вывод {ago(item.last_output)}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:contents">
+        {item.who ? <PersonBadge name={item.who} /> : null}
+        <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{ago(item.time)}</span>
+      </div>
+      <span className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0 sm:flex-nowrap sm:gap-1.5">
+        {actions}
+        {more ? <MoreMenu busy={busy}>{more}</MoreMenu> : null}
+      </span>
+      {id && item.kind === "unmerged" ? (
+        <MergeDialog
+          open={merging}
+          text={isPrReady ? `Влить PR задачи ${id}?` : `Влить ветку задачи ${id}?`}
+          busy={busy}
+          error={error}
+          onConfirm={doMerge}
+          onClose={() => {
+            setError(null);
+            setMerging(false);
+          }}
+        />
+      ) : null}
+      {id && item.kind === "unmerged" ? (
+        <ReturnDialog
+          open={returning}
+          pid={pid}
+          id={id}
+          busy={busy}
+          error={error}
+          onConfirm={(body) => void doReturn(body)}
+          onClose={() => {
+            setError(null);
+            setReturning(false);
+          }}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+function ItemView({ item, first }: { item: AttentionItem; first: boolean }) {
+  if (item.task_id && (item.kind === "question" || item.kind === "hold")) return <DecideCard item={item} first={first} />;
+  if (item.task_id && item.kind === "stalled") return <StalledCard item={item} first={first} />;
+  if (item.kind === "mcp_request" && item.mcp_request_id !== undefined) return <McpRequestCard item={item} first={first} />;
+  return <AttentionRow item={item} first={first} />;
+}
+
+const itemKey = (it: AttentionItem, i: number) =>
+  `${it.kind}:${it.project_id}:${it.task_id ?? ""}:${it.plan_id ?? ""}:${it.question_id ?? ""}:${it.mcp_request_id ?? ""}:${i}`;
+
+/** Один блок: заголовок с числом, первые LIMIT пунктов и «Показать все». Пустой блок не показывается. */
+function Block({ block, items, all, onAll }: { block: AttentionBlock; items: AttentionItem[]; all: boolean; onAll: () => void }) {
+  if (items.length === 0) return null;
+  const shown = all ? items : items.slice(0, LIMIT);
+  const titleId = `attention-${block}-title`;
+  return (
+    <section aria-labelledby={titleId} data-block={block} className="flex w-full min-w-0 flex-col gap-2">
+      <h2 id={titleId} className="m-0 flex items-center gap-2 text-sm font-semibold">
+        {BLOCK_TITLE[block]}
+        <span className="text-xs font-normal text-muted-foreground">{items.length}</span>
+      </h2>
+      <ul className="m-0 w-full min-w-0 list-none rounded-md border border-border p-0">
+        {shown.map((it, i) => (
+          <ItemView first={i === 0} key={itemKey(it, i)} item={it} />
+        ))}
+      </ul>
+      {!all && items.length > LIMIT ? (
+        <Button variant="ghost" size="sm" className={`${BTN} self-start`} onClick={onAll}>
+          Показать все ({items.length})
+        </Button>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * «Ждёт меня»: блоки «Решить», «Принять», «Сбои». Пустые блоки не показываются;
+ * когда всё пусто — одна строка `empty` (её даёт страница: там же видно, что делается сейчас).
+ */
+export function AttentionList({ empty }: { empty?: ReactNode }) {
+  const [all, setAll] = useState(readAll);
+  const q = useQuery({ queryKey: qk.attention(), queryFn: () => getAttention() });
+
+  function showAll() {
+    try {
+      sessionStorage.setItem(STORE_KEY, "1");
+    } catch {
+      /* память вкладки недоступна — выбор живёт до перезагрузки */
+    }
+    setAll(true);
+  }
+
+  if (q.isPending) return <LoadingState text="загружаю…" rows={2} />;
+  if (q.isError) return <ErrorState error={q.error} title="Не удалось загрузить «Ждёт меня»" onRetry={() => void q.refetch()} />;
+  const items = q.data.items;
+  if (items.length === 0) return <>{empty ?? <p className="m-0 text-sm text-muted-foreground">Ничего не ждёт вас</p>}</>;
+  const blocks = splitBlocks(items);
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-6 overflow-x-hidden">
+      {(["decide", "accept", "fails"] as const).map((b) => (
+        <Block key={b} block={b} items={blocks[b]} all={all} onAll={showAll} />
+      ))}
+    </div>
+  );
+}

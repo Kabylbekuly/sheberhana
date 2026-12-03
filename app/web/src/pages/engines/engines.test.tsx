@@ -1,0 +1,263 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { FakeSocket, json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
+import { engineInfo, model } from "../../test/fixtures.ts";
+import { toast } from "sonner";
+
+vi.mock("sonner", async (orig) => ({ ...(await orig<typeof import("sonner")>()), toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+
+const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
+const SETTINGS = { window: 20, min_runs: 5, max_failure_share: 0.25, overrides: {} };
+
+beforeEach(() => {
+  localStorage.clear();
+  FakeSocket.reset();
+  vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.error).mockClear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function api(over: Record<string, unknown> = {}) {
+  return mockApi({
+    "GET /api/health": HEALTH,
+    "GET /api/engines": [engineInfo()],
+    "GET /api/models": [model(), model({ id: 2, model_id: "gpt-x", provider: "openai" })],
+    "GET /api/engines/reliability": { settings: SETTINGS, items: [] },
+    ...over,
+  });
+}
+
+const ping = (over: Record<string, unknown> = {}) => ({ name: "claude", ok: true, message: "ok", seconds: 3, ...over });
+
+test("установлен: версия и ссылка на каталог", async () => {
+  api();
+  renderAt("/engines");
+  expect(await screen.findByText("установлен")).toBeTruthy();
+  expect(screen.getByText("1.0.0")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Каталог моделей" }).getAttribute("href")).toBe("/models");
+});
+
+test("не установлен: причина, кнопка неактивна", async () => {
+  api({ "GET /api/engines": [engineInfo({ installed: false, version: undefined, message: "нет в PATH" })] });
+  renderAt("/engines");
+  expect(await screen.findByText("не установлен")).toBeTruthy();
+  expect(screen.getByText("нет в PATH")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Проверить подключение" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("открытие страницы не запускает проверку подключения", async () => {
+  const { calls } = api();
+  renderAt("/engines");
+  expect(await screen.findByRole("button", { name: "Проверить подключение" })).toBeTruthy();
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  expect(calls.filter((c) => c.url.includes("/ping"))).toHaveLength(0);
+});
+
+test("пустой список", async () => {
+  api({ "GET /api/engines": [] });
+  renderAt("/engines");
+  expect(await screen.findByText("у сервиса нет движков")).toBeTruthy();
+});
+
+test("проверка без модели и с выбранной; в списке только модели провайдера", async () => {
+  const { calls } = api({
+    "POST /api/engines/claude/ping": ping({
+      usage: { status: "ok", turns: 1, input: 100, output: 20, cache_read: 0, cache_write: 0, cost_usd: 0.01, model: "claude-sonnet-5-5" },
+    }),
+  });
+  renderAt("/engines");
+  const user = userEvent.setup();
+  const select = await screen.findByLabelText("Модель для claude");
+  await screen.findByRole("option", { name: "claude-sonnet-5-5" });
+  expect(screen.queryByRole("option", { name: "gpt-x" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Проверить подключение" }));
+  expect(await screen.findByText("отвечает")).toBeTruthy();
+  expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toMatch(/^claude отвечает · /);
+  await user.selectOptions(select, "claude-sonnet-5-5");
+  await user.click(screen.getByRole("button", { name: "Проверить подключение" }));
+  await vi.waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+  const posts = calls.filter((c) => c.method === "POST");
+  expect(posts[0]?.body).toEqual({});
+  expect(posts[1]?.body).toEqual({ model: "claude-sonnet-5-5" });
+});
+
+test("не отвечает: сообщение", async () => {
+  api({ "POST /api/engines/claude/ping": ping({ ok: false, message: "таймаут" }) });
+  renderAt("/engines");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
+  expect(await screen.findByText("не отвечает")).toBeTruthy();
+  expect(screen.getByText("таймаут")).toBeTruthy();
+  expect(vi.mocked(toast.error)).toHaveBeenCalledWith("claude не отвечает: таймаут");
+});
+
+test("кнопка занята, пока идёт проверка", async () => {
+  let release: (r: Response) => void = () => {};
+  api({ "POST /api/engines/claude/ping": () => new Promise<Response>((res) => (release = res)) });
+  renderAt("/engines");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
+  const btn = await screen.findByRole("button", { name: /Проверить подключение/ });
+  expect((btn as HTMLButtonElement).disabled).toBe(true);
+  release(json(ping()));
+  expect(await screen.findByText("отвечает")).toBeTruthy();
+});
+
+test("ошибка запроса проверки: уведомление об ошибке", async () => {
+  api({ "POST /api/engines/claude/ping": () => json({ error: "сбой" }, 500) });
+  renderAt("/engines");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
+  await vi.waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalled());
+  expect(vi.mocked(toast.error).mock.calls[0]?.[0]).toBe("claude: проверка не удалась");
+});
+
+// --- надёжность (SPR-52-WEB-ENGINE_RELIABILITY)
+
+const rel = (over: Record<string, unknown> = {}) => ({
+  engine: "claude",
+  model: "claude-fable-5-2",
+  runs: 20,
+  failures: 1,
+  share: 0.05,
+  streak: 12,
+  kinds: { quit: 1 },
+  unreliable: false,
+  source: "auto",
+  ...over,
+});
+
+const AGY = rel({
+  engine: "antigravity",
+  model: "gemini-4-neon-high",
+  runs: 10,
+  failures: 4,
+  share: 0.4,
+  streak: 0,
+  kinds: { start: 1, quit: 3 },
+  unreliable: true,
+  source: "auto",
+  last_failure: { time: "2026-12-02 05:10:00", kind: "quit", task_id: "SPR-52-X", text: "Next, I will…" },
+});
+const CODEX = rel({ engine: "codex", model: "", runs: 6, failures: 0, share: 0, streak: 6, kinds: {}, unreliable: true, source: "override" });
+const FEW = rel({ engine: "claude-api", model: "claude-opus-5-5", runs: 2, failures: 0, share: 0, streak: 2, kinds: {}, source: "too_few" });
+
+const relView = (items: unknown[], settings: Record<string, unknown> = SETTINGS) => ({ settings, items });
+
+function rowOf(text: string): HTMLElement {
+  const row = screen.getByText(text).closest("tr");
+  if (!row) throw new Error(`нет строки ${text}`);
+  return row;
+}
+
+test("надёжность: строки, доля, виды, серия и бейджи auto / override / too_few", async () => {
+  api({
+    "GET /api/engines/reliability": relView([rel(), AGY, CODEX, FEW], { ...SETTINGS, overrides: { "codex/": "unreliable" } }),
+  });
+  renderAt("/engines");
+  expect(await screen.findByRole("heading", { name: "Надёжность" })).toBeTruthy();
+  await screen.findByText("gemini-4-neon-high");
+  const agy = rowOf("gemini-4-neon-high");
+  expect(within(agy).getByText("4 (40%)")).toBeTruthy();
+  expect(within(agy).getByText("не запустился 1 · вышел, не закрыв 3")).toBeTruthy();
+  expect(within(agy).getByText("ненадёжный")).toBeTruthy();
+  expect(within(agy).queryByText("вручную")).toBeNull();
+  expect(within(agy).getByText(/последний: 2026-12-02 05:10:00 · SPR-52-X/)).toBeTruthy();
+  const ok = rowOf("claude-fable-5-2");
+  expect(within(ok).getByText("надёжный")).toBeTruthy();
+  expect(within(ok).getByText("12")).toBeTruthy();
+  expect(within(ok).getByText("вышел, не закрыв 1")).toBeTruthy();
+  const codex = rowOf("движок целиком");
+  expect(within(codex).getByText("ненадёжный")).toBeTruthy();
+  expect(within(codex).getByText("вручную")).toBeTruthy();
+  expect(within(codex).getByRole("button", { name: /Как считает сервис/ })).toBeTruthy();
+  const few = rowOf("claude-opus-5-5");
+  expect(within(few).getByText("мало данных")).toBeTruthy();
+  expect(within(few).getByText("—")).toBeTruthy();
+});
+
+test("надёжность: пустой список", async () => {
+  api();
+  renderAt("/engines");
+  expect(await screen.findByText("запусков исполнителей ещё не было")).toBeTruthy();
+});
+
+test("надёжность: ошибка загрузки видна", async () => {
+  api({ "GET /api/engines/reliability": () => json({ error: "internal", message: "база занята" }, 500) });
+  renderAt("/engines");
+  expect(await screen.findByText("база занята")).toBeTruthy();
+});
+
+test("пометка вручную шлёт PUT с ключом antigravity/gemini-4-neon-high", async () => {
+  const healthy = rel({ ...AGY, unreliable: false, source: "auto", failures: 0, share: 0, kinds: {} });
+  const { calls } = api({
+    "GET /api/engines/reliability": relView([healthy]),
+    "PUT /api/engines/reliability/settings": relView([{ ...healthy, unreliable: true, source: "override" }], {
+      ...SETTINGS,
+      overrides: { "antigravity/gemini-4-neon-high": "unreliable" },
+    }),
+  });
+  renderAt("/engines");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Пометить ненадёжным: antigravity / gemini-4-neon-high" }));
+  await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/reliability/settings")).toHaveLength(1));
+  expect(sent(calls, "PUT", "/api/engines/reliability/settings")[0]?.body).toEqual({
+    ...SETTINGS,
+    overrides: { "antigravity/gemini-4-neon-high": "unreliable" },
+  });
+  expect(await screen.findByText("вручную")).toBeTruthy();
+});
+
+test("снять пометку и «как считает сервис» меняют только свою пару", async () => {
+  const overrides = { "antigravity/gemini-4-neon-high": "unreliable", "codex/": "reliable" };
+  const { calls } = api({
+    "GET /api/engines/reliability": relView([{ ...AGY, source: "override" }], { ...SETTINGS, overrides }),
+    "PUT /api/engines/reliability/settings": relView([AGY]),
+  });
+  renderAt("/engines");
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Как считает сервис: antigravity / gemini-4-neon-high" }));
+  await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/reliability/settings")).toHaveLength(1));
+  expect(sent(calls, "PUT", "/api/engines/reliability/settings")[0]?.body).toEqual({ ...SETTINGS, overrides: { "codex/": "reliable" } });
+  await user.click(await screen.findByRole("button", { name: "Снять пометку: antigravity / gemini-4-neon-high" }));
+  await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/reliability/settings")).toHaveLength(2));
+  expect(sent(calls, "PUT", "/api/engines/reliability/settings")[1]?.body).toEqual({
+    ...SETTINGS,
+    overrides: { "antigravity/gemini-4-neon-high": "reliable" },
+  });
+});
+
+test("порог: «25» уходит долей 0.25, ошибка 400 — текст сервиса", async () => {
+  let status = 400;
+  const { calls } = api({
+    "GET /api/engines/reliability": relView([AGY], { ...SETTINGS, max_failure_share: 0.3 }),
+    "PUT /api/engines/reliability/settings": () =>
+      status === 400
+        ? json({ error: "bad_request", message: "window: число должно быть не меньше 5" }, 400)
+        : json(relView([AGY], { ...SETTINGS, window: 30 })),
+  });
+  renderAt("/engines");
+  const user = userEvent.setup();
+  const shareField = await screen.findByLabelText("Доля сбоев, %");
+  expect((shareField as HTMLInputElement).value).toBe("30");
+  await user.clear(shareField);
+  await user.type(shareField, "25");
+  const win = screen.getByLabelText("Окно, запусков");
+  await user.clear(win);
+  await user.type(win, "3");
+  await user.click(screen.getByRole("button", { name: "Сохранить порог" }));
+  expect(await screen.findByText("window: число должно быть не меньше 5")).toBeTruthy();
+  expect(sent(calls, "PUT", "/api/engines/reliability/settings")[0]?.body).toEqual({ ...SETTINGS, window: 3, max_failure_share: 0.25 });
+  status = 200;
+  await user.clear(win);
+  await user.type(win, "30");
+  await user.click(screen.getByRole("button", { name: "Сохранить порог" }));
+  await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/reliability/settings")).toHaveLength(2));
+  expect(sent(calls, "PUT", "/api/engines/reliability/settings")[1]?.body).toEqual({ ...SETTINGS, window: 30, max_failure_share: 0.25 });
+  await vi.waitFor(() => expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Порог сохранён", undefined));
+});

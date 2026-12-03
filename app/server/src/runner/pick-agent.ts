@@ -1,0 +1,318 @@
+import type { DatabaseSync } from "node:sqlite";
+import { COMPLEXITY_LABEL, engineProvider } from "@sheberhana/shared";
+import type { Agent, Complexity, ModelTier, Project } from "@sheberhana/shared";
+import { nowSecond } from "../core/time.ts";
+import { listActiveAgents, listModels } from "../db/agents.ts";
+import { getReliabilitySettings } from "../db/fallback.ts";
+import { listRoles } from "../db/roles.ts";
+import { engineReliability, isUnreliable } from "../routing/reliability.ts";
+import type { EngineAdapter } from "../engines/types.ts";
+
+// Выбор агента безымянным исполнителем перед задачей (настройка проекта agent_pick).
+// pickAgent — чистая функция; загрузка кандидатов и истории из базы — ниже, отдельно.
+
+/** Режим выбора: off — как раньше, role — агент роли на модели правил, rotate — модели по очереди. */
+export type AgentPick = NonNullable<Project["agent_pick"]>;
+/** Область задачи → ключ роли. */
+export type AreaRoles = NonNullable<Project["area_roles"]>;
+
+export const DEFAULT_AGENT_PICK: AgentPick = "off";
+/** Роль для области, которой нет в таблице проекта. */
+export const FALLBACK_AREA_ROLE = "backend";
+/** Таблица «область → роль» по умолчанию; прочие области — FALLBACK_AREA_ROLE. */
+export const DEFAULT_AREA_ROLES: Readonly<AreaRoles> = Object.freeze({
+  WEB: "frontend",
+  SERVER: "backend",
+  CORE: "backend",
+  BOARD: "backend",
+  SHARED: "backend",
+  ENGINES: "backend",
+  DOCS: "writer",
+});
+
+/** Ключ роли для области задачи: из таблицы проекта (нет таблицы — по умолчанию), иначе FALLBACK_AREA_ROLE. */
+export function areaRole(areaRoles: AreaRoles | undefined, area: string): string {
+  const map = areaRoles ?? DEFAULT_AREA_ROLES;
+  return Object.hasOwn(map, area) ? map[area]! : FALLBACK_AREA_ROLE;
+}
+
+/** За сколько дней считаются запуски агентов при чередовании. */
+export const PICK_WINDOW_DAYS = 30;
+/** Роль проверяющего по умолчанию. */
+export const REVIEW_ROLE = "devlead";
+
+const TIER_ORDER: ModelTier[] = ["cheap", "mid", "strong"];
+/** Уровень модели, нужный по сложности: лёгкая — cheap, обычная — mid, сложная — strong. */
+export const LEVEL_TIER: Record<Complexity, ModelTier> = { easy: "cheap", normal: "mid", hard: "strong" };
+
+/** Агент-кандидат со сведениями, которых нет в самом агенте. */
+export interface PickCandidate {
+  agent: Agent;
+  /** Ключ роли агента (roles.key); нет — агент без роли. */
+  role_key?: string;
+  /** Название роли — для строки журнала. */
+  role_title?: string;
+  /** Уровень модели агента по каталогу; нет — неизвестен и считается подходящим. */
+  tier?: ModelTier | null;
+  /** Название модели по каталогу — для строки журнала. */
+  model_name?: string;
+  /** Движок агента есть в сервисе и установлен (probe). */
+  installed: boolean;
+  /** У движка действующий лимит до этого момента («YYYY-MM-DD HH:MM:SS»); нет — лимита нет. */
+  limit_until?: string;
+  /** Пара движок+модель агента помечена «ненадёжный» (routing/reliability.ts); нет — надёжная. */
+  unreliable?: boolean;
+}
+
+export interface PickInput {
+  /** Для чего агент: работа над задачей или проверка. */
+  kind: "worker" | "reviewer";
+  task: { area: string; complexity?: Complexity | null; engine?: string; model?: string };
+  project: { agent_pick?: AgentPick; area_roles?: AreaRoles };
+  agents: PickCandidate[];
+  /**
+   * Модель по правилам сложности для безымянного исполнителя (chooseModel): движок, модель (нет — по умолчанию),
+   * уровень после повышения и исходная сложность задачи.
+   */
+  ruled: { engine: string; model?: string; level: Complexity; base: Complexity };
+  /** Запуски агентов за окно (той же роли запуска): агент и сложность задачи. */
+  history: { agent_id: number; complexity: Complexity }[];
+}
+
+export interface PickResult {
+  /** null — работать без агента, как раньше. */
+  agent: PickCandidate | null;
+  /** Причина одной строкой для журнала. */
+  reason: string;
+}
+
+const tierIndex = (t: ModelTier): number => TIER_ORDER.indexOf(t);
+
+/** Подпись агента для журнала — как в рейтинге: «Бэкенд-разработчик · Sonnet»; без роли — имя агента. */
+export function pickLabel(c: PickCandidate): string {
+  const model = c.model_name ?? c.agent.model ?? c.agent.engine;
+  return c.role_title ? `${c.role_title} · ${model}` : c.agent.name;
+}
+
+/** Строка журнала задачи о выборе. */
+export function pickLine(r: PickResult): string {
+  return r.agent ? `Агент: ${pickLabel(r.agent)} (${r.agent.agent.name}) — ${r.reason}` : `Агент: без агента — ${r.reason}`;
+}
+
+/** Агент для задачи по правилам режима; off — всегда без агента. */
+export function pickAgent(i: PickInput): PickResult {
+  const mode = i.project.agent_pick ?? "off";
+  if (mode === "off") return { agent: null, reason: "выбор агента выключен" };
+
+  // кандидаты по роли
+  let pool: PickCandidate[];
+  let who: string;
+  if (i.kind === "worker") {
+    const key = areaRole(i.project.area_roles, i.task.area);
+    pool = i.agents.filter((c) => c.role_key === key && c.agent.role === "worker");
+    who = `по роли ${key}`;
+    if (pool.length === 0) return { agent: null, reason: `у роли ${key} нет агентов-исполнителей` };
+  } else {
+    pool = i.agents.filter((c) => c.role_key === REVIEW_ROLE && c.agent.role === "reviewer");
+    who = `по роли ${REVIEW_ROLE}`;
+    if (pool.length === 0) {
+      pool = i.agents.filter((c) => c.agent.role === "reviewer");
+      who = `проверяющий (агентов роли ${REVIEW_ROLE} нет)`;
+    }
+    if (pool.length === 0) return { agent: null, reason: "нет агентов-проверяющих" };
+  }
+  const installedPool = pool.filter((c) => c.installed);
+  const skipped = pool.filter((c) => !c.installed).map((c) => `${c.agent.name} (${c.agent.engine})`);
+  const limitedPool = installedPool.filter((c) => c.limit_until);
+  const usable = installedPool.filter((c) => !c.limit_until);
+  const limitedEngines = [...new Map(limitedPool.map((c) => [c.agent.engine, c.limit_until!])).entries()];
+  const skipNote =
+    (skipped.length > 0 ? `; движок не установлен — пропущены: ${skipped.join(", ")}` : "") +
+    limitedEngines.map(([e, until]) => `; ${e} — лимит до ${until.slice(0, 16)}, пропущен`).join("");
+  if (usable.length === 0) {
+    const why = installedPool.length === 0 ? "движок ни одного агента не установлен" : "у движков всех агентов действует лимит";
+    return { agent: null, reason: `${who}: ${why}${skipNote}` };
+  }
+
+  const level = i.task.complexity ?? "normal";
+  const runs = new Map<number, number>();
+  for (const h of i.history) {
+    if (h.complexity === level) runs.set(h.agent_id, (runs.get(h.agent_id) ?? 0) + 1);
+  }
+  // меньше всего запусков по задачам этой сложности, при равенстве — меньший id
+  const fewest = (list: PickCandidate[]): PickCandidate =>
+    [...list].sort((a, b) => (runs.get(a.agent.id) ?? 0) - (runs.get(b.agent.id) ?? 0) || a.agent.id - b.agent.id)[0]!;
+  /** Выбор из подходящих; сложная задача — ненадёжные пары пропускаются, пока среди подходящих есть надёжные. */
+  const pick = (list: PickCandidate[], reason: string): PickResult => {
+    const bad = level === "hard" ? list.filter((c) => c.unreliable) : [];
+    if (bad.length === 0) return { agent: fewest(list), reason };
+    const good = list.filter((c) => !c.unreliable);
+    if (good.length === 0) return { agent: fewest(list), reason: `${reason}; надёжных нет — взят ненадёжный` };
+    const names = bad.map((c) => `${c.agent.name} (${[c.agent.engine, c.agent.model].filter(Boolean).join(" ")})`);
+    return { agent: fewest(good), reason: `${reason}; ненадёжные для сложной задачи пропущены: ${names.join(", ")}` };
+  };
+
+  const need = LEVEL_TIER[i.ruled.level];
+  /**
+   * Модели не дешевле нужного уровня. Без известного уровня — подходят для cheap и mid;
+   * для strong — только если известных подходящих нет (с пометкой). Повышение — самый дешёвый известный уровень.
+   */
+  const byTier = (list: PickCandidate[]): { fit: PickCandidate[]; note: string; raised: string } => {
+    const known = list.filter((c) => c.tier && tierIndex(c.tier) >= tierIndex(need));
+    const unknown = list.filter((c) => !c.tier);
+    let fit = known;
+    let note = "";
+    if (need !== "strong") fit = [...known, ...unknown];
+    else if (known.length === 0 && unknown.length > 0) {
+      fit = unknown;
+      note = `; уровень модели неизвестен, других на уровне ${need} нет`;
+    }
+    let raised = "";
+    if (i.ruled.level !== i.ruled.base) {
+      if (known.length > 0) {
+        const lowest = Math.min(...known.map((c) => tierIndex(c.tier!)));
+        fit = known.filter((c) => tierIndex(c.tier!) === lowest);
+      }
+      raised = `, повышено до «${COMPLEXITY_LABEL[i.ruled.level]}»`;
+    }
+    return { fit, note, raised };
+  };
+
+  // явная модель или движок задачи главнее режима
+  if (i.task.model || i.task.engine) {
+    const fit = usable.filter(
+      (c) => (!i.task.engine || c.agent.engine === i.task.engine) && (!i.task.model || c.agent.model === i.task.model),
+    );
+    if (i.task.model) {
+      const what = `модель задачи ${i.task.model}`;
+      if (fit.length === 0) return { agent: null, reason: `${what}: у агентов роли такой нет${skipNote}` };
+      return pick(fit, `${who}, ${what}${skipNote}`);
+    }
+    const what = `движок задачи ${i.task.engine}`;
+    if (fit.length === 0) return { agent: null, reason: `${what}: у агентов роли такой нет${skipNote}` };
+    // движок без модели: уровень по сложности, как в rotate
+    const sel = byTier(fit);
+    if (sel.fit.length > 0) {
+      return pick(sel.fit, `${who}, ${what}, уровень ${need}${sel.raised}${sel.note}${skipNote}`);
+    }
+    // подходящих нет — самый сильный из доступных на движке
+    const top = Math.max(...fit.map((c) => (c.tier ? tierIndex(c.tier) : -1)));
+    const best = fit.filter((c) => (c.tier ? tierIndex(c.tier) : -1) === top);
+    return pick(best, `${who}, ${what}: на ${i.task.engine} нет модели уровня ${need}, взят ${TIER_ORDER[top]}${skipNote}`);
+  }
+
+  if (mode === "role") {
+    if (!i.ruled.model) {
+      return { agent: null, reason: `${who}: правила сложности не задали модель (${i.ruled.engine} по умолчанию)${skipNote}` };
+    }
+    const fit = usable.filter((c) => c.agent.engine === i.ruled.engine && c.agent.model === i.ruled.model);
+    if (fit.length === 0) return { agent: null, reason: `${who}: агента на модели ${i.ruled.model} нет${skipNote}` };
+    return pick(fit, `${who}, модель по правилам сложности${skipNote}`);
+  }
+
+  // rotate: модели не дешевле нужного уровня (без уровня — только для cheap и mid, для strong — если других нет)
+  const { fit, note, raised } = byTier(usable);
+  if (fit.length === 0) return { agent: null, reason: `${who}: нет агентов с моделью уровня ${need} и выше${skipNote}` };
+  return pick(fit, `${who}, чередование моделей${raised}${note}${skipNote}`);
+}
+
+// --- загрузка из базы
+
+/** Кандидаты: все агенты с ролью и моделью по каталогу; установлен ли движок — через `installed`. */
+export function pickCandidates(
+  db: DatabaseSync,
+  installed: (engine: string) => boolean,
+  limitUntil: (engine: string) => string | undefined = () => undefined,
+): PickCandidate[] {
+  const roles = new Map(listRoles(db).map((r) => [r.id, r]));
+  const models = listModels(db);
+  const reliability = engineReliability(db, getReliabilitySettings(db));
+  return listActiveAgents(db).map((agent) => {
+    const role = agent.role_id !== undefined ? roles.get(agent.role_id) : undefined;
+    // модель каталога: того же движка (или поставщика), иначе любая с этим id — как подписи рейтинга
+    const same = models.filter((m) => m.model_id === agent.model);
+    const model = agent.model
+      ? (same.find((m) => m.engine === agent.engine || m.provider === engineProvider(agent.engine)) ?? same[0])
+      : undefined;
+    const c: PickCandidate = { agent, installed: installed(agent.engine) };
+    const until = limitUntil(agent.engine);
+    if (until) c.limit_until = until;
+    // только true: у надёжных поля нет, как у прочих необязательных сведений
+    if (isUnreliable(reliability, agent.engine, agent.model)) c.unreliable = true;
+    if (role) {
+      c.role_key = role.key;
+      c.role_title = role.title;
+    }
+    if (model) {
+      c.tier = model.tier ?? null;
+      if (model.name) c.model_name = model.name;
+    }
+    return c;
+  });
+}
+
+/** Запуски агентов роли запуска `role` за PICK_WINDOW_DAYS дней (по всем проектам), со сложностью задачи. */
+export function pickHistory(db: DatabaseSync, role: "worker" | "reviewer", now = new Date()): PickInput["history"] {
+  const since = nowSecond(new Date(now.getTime() - PICK_WINDOW_DAYS * 86_400_000));
+  return db
+    .prepare(
+      `SELECT r.agent_id AS agent_id, COALESCE(t.complexity, 'normal') AS complexity
+         FROM runs r JOIN tasks t ON t.project_id = r.project_id AND t.id = r.task_id
+        WHERE r.agent_id IS NOT NULL AND r.role = ? AND r.started >= ?`,
+    )
+    .all(role, since) as PickInput["history"];
+}
+
+/**
+ * Установлен ли движок: есть в сервисе и probe не сказал «нет» (без probe — установлен).
+ * Ответ probe запоминается в `cache` — на время жизни исполнителя.
+ */
+export async function engineInstalled(
+  engines: Record<string, EngineAdapter>,
+  engine: string,
+  cache: Map<string, boolean>,
+): Promise<boolean> {
+  const known = cache.get(engine);
+  if (known !== undefined) return known;
+  const adapter = Object.hasOwn(engines, engine) ? engines[engine] : undefined;
+  let ok = adapter !== undefined;
+  if (adapter?.probe) {
+    try {
+      ok = (await adapter.probe()).installed;
+    } catch {
+      ok = false;
+    }
+  }
+  cache.set(engine, ok);
+  return ok;
+}
+
+// --- повтор на другом движке
+
+/** Заметка журнала о повторе: по её началу видно, что повтор уже был. */
+export const RETRY_NOTE_PREFIX = "повтор на ";
+
+/**
+ * Движки-кандидаты для повтора: сначала движки агентов-исполнителей (в порядке id), затем остальные движки сервиса;
+ * без повторов, без движка `current` и только те, что есть в сервисе.
+ */
+export function retryEngineOrder(current: string, engines: string[], candidates: PickCandidate[]): string[] {
+  const fromAgents = candidates
+    .filter((c) => c.agent.role === "worker")
+    .sort((a, b) => a.agent.id - b.agent.id)
+    .map((c) => c.agent.engine);
+  return [...new Set([...fromAgents, ...engines])].filter((e) => e !== current && engines.includes(e));
+}
+
+/** Есть ли модель `modelId` у движка `engine` в каталоге моделей (по движку или по поставщику движка). */
+export function engineHasModel(models: { model_id: string; engine?: string; provider: string }[], engine: string, modelId: string): boolean {
+  return models.some((m) => m.model_id === modelId && (m.engine === engine || m.provider === engineProvider(engine)));
+}
+
+/** Первый движок из порядка, который `usable` признал годным (установлен, без лимита, отвечает на ping); нет — null. */
+export async function firstUsableEngine(order: string[], usable: (engine: string) => Promise<boolean>): Promise<string | null> {
+  for (const e of order) {
+    if (await usable(e)) return e;
+  }
+  return null;
+}

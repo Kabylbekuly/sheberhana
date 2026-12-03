@@ -1,0 +1,84 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { EmptyState, LoadingState } from "@/components/app";
+import { getMe, qk } from "../../api.ts";
+import { redeemLoginLink } from "../../api/me.ts";
+import { BareScreen } from "../../auth/screens.tsx";
+
+/** Текст ошибки ссылки: код одноразовый и живёт 10 минут. */
+export const LINK_FAILED = "Ссылка устарела или уже использована — напишите боту /login, он пришлёт новую.";
+
+// Код одноразовый: повторный запрос (второй рендер в StrictMode, возврат на страницу) не должен его тратить.
+const redeemed = new Map<string, Promise<boolean>>();
+
+function redeemOnce(code: string): Promise<boolean> {
+  let p = redeemed.get(code);
+  if (!p) {
+    p = redeemLoginLink(code).catch(() => false);
+    redeemed.set(code, p);
+  }
+  return p;
+}
+
+/** Для тестов: забыть открытые ссылки. */
+export function resetRedeemedLinks(): void {
+  redeemed.clear();
+}
+
+/**
+ * `/login/:code` — вход по ссылке из Telegram (бот на `/login` в личке). Обычно ссылку обрабатывает сам сервис
+ * (ставит куку и ведёт на главную); сюда сайт попадает, если ссылка открыта внутри уже открытого сайта.
+ * Код принят и сервис узнал человека — на «Ждёт меня»; нет — понятный текст, что делать.
+ */
+export function LoginPage() {
+  const { code = "" } = useParams();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [state, setState] = useState<"pending" | "failed">("pending");
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const ok = code !== "" && (await redeemOnce(code));
+      let signed = false;
+      if (ok) {
+        try {
+          // кто вошёл — заново: прежний ответ (401 или другой человек) больше не верен
+          client.removeQueries();
+          await client.fetchQuery({ queryKey: qk.me(), queryFn: getMe, staleTime: 0 });
+          signed = true;
+        } catch {
+          signed = false;
+        }
+      }
+      if (!alive) return;
+      if (signed) navigate("/", { replace: true });
+      else setState("failed");
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [code, client, navigate]);
+
+  return (
+    <BareScreen title="Вход">
+      {state === "pending" ? (
+        <LoadingState text="вхожу по ссылке…" />
+      ) : (
+        <EmptyState
+          title="Не удалось войти"
+          description={LINK_FAILED}
+          action={
+            <Button asChild variant="outline">
+              <Link to="/" className="text-foreground! no-underline">
+                На главную
+              </Link>
+            </Button>
+          }
+        />
+      )}
+    </BareScreen>
+  );
+}

@@ -1,0 +1,338 @@
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { NOTIFICATION_KINDS, NOTIFICATION_KIND_LABEL } from "@sheberhana/shared";
+import type { NotificationKind, NotificationRules, NotificationSettings, Project } from "@sheberhana/shared";
+import { getNotificationSettings, listProjects, putNotificationSettings, qk } from "../../api.ts";
+import {
+  CheckboxField,
+  ErrorState,
+  InlineError,
+  LoadingState,
+  Page,
+  PageHeader,
+  SwitchField,
+  TextField,
+  notifyInfo,
+  notifyOk,
+} from "@/components/app";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Spinner } from "@/components/ui/spinner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TELEGRAM_BLOCK_ID, TelegramBlock, goToTelegramBlock } from "./telegram.tsx";
+import { PERMISSION_LABEL, openUrl, showBrowserNotification, useBrowserPermission } from "./browser.ts";
+import { PhoneBlock } from "../../pwa/PhoneBlock.tsx";
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+interface Draft {
+  rules: NotificationRules;
+  quiet: boolean;
+  from: string;
+  to: string;
+  /** Пусто — все проекты. */
+  projects: number[];
+}
+
+type Errors = Partial<Record<"from" | "to", string>>;
+
+function toDraft(s: NotificationSettings): Draft {
+  return {
+    rules: structuredClone(s.rules),
+    quiet: s.quiet_hours !== null,
+    from: s.quiet_hours?.from ?? "23:00",
+    to: s.quiet_hours?.to ?? "08:00",
+    projects: [...s.projects],
+  };
+}
+
+function Permission() {
+  const { permission, request } = useBrowserPermission();
+  const navigate = useNavigate();
+  return (
+    <Card role="region" aria-label="Уведомления браузера" className="max-w-3xl">
+      <CardHeader>
+        <CardTitle>Уведомления браузера</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <p className="m-0 text-muted-foreground">
+          Приходят, только когда вкладка SHEBERHANA свёрнута или скрыта, и только для событий с отмеченным столбцом «Браузер».
+        </p>
+        <p className="m-0" data-slot="browser-permission" data-permission={permission}>
+          Сейчас в этом браузере: <strong>{PERMISSION_LABEL[permission]}</strong>
+          {permission === "denied" ? " — разрешить можно в настройках сайта в браузере." : null}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {permission === "default" ? (
+            <Button type="button" onClick={() => void request()}>
+              Разрешить уведомления браузера
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={permission !== "granted"}
+            onClick={() => {
+              const shown = showBrowserNotification(
+                { kind: "ready_to_accept", title: "SHEBERHANA: проверка уведомлений", text: "Так будет выглядеть уведомление", url: "/notifications/all" },
+                (url) => openUrl(url, (to) => void navigate(to)),
+              );
+              if (shown) notifyInfo("Тестовое уведомление отправлено");
+            }}
+          >
+            Проверить
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function RulesTable({
+  rules,
+  disabled,
+  telegramReady,
+  onChange,
+}: {
+  rules: NotificationRules;
+  disabled: boolean;
+  /** Чат Telegram привязан: без него столбец недоступен. */
+  telegramReady: boolean;
+  onChange: (kind: NotificationKind, channel: "browser" | "telegram", on: boolean) => void;
+}) {
+  return (
+    <Card role="region" aria-label="Куда слать" className="max-w-3xl">
+      <CardHeader>
+        <CardTitle>Куда слать</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Table aria-label="Виды событий и каналы">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Событие</TableHead>
+              <TableHead>В приложении</TableHead>
+              <TableHead>Браузер</TableHead>
+              <TableHead>
+                Telegram
+                {telegramReady ? null : (
+                  <span className="block text-xs font-normal text-muted-foreground" data-slot="telegram-hint">
+                    чат не привязан —{" "}
+                    <a
+                      href={`#${TELEGRAM_BLOCK_ID}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        goToTelegramBlock();
+                      }}
+                    >
+                      подключить
+                    </a>
+                  </span>
+                )}
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {NOTIFICATION_KINDS.map((kind) => {
+              const label = NOTIFICATION_KIND_LABEL[kind];
+              return (
+                <TableRow key={kind}>
+                  <TableCell>{label}</TableCell>
+                  <TableCell>
+                    <Checkbox checked disabled aria-label={`${label}: в приложении (всегда)`} />
+                  </TableCell>
+                  <TableCell>
+                    <Checkbox
+                      checked={rules[kind].browser}
+                      disabled={disabled}
+                      aria-label={`${label}: браузер`}
+                      onCheckedChange={(v) => onChange(kind, "browser", v === true)}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Checkbox
+                      checked={rules[kind].telegram}
+                      disabled={disabled || !telegramReady}
+                      aria-label={`${label}: Telegram`}
+                      onCheckedChange={(v) => onChange(kind, "telegram", v === true)}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+        <p className="m-0 mt-2 text-xs text-muted-foreground">
+          Лента в приложении получает все события.
+          {telegramReady
+            ? " В Telegram уходят события с отмеченным столбцом."
+            : " Столбец «Telegram» откроется, когда в блоке «Telegram» выше будет привязан чат."}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** `projects`: `undefined` — грузится, `null` — не загрузился. */
+function Form({
+  initial,
+  projects,
+  telegramReady,
+}: {
+  initial: NotificationSettings;
+  projects: Project[] | undefined | null;
+  telegramReady: boolean;
+}) {
+  const client = useQueryClient();
+  const [draft, setDraft] = useState<Draft>(() => toDraft(initial));
+  const [errors, setErrors] = useState<Errors>({});
+
+  const save = useMutation({
+    mutationFn: putNotificationSettings,
+    onSuccess: (saved) => {
+      client.setQueryData(qk.notificationSettings(), saved);
+      setDraft(toDraft(saved));
+      notifyOk("Сохранено");
+    },
+  });
+  const busy = save.isPending;
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const errs: Errors = {};
+    if (draft.quiet) {
+      if (!TIME.test(draft.from.trim())) errs.from = "Время в виде ЧЧ:ММ";
+      if (!TIME.test(draft.to.trim())) errs.to = "Время в виде ЧЧ:ММ";
+    }
+    setErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+    save.mutate({
+      rules: draft.rules,
+      quiet_hours: draft.quiet ? { from: draft.from.trim(), to: draft.to.trim() } : null,
+      projects: draft.projects,
+    });
+  }
+
+  const toggleProject = (id: number, on: boolean) =>
+    setDraft((d) => ({ ...d, projects: on ? [...d.projects, id].sort((a, b) => a - b) : d.projects.filter((p) => p !== id) }));
+
+  return (
+    <form className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
+      <RulesTable
+        rules={draft.rules}
+        disabled={busy}
+        telegramReady={telegramReady}
+        onChange={(kind, channel, on) =>
+          setDraft((d) => ({ ...d, rules: { ...d.rules, [kind]: { ...d.rules[kind], [channel]: on } } }))
+        }
+      />
+      <Card role="region" aria-label="Тихие часы" className="max-w-3xl">
+        <CardHeader>
+          <CardTitle>Тихие часы</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <SwitchField
+            label="Молчать в тихие часы"
+            hint="Браузер и Telegram молчат; лента в приложении пополняется как обычно. Можно через полночь: 23:00–08:00."
+            checked={draft.quiet}
+            disabled={busy}
+            onCheckedChange={(quiet) => setDraft((d) => ({ ...d, quiet }))}
+          />
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-[repeat(2,160px)]">
+            <TextField
+              label="С"
+              placeholder="ЧЧ:ММ"
+              value={draft.from}
+              error={errors.from}
+              disabled={busy || !draft.quiet}
+              onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))}
+            />
+            <TextField
+              label="До"
+              placeholder="ЧЧ:ММ"
+              value={draft.to}
+              error={errors.to}
+              disabled={busy || !draft.quiet}
+              onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))}
+            />
+          </div>
+        </CardContent>
+      </Card>
+      <Card role="region" aria-label="Проекты" className="max-w-3xl">
+        <CardHeader>
+          <CardTitle>Проекты</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          <p className="m-0 text-muted-foreground">
+            {draft.projects.length === 0
+              ? "Уведомления приходят по всем проектам. Отметьте проекты, чтобы получать только по ним."
+              : "Уведомления приходят только по отмеченным проектам."}
+          </p>
+          {projects === null ? (
+            <p className="m-0 text-destructive">Не удалось загрузить список проектов.</p>
+          ) : projects === undefined ? (
+            <LoadingState rows={2} />
+          ) : projects.length === 0 ? (
+            <p className="m-0 text-muted-foreground">Проектов пока нет.</p>
+          ) : (
+            projects.map((p) => (
+              <CheckboxField
+                key={p.id}
+                label={p.name}
+                checked={draft.projects.includes(p.id)}
+                disabled={busy}
+                onCheckedChange={(on) => toggleProject(p.id, on)}
+              />
+            ))
+          )}
+          {draft.projects.length > 0 ? (
+            <div>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setDraft((d) => ({ ...d, projects: [] }))}>
+                Все проекты
+              </Button>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+      <InlineError error={save.error} />
+      <div>
+        <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
+          {busy ? <Spinner aria-hidden="true" /> : null}
+          Сохранить
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function NotificationSettingsPage() {
+  const settings = useQuery({ queryKey: qk.notificationSettings(), queryFn: getNotificationSettings });
+  const projects = useQuery({ queryKey: qk.projects(), queryFn: () => listProjects() });
+
+  return (
+    <Page header={<PageHeader />}>
+      <p className="m-0 max-w-3xl text-muted-foreground">
+        Какие события куда слать и когда молчать. Все уведомления — в колокольчике в шапке и на странице{" "}
+        <Link to="/notifications/all">«Все уведомления»</Link>.
+      </p>
+      <Permission />
+      {settings.data ? (
+        // данные уже есть — сбой фонового опроса (ждём привязку Telegram) форму не прячет
+        <>
+          <PhoneBlock />
+          <TelegramBlock />
+          <Form
+            initial={settings.data}
+            projects={projects.isError ? null : projects.data}
+            telegramReady={settings.data.telegram?.paired === true}
+          />
+        </>
+      ) : settings.error ? (
+        <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />
+      ) : (
+        <LoadingState />
+      )}
+    </Page>
+  );
+}

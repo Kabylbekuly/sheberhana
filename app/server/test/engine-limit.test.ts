@@ -1,0 +1,65 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { detectEngineLimit } from "../src/engines/limit.ts";
+
+const now = new Date(2026, 10, 25, 10, 0, 0); // 2026-11-25 10:00, среда
+const at = (y: number, m: number, d: number, h: number, mi = 0) => new Date(y, m - 1, d, h, mi, 0);
+const until = (text: string) => detectEngineLimit("claude", text, now)?.until;
+
+test("unix-время после |", () => {
+  const r = detectEngineLimit("claude", "Claude AI usage limit reached|1764079200", now);
+  assert.deepEqual(r?.until, new Date(1764079200 * 1000));
+});
+
+test("часы: сегодня и завтра", () => {
+  assert.deepEqual(until("5-hour limit reached ∙ resets 3pm"), at(2026, 11, 25, 15));
+  assert.deepEqual(until("5-hour limit reached ∙ resets 9am"), at(2026, 11, 26, 9));
+  assert.deepEqual(until("You've hit your limit · resets 3:30pm (Europe/Moscow)"), at(2026, 11, 25, 15, 30));
+  assert.deepEqual(until("session limit reached ∙ resets 12am"), at(2026, 11, 26, 0));
+});
+
+test("день недели", () => {
+  assert.deepEqual(until("Weekly limit reached ∙ resets Mon 9am"), at(2026, 11, 30, 9));
+  assert.deepEqual(until("Weekly limit reached ∙ resets Wed 9am"), at(2026, 12, 2, 9));
+  assert.deepEqual(until("Sonnet weekly limit reached ∙ resets Wed 3pm"), at(2026, 11, 25, 15));
+});
+
+test("дата: этого года или следующего", () => {
+  assert.deepEqual(until("Opus weekly limit reached ∙ resets Dec 7, 1am"), at(2026, 12, 7, 1));
+  assert.deepEqual(until("Opus weekly limit reached ∙ resets Oct 7, 1am"), at(2027, 10, 7, 1));
+});
+
+test("без времени или не разобрали — until null", () => {
+  const r = detectEngineLimit("claude", "usage limit reached", now);
+  assert.ok(r);
+  assert.equal(r.until, null);
+  assert.equal(until("Weekly limit reached ∙ resets soon"), null);
+});
+
+test("текст обрезается до 500 символов", () => {
+  const r = detectEngineLimit("claude", "usage limit reached " + "x".repeat(600), now);
+  assert.equal(r?.text.length, 500);
+});
+
+test("все образцы claude", () => {
+  for (const t of [
+    "usage limit reached",
+    "USAGE LIMIT REACHED",
+    "You've hit your limit",
+    "5-hour limit reached",
+    "session limit reached",
+    "weekly limit reached",
+    "Opus weekly limit reached",
+    "Sonnet weekly limit reached",
+    "limit reached ∙ resets 3pm",
+  ]) assert.ok(detectEngineLimit("claude", t, now), t);
+});
+
+test("временные ошибки и чужие движки — null", () => {
+  for (const t of ["API Error: 429 rate_limit_error", "overloaded_error", "claude завершился с кодом 1", ""]) {
+    assert.equal(detectEngineLimit("claude", t, now), null, t);
+  }
+  for (const e of ["gemini", "fake"]) {
+    assert.equal(detectEngineLimit(e, "Claude AI usage limit reached|1764079200", now), null, e);
+  }
+});

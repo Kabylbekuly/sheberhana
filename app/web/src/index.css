@@ -1,0 +1,324 @@
+/* UI kit (Tailwind v4 + shadcn/ui). */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+
+/* dark: — по атрибуту <html data-theme="dark">, а не по классу .dark */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/*
+ * Цвета задаются сразу как --color-* (а не сырые --card/--muted/--accent на :root):
+ * старый styles.css уже занял эти имена с другим смыслом.
+ * Светлая тема — здесь, тёмная — переопределение тех же --color-* в [data-theme="dark"] ниже.
+ */
+@theme static {
+  /*
+   * «Диспетчерская»: графитовая приборная панель, где цвет — только смысл.
+   *  - iris (primary) — навигация, ссылки, выбор, фокус;
+   *  - signal (жёлтый) — «ваш ход»: главная кнопка действия и всё, что ждёт владельца;
+   *  - status-* — лампы состояний задач. Остальное — оттенки графита.
+   */
+  --font-sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  --text-ui: 14px;
+  --text-ui--line-height: 20px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-title: 17px;
+  --text-title--line-height: 24px;
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 3px);
+  --radius-xl: calc(var(--radius) + 7px);
+
+  --font-weight-semibold: 590;
+  --font-weight-bold: 680;
+
+  --shadow-xs: 0 1px 0 0 rgb(16 18 24 / 0.04);
+  --shadow-sm: 0 1px 2px 0 rgb(16 18 24 / 0.06), 0 0 0 1px rgb(16 18 24 / 0.02);
+  --shadow-md: 0 4px 14px -4px rgb(16 18 24 / 0.14), 0 1px 3px rgb(16 18 24 / 0.06);
+  --shadow-lg: 0 18px 40px -12px rgb(16 18 24 / 0.22), 0 2px 6px rgb(16 18 24 / 0.08);
+
+  /* светлая: холодная бумага и чернила */
+  --color-background: #f5f6f8;
+  --color-foreground: #14171c;
+  --color-card: #ffffff;
+  --color-card-foreground: #14171c;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #14171c;
+  --color-primary: #3d4fd6;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #eceef2;
+  --color-secondary-foreground: #14171c;
+  --color-muted: #eef0f3;
+  --color-muted-foreground: #586070;
+  --color-accent: #e6e9ee;
+  --color-accent-foreground: #14171c;
+  --color-destructive: #c8312b;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #dde1e7;
+  --color-input: #c9cfd8;
+  --color-ring: #3d4fd6;
+
+  --color-signal: #f2ac1b;
+  --color-signal-foreground: #1d1400;
+  --color-signal-ink: #8a5a00;
+
+  --color-success: #1d7f4e;
+  --color-success-foreground: #ffffff;
+  --color-warning: #b5530c;
+  --color-warning-foreground: #ffffff;
+  --color-info: #2f6fd0;
+  --color-info-foreground: #ffffff;
+
+  --color-status-draft: #8a919e;
+  --color-status-new: #5c7393;
+  --color-status-work: #2f7fe0;
+  --color-status-review: #8b5cf6;
+  --color-status-hold: #d63a33;
+  --color-status-done: #1f9461;
+  --color-status-old: #b7bdc7;
+
+  --color-sidebar: #eceef2;
+  --color-sidebar-foreground: #2a2f38;
+  --color-sidebar-primary: #14171c;
+  --color-sidebar-primary-foreground: #f5f6f8;
+  --color-sidebar-accent: #dfe3e9;
+  --color-sidebar-accent-foreground: #14171c;
+  --color-sidebar-border: #dadee5;
+  --color-sidebar-ring: #3d4fd6;
+}
+
+@layer theme {
+  :root {
+    --radius: 7px;
+    color-scheme: light;
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    /* тёмная: графит, не чёрный */
+    --color-background: #111318;
+    --color-foreground: #e7e9ed;
+    --color-card: #171a20;
+    --color-card-foreground: #e7e9ed;
+    --color-popover: #1c2027;
+    --color-popover-foreground: #e7e9ed;
+    --color-primary: #8f9dff;
+    --color-primary-foreground: #0d1030;
+    --color-secondary: #1f232a;
+    --color-secondary-foreground: #e7e9ed;
+    --color-muted: #191c22;
+    --color-muted-foreground: #9aa2b0;
+    --color-accent: #22262e;
+    --color-accent-foreground: #f1f3f6;
+    --color-destructive: #f0605a;
+    --color-destructive-foreground: #1f0504;
+    --color-border: #262a33;
+    --color-input: #323844;
+    --color-ring: #8f9dff;
+
+    --color-signal: #f5b83d;
+    --color-signal-foreground: #1d1400;
+    --color-signal-ink: #f5c35e;
+
+    --color-success: #4cc38a;
+    --color-success-foreground: #04170d;
+    --color-warning: #f0913e;
+    --color-warning-foreground: #241000;
+    --color-info: #6aa9ff;
+    --color-info-foreground: #061325;
+
+    --color-status-draft: #6b7280;
+    --color-status-new: #8fa3bf;
+    --color-status-work: #5aa9ff;
+    --color-status-review: #b48cff;
+    --color-status-hold: #ff6b6b;
+    --color-status-done: #4cc38a;
+    --color-status-old: #454b56;
+
+    --color-sidebar: #0d0f13;
+    --color-sidebar-foreground: #c9ced8;
+    --color-sidebar-primary: #e7e9ed;
+    --color-sidebar-primary-foreground: #111318;
+    --color-sidebar-accent: #1c2027;
+    --color-sidebar-accent-foreground: #f1f3f6;
+    --color-sidebar-border: #1d2128;
+    --color-sidebar-ring: #8f9dff;
+
+    --shadow-xs: 0 1px 0 0 rgb(0 0 0 / 0.25);
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.35);
+    --shadow-md: 0 6px 18px -6px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.03);
+    --shadow-lg: 0 24px 48px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.04);
+  }
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+    outline-color: color-mix(in oklab, var(--color-ring) 50%, transparent);
+  }
+
+  /* полосы прокрутки в цвет темы (иначе в тёмной теме они белые) */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--color-muted-foreground) 45%, transparent) transparent;
+  }
+
+  body {
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-ui);
+    line-height: var(--text-ui--line-height);
+  }
+
+  a {
+    color: var(--color-primary);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  /* фокус с клавиатуры виден всегда, даже там, где компонент не задал свой */
+  :focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--color-ring) 70%, transparent);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.006em;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    font-feature-settings: "calt" 0;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-primary) 30%, transparent);
+  }
+}
+
+@layer components {
+  .markdown {
+    overflow-wrap: anywhere;
+  }
+  .markdown > :first-child {
+    margin-top: 0;
+  }
+  .markdown > :last-child {
+    margin-bottom: 0;
+  }
+  .markdown p,
+  .markdown ul,
+  .markdown ol,
+  .markdown pre,
+  .markdown blockquote,
+  .markdown table {
+    margin: 1em 0;
+  }
+  .markdown h1,
+  .markdown h2,
+  .markdown h3 {
+    margin: 1.1em 0 0.4em;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .markdown h4,
+  .markdown h5,
+  .markdown h6 {
+    margin: 1em 0 0.4em;
+    font-weight: 600;
+  }
+  .markdown {
+    line-height: 1.6;
+  }
+  .markdown h1 {
+    font-size: 20px;
+  }
+  .markdown h2 {
+    font-size: 17px;
+  }
+  .markdown h3 {
+    font-size: 15px;
+  }
+  .markdown ul,
+  .markdown ol {
+    padding-left: 1.4em;
+  }
+  .markdown ul {
+    list-style: disc;
+  }
+  .markdown ol {
+    list-style: decimal;
+  }
+  .markdown strong {
+    font-weight: 600;
+  }
+  .markdown code {
+    font: 12.5px/1.45 var(--font-mono);
+    background: var(--color-muted);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+  .markdown pre {
+    background: var(--color-muted);
+    border: 1px solid var(--color-border);
+    padding: 12px 14px;
+    border-radius: var(--radius-lg);
+    overflow: auto;
+  }
+  .markdown pre code {
+    background: none;
+    padding: 0;
+  }
+  .markdown blockquote {
+    margin-left: 0;
+    margin-right: 0;
+    padding-left: 12px;
+    border-left: 2px solid var(--color-input);
+    color: var(--color-muted-foreground);
+  }
+  .markdown table {
+    border-collapse: collapse;
+  }
+  .markdown th,
+  .markdown td {
+    border: 1px solid var(--color-border);
+    padding: 4px 8px;
+  }
+  .markdown th {
+    font-weight: 600;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

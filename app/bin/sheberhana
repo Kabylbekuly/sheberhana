@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+// Команда sheberhana (см. app/scripts/sheberhana.ts). Версию Node проверяем до загрузки .ts:
+// старый Node не умеет TypeScript и упал бы с непонятной ошибкой.
+const major = Number(process.versions.node.split(".")[0]);
+if (major < 24) {
+  console.error(`sheberhana: нужен Node.js 24 или новее, сейчас ${process.versions.node}`);
+  process.exit(1);
+}
+const { cli } = await import("../scripts/sheberhana.ts");
+await cli();

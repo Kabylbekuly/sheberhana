@@ -1,0 +1,16 @@
+{
+  "name": "@sheberhana/server",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@fastify/websocket": "^11.3.7",
+    "@sheberhana/shared": "*",
+    "fastify": "^5.12.8"
+  }
+}
