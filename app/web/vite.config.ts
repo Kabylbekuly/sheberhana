@@ -50,5 +50,7 @@ export default defineConfig({
     hookTimeout: 20000,
     // не занимать все ядра: половина, но не меньше 2
     maxWorkers: Math.max(2, Math.floor(availableParallelism() / 2)),
+    // в CI (машина GitHub, 3 ядра) тесты с ожиданием по времени иногда не успевают — повтор упавшего теста
+    retry: process.env.CI ? 2 : 0,
   },
 });

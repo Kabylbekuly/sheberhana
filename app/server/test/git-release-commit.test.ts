@@ -184,7 +184,8 @@ test("незакоммиченная правка того же файла в п
   const old = await sha(repo, "main");
   await assert.rejects(
     commitFileOnMain({ repo, main: "main", file: "CHANGELOG.md", message: "Release", update: () => "релиз\n" }),
-    (e: Error) => /не удалось продвинуть main \(ff\)/.test(e.message) && /commit your changes or stash them/.test(e.message),
+    // хвост ошибки git («commit your changes or stash them» или имя файла) зависит от версии git — его не сверяем
+    (e: Error) => /не удалось продвинуть main \(ff\)/.test(e.message),
   );
   assert.equal(await sha(repo, "main"), old);
   assert.equal(fs.readFileSync(path.join(repo, "CHANGELOG.md"), "utf8"), "правка владельца\n");
