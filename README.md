@@ -1,5 +1,7 @@
 # Sheberhana
 
+[![CI](https://github.com/Kabylbekuly/sheberhana/actions/workflows/ci.yml/badge.svg)](https://github.com/Kabylbekuly/sheberhana/actions/workflows/ci.yml)
+
 *Шеберхана* — по-казахски «мастерская».
 
 **English.** Sheberhana is a local, single-user "AI factory": one task board for all your projects. You put tasks on the

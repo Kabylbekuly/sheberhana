@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Sheberhana работает на macOS (launchd, песочница Seatbelt), поэтому и проверка — на macOS.
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # Тесты создают временные репозитории и коммитят в них.
+      - name: git identity
+        run: |
+          git config --global user.name "sheberhana-ci"
+          git config --global user.email "ci@sheberhana.invalid"
+
+      - run: npm ci
+
+      - name: typecheck
+        run: npm run typecheck
+
+      - name: build site
+        run: npm run build
+
+      - name: tests
+        run: npm test
