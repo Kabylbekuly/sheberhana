@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sheberhana — a local workshop for Claude Code agents</title>
+    <meta
+      name="description"
+      content="A task board that runs on your Mac. Claude Code agents take tasks in their own git branches and sandboxes; finished work is reviewed and merged through a queue. You answer questions and approve."
+    />
+    <meta property="og:title" content="Sheberhana — a local workshop for Claude Code agents" />
+    <meta property="og:description" content="Agents build your project in their own branches. You make the calls. Try the live demo in your browser." />
+    <meta property="og:image" content="https://kabylbekuly.github.io/sheberhana/img/board.jpg" />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#ecebe7" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --paper: #ecebe7;
+        --paper-deep: #e1dfd8;
+        --ink: #17181b;
+        --graphite: #55575d;
+        --rule: #c9c6bd;
+        --amber: #f5b72f;
+        --teal: #2f7d6d;
+        --blue: #3d5aa8;
+        --red: #c2462e;
+        --display: "Unbounded", "Arial Black", system-ui, sans-serif;
+        --text: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+        --wrap: 1180px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--paper);
+        color: var(--ink);
+        font: 400 18px/1.55 var(--text);
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+
+      body {
+        margin: 0;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      :focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+
+      .wrap {
+        max-width: var(--wrap);
+        margin: 0 auto;
+        padding: 0 28px;
+      }
+
+      /* ---------- шапка */
+
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding-top: 26px;
+        padding-bottom: 26px;
+      }
+
+      .wordmark {
+        font: 700 1.05rem/1 var(--display);
+        letter-spacing: 0.01em;
+        text-decoration: none;
+      }
+
+      .top nav {
+        display: flex;
+        gap: 26px;
+        font-weight: 500;
+      }
+
+      .top nav a {
+        text-decoration: none;
+        border-bottom: 2px solid transparent;
+        padding-bottom: 2px;
+      }
+
+      .top nav a:hover {
+        border-bottom-color: var(--amber);
+      }
+
+      /* ---------- первый экран */
+
+      .hero {
+        padding-top: 34px;
+      }
+
+      h1 {
+        font: 700 clamp(2.1rem, 5vw, 4rem) / 1.04 var(--display);
+        letter-spacing: -0.015em;
+        margin: 0;
+        max-width: 15ch;
+      }
+
+      .lede {
+        max-width: 60ch;
+        margin: 22px 0 0;
+        font-size: 1.15rem;
+        color: #2b2d31;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+        margin-top: 28px;
+      }
+
+      .button {
+        display: inline-block;
+        padding: 15px 24px;
+        border-radius: 10px;
+        font: 600 1rem/1 var(--text);
+        text-decoration: none;
+        border: 2px solid var(--ink);
+      }
+
+      .button.primary {
+        background: var(--amber);
+      }
+
+      .button.primary:hover {
+        background: #ffc94d;
+      }
+
+      .button.quiet:hover {
+        background: var(--paper-deep);
+      }
+
+      .note {
+        margin: 16px 0 0;
+        font-size: 0.92rem;
+        color: var(--graphite);
+      }
+
+      /* ---------- граф веток — главный образ страницы */
+
+      .graph {
+        margin: 44px 0 0;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .graph svg {
+        display: block;
+        width: 100%;
+        min-width: 900px;
+        height: auto;
+      }
+
+      .graph .lane {
+        fill: none;
+        stroke-width: 4;
+        stroke-linecap: round;
+      }
+
+      .graph .main {
+        stroke: var(--ink);
+        stroke-width: 5;
+      }
+
+      .graph .astra {
+        stroke: var(--teal);
+      }
+
+      .graph .bolat {
+        stroke: var(--blue);
+      }
+
+      .graph .running {
+        stroke-dasharray: 2 10;
+      }
+
+      .graph .commit {
+        fill: var(--paper);
+        stroke-width: 3.5;
+      }
+
+      .graph .merge {
+        fill: var(--amber);
+        stroke: var(--ink);
+        stroke-width: 3.5;
+      }
+
+      .graph .dot {
+        fill: var(--ink);
+      }
+
+      .graph .branch {
+        font: 500 12.5px var(--mono);
+        fill: var(--ink);
+      }
+
+      .graph .who {
+        font: 600 13px var(--text);
+      }
+
+      .graph .ask {
+        font: 500 14px var(--text);
+        fill: var(--ink);
+      }
+
+      .graph .main-label {
+        font: 700 13px var(--display);
+        fill: var(--ink);
+      }
+
+      .graph-caption {
+        margin: 18px 0 0;
+        max-width: 70ch;
+        font-size: 0.95rem;
+        color: var(--graphite);
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .graph .draw {
+          stroke-dasharray: 1;
+          stroke-dashoffset: 1;
+          animation: draw 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) forwards;
+          animation-delay: var(--at, 0s);
+        }
+
+        .graph .running.draw {
+          stroke-dasharray: 2 10;
+          stroke-dashoffset: 0;
+          animation: appear 0.4s ease-out both;
+          animation-delay: var(--at, 0s);
+        }
+
+        .graph .pop {
+          opacity: 0;
+          animation: appear 0.35s ease-out forwards;
+          animation-delay: var(--at, 0s);
+        }
+
+        @keyframes draw {
+          to {
+            stroke-dashoffset: 0;
+          }
+        }
+
+        @keyframes appear {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+      }
+
+      /* ---------- разделы */
+
+      /* section.wrap и footer.wrap: иначе .wrap { padding; margin } обнуляет отступы сверху */
+      section.wrap {
+        padding-top: 120px;
+      }
+
+      h2 {
+        font: 700 clamp(1.5rem, 2.8vw, 2.2rem) / 1.12 var(--display);
+        letter-spacing: -0.01em;
+        margin: 0;
+        max-width: 22ch;
+      }
+
+      .section-lede {
+        max-width: 62ch;
+        margin: 18px 0 0;
+        color: #2b2d31;
+      }
+
+      /* путь задачи — это и правда последовательность, поэтому номера */
+      .steps {
+        list-style: none;
+        margin: 48px 0 0;
+        padding: 0;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        border-top: 5px solid var(--ink);
+      }
+
+      .steps li {
+        position: relative;
+        padding: 30px 26px 0 0;
+      }
+
+      .steps li::before {
+        content: counter(list-item);
+        position: absolute;
+        top: -19px;
+        left: 0;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--paper);
+        border: 3.5px solid var(--ink);
+        font: 700 13px/25px var(--display);
+        text-align: center;
+      }
+
+      .steps li:last-child::before {
+        background: var(--amber);
+      }
+
+      .steps h3 {
+        font: 600 1.1rem/1.3 var(--text);
+        margin: 0 0 8px;
+      }
+
+      .steps p {
+        margin: 0;
+        font-size: 0.98rem;
+        color: #2b2d31;
+      }
+
+      code {
+        font: 500 0.86em var(--mono);
+        background: var(--paper-deep);
+        padding: 2px 6px;
+        border-radius: 5px;
+      }
+
+      /* скриншоты: тёмный продукт на светлой странице */
+      .shots {
+        margin-top: 48px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 40px 28px;
+      }
+
+      .shots figure {
+        margin: 0;
+      }
+
+      .shots .wide {
+        grid-column: 1 / -1;
+      }
+
+      .shots img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 2px solid var(--ink);
+        border-radius: 10px;
+        background: #111318;
+      }
+
+      .shots figcaption {
+        margin-top: 12px;
+        font-size: 0.95rem;
+        color: var(--graphite);
+        max-width: 70ch;
+      }
+
+      .facts {
+        margin: 48px 0 0;
+        max-width: 980px;
+        display: grid;
+        grid-template-columns: minmax(180px, 280px) 1fr;
+        border-top: 1px solid var(--rule);
+      }
+
+      .facts dt,
+      .facts dd {
+        margin: 0;
+        padding: 20px 0;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .facts dt {
+        font-weight: 600;
+        padding-right: 24px;
+      }
+
+      .facts dd {
+        color: #2b2d31;
+      }
+
+      pre {
+        margin: 32px 0 0;
+        padding: 24px 26px;
+        background: var(--ink);
+        color: #f1eee6;
+        border-radius: 10px;
+        overflow-x: auto;
+        font: 400 0.95rem/1.75 var(--mono);
+      }
+
+      pre code {
+        font: inherit;
+        background: none;
+        padding: 0;
+      }
+
+      pre .prompt {
+        color: var(--amber);
+        user-select: none;
+      }
+
+      .requirements {
+        margin: 20px 0 0;
+        max-width: 66ch;
+        color: #2b2d31;
+      }
+
+      footer.wrap {
+        margin-top: 140px;
+        padding-top: 36px;
+        padding-bottom: 48px;
+        border-top: 5px solid var(--ink);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 18px 40px;
+        font-size: 0.95rem;
+      }
+
+      footer .name {
+        font: 700 1.4rem/1.2 var(--display);
+        margin: 0 0 6px;
+      }
+
+      footer p {
+        margin: 0;
+        color: var(--graphite);
+      }
+
+      @media (max-width: 900px) {
+        .steps {
+          grid-template-columns: 1fr 1fr;
+          border-top: 0;
+          gap: 36px 0;
+        }
+
+        .steps li {
+          border-top: 5px solid var(--ink);
+        }
+
+        .shots {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 600px) {
+        html {
+          font-size: 17px;
+        }
+
+        .wrap {
+          padding-left: 20px;
+          padding-right: 20px;
+        }
+
+        .top nav {
+          gap: 18px;
+        }
+
+        .hero {
+          padding-top: 28px;
+        }
+
+        section.wrap {
+          padding-top: 88px;
+        }
+
+        .steps {
+          grid-template-columns: 1fr;
+        }
+
+        .facts {
+          grid-template-columns: 1fr;
+        }
+
+        .facts dt {
+          padding-bottom: 4px;
+          border-bottom: 0;
+        }
+
+        .facts dd {
+          padding-top: 0;
+        }
+
+        .button {
+          width: 100%;
+          text-align: center;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="wrap top">
+      <a class="wordmark" href="./">sheberhana</a>
+      <nav aria-label="Main">
+        <a href="demo/">Live demo</a>
+        <a href="https://github.com/Kabylbekuly/sheberhana">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="wrap hero">
+        <h1>Claude agents build your project. You make the calls.</h1>
+        <p class="lede">
+          Sheberhana is a task board that runs on your Mac. Agents take tasks one by one, each in its own git branch and
+          sandbox. Finished work is reviewed and merged into main through a queue. You answer their questions and approve.
+        </p>
+        <div class="actions">
+          <a class="button primary" href="demo/">Open the live demo</a>
+          <a class="button quiet" href="https://github.com/Kabylbekuly/sheberhana">Source on GitHub</a>
+        </div>
+        <p class="note">The demo runs in your browser on a made-up project. Nothing you click is saved.</p>
+
+        <figure class="graph" aria-labelledby="graph-caption">
+          <svg viewBox="0 0 1200 290" role="img" aria-labelledby="graph-title">
+            <title id="graph-title">
+              Git graph: four task branches leave main. Two were merged, one is paused with a question for the owner, one is still running.
+            </title>
+
+            <!-- main -->
+            <path class="lane main draw" pathLength="1" d="M20 180 H1180" style="--at: 0s" />
+            <text class="main-label pop" x="20" y="210" style="--at: 0.2s">main</text>
+
+            <!-- astra: STORE_SQLITE, влита -->
+            <path class="lane astra draw" pathLength="1" d="M60 180 C85 180 85 120 110 120 H280 C305 120 305 180 330 180" style="--at: 0.3s" />
+            <text class="branch pop" x="116" y="106" style="--at: 0.55s">task/SPR-1-SERVER-STORE_SQLITE</text>
+            <circle class="commit astra pop" cx="170" cy="120" r="7" style="--at: 0.6s" />
+            <circle class="commit astra pop" cx="240" cy="120" r="7" style="--at: 0.7s" />
+            <text class="who pop" x="140" y="146" fill="#2f7d6d" style="--at: 0.7s">astra</text>
+
+            <!-- bolat: SEARCH, влита -->
+            <path class="lane bolat draw" pathLength="1" d="M380 180 C410 180 410 50 440 50 H600 C630 50 630 180 660 180" style="--at: 0.65s" />
+            <text class="branch pop" x="446" y="36" style="--at: 0.9s">task/SPR-2-SERVER-SEARCH</text>
+            <circle class="commit bolat pop" cx="490" cy="50" r="7" style="--at: 1s" />
+            <circle class="commit bolat pop" cx="560" cy="50" r="7" style="--at: 1.1s" />
+            <text class="who pop" x="470" y="76" fill="#3d5aa8" style="--at: 1.1s">bolat</text>
+
+            <!-- astra: TAGS, пауза с вопросом (под main) -->
+            <path class="lane astra draw" pathLength="1" d="M520 180 C545 180 545 245 570 245 H700" style="--at: 1.05s" />
+            <text class="branch pop" x="576" y="274" style="--at: 1.3s">task/SPR-2-SERVER-TAGS</text>
+            <text class="who pop" x="590" y="234" fill="#2f7d6d" style="--at: 1.3s">astra</text>
+            <circle class="commit astra pop" cx="650" cy="245" r="7" style="--at: 1.35s" />
+            <g class="pop" style="--at: 1.5s">
+              <circle cx="716" cy="245" r="16" fill="#c2462e" />
+              <text x="716" y="251" text-anchor="middle" fill="#fff" font-family="Unbounded, sans-serif" font-weight="700" font-size="16">?</text>
+              <text class="ask" x="744" y="241">Waiting for you:</text>
+              <text class="ask" x="744" y="261">free-text tags or a fixed list?</text>
+            </g>
+
+            <!-- bolat: SYNC_TABS, в работе -->
+            <path class="lane bolat draw" pathLength="1" d="M780 180 C805 180 805 120 830 120 H1070" style="--at: 1.35s" />
+            <path class="lane bolat running draw" d="M1070 120 H1136" style="--at: 1.8s" />
+            <text class="branch pop" x="836" y="106" style="--at: 1.6s">task/SPR-2-SERVER-SYNC_TABS</text>
+            <circle class="commit bolat pop" cx="930" cy="120" r="7" style="--at: 1.7s" />
+            <circle class="commit bolat pop" cx="1010" cy="120" r="7" style="--at: 1.75s" />
+            <circle class="pop" cx="1150" cy="120" r="8" fill="#ecebe7" stroke="#3d5aa8" stroke-width="3.5" style="--at: 1.9s" />
+            <text class="who pop" x="860" y="146" fill="#3d5aa8" style="--at: 1.8s">bolat, running npm test</text>
+
+            <!-- коммиты main и слияния -->
+            <circle class="dot pop" cx="60" cy="180" r="6" style="--at: 0.25s" />
+            <circle class="dot pop" cx="380" cy="180" r="6" style="--at: 0.6s" />
+            <circle class="merge pop" cx="330" cy="180" r="10" style="--at: 1s" />
+            <circle class="dot pop" cx="520" cy="180" r="6" style="--at: 1s" />
+            <circle class="merge pop" cx="660" cy="180" r="10" style="--at: 1.45s" />
+            <circle class="dot pop" cx="780" cy="180" r="6" style="--at: 1.3s" />
+          </svg>
+          <figcaption class="graph-caption" id="graph-caption">
+            An afternoon on the demo project: two agents, two tasks merged into main, one paused until you answer, one
+            still running its tests.
+          </figcaption>
+        </figure>
+      </div>
+
+      <section class="wrap" aria-labelledby="flow">
+        <h2 id="flow">How a task gets from an idea to main</h2>
+        <ol class="steps">
+          <li>
+            <h3>Describe it</h3>
+            <p>Write a task yourself or talk it through in the project chat. The lead model splits the work into tasks with the files they may touch and a definition of done.</p>
+          </li>
+          <li>
+            <h3>An agent takes it</h3>
+            <p>Each task gets its own worktree and branch, <code>task/&lt;ID&gt;</code>, inside a macOS sandbox that hides your keys and your other projects.</p>
+          </li>
+          <li>
+            <h3>It gets checked</h3>
+            <p>Reviewers read the diff. When an agent needs a decision, the task pauses and the question shows up under “Waiting for me”.</p>
+          </li>
+          <li>
+            <h3>It lands on main</h3>
+            <p>A merge queue merges finished tasks one at a time, so parallel branches don’t trip over each other.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="wrap" aria-labelledby="look">
+        <h2 id="look">What it looks like</h2>
+        <p class="section-lede">These are screenshots of the live demo. The interface is in Russian for now.</p>
+        <div class="shots">
+          <figure class="wide">
+            <img src="img/board.jpg" width="2200" height="1250" loading="lazy" alt="Task board with columns: drafts, new, in progress, in review, paused, done. A paused task shows the agent's question; the done column shows total spend." />
+            <figcaption>The board. New tasks wait for their dependencies, one is in progress, one is paused with a question, six are done and merged.</figcaption>
+          </figure>
+          <figure>
+            <img src="img/task.jpg" width="2200" height="1375" loading="lazy" alt="Task page with goal, checklist, the agent's report, the branch name and the merge commit." />
+            <figcaption>A task: its goal, checklist and the agent’s report, with the branch, cost and merge commit on the side.</figcaption>
+          </figure>
+          <figure>
+            <img src="img/chat.jpg" width="2200" height="1375" loading="lazy" alt="Project chat where the owner discusses slow search with the lead model, which proposes two tasks." />
+            <figcaption>Project chat. You discuss the change with the lead model, and the agreed plan becomes tasks on the board.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="yours">
+        <h2 id="yours">It runs on your machine</h2>
+        <dl class="facts">
+          <dt>Local service</dt>
+          <dd>A Node.js service with an SQLite database, listening on 127.0.0.1 and kept running by launchd. No account, no cloud.</dd>
+          <dt>Your Claude subscription</dt>
+          <dd>Agents run the Claude Code CLI you already use. An API key is optional and only used when you choose it.</dd>
+          <dt>Spending in plain sight</dt>
+          <dd>Tokens and dollars for every run, task, agent and day, with budget limits per agent and per run.</dd>
+          <dt>A knowledge base</dt>
+          <dd>Project pages and decisions that agents read before they start, kept next to the tasks.</dd>
+          <dt>Works with other AIs</dt>
+          <dd>An MCP server lets Claude and other assistants read the board, create tasks and start agents.</dd>
+        </dl>
+      </section>
+
+      <section class="wrap" aria-labelledby="install">
+        <h2 id="install">Install</h2>
+        <pre><code><span class="prompt">$ </span>git clone https://github.com/Kabylbekuly/sheberhana.git
+<span class="prompt">$ </span>cd sheberhana/app
+<span class="prompt">$ </span>bin/sheberhana install</code></pre>
+        <p class="requirements">
+          You need macOS, Node.js 24 or newer, and the Claude Code CLI signed in. <code>install</code> builds the site,
+          registers the launchd service and opens the board in your browser.
+        </p>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <div>
+        <p class="name">Шеберхана</p>
+        <p>Kazakh for “workshop”.</p>
+      </div>
+      <p>
+        MIT license. <a href="https://github.com/Kabylbekuly/sheberhana">Source and issues on GitHub</a>.
+      </p>
+    </footer>
+  </body>
+</html>
