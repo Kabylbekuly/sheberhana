@@ -1,4 +1,5 @@
 import type { PushSubscriptionInput } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { getPushKey, subscribePush, unsubscribePush } from "../api.ts";
 
 export const SW_URL = "/sw.js";
@@ -57,7 +58,7 @@ function toInput(sub: PushSubscription): PushSubscriptionInput {
   const p256dh = raw.keys?.p256dh;
   const auth = raw.keys?.auth;
   if (!endpoint || !p256dh || !auth) {
-    throw new Error("Браузер вернул неполную подписку push (нет endpoint или ключей)");
+    throw new Error(t("Браузер вернул неполную подписку push (нет endpoint или ключей)"));
   }
   return {
     endpoint,
@@ -68,19 +69,19 @@ function toInput(sub: PushSubscription): PushSubscriptionInput {
 
 /** Включить push на этом устройстве: запросить разрешение, подписаться в браузере и сохранить подписку на сервисе. */
 export async function enableDevicePush(): Promise<PushSubscription> {
-  if (!isPushSupported()) throw new Error("Этот браузер не поддерживает web push");
+  if (!isPushSupported()) throw new Error(t("Этот браузер не поддерживает web push"));
 
   const N = globalThis.Notification;
   if (N.permission === "denied") {
-    throw new Error("Уведомления запрещены в настройках браузера");
+    throw new Error(t("Уведомления запрещены в настройках браузера"));
   }
   if (N.permission !== "granted") {
     const next = await N.requestPermission();
-    if (next !== "granted") throw new Error("Разрешение на уведомления не выдано");
+    if (next !== "granted") throw new Error(t("Разрешение на уведомления не выдано"));
   }
 
   const reg = (await existingRegistration()) ?? (await navigator.serviceWorker.register(SW_URL));
-  if (!reg?.pushManager) throw new Error("PushManager недоступен в этом браузере");
+  if (!reg?.pushManager) throw new Error(t("PushManager недоступен в этом браузере"));
 
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {

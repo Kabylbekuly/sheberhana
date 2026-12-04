@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 
+import { t } from "@/i18n";
 import { errorText } from "./errors.ts";
 
 /** Успех: «Сохранено». `<Toaster/>` монтирует каркас. */
@@ -9,7 +10,7 @@ export function notifyOk(text: string, description?: string) {
 
 /** Ошибка: текст — `errorText(error)`; с `title` — заголовок, а текст ошибки в описании. */
 export function notifyError(error: unknown, title?: string) {
-  const text = errorText(error) ?? "неизвестная ошибка";
+  const text = errorText(error) ?? t("неизвестная ошибка");
   return title ? toast.error(title, { description: text }) : toast.error(text);
 }
 

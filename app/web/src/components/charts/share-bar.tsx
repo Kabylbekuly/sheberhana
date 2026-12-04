@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export type ShareTone = "primary" | "success" | "warning" | "danger" | "info" | "review" | "muted";
@@ -46,7 +47,7 @@ export function ShareBar({ parts, formatValue = String, className }: ShareBarPro
         height={8}
         className="block max-w-full overflow-hidden rounded-sm"
         role="img"
-        aria-label={visible.length ? label : "Нет данных"}
+        aria-label={visible.length ? label : t("Нет данных")}
       >
         <rect x={0} y={0} width={100} height={8} className="fill-muted" />
         {visible.map((p) => {

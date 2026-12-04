@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRightIcon, FileTextIcon, KanbanIcon, MessageSquarePlusIcon, MessageSquareIcon, PlusIcon } from "lucide-react";
 import type { ProjectState } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   SidebarMenu,
@@ -45,14 +46,14 @@ function ProjectChats({ id, active }: { id: number; active: number | null }) {
   if (chats.isPending) {
     return (
       <SidebarMenuSubItem>
-        <span className="block px-2 py-1 text-xs text-sidebar-foreground/70">чаты загружаются…</span>
+        <span className="block px-2 py-1 text-xs text-sidebar-foreground/70">{t("чаты загружаются…")}</span>
       </SidebarMenuSubItem>
     );
   }
   if (chats.isError) {
     return (
       <SidebarMenuSubItem>
-        <span className="block px-2 py-1 text-xs text-sidebar-foreground/70">чаты не загрузились</span>
+        <span className="block px-2 py-1 text-xs text-sidebar-foreground/70">{t("чаты не загрузились")}</span>
       </SidebarMenuSubItem>
     );
   }
@@ -80,7 +81,7 @@ function ProjectChats({ id, active }: { id: number; active: number | null }) {
         <SidebarMenuSubItem>
           <SidebarMenuSubButton asChild size="sm" className={LINK_COLOR}>
             <button type="button" onClick={() => setAll(true)}>
-              <span>Ещё {rest}</span>
+              <span>{t("Ещё {n}", { n: rest })}</span>
             </button>
           </SidebarMenuSubButton>
         </SidebarMenuSubItem>
@@ -116,10 +117,10 @@ function NewChatItem({ id }: { id: number }) {
           }}
         >
           <MessageSquarePlusIcon />
-          <span>Новый чат</span>
+          <span>{t("Новый чат")}</span>
         </button>
       </SidebarMenuSubButton>
-      {create.isError ? <span role="alert" className="block px-2 text-xs text-destructive">не удалось создать чат</span> : null}
+      {create.isError ? <span role="alert" className="block px-2 text-xs text-destructive">{t("не удалось создать чат")}</span> : null}
     </SidebarMenuSubItem>
   );
 }
@@ -149,13 +150,13 @@ export function ProjectTree({ pid }: { pid: number | null }) {
       {projects.isPending ? (
         <SidebarMenuItem>
           <span className="block px-2 py-1 text-xs text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden">
-            проекты загружаются…
+            {t("проекты загружаются…")}
           </span>
         </SidebarMenuItem>
       ) : projects.isError ? (
         <SidebarMenuItem>
           <span className="block px-2 py-1 text-xs text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden">
-            проекты не загрузились
+            {t("проекты не загрузились")}
           </span>
         </SidebarMenuItem>
       ) : null}
@@ -179,7 +180,7 @@ export function ProjectTree({ pid }: { pid: number | null }) {
             </SidebarMenuButton>
             <SidebarMenuAction
               type="button"
-              aria-label={`${expanded ? "Свернуть" : "Развернуть"} проект ${p.name}`}
+              aria-label={expanded ? t("Свернуть проект {name}", { name: p.name }) : t("Развернуть проект {name}", { name: p.name })}
               aria-expanded={expanded}
               onClick={() => toggle(p.id)}
             >
@@ -193,7 +194,7 @@ export function ProjectTree({ pid }: { pid: number | null }) {
                   <SidebarMenuSubButton asChild size="sm" isActive={active === "board"} className={LINK_COLOR}>
                     <Link to={`/p/${p.id}`} aria-current={active === "board" ? "page" : undefined}>
                       <KanbanIcon />
-                      <span>Доска</span>
+                      <span>{t("Доска")}</span>
                     </Link>
                   </SidebarMenuSubButton>
                 </SidebarMenuSubItem>
@@ -201,7 +202,7 @@ export function ProjectTree({ pid }: { pid: number | null }) {
                   <SidebarMenuSubButton asChild size="sm" isActive={active === "docs"} className={LINK_COLOR}>
                     <Link to={`/p/${p.id}/docs`} aria-current={active === "docs" ? "page" : undefined}>
                       <FileTextIcon />
-                      <span>Документы</span>
+                      <span>{t("Документы")}</span>
                     </Link>
                   </SidebarMenuSubButton>
                 </SidebarMenuSubItem>
@@ -213,15 +214,15 @@ export function ProjectTree({ pid }: { pid: number | null }) {
       {projects.isSuccess && visible.length === 0 ? (
         <SidebarMenuItem>
           <span className="block px-2 py-1 text-xs text-sidebar-foreground/70 group-data-[collapsible=icon]:hidden">
-            проектов нет
+            {t("проектов нет")}
           </span>
         </SidebarMenuItem>
       ) : null}
       <SidebarMenuItem>
-        <SidebarMenuButton asChild tooltip="Подключить новый проект" className={LINK_COLOR}>
-          <Link to="/projects/new" aria-label="Подключить новый проект">
+        <SidebarMenuButton asChild tooltip={t("Подключить новый проект")} className={LINK_COLOR}>
+          <Link to="/projects/new" aria-label={t("Подключить новый проект")}>
             <PlusIcon />
-            <span>Подключить новый проект</span>
+            <span>{t("Подключить новый проект")}</span>
           </Link>
         </SidebarMenuButton>
       </SidebarMenuItem>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { EmptyState, LoadingState } from "@/components/app";
 import { getMe, qk } from "../../api.ts";
@@ -8,7 +9,7 @@ import { redeemLoginLink } from "../../api/me.ts";
 import { BareScreen } from "../../auth/screens.tsx";
 
 /** Текст ошибки ссылки: код одноразовый и живёт 10 минут. */
-export const LINK_FAILED = "Ссылка устарела или уже использована — напишите боту /login, он пришлёт новую.";
+export const LINK_FAILED = t("Ссылка устарела или уже использована — напишите боту /login, он пришлёт новую.");
 
 // Код одноразовый: повторный запрос (второй рендер в StrictMode, возврат на страницу) не должен его тратить.
 const redeemed = new Map<string, Promise<boolean>>();
@@ -63,17 +64,17 @@ export function LoginPage() {
   }, [code, client, navigate]);
 
   return (
-    <BareScreen title="Вход">
+    <BareScreen title={t("Вход")}>
       {state === "pending" ? (
-        <LoadingState text="вхожу по ссылке…" />
+        <LoadingState text={t("вхожу по ссылке…")} />
       ) : (
         <EmptyState
-          title="Не удалось войти"
+          title={t("Не удалось войти")}
           description={LINK_FAILED}
           action={
             <Button asChild variant="outline">
               <Link to="/" className="text-foreground! no-underline">
-                На главную
+                {t("На главную")}
               </Link>
             </Button>
           }

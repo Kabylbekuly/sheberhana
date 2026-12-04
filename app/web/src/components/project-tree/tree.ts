@@ -1,12 +1,14 @@
 import type { ChatView } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
+
 /** Сколько чатов показано до «Ещё N». */
 export const CHATS_SHOWN = 15;
 
 const STORAGE_KEY = "sheberhana.projectTree.open";
 
 /** Чат без названия в меню называется так. */
-export const UNTITLED_CHAT = "Новый чат";
+export const UNTITLED_CHAT = t("Новый чат");
 
 /** Последние по активности сверху; при равном времени — новее (больший id). */
 export function sortChats(chats: readonly ChatView[]): ChatView[] {

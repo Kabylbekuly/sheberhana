@@ -1,18 +1,19 @@
 import { useRef, type KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { getDashboard, qk } from "../../api.ts";
 
 export type ProjectTab = "overview" | "kb" | "plans" | "orchestra" | "tasks" | "history";
 
 export const PROJECT_TABS: { id: ProjectTab; label: string }[] = [
-  { id: "overview", label: "Обзор" },
-  { id: "kb", label: "База знаний" },
-  { id: "plans", label: "Планы" },
-  { id: "orchestra", label: "Оркестр" },
-  { id: "tasks", label: "Доска" },
-  { id: "history", label: "История" },
+  { id: "overview", label: t("Обзор") },
+  { id: "kb", label: t("База знаний") },
+  { id: "plans", label: t("Планы") },
+  { id: "orchestra", label: t("Оркестр") },
+  { id: "tasks", label: t("Доска") },
+  { id: "history", label: t("История") },
 ];
 
 /** Адрес вкладки проекта. «Доска» — задачи проекта по колонкам, на `/p/:pid`. */
@@ -79,19 +80,19 @@ export function ProjectTabs({ pid }: { pid: number }) {
   return (
     <nav
       ref={ref}
-      aria-label="Вкладки проекта"
+      aria-label={t("Вкладки проекта")}
       data-slot="project-tabs"
       onKeyDown={onKeyDown}
       className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-background px-3 [scrollbar-width:none] md:px-4"
     >
       <ul className="m-0 flex list-none items-center gap-1 p-0">
-        {PROJECT_TABS.map((t) => {
-          const on = active === t.id;
+        {PROJECT_TABS.map((tab) => {
+          const on = active === tab.id;
           return (
-            <li key={t.id}>
+            <li key={tab.id}>
               <Link
-                to={projectTabUrl(pid, t.id)}
-                data-tab={t.id}
+                to={projectTabUrl(pid, tab.id)}
+                data-tab={tab.id}
                 aria-current={on ? "page" : undefined}
                 className={cn(
                   "-mb-px inline-flex min-h-10 items-center border-b-2 px-2.5 text-[13px] font-medium whitespace-nowrap no-underline outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring",
@@ -100,7 +101,7 @@ export function ProjectTabs({ pid }: { pid: number }) {
                     : "border-transparent text-muted-foreground! hover:text-foreground!",
                 )}
               >
-                {t.label}
+                {tab.label}
               </Link>
             </li>
           );
@@ -114,12 +115,12 @@ export function ProjectTabs({ pid }: { pid: number }) {
           runsActive ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
         )}
       >
-        Исполнители
+        {t("Исполнители")}
         {live > 0 ? (
           <span className="inline-flex items-center gap-1 tabular-nums">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
             <span data-slot="live-count">{live}</span>
-            <span className="sr-only">работают</span>
+            <span className="sr-only">{t("работают")}</span>
           </span>
         ) : null}
       </Link>

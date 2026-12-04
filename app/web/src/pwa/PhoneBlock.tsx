@@ -4,6 +4,7 @@ import { CheckIcon, CopyIcon, QrCodeIcon, SmartphoneIcon } from "lucide-react";
 import type { PhonePair, PhoneSession } from "@sheberhana/shared";
 import { createPhonePair, listPhoneSessions, qk, revokePhoneSessions } from "../api.ts";
 import { ago } from "../format.ts";
+import { t, tNodes } from "@/i18n";
 import { ConfirmDialog, InlineError, LoadingState, SwitchField, notifyError, notifyInfo, notifyOk } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { encodeQr, qrSvgPath } from "./qr.ts";
 /** Краткое название устройства по User-Agent для списка входов. */
 export function describeDevice(ua: string): string {
   const s = ua.trim();
-  if (!s) return "Устройство без подписи";
+  if (!s) return t("Устройство без подписи");
   const os = /iPhone/i.test(s)
     ? "iPhone"
     : /iPad/i.test(s)
@@ -48,15 +49,15 @@ function CopyLinkButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
   const copy = () => {
     if (!navigator.clipboard?.writeText) {
-      notifyError("Буфер обмена недоступен — скопируйте адрес вручную");
+      notifyError(t("Буфер обмена недоступен — скопируйте адрес вручную"));
       return;
     }
     void navigator.clipboard.writeText(text).then(
       () => {
         setDone(true);
-        notifyOk("Скопировано");
+        notifyOk(t("Скопировано"));
       },
-      () => notifyError("Не удалось скопировать — выделите адрес и скопируйте вручную"),
+      () => notifyError(t("Не удалось скопировать — выделите адрес и скопируйте вручную")),
     );
   };
   return (
@@ -80,7 +81,7 @@ function QrView({ pair }: { pair: PhonePair }) {
             <div className="w-fit shrink-0 rounded-md border border-border bg-white p-2" data-slot="phone-qr">
               <svg
                 role="img"
-                aria-label="QR-код для входа с телефона"
+                aria-label={t("QR-код для входа с телефона")}
                 viewBox={`0 0 ${qr.size + quiet * 2} ${qr.size + quiet * 2}`}
                 width={192}
                 height={192}
@@ -94,26 +95,28 @@ function QrView({ pair }: { pair: PhonePair }) {
           ) : null}
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <p className="m-0 text-foreground">
-              Наведите камеру телефона на QR-код или откройте ссылку в браузере телефона.
+              {t("Наведите камеру телефона на QR-код или откройте ссылку в браузере телефона.")}
             </p>
             <code className="block rounded bg-muted px-2 py-1 font-mono text-xs break-all" data-slot="phone-url">
               {pair.url}
             </code>
             <div className="flex flex-wrap items-center gap-2">
-              <CopyLinkButton text={pair.url} label="Скопировать ссылку" />
+              <CopyLinkButton text={pair.url} label={t("Скопировать ссылку")} />
               <span className="text-xs text-muted-foreground">
-                Код одноразовый, действует до {expiresAt}.
+                {t("Код одноразовый, действует до {time}.", { time: expiresAt })}
               </span>
             </div>
           </div>
         </div>
       ) : (
         <div className="flex flex-col gap-2" data-slot="phone-hint">
-          <p className="m-0 font-medium text-foreground">Адрес для телефона не определён</p>
+          <p className="m-0 font-medium text-foreground">{t("Адрес для телефона не определён")}</p>
           {pair.hint ? <p className="m-0 text-muted-foreground break-words">{pair.hint}</p> : null}
           <p className="m-0 text-xs text-muted-foreground">
-            Одноразовый код: <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{pair.code}</code> (действует до{" "}
-            {expiresAt}).
+            {tNodes("Одноразовый код: {code} (действует до {time}).", {
+              code: <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{pair.code}</code>,
+              time: expiresAt,
+            })}
           </p>
         </div>
       )}
@@ -128,8 +131,8 @@ function SessionRow({ session }: { session: PhoneSession }) {
         {describeDevice(session.user_agent)}
       </span>
       <span className="text-xs text-muted-foreground whitespace-nowrap">
-        вход {ago(session.created)}
-        {session.last_seen ? ` · был ${ago(session.last_seen)}` : ""}
+        {t("вход {ago}", { ago: ago(session.created) })}
+        {session.last_seen ? ` · ${t("был {ago}", { ago: ago(session.last_seen) })}` : ""}
       </span>
     </li>
   );
@@ -191,7 +194,7 @@ export function PhoneBlock() {
       setPair(null);
       setRevoking(false);
       await client.invalidateQueries({ queryKey: qk.phoneSessions() });
-      notifyInfo(res.revoked > 0 ? `Отозвано входов: ${res.revoked}` : "Активных входов не было");
+      notifyInfo(res.revoked > 0 ? t("Отозвано входов: {n}", { n: res.revoked }) : t("Активных входов не было"));
     },
   });
 
@@ -202,11 +205,11 @@ export function PhoneBlock() {
       if (next) {
         await enableDevicePush();
         setPushOn(true);
-        notifyOk("Push на этом устройстве включён");
+        notifyOk(t("Push на этом устройстве включён"));
       } else {
         await disableDevicePush();
         setPushOn(false);
-        notifyInfo("Push на этом устройстве отключён");
+        notifyInfo(t("Push на этом устройстве отключён"));
       }
     } catch (e) {
       setPushError(e);
@@ -219,32 +222,33 @@ export function PhoneBlock() {
   const items = sessions.data?.items ?? [];
   const pushDenied = permission === "denied";
   const pushHint = !supported
-    ? "Этот браузер не поддерживает web push. На iPhone сначала добавьте сайт на экран «Домой»."
+    ? t("Этот браузер не поддерживает web push. На iPhone сначала добавьте сайт на экран «Домой».")
     : pushDenied
-      ? "Уведомления запрещены в настройках браузера — разрешите их там, чтобы включить push."
+      ? t("Уведомления запрещены в настройках браузера — разрешите их там, чтобы включить push.")
       : !pushReady
-        ? "Проверяем состояние подписки…"
+        ? t("Проверяем состояние подписки…")
         : pushBusy
-          ? "Обновляем подписку…"
-          : "Приходят на это устройство, даже когда сайт закрыт (по правилам столбцов «Браузер» и «Telegram»).";
+          ? t("Обновляем подписку…")
+          : t("Приходят на это устройство, даже когда сайт закрыт (по правилам столбцов «Браузер» и «Telegram»).");
 
   return (
-    <Card role="region" aria-label="Телефон" className="max-w-3xl">
+    <Card role="region" aria-label={t("Телефон")} className="max-w-3xl">
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           <SmartphoneIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-          Телефон
+          {t("Телефон")}
           {items.length > 0 ? (
             <Badge variant="secondary" data-slot="phone-sessions-count">
-              входов: {items.length}
+              {t("входов: {n}", { n: items.length })}
             </Badge>
           ) : null}
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         <p className="m-0 text-muted-foreground">
-          Откройте SHEBERHANA на телефоне по одноразовому QR-коду через Tailscale: можно отвечать на вопросы агентов,
-          вливать задачи и получать push-уведомления.
+          {t(
+            "Откройте SHEBERHANA на телефоне по одноразовому QR-коду через Tailscale: можно отвечать на вопросы агентов, вливать задачи и получать push-уведомления.",
+          )}
         </p>
 
         {/* 1. Вход по QR */}
@@ -258,11 +262,11 @@ export function PhoneBlock() {
               onClick={() => makePair.mutate()}
             >
               {makePair.isPending ? <Spinner aria-hidden="true" /> : <QrCodeIcon aria-hidden="true" />}
-              {pair ? "Обновить QR для входа" : "Показать QR для входа"}
+              {pair ? t("Обновить QR для входа") : t("Показать QR для входа")}
             </Button>
             {pair ? (
               <Button type="button" variant="ghost" size="sm" onClick={() => setPair(null)}>
-                Скрыть
+                {t("Скрыть")}
               </Button>
             ) : null}
           </div>
@@ -273,7 +277,7 @@ export function PhoneBlock() {
         {/* 2. Push на этом устройстве */}
         <div className="flex flex-col gap-2 border-t border-border pt-4">
           <SwitchField
-            label="Push на этом устройстве"
+            label={t("Push на этом устройстве")}
             hint={pushHint}
             checked={pushOn}
             disabled={!supported || !pushReady || pushBusy || (pushDenied && !pushOn)}
@@ -285,7 +289,7 @@ export function PhoneBlock() {
         {/* 3. Список входов */}
         <div className="flex flex-col gap-2 border-t border-border pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="m-0 text-sm font-semibold">Входы с телефона</h3>
+            <h3 className="m-0 text-sm font-semibold">{t("Входы с телефона")}</h3>
             <Button
               type="button"
               variant="outline"
@@ -294,24 +298,24 @@ export function PhoneBlock() {
               disabled={sessions.isPending || items.length === 0 || revokeAll.isPending}
               onClick={() => setRevoking(true)}
             >
-              Отозвать все
+              {t("Отозвать все")}
             </Button>
           </div>
           {sessions.isPending ? (
-            <LoadingState rows={1} text="загружаю входы…" />
+            <LoadingState rows={1} text={t("загружаю входы…")} />
           ) : sessions.isError ? (
             <div className="flex flex-col gap-2">
               <InlineError error={sessions.error} />
               <div>
                 <Button type="button" variant="outline" size="sm" onClick={() => void sessions.refetch()}>
-                  Повторить
+                  {t("Повторить")}
                 </Button>
               </div>
             </div>
           ) : items.length === 0 ? (
-            <p className="m-0 text-muted-foreground">Активных входов с телефона нет.</p>
+            <p className="m-0 text-muted-foreground">{t("Активных входов с телефона нет.")}</p>
           ) : (
-            <ul aria-label="Входы с телефона" className="m-0 list-none rounded-md border border-border p-0">
+            <ul aria-label={t("Входы с телефона")} className="m-0 list-none rounded-md border border-border p-0">
               {items.map((s) => (
                 <SessionRow key={s.id} session={s} />
               ))}
@@ -322,9 +326,9 @@ export function PhoneBlock() {
 
       <ConfirmDialog
         open={revoking}
-        title="Отозвать все входы с телефона?"
-        text="Все телефоны будут разлогинены, а выданные неиспользованные коды входа перестанут действовать. Войти снова можно по новому QR-коду."
-        confirmLabel="Отозвать все"
+        title={t("Отозвать все входы с телефона?")}
+        text={t("Все телефоны будут разлогинены, а выданные неиспользованные коды входа перестанут действовать. Войти снова можно по новому QR-коду.")}
+        confirmLabel={t("Отозвать все")}
         danger
         busy={revokeAll.isPending}
         error={revokeAll.error}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import {
   AlertDialog,
@@ -88,7 +89,7 @@ export function ConfirmDialog({ open, title, text, confirmLabel, danger, busy, e
         {children}
         <InlineError error={error} />
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Отмена</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{t("Отмена")}</AlertDialogCancel>
           <AlertDialogAction
             className={cn(danger && buttonVariants({ variant: "destructive" }))}
             disabled={busy}
@@ -144,7 +145,7 @@ export function PromptDialog({ open, title, label, required, multiline, confirmL
     onConfirm(value);
   }
 
-  const fieldError = empty && !text.trim() ? "Заполните поле" : undefined;
+  const fieldError = empty && !text.trim() ? t("Заполните поле") : undefined;
   return (
     <Dialog
       open={open}
@@ -187,7 +188,7 @@ export function PromptDialog({ open, title, label, required, multiline, confirmL
           <InlineError error={error} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-              Отмена
+              {t("Отмена")}
             </Button>
             <Button type="submit" variant={danger ? "destructive" : "default"} disabled={busy} aria-busy={busy || undefined}>
               {busyLabel(confirmLabel, busy)}

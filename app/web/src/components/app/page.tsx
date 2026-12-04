@@ -2,6 +2,7 @@ import { Fragment, createContext, useContext, useEffect, useId, useState, type R
 import { Link, useInRouterContext, useLocation } from "react-router";
 import { ArrowLeftIcon, MoreHorizontalIcon } from "lucide-react";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
@@ -109,13 +110,13 @@ function HeaderView({
         {back?.to ? (
           // на телефоне от пути остаётся последнее звено — заголовок — и стрелка на звено выше
           <Button asChild variant="ghost" size="icon-sm" className="shrink-0 text-foreground! md:hidden">
-            <Link to={back.to} aria-label={`Назад: ${back.label}`} data-slot="page-back">
+            <Link to={back.to} aria-label={t("Назад: {label}", { label: back.label })} data-slot="page-back">
               <ArrowLeftIcon aria-hidden="true" />
             </Link>
           </Button>
         ) : null}
         {crumbs.length ? (
-          <Breadcrumb aria-label="Путь" className="min-w-0 shrink text-[13px] max-md:hidden">
+          <Breadcrumb aria-label={t("Путь")} className="min-w-0 shrink text-[13px] max-md:hidden">
             <BreadcrumbList className="flex-nowrap">
               {crumbs.map((c, i) => (
                 <Fragment key={i}>
@@ -160,7 +161,7 @@ function HeaderView({
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="Действия"
+          aria-label={t("Действия")}
           aria-expanded={menuOpen}
           aria-controls={actionsId}
           onClick={() => setMenuOpen((v) => !v)}
