@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { MessageCircleQuestionIcon } from "lucide-react";
 import type { ChatLinkTask } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { InlineError } from "@/components/app";
@@ -37,7 +38,7 @@ export function QuestionCard({ scope, taskId, task, latest = true }: QuestionCar
       kind="question"
       label={
         <>
-          Вопрос исполнителя ·{" "}
+          {t("Вопрос исполнителя")} ·{" "}
           <TaskLink pid={scope.pid} id={taskId} className="font-mono">
             {taskId}
           </TaskLink>
@@ -70,16 +71,16 @@ export function QuestionCard({ scope, taskId, task, latest = true }: QuestionCar
             ))}
           </div>
           {question.options.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Вариантов нет — ответьте в задаче.</p>
+            <p className="text-xs text-muted-foreground">{t("Вариантов нет — ответьте в задаче.")}</p>
           ) : null}
         </>
       ) : (
         <p data-part="card-answered" className="text-xs text-muted-foreground">
-          {task || chosen !== null ? "Отвечено" : "Вопрос недоступен — откройте задачу."}
+          {task || chosen !== null ? t("Отвечено") : t("Вопрос недоступен — откройте задачу.")}
           {chosen !== null && question?.options[chosen - 1] ? `: ${question.options[chosen - 1]}` : ""}
         </p>
       )}
-      {answer.error ? <InlineError error={answer.error} title="Не удалось ответить" /> : null}
+      {answer.error ? <InlineError error={answer.error} title={t("Не удалось ответить")} /> : null}
     </CardFrame>
   );
 }

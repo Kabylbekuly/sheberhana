@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { ChatTurnState, RunStep } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -76,7 +77,7 @@ export function TurnProgress({
         {authorLabel ? <span className="font-medium text-foreground">{authorLabel}</span> : null}
         {thinking ? (
           <span data-part="thinking" className="text-muted-foreground">
-            думает…
+            {t("думает…")}
           </span>
         ) : null}
         {queued > 0 ? (
@@ -84,7 +85,7 @@ export function TurnProgress({
             data-part="queued"
             className="ml-auto rounded-full border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums"
           >
-            в очереди: {queued}
+            {t("в очереди: {n}", { n: queued })}
           </span>
         ) : null}
       </div>

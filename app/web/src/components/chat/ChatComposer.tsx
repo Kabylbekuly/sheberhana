@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { SendHorizontalIcon, SquareIcon } from "lucide-react";
 import { CHAT_TEXT_MAX, chatModelLabel, roleShortTitle, type Agent } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -84,8 +85,8 @@ export function ChatComposer({
   onAgentChange,
   agentSelectDisabled = false,
   disabled = false,
-  disabledHint = "Чат в архиве",
-  placeholder = "Напишите сообщение… (Enter — отправить, Shift+Enter — новая строка)",
+  disabledHint = t("Чат в архиве"),
+  placeholder = t("Напишите сообщение… (Enter — отправить, Shift+Enter — новая строка)"),
   error,
   defaultValue = "",
   roles = [],
@@ -210,13 +211,13 @@ export function ChatComposer({
 
       <div className="relative">
         <label htmlFor={fieldId} className="sr-only">
-          Сообщение
+          {t("Сообщение")}
         </label>
         {open ? (
           <ul
             id={listId}
             role="listbox"
-            aria-label="Роли чата"
+            aria-label={t("Роли чата")}
             data-part="mention-list"
             className="absolute bottom-full left-0 z-20 mb-1 min-w-56 overflow-hidden rounded-md border border-border bg-popover p-1 text-xs shadow-md"
           >
@@ -279,12 +280,12 @@ export function ChatComposer({
           {visibleAgents.length > 0 ? (
             <>
               <label htmlFor={selectId} className="sr-only">
-                Основная модель
+                {t("Основная модель")}
               </label>
               <NativeSelect
                 id={selectId}
                 size="sm"
-                aria-label="Основная модель"
+                aria-label={t("Основная модель")}
                 className="max-w-[280px] text-xs"
                 value={agentId != null ? String(agentId) : ""}
                 disabled={disabled || agentSelectDisabled || !onAgentChange}
@@ -295,7 +296,7 @@ export function ChatComposer({
               >
                 {agentId == null ? (
                   <NativeSelectOption value="" disabled>
-                    Выберите модель
+                    {t("Выберите модель")}
                   </NativeSelectOption>
                 ) : null}
                 {visibleAgents.map((a) => (
@@ -307,7 +308,7 @@ export function ChatComposer({
             </>
           ) : onAgentChange ? (
             <span data-part="no-agents" className="text-xs text-muted-foreground">
-              Нет активных агентов
+              {t("Нет активных агентов")}
             </span>
           ) : null}
         </div>
@@ -323,7 +324,7 @@ export function ChatComposer({
               onClick={() => onStop?.()}
             >
               <SquareIcon aria-hidden="true" className="size-3.5" />
-              Остановить
+              {t("Остановить")}
             </Button>
           ) : null}
           <Button
@@ -334,7 +335,7 @@ export function ChatComposer({
             onClick={submit}
           >
             <SendHorizontalIcon aria-hidden="true" className="size-3.5" />
-            Отправить
+            {t("Отправить")}
           </Button>
         </div>
       </div>
