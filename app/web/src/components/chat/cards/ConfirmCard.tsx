@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShieldQuestionIcon } from "lucide-react";
 import type { ChatConfirm, ChatConfirmRequest, McpRequest, McpRequestStatus } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -10,10 +11,10 @@ import { approveChatConfirm, rejectChatConfirm } from "../../../api/chats.ts";
 import { CardFrame, patchLinks, useRefreshLinks, type CardScope } from "./shared.tsx";
 
 export const CONFIRM_STATUS_LABEL: Record<McpRequestStatus, string> = {
-  pending: "ждёт решения",
-  approved: "разрешено",
-  rejected: "отклонено",
-  failed: "не вышло",
+  pending: t("ждёт решения"),
+  approved: t("разрешено"),
+  rejected: t("отклонено"),
+  failed: t("не вышло"),
 };
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : typeof v === "number" ? String(v) : null);
@@ -23,19 +24,19 @@ export function describeChatAction(tool: string, args: Readonly<Record<string, u
   const task = str(args.task_id);
   switch (tool) {
     case "start_task":
-      if (task) return `Запустить задачу ${task}`;
+      if (task) return t("Запустить задачу {id}", { id: task });
       break;
     case "mark_ready": {
       const ids = Array.isArray(args.task_ids) ? args.task_ids.map(str).filter((x): x is string => x !== null) : [];
-      if (ids.length > 0) return `В очередь: ${ids.join(", ")}`;
+      if (ids.length > 0) return t("В очередь: {ids}", { ids: ids.join(", ") });
       break;
     }
     case "answer_task": {
       if (!task) break;
       const option = str(args.option);
       const text = str(args.text);
-      const what = [option ? `вариант ${option}` : null, text ? `«${text}»` : null].filter(Boolean).join(", ");
-      return `Ответить на вопрос ${task}${what ? `: ${what}` : ""}`;
+      const what = [option ? t("вариант {n}", { n: option }) : null, text ? `«${text}»` : null].filter(Boolean).join(", ");
+      return `${t("Ответить на вопрос {id}", { id: task })}${what ? `: ${what}` : ""}`;
     }
   }
   const { project_id: _pid, ...rest } = args;
@@ -79,12 +80,12 @@ export function ConfirmCard({ scope, keyId, confirm }: { scope: CardScope; keyId
   return (
     <CardFrame
       kind="confirm"
-      label={pending ? "Модель просит разрешения" : "Подтверждение действий"}
+      label={pending ? t("Модель просит разрешения") : t("Подтверждение действий")}
       icon={<ShieldQuestionIcon aria-hidden="true" className="size-3.5" />}
     >
       {requests.length === 0 ? (
         <p data-part="card-empty" className="text-xs text-muted-foreground">
-          Действий нет.
+          {t("Действий нет.")}
         </p>
       ) : (
         <ul data-part="card-actions" className="m-0 flex list-none flex-col gap-1 p-0">
@@ -124,14 +125,14 @@ export function ConfirmCard({ scope, keyId, confirm }: { scope: CardScope; keyId
             {decide.isPending && decide.variables === "approve" ? (
               <Spinner aria-hidden="true" role="presentation" className="size-3.5" />
             ) : null}
-            Разрешить
+            {t("Разрешить")}
           </Button>
           <Button type="button" size="sm" variant="ghost" disabled={decide.isPending} onClick={() => decide.mutate("reject")}>
-            Отклонить
+            {t("Отклонить")}
           </Button>
         </div>
       ) : null}
-      {decide.error ? <InlineError error={decide.error} title="Не удалось передать решение" /> : null}
+      {decide.error ? <InlineError error={decide.error} title={t("Не удалось передать решение")} /> : null}
     </CardFrame>
   );
 }

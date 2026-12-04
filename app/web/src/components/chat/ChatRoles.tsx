@@ -10,6 +10,7 @@ import {
   type Role,
 } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,32 +100,36 @@ export function ChatRoles({
   const critiqueRunning = writing.length > 0;
   const canCritique = editable && !!onCritique && roles.length > 0 && !critiqueRunning && !starting;
   const critiqueHint =
-    roles.length === 0 ? "Добавьте роль, чтобы позвать критику" : critiqueRunning ? "Роли уже отвечают" : "Все роли чата ответят на разговор";
+    roles.length === 0
+      ? t("Добавьте роль, чтобы позвать критику")
+      : critiqueRunning
+        ? t("Роли уже отвечают")
+        : t("Все роли чата ответят на разговор");
 
   if (!editable && roles.length === 0 && !loading && !error) return null;
 
   return (
     <div
       data-slot="chat-roles"
-      aria-label="Роли чата"
+      aria-label={t("Роли чата")}
       role="group"
       className={cn("flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2 text-xs", className)}
     >
-      <span className="mr-0.5 text-muted-foreground">Роли:</span>
+      <span className="mr-0.5 text-muted-foreground">{t("Роли:")}</span>
 
       {loading && roles.length === 0 ? (
         <span data-part="roles-loading" className="flex items-center gap-1 text-muted-foreground">
           <Spinner aria-hidden="true" role="presentation" className="size-3" />
-          загрузка…
+          {t("загрузка…")}
         </span>
       ) : null}
 
       {error ? (
         <span data-part="roles-error" role="alert" className="flex items-center gap-1 text-destructive">
-          Роли не загрузились
+          {t("Роли не загрузились")}
           {onRetry ? (
             <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onRetry}>
-              Повторить
+              {t("Повторить")}
             </Button>
           ) : null}
         </span>
@@ -136,7 +141,7 @@ export function ChatRoles({
         const mark = isWriting ? (
           <span data-part="writing" className="flex items-center gap-1 font-normal text-primary">
             <Spinner aria-hidden="true" role="presentation" className="size-3" />
-            пишет…
+            {t("пишет…")}
           </span>
         ) : null;
 
@@ -168,7 +173,7 @@ export function ChatRoles({
                 size="sm"
                 data-part="role-chip"
                 data-role={r.role_key}
-                aria-label={`Роль ${label}${isWriting ? ", пишет" : ""}`}
+                aria-label={isWriting ? t("Роль {label}, пишет", { label }) : t("Роль {label}", { label })}
                 disabled={busy}
                 className="h-6 gap-1.5 rounded-full px-2 text-xs"
               >
@@ -178,7 +183,7 @@ export function ChatRoles({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-52">
-              <DropdownMenuLabel>Модель роли «{roleShortTitle(r.title)}»</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("Модель роли «{name}»", { name: roleShortTitle(r.title) })}</DropdownMenuLabel>
               <DropdownMenuRadioGroup
                 value={value}
                 onValueChange={(next) => {
@@ -186,7 +191,7 @@ export function ChatRoles({
                   onModelChange?.(r.role_key, next === DEFAULT_MODEL ? null : next);
                 }}
               >
-                <DropdownMenuRadioItem value={DEFAULT_MODEL}>Как в настройках</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value={DEFAULT_MODEL}>{t("Как в настройках")}</DropdownMenuRadioItem>
                 {options.map((m) => (
                   <DropdownMenuRadioItem key={m.model_id} value={m.model_id}>
                     {modelName(m)}
@@ -194,12 +199,12 @@ export function ChatRoles({
                 ))}
               </DropdownMenuRadioGroup>
               {claude.length === 0 ? (
-                <DropdownMenuItem disabled>Моделей Claude в каталоге нет</DropdownMenuItem>
+                <DropdownMenuItem disabled>{t("Моделей Claude в каталоге нет")}</DropdownMenuItem>
               ) : null}
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={() => onRemove?.(r.role_key)}>
                 <XIcon aria-hidden="true" />
-                Убрать из чата
+                {t("Убрать из чата")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -215,21 +220,21 @@ export function ChatRoles({
                 variant="ghost"
                 size="sm"
                 disabled={full || busy || !onAdd}
-                title={full ? `Не больше ${CHAT_ROLES_MAX} ролей` : "Добавить роль в чат"}
+                title={full ? t("Не больше {n} ролей", { n: CHAT_ROLES_MAX }) : t("Добавить роль в чат")}
                 className="h-6 px-2 text-xs"
               >
                 <PlusIcon aria-hidden="true" className="size-3.5" />
-                Роль
+                {t("Роль")}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               {catalogLoading ? (
-                <DropdownMenuItem disabled>Загрузка ролей…</DropdownMenuItem>
+                <DropdownMenuItem disabled>{t("Загрузка ролей…")}</DropdownMenuItem>
               ) : catalogError ? (
-                <DropdownMenuItem disabled>Справочник ролей не загрузился</DropdownMenuItem>
+                <DropdownMenuItem disabled>{t("Справочник ролей не загрузился")}</DropdownMenuItem>
               ) : free.length === 0 ? (
                 <DropdownMenuItem disabled>
-                  {catalog.length === 0 ? "В справочнике нет ролей" : "Все роли уже в чате"}
+                  {catalog.length === 0 ? t("В справочнике нет ролей") : t("Все роли уже в чате")}
                 </DropdownMenuItem>
               ) : (
                 free.map((r) => (
@@ -242,7 +247,7 @@ export function ChatRoles({
           </DropdownMenu>
           {full ? (
             <span data-part="roles-full" className="text-muted-foreground">
-              не больше {CHAT_ROLES_MAX} ролей
+              {t("не больше {n} ролей", { n: CHAT_ROLES_MAX })}
             </span>
           ) : null}
 
@@ -261,7 +266,7 @@ export function ChatRoles({
             ) : (
               <MessageSquareQuoteIcon aria-hidden="true" className="size-3.5" />
             )}
-            Критика ролей
+            {t("Критика ролей")}
           </Button>
         </>
       ) : null}

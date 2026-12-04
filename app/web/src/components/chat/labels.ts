@@ -1,6 +1,8 @@
 import { chatModelLabel, roleShortTitle } from "@sheberhana/shared";
 import type { Agent, ChatMessage } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
+
 export interface ChatAuthorInfo {
   kind: "owner" | "agent" | "role" | "system";
   /** Имя автора (владелец — «Вы», агент — имя агента, роль — название или `role_key`). */
@@ -31,10 +33,10 @@ export function formatAuthor(
   roleLabels?: Readonly<Record<string, string>>,
 ): ChatAuthorInfo {
   if (message.author === "owner") {
-    return { kind: "owner", name: "Вы", label: "Вы" };
+    return { kind: "owner", name: t("Вы"), label: t("Вы") };
   }
   if (message.author === "system") {
-    return { kind: "system", name: "Система", label: "Система" };
+    return { kind: "system", name: t("Система"), label: t("Система") };
   }
 
   const agentId = parseAgentAuthor(message.author);
@@ -68,5 +70,5 @@ export function formatAuthor(
 export function formatAgentOption(agent: Pick<Agent, "name" | "engine" | "model" | "archived_at">): string {
   const model = agent.model?.trim();
   const base = model ? `${agent.name} · ${agent.engine} ${model}` : `${agent.name} · ${agent.engine}`;
-  return agent.archived_at ? `${base} (в архиве)` : base;
+  return agent.archived_at ? `${base} ${t("(в архиве)")}` : base;
 }

@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { BotIcon, MessageSquareQuoteIcon, UserIcon } from "lucide-react";
 import { parseChatCard, type Agent, type ChatMessage } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -75,7 +76,7 @@ function FeedCard({ message, projectId, latest, now }: { message: ChatMessage; p
           </time>
         </>
       ) : (
-        <span data-part="body">Карточка, которую сайт не умеет показать</span>
+        <span data-part="body">{t("Карточка, которую сайт не умеет показать")}</span>
       )}
     </li>
   );
@@ -155,7 +156,7 @@ function FeedMessage({
             data-part="select"
             checked={select.checked}
             onCheckedChange={() => select.onToggle(message.id)}
-            aria-label={`Выделить сообщение: ${who.name}, ${ago(message.created, now)}`}
+            aria-label={t("Выделить сообщение: {name}, {when}", { name: who.name, when: ago(message.created, now) })}
             className="mr-0.5"
           />
         ) : null}
@@ -180,7 +181,7 @@ function FeedMessage({
             data-part="critique-badge"
             className="rounded-full border border-amber-500/40 px-1.5 py-px text-[10px] font-medium text-amber-700 dark:text-amber-300"
           >
-            критика
+            {t("критика")}
           </span>
         ) : null}
         <time dateTime={message.created} title={message.created} className="ml-auto shrink-0 text-muted-foreground">
@@ -208,8 +209,8 @@ export function ChatFeed({
   loading = false,
   error,
   onRetry,
-  emptyTitle = "Сообщений пока нет",
-  emptyDescription = "Напишите сообщение ниже, чтобы начать разговор.",
+  emptyTitle = t("Сообщений пока нет"),
+  emptyDescription = t("Напишите сообщение ниже, чтобы начать разговор."),
   footer,
   now,
   projectId,
@@ -254,7 +255,7 @@ export function ChatFeed({
   if (loading && messages.length === 0) {
     return (
       <div data-slot="chat-feed" className={cn("flex min-h-0 flex-1 flex-col justify-center px-3 py-4", className)}>
-        <LoadingState text="Загрузка сообщений…" />
+        <LoadingState text={t("Загрузка сообщений…")} />
       </div>
     );
   }
@@ -262,7 +263,7 @@ export function ChatFeed({
   if (error && messages.length === 0) {
     return (
       <div data-slot="chat-feed" className={cn("flex min-h-0 flex-1 flex-col justify-center px-3 py-4", className)}>
-        <ErrorState error={error} title="Не удалось загрузить сообщения" onRetry={onRetry} />
+        <ErrorState error={error} title={t("Не удалось загрузить сообщения")} onRetry={onRetry} />
       </div>
     );
   }
@@ -293,12 +294,12 @@ export function ChatFeed({
             }}
           >
             {loadingEarlier ? <Spinner aria-hidden="true" role="presentation" className="size-3.5" /> : null}
-            Раньше
+            {t("Раньше")}
           </Button>
         </div>
       ) : null}
 
-      {error ? <InlineError error={error} title="Не удалось загрузить сообщения" /> : null}
+      {error ? <InlineError error={error} title={t("Не удалось загрузить сообщения")} /> : null}
 
       {messages.length === 0 ? (
         <div className="flex flex-1 items-center justify-center">
@@ -307,7 +308,7 @@ export function ChatFeed({
       ) : (
         <ol
           role="log"
-          aria-label="Сообщения чата"
+          aria-label={t("Сообщения чата")}
           aria-live="polite"
           data-part="feed-list"
           className="m-0 flex list-none flex-col gap-2.5 p-0"

@@ -1,5 +1,6 @@
 import { parseChatCard, type ChatCard as ChatCardData } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { Spinner } from "@/components/ui/spinner";
 import { InlineError } from "@/components/app";
 import { findTask, useChatLinks, type CardScope } from "./shared.tsx";
@@ -29,7 +30,7 @@ function Quiet({ text }: { text: string }) {
 /** Карточка в ленте: разбирает текст, читает живое состояние (один запрос на чат) и выбирает вид. */
 export function ChatCard({ pid, chatId, card, latest }: ChatCardProps) {
   const data = typeof card === "string" ? parseChatCard(card) : card;
-  if (!data) return <Quiet text="Карточка, которую сайт не умеет показать" />;
+  if (!data) return <Quiet text={t("Карточка, которую сайт не умеет показать")} />;
   return <ChatCardView scope={{ pid, chatId }} card={data} latest={latest} />;
 }
 
@@ -40,14 +41,14 @@ function ChatCardView({ scope, card, latest }: { scope: CardScope; card: ChatCar
     return (
       <div data-slot="chat-card" data-card={card.type} aria-busy="true" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Spinner aria-hidden="true" role="presentation" className="size-3" />
-        Загрузка карточки…
+        {t("Загрузка карточки…")}
       </div>
     );
   }
   if (view.isError) {
     return (
       <div data-slot="chat-card" data-card={card.type}>
-        <InlineError error={view.error} title="Не удалось загрузить карточку" />
+        <InlineError error={view.error} title={t("Не удалось загрузить карточку")} />
       </div>
     );
   }
@@ -57,7 +58,7 @@ function ChatCardView({ scope, card, latest }: { scope: CardScope; card: ChatCar
     case "task":
     case "plan": {
       const link = v.links.find((l) => l.id === card.link_id);
-      if (!link) return <Quiet text={card.type === "task" ? "Задача из чата недоступна" : "План из чата недоступен"} />;
+      if (!link) return <Quiet text={card.type === "task" ? t("Задача из чата недоступна") : t("План из чата недоступен")} />;
       return card.type === "task" ? <TaskCard scope={scope} link={link} /> : <PlanCard scope={scope} link={link} />;
     }
     case "confirm":
