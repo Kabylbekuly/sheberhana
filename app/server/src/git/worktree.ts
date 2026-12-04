@@ -266,6 +266,14 @@ function failText(wt: string, stderr: string): string {
   return "не удалось создать worktree " + wt + (why ? ": " + why : "");
 }
 
+/** Причина технической паузы: сохраняет префикс для hold_auto и «Ждёт меня». */
+export function worktreeHoldReason(wt: string, error: unknown): string {
+  const message = (error instanceof Error ? error.message : typeof error === "string" ? error : "").trim();
+  const reason = (message.startsWith("не удалось создать worktree") ? message : failText(wt, message))
+    .replace(/\s+/g, " ").trim();
+  return reason.length > 600 ? reason.slice(0, 599) + "…" : reason;
+}
+
 export async function isClean(dir: string): Promise<boolean> {
   return (await gitOk(dir, ["status", "--porcelain"])).stdout.trim() === "";
 }

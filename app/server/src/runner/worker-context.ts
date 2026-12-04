@@ -16,7 +16,7 @@ import { getCheckSlots } from "../db/settings.ts";
 import { resumeAfterAnswer } from "../db/runs.ts";
 import { getTask, getTaskDetail, listTasks } from "../db/tasks.ts";
 import type { EngineAdapter, EngineJob, EngineRole } from "../engines/types.ts";
-import { ensureTaskWorktree, taskFilePath, taskWorktree } from "../git/worktree.ts";
+import { ensureTaskWorktree, taskFilePath, taskWorktree, worktreeHoldReason } from "../git/worktree.ts";
 import { exportKb, kbPromptBlock } from "../kb/export.ts";
 import { lessonsForScope } from "../kb/lessons.ts";
 import { kbOutDir } from "../kb/upkeep.ts";
@@ -281,13 +281,13 @@ export async function prepareWorktree(ctx: WorkerCtx, id: string, proj: Project)
     wt = r.path;
   } catch (e) {
     if (e instanceof Stop) throw e;
-    board.hold(pid, id, e instanceof ChainBranchMissing ? e.message : `не удалось создать worktree ${taskWorktree(repo, id)}`, "auto");
+    const reason = e instanceof ChainBranchMissing ? e.message : worktreeHoldReason(taskWorktree(repo, id), e);
+    board.hold(pid, id, reason, "auto"); opts.log(reason);
     return null;
   }
   // before_run вне try: его сбой — не «не удалось создать worktree»
   return (await beforeRun(ctx, id, wt, proj.main_branch)) ? { wt, warn } : null;
 }
-
 /** Файл задачи, сессия доски, выгрузка базы знаний и вложений, задание движку. */
 export async function prepareJob(
   ctx: WorkerCtx,
