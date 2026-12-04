@@ -6,7 +6,7 @@ export default {
   "ИИ — исполнитель-агент": "AI — runner agent",
   Человек: "Human",
   "человек №{n}": "person #{n}",
-  "Кто делает": "Who does it",
+  "Кто делает": "Handled by",
   Исполнитель: "Runner",
   "Список участников не загрузился — назначить можно позже на странице задачи":
     "Couldn’t load the members — you can assign later on the task page",
@@ -95,7 +95,7 @@ export default {
 
   // зависимости
   Зависимости: "Dependencies",
-  "Ждёт задач": "Waits for tasks",
+  "Ждёт задач": "Waiting on tasks",
   "Предупреждение: неизвестные задачи — {ids}": "Warning: unknown tasks — {ids}",
   "Задачи, которые должны быть готовы раньше. По одной в строке": "Tasks that must be done first. One per line",
   "Добавить зависимость": "Add a dependency",
@@ -103,7 +103,7 @@ export default {
 
   // файлы и закрытие
   Файлы: "Files",
-  "Какие файлы можно менять": "Which files may be changed",
+  "Какие файлы можно менять": "Files allowed to change",
   "Папки и файлы, которые исполнитель может менять. По одному пути в строке": "Folders and files the runner may change. One path per line",
   Закрытие: "Closing",
   Проверка: "Check",
