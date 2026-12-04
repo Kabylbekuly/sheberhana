@@ -256,7 +256,7 @@ test("пустая доска: «Задач пока нет», «Новая за
   expect(col("В работе").dataset.collapsed).toBeUndefined();
   expect(col("На проверке").dataset.collapsed).toBeUndefined();
   expect(screen.getAllByRole("link", { name: "Новая задача" }).some((a) => a.getAttribute("href") === "/p/1/tasks/new")).toBe(true);
-  expect(screen.getByRole("link", { name: "Составить план" }).getAttribute("href")).toBe("/p/1/plans");
+  expect(screen.getByRole("link", { name: "Составить план" }).getAttribute("href")).toBe("/p/1/tasks/quick");
 });
 
 test("архив и черновики — пункты меню «Вид», выбор в localStorage", async () => {

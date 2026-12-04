@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { SMALL_MACHINE_GB } from "@sheberhana/shared";
 import os from "node:os";
 import type { DatabaseSync } from "node:sqlite";
 import { getEngineConcurrency, getMinFreeMb } from "../db/settings.ts";
@@ -22,6 +23,8 @@ export interface MachineProbe {
   /** Средняя загрузка за минуту. */
   load1(): number;
   cores(): number;
+  /** Вся память машины, байт; нет — запас по умолчанию от памяти этой машины (os.totalmem). */
+  totalBytes?(): number;
 }
 
 // macOS: os.freemem() — только совсем свободные страницы (кеш файлов считается занятым), на 16 ГБ это
@@ -52,6 +55,7 @@ export const osProbe: MachineProbe = {
   },
   load1: () => os.loadavg()[0] ?? 0,
   cores: machineCores,
+  totalBytes: () => os.totalmem(),
 };
 
 export interface AdmitInput {
@@ -60,6 +64,8 @@ export interface AdmitInput {
   cores: number;
   /** Запас свободной памяти, МБ. */
   minFreeMb: number;
+  /** Вся память машины, байт; есть — отказ подсказывает, где поменять запас. */
+  totalBytes?: number;
   /** Исполнители, чей агент ещё не поднят (память ещё не видна). */
   pendingAgents: number;
   /** Полные проверки, ждущие слот. */
@@ -67,6 +73,17 @@ export interface AdmitInput {
 }
 
 const gb = (mb: number) => `${(mb / 1024).toFixed(1)} ГБ`;
+
+/** Машина с памятью не больше этой (ГБ) — маленькая: отказ прямо говорит, что памяти мало. */
+/** Где на сайте меняется запас памяти. */
+export const MEMORY_SETTINGS_PATH = "«Настройки → Движки → Память машины»";
+
+/** Подсказка к отказу «ждёт памяти»: сколько памяти на машине и что сделать. */
+export function memoryHint(totalBytes: number): string {
+  const total = Math.round(totalBytes / 2 ** 30);
+  const what = `закройте лишние программы или уменьшите запас: ${MEMORY_SETTINGS_PATH}`;
+  return total <= SMALL_MACHINE_GB ? `на машине всего ${total} ГБ памяти — ${what}` : `на машине ${total} ГБ памяти — ${what}`;
+}
 
 /**
  * Разбор допуска: сколько памяти нужно, и что не пускает; blocker null — можно. Вид cpu остаётся в типе ради
@@ -84,7 +101,8 @@ export function admitCheck(i: AdmitInput): AdmitCheck {
   const needMb = i.minFreeMb + AGENT_MB * (Math.max(0, i.pendingAgents) + 1) + FULL_CHECK_MB * Math.max(0, i.waitingFullChecks);
   const needBytes = Math.round(needMb * 2 ** 20);
   if (freeMb < needMb) {
-    return { needBytes, blocker: { kind: "memory", text: `ждёт памяти: свободно ${gb(freeMb)}, нужно ${gb(needMb)} (запас ${gb(i.minFreeMb)})` } };
+    const text = `ждёт памяти: свободно ${gb(freeMb)}, нужно ${gb(needMb)} (запас ${gb(i.minFreeMb)})`;
+    return { needBytes, blocker: { kind: "memory", text: i.totalBytes ? `${text}; ${memoryHint(i.totalBytes)}` : text } };
   }
   return { needBytes, blocker: null };
 }
@@ -100,11 +118,13 @@ export function admitInput(
   probe: MachineProbe,
   counts: { pendingAgents: number; waitingFullChecks: number },
 ): AdmitInput {
+  const total = probe.totalBytes?.();
   return {
     availableBytes: probe.availableBytes(),
     load1: probe.load1(),
     cores: probe.cores(),
-    minFreeMb: getMinFreeMb(db),
+    minFreeMb: getMinFreeMb(db, total),
+    ...(total ? { totalBytes: total } : {}),
     ...counts,
   };
 }

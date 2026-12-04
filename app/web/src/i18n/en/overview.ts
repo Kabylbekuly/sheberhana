@@ -122,7 +122,7 @@ export default {
   "Вид событий": "Event type",
   "Служебные события": "Service events",
   "загружаю…": "loading…",
-  "По этому фильтру событий нет": "No events for this filter",
+  "По этому фильтру событий нет": "No events match this filter",
   "Сбросить фильтр": "Reset filter",
   "Событий нет": "No events",
   "Загружаю …": "Loading …",

@@ -147,7 +147,7 @@ test("API: dep и scope с id мешающей задачи, пустой scope 
 test("API: мало памяти при автозапуске — memory, загрузка: исполнители, движки, проверки, память и причина недопуска", async (t) => {
   let avail = 1.4 * GB;
   let load = 0;
-  const machine: MachineProbe = { availableBytes: () => avail, load1: () => load, cores: () => 12 };
+  const machine: MachineProbe = { availableBytes: () => avail, load1: () => load, cores: () => 12, totalBytes: () => 16 * GB };
   const s = setup(t, machine);
   const pid = s.project("demo");
   updateProject(s.db, pid, { auto_start: true, max_runners: 3 });
@@ -206,7 +206,7 @@ test("API: мало памяти при автозапуске — memory, за�
 
 test("API с телефона: причины по задачам есть, данных машины нет — ни движков, ни памяти, ни чисел в текстах", async (t) => {
   let avail = 1.4 * GB;
-  const machine: MachineProbe = { availableBytes: () => avail, load1: () => 0, cores: () => 12 };
+  const machine: MachineProbe = { availableBytes: () => avail, load1: () => 0, cores: () => 12, totalBytes: () => 16 * GB };
   const s = setup(t, machine);
   const pid = s.project("demo");
   updateProject(s.db, pid, { auto_start: true, max_runners: 3 });

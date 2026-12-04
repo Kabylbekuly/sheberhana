@@ -15,7 +15,7 @@ export default {
   // лента и строка уведомления
   Уведомления: "Notifications",
   "Только непрочитанные": "Unread only",
-  "Прочитать все": "Mark all read",
+  "Прочитать все": "Mark all as read",
   "Прочитать все ({n})": "Mark all read ({n})",
   Настройки: "Settings",
   "Непрочитанных нет": "No unread notifications",

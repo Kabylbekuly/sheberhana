@@ -12,7 +12,7 @@ export default {
   Повторить: "Retry",
   Загрузка: "Loading",
   "загрузка…": "loading…",
-  "Не удалось загрузить": "Failed to load",
+  "Не удалось загрузить": "Couldn't load",
   "неизвестная ошибка": "unknown error",
   "Заполните поле": "Fill in this field",
   "обязательное поле": "required field",

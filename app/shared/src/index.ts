@@ -185,6 +185,8 @@ export {
   WORKFLOW_PATH,
   WorkflowSchema,
   ProjectWorkflowSchema,
+  GitGuardEntrySchema,
+  GitGuardViewSchema,
 } from "./project.ts";
 export type {
   Project,
@@ -200,6 +202,8 @@ export type {
   ReadinessFacts,
   Workflow,
   ProjectWorkflow,
+  GitGuardEntry,
+  GitGuardView,
 } from "./project.ts";
 // ── ./project-setup.ts
 export {
@@ -487,8 +491,13 @@ export {
   MemoryLoadSchema,
   ProjectLoadSchema,
   ProjectWaitingSchema,
+  MIN_FREE_MB_MIN,
+  SMALL_MACHINE_GB,
+  MIN_FREE_MB_MAX,
+  MemorySettingsSchema,
+  UpdateMemorySettingsSchema,
 } from "./waiting.ts";
-export type { WaitKind, TaskWaiting, EngineLoad, MemoryLoad, ProjectLoad, ProjectWaiting } from "./waiting.ts";
+export type { WaitKind, TaskWaiting, EngineLoad, MemoryLoad, ProjectLoad, ProjectWaiting, MemorySettings, UpdateMemorySettings } from "./waiting.ts";
 // ── ./dashboard.ts
 export {
   ProjectStateSchema,

@@ -1,3 +1,4 @@
+import os from "node:os";
 import type { DatabaseSync } from "node:sqlite";
 import {
   DEFAULT_SANDBOX_MODE,
@@ -53,9 +54,35 @@ export function getEngineConcurrency(db: DatabaseSync, engine: string): number |
   return Object.hasOwn(DEFAULT_ENGINE_CONCURRENCY, engine) ? DEFAULT_ENGINE_CONCURRENCY[engine] : undefined;
 }
 
-/** Запас свободной памяти для допуска нового исполнителя, МБ: настройка min_free_mb, по умолчанию 2048. */
-export function getMinFreeMb(db: DatabaseSync): number {
-  return positiveInt(getSetting(db, "min_free_mb"), 2048);
+export const MIN_FREE_MB_KEY = "min_free_mb";
+
+/**
+ * Запас памяти по умолчанию от объёма памяти машины: восьмая часть, кратно 256 МБ, от 1 до 4 ГБ.
+ * 8 ГБ → 1 ГБ, 16 ГБ → 2 ГБ (как было до расчёта от памяти), 32 ГБ и больше → 4 ГБ.
+ */
+export function autoMinFreeMb(totalBytes: number): number {
+  const eighth = totalBytes / 2 ** 20 / 8;
+  return Math.min(4096, Math.max(1024, Math.round(eighth / 256) * 256));
+}
+
+/** Запас, заданный владельцем (настройка min_free_mb), МБ; нет или неверный — undefined. */
+export function getMinFreeSetting(db: DatabaseSync): number | undefined {
+  const n = positiveInt(getSetting(db, MIN_FREE_MB_KEY), 0);
+  return n >= 1 ? n : undefined;
+}
+
+/**
+ * Запас свободной памяти для допуска нового исполнителя, МБ: настройка min_free_mb, без неё — от объёма памяти
+ * машины (autoMinFreeMb).
+ */
+export function getMinFreeMb(db: DatabaseSync, totalBytes: number = os.totalmem()): number {
+  return getMinFreeSetting(db) ?? autoMinFreeMb(totalBytes);
+}
+
+/** Сохраняет запас памяти, МБ; null — убрать настройку, действует запас по умолчанию. */
+export function setMinFreeMb(db: DatabaseSync, mb: number | null): void {
+  if (mb === null) db.prepare("DELETE FROM settings WHERE key = ?").run(MIN_FREE_MB_KEY);
+  else setSetting(db, MIN_FREE_MB_KEY, String(mb));
 }
 
 export const RUN_SILENT_MINUTES_KEY = "run_silent_minutes";

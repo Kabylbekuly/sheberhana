@@ -114,7 +114,7 @@ export function BoardPage() {
             <div className="flex flex-wrap justify-center gap-2">
               {newTask}
               <Button asChild variant="outline" size="sm">
-                <Link to={`/p/${pid}/plans`} className="text-foreground! no-underline">
+                <Link to={`/p/${pid}/tasks/quick`} className="text-foreground! no-underline">
                   {t("Составить план")}
                 </Link>
               </Button>
