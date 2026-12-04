@@ -17,7 +17,7 @@ const KILL_AFTER_MS = 3000;
 const POLL_MS = 50;
 
 /** Имя исполняемого файла движка в строке процесса: по нему узнаём, что pid всё ещё наш, а не переиспользованный. */
-const ENGINE_BIN: Record<string, string> = { claude: "claude", codex: "codex", antigravity: "agy" };
+const ENGINE_BIN: Record<string, string> = { claude: "claude", codex: "codex", antigravity: "agy", qwen: "qwen" };
 
 export interface RestartDeps {
   db: DatabaseSync;

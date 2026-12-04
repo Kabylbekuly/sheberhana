@@ -102,12 +102,13 @@ async function setup(t: { after: (fn: () => void) => void }) {
   return { db, pid, board, mk, stats, waits, idle, lines, opts, root, repo };
 }
 
-test("engine_concurrency: умолчания claude 6, codex 3, antigravity 2; настройка перекрывает по ключам; неверное — умолчание", () => {
+test("engine_concurrency: умолчания claude 6, codex 3, antigravity 2, qwen 3; настройка перекрывает по ключам; неверное — умолчание", () => {
   const db = openDb(":memory:");
-  assert.deepEqual({ ...DEFAULT_ENGINE_CONCURRENCY }, { claude: 6, codex: 3, antigravity: 2 });
+  assert.deepEqual({ ...DEFAULT_ENGINE_CONCURRENCY }, { claude: 6, codex: 3, antigravity: 2, qwen: 3 });
   assert.equal(getEngineConcurrency(db, "claude"), 6);
   assert.equal(getEngineConcurrency(db, "codex"), 3);
   assert.equal(getEngineConcurrency(db, "antigravity"), 2);
+  assert.equal(getEngineConcurrency(db, "qwen"), 3);
   assert.equal(getEngineConcurrency(db, "fake"), undefined, "движка нет в умолчаниях — без предела");
   setSetting(db, "engine_concurrency", JSON.stringify({ claude: 2, fake: 1, codex: 0, antigravity: "x" }));
   assert.equal(getEngineConcurrency(db, "claude"), 2);

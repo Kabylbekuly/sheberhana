@@ -44,6 +44,30 @@ export function parseResult(d: Json): { usage: Usage; denials: string | null; de
   return { usage, denials, denied };
 }
 
+/** Расход одного сообщения модели (`message.usage` строки assistant). */
+export interface MessageUsage {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+}
+
+/**
+ * Расход по сообщениям вместо пустого расхода строки result. Qwen Code (qwen.ts) пишет в result нули, а токены —
+ * в `message.usage` последнего куска каждого сообщения. Claude заполняет result сам: непустой расход не трогается.
+ */
+export function withMessageUsage(usage: Usage, messages: ReadonlyMap<string, MessageUsage>): Usage {
+  if (usage.input + usage.output + usage.cache_read + usage.cache_write > 0 || messages.size === 0) return usage;
+  const sum = { ...usage };
+  for (const m of messages.values()) {
+    sum.input += m.input;
+    sum.output += m.output;
+    sum.cache_read += m.cache_read;
+    sum.cache_write += m.cache_write;
+  }
+  return sum;
+}
+
 /**
  * Событие `rate_limit_event` → окна из `unifiedWindows` (utilization 0..1, resetsAt — unix-секунды → местное время).
  * Битые окна пропускаются молча; годных нет — пустой список.
@@ -90,8 +114,17 @@ function stepKey(tool: string, input: Json, text: string): string | undefined {
   return key !== text ? key : undefined;
 }
 
-/** Одна строка потока → события (кроме result, окон лимита и session_id: их разбирает вызывающий). */
-export function parseLine(line: string): { events: EngineEvent[]; result?: Json; limits?: LimitWindow[]; sessionId?: string } {
+/**
+ * Одна строка потока → события (кроме result, окон лимита и session_id: их разбирает вызывающий).
+ * `message` — непустой расход сообщения assistant по его id (кусков одного сообщения несколько, расход — в последнем).
+ */
+export function parseLine(line: string): {
+  events: EngineEvent[];
+  result?: Json;
+  limits?: LimitWindow[];
+  sessionId?: string;
+  message?: { id: string; usage: MessageUsage };
+} {
   if (line.trim() === "") return { events: [] };
   let d: unknown;
   try {
@@ -121,5 +154,15 @@ export function parseLine(line: string): { events: EngineEvent[]; result?: Json;
       events.push(key !== undefined ? { type: "step", tool, text, key } : { type: "step", tool, text });
     }
   }
+  const msg = obj(o.message);
+  const us = obj(msg.usage);
+  const usage: MessageUsage = {
+    input: num(us.input_tokens),
+    output: num(us.output_tokens),
+    cache_read: num(us.cache_read_input_tokens),
+    cache_write: num(us.cache_creation_input_tokens),
+  };
+  const id = typeof msg.id === "string" ? msg.id : "";
+  if (id !== "" && usage.input + usage.output + usage.cache_read + usage.cache_write > 0) return { events, message: { id, usage } };
   return { events };
 }

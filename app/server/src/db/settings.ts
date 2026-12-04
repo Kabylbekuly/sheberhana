@@ -32,7 +32,7 @@ export function getCheckSlots(db: DatabaseSync, kind: "full" | "fast", cores: nu
 }
 
 /** Сколько сессий движка разом по умолчанию; настройка engine_concurrency перекрывает по ключам. */
-export const DEFAULT_ENGINE_CONCURRENCY: Readonly<Record<string, number>> = Object.freeze({ claude: 6, codex: 3, antigravity: 2 });
+export const DEFAULT_ENGINE_CONCURRENCY: Readonly<Record<string, number>> = Object.freeze({ claude: 6, codex: 3, antigravity: 2, qwen: 3 });
 
 /**
  * Предел одновременных сессий движка по всем проектам: настройка engine_concurrency — JSON вида {"claude": 6}.

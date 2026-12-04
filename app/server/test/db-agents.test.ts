@@ -36,18 +36,19 @@ function setup(): { db: DatabaseSync; pid: number } {
 }
 
 const AGY = ["gemini-4-neon-high", "gemini-4-carbon-high", "gemini-4-argon-high", "gemini-4-hydrogen-high", "gemini-3.8-flash-medium"];
+const QWEN = ["qwen4-max", "qwen3.8-max", "qwen3.8-flash"];
 
-test("свежая база: последняя версия, четыре модели Claude, GPT-6 Astra и пять Antigravity через cli с ценами каталога", () => {
+test("свежая база: последняя версия, четыре модели Claude, GPT-6 Astra, пять Antigravity и три Qwen через cli с ценами каталога", () => {
   const db = openDb(":memory:");
   assert.equal(schemaVersion(db), LATEST_SCHEMA_VERSION);
   const models = listModels(db);
-  assert.deepEqual(models.map((m) => m.model_id), [...CLAUDE, "gpt-6-astra", ...AGY]);
+  assert.deepEqual(models.map((m) => m.model_id), [...CLAUDE, "gpt-6-astra", ...AGY, ...QWEN]);
   for (const m of models) {
-    const provider = m.model_id === "gpt-6-astra" ? "openai" : AGY.includes(m.model_id) ? "google" : "anthropic";
+    const provider = m.model_id === "gpt-6-astra" ? "openai" : AGY.includes(m.model_id) ? "google" : QWEN.includes(m.model_id) ? "qwen" : "anthropic";
     assert.equal(m.provider, provider);
     assert.equal(m.connection, "cli");
-    // цены — миграция 37 (подробно в api-models.test.ts); Fable и Neon без открытой цены — нули
-    const noPrice = m.model_id === "claude-fable-5-2" || m.model_id === "gemini-4-neon-high";
+    // цены — миграция 37 (подробно в api-models.test.ts); Fable, Neon и Qwen (подписка) без открытой цены — нули
+    const noPrice = m.model_id === "claude-fable-5-2" || m.model_id === "gemini-4-neon-high" || QWEN.includes(m.model_id);
     assert.equal(m.price_input === 0, noPrice, m.model_id);
     assert.equal(m.price_output === 0, noPrice, m.model_id);
   }
@@ -78,7 +79,7 @@ test("миграция 4 на базе версии 3 сохраняет зап�
   const opus = getModelByKey(db, "anthropic", "claude-opus-5-5");
   assert.equal(opus?.connection, "api_key");
   assert.equal(opus?.price_input, 15);
-  assert.equal(listModels(db).length, 10); // 4 Claude + gpt-6-astra (миграция 16) + 5 antigravity (миграция 22)
+  assert.equal(listModels(db).length, 13); // 4 Claude + gpt-6-astra (миграция 16) + 5 antigravity (миграция 22) + 3 qwen (20261211-spr-67)
   const idx = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'runs_agent'").get();
   assert.ok(idx);
   db.close();
