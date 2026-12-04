@@ -1,4 +1,5 @@
 import type { FindingSeverity, LensFinding, LensKey } from "@sheberhana/shared";
+import { plural, t } from "@/i18n";
 
 /** Названия линз проверки в интерфейсе. */
 export const LENS_LABEL: Record<LensKey, string> = {
@@ -40,19 +41,13 @@ export function countFindings(findings: LensFinding[]): { serious: number; minor
   return { serious, minor };
 }
 
-function pluralAdj(n: number, one: string, many: string): string {
-  const m100 = n % 100;
-  const m10 = n % 10;
-  return `${n} ${m10 === 1 && m100 !== 11 ? one : many}`;
-}
-
 /** Счётчик над диффом: «линзы: 2 серьёзных, 3 мелких», «линзы: 1 серьёзная», «линзы: находок нет». */
 export function findingsSummary(findings: LensFinding[]): string {
   const { serious, minor } = countFindings(findings);
   const parts: string[] = [];
-  if (serious > 0) parts.push(pluralAdj(serious, "серьёзная", "серьёзных"));
-  if (minor > 0) parts.push(pluralAdj(minor, "мелкая", "мелких"));
-  return parts.length > 0 ? `линзы: ${parts.join(", ")}` : "линзы: находок нет";
+  if (serious > 0) parts.push(`${serious} ${plural(serious, "серьёзная", "серьёзных", "серьёзных")}`);
+  if (minor > 0) parts.push(`${minor} ${plural(minor, "мелкая", "мелких", "мелких")}`);
+  return parts.length > 0 ? t("линзы: {parts}", { parts: parts.join(", ") }) : t("линзы: находок нет");
 }
 
 /** Сгруппировать находки по пути файла. */

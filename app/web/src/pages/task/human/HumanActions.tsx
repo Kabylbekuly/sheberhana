@@ -5,6 +5,7 @@ import type { Task, TaskDetail } from "@sheberhana/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog, InlineError, PromptDialog, SelectField, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { assignTask, doneHumanTask, holdTask, qk, releaseHumanTask, resumeTask, takeHumanTask } from "../../../api.ts";
 import type { TaskActionParts } from "../TaskActions.tsx";
 import { NOBODY, assignable, personOptions, useAssignees } from "./people.ts";
@@ -39,27 +40,27 @@ function AssignDialog({
   const people = useAssignees(pid, open);
   const [value, setValue] = useState(task.assignee_user_id === undefined ? NOBODY : String(task.assignee_user_id));
   const options = personOptions(assignable(people.data ?? []));
-  if (value !== NOBODY && !options.some((o) => o.value === value)) options.push({ value, label: `человек №${value}` });
+  if (value !== NOBODY && !options.some((o) => o.value === value)) options.push({ value, label: t("человек №{id}", { id: value }) });
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>Назначить человеку</DialogTitle>
+          <DialogTitle>{t("Назначить человеку")}</DialogTitle>
         </DialogHeader>
         <SelectField
-          label="Исполнитель"
+          label={t("Исполнитель")}
           value={value}
           options={options}
-          hint={people.isError ? "Список участников не загрузился — назначать людей может владелец" : "участники проекта"}
+          hint={people.isError ? t("Список участников не загрузился — назначать людей может владелец") : t("участники проекта")}
           onChange={(e) => setValue(e.target.value)}
         />
         <InlineError error={error} />
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>
-            Отмена
+            {t("Отмена")}
           </Button>
           <Button disabled={busy} aria-busy={busy || undefined} onClick={() => onConfirm(value === NOBODY ? null : Number(value))}>
-            Назначить
+            {t("Назначить")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -105,12 +106,12 @@ export function useHumanTaskActions({ pid, task }: { pid: number; task: Task }):
 
   const assignBtn = (
     <Button key="assign" variant="outline" size="sm" onClick={() => open("assign")}>
-      Назначить…
+      {t("Назначить…")}
     </Button>
   );
   const holdBtn = (
     <Button key="hold" variant="outline" size="sm" onClick={() => open("hold")}>
-      На паузу
+      {t("На паузу")}
     </Button>
   );
 
@@ -120,7 +121,7 @@ export function useHumanTaskActions({ pid, task }: { pid: number; task: Task }):
     case "draft":
       main = [
         <Button key="edit" asChild size="sm" className="text-primary-foreground! no-underline">
-          <Link to={`/p/${pid}/tasks/${encodeURIComponent(id)}/edit`}>Изменить и отправить в работу</Link>
+          <Link to={`/p/${pid}/tasks/${encodeURIComponent(id)}/edit`}>{t("Изменить и отправить в работу")}</Link>
         </Button>,
       ];
       more = [assignBtn];
@@ -132,9 +133,9 @@ export function useHumanTaskActions({ pid, task }: { pid: number; task: Task }):
           size="sm"
           disabled={busy === "take"}
           aria-busy={busy === "take" || undefined}
-          onClick={() => void act("take", () => takeHumanTask(pid, id), "Задача взята")}
+          onClick={() => void act("take", () => takeHumanTask(pid, id), t("Задача взята"))}
         >
-          {busyText("Взять", busy === "take")}
+          {busyText(t("Взять"), busy === "take")}
         </Button>,
       ];
       more = [assignBtn, holdBtn];
@@ -142,12 +143,12 @@ export function useHumanTaskActions({ pid, task }: { pid: number; task: Task }):
     case "work":
       main = [
         <Button key="done" size="sm" onClick={() => open("done")}>
-          Готово…
+          {t("Готово…")}
         </Button>,
       ];
       more = [
         <Button key="release" variant="outline" size="sm" onClick={() => open("release")}>
-          Вернуть
+          {t("Вернуть")}
         </Button>,
         assignBtn,
       ];
@@ -155,7 +156,7 @@ export function useHumanTaskActions({ pid, task }: { pid: number; task: Task }):
     case "hold":
       main = [
         <Button key="resume" size="sm" onClick={() => open("resume")}>
-          Снять с паузы
+          {t("Снять с паузы")}
         </Button>,
       ];
       more = [assignBtn];
@@ -177,45 +178,45 @@ export function useHumanTaskActions({ pid, task }: { pid: number; task: Task }):
     <>
       <PromptDialog
         open={dialog === "done"}
-        title="Готово"
-        label="Что сделано"
+        title={t("Готово")}
+        label={t("Что сделано")}
         required
         multiline
-        confirmLabel="Закрыть задачу"
+        confirmLabel={t("Закрыть задачу")}
         busy={busy === "done"}
         error={error}
-        onConfirm={(text) => void act("done", () => doneHumanTask(pid, id, text), "Задача закрыта")}
+        onConfirm={(text) => void act("done", () => doneHumanTask(pid, id, text), t("Задача закрыта"))}
         onClose={close}
       />
       <PromptDialog
         open={dialog === "release"}
-        title="Вернуть в новые"
-        label="Причина (необязательно)"
-        confirmLabel="Вернуть"
+        title={t("Вернуть в новые")}
+        label={t("Причина (необязательно)")}
+        confirmLabel={t("Вернуть")}
         busy={busy === "release"}
         error={error}
-        onConfirm={(text) => void act("release", () => releaseHumanTask(pid, id, text || undefined), "Возвращена в новые")}
+        onConfirm={(text) => void act("release", () => releaseHumanTask(pid, id, text || undefined), t("Возвращена в новые"))}
         onClose={close}
       />
       <PromptDialog
         open={dialog === "hold"}
-        title="На паузу"
-        label="Причина"
+        title={t("На паузу")}
+        label={t("Причина")}
         required
-        confirmLabel="Поставить на паузу"
+        confirmLabel={t("Поставить на паузу")}
         busy={busy === "hold"}
         error={error}
-        onConfirm={(text) => void act("hold", () => holdTask(pid, id, text), "На паузе")}
+        onConfirm={(text) => void act("hold", () => holdTask(pid, id, text), t("На паузе"))}
         onClose={close}
       />
       <ConfirmDialog
         open={dialog === "resume"}
-        title="Снять с паузы"
-        text={`Снять задачу ${id} с паузы?`}
-        confirmLabel="Снять с паузы"
+        title={t("Снять с паузы")}
+        text={t("Снять задачу {id} с паузы?", { id })}
+        confirmLabel={t("Снять с паузы")}
         busy={busy === "resume"}
         error={error}
-        onConfirm={() => void act("resume", () => resumeTask(pid, id), "Снята с паузы")}
+        onConfirm={() => void act("resume", () => resumeTask(pid, id), t("Снята с паузы"))}
         onClose={close}
       />
       {dialog === "assign" ? (
@@ -225,7 +226,7 @@ export function useHumanTaskActions({ pid, task }: { pid: number; task: Task }):
           open
           busy={busy === "assign"}
           error={error}
-          onConfirm={(uid) => void act("assign", () => assignTask(pid, id, uid), uid === null ? "Назначение снято" : "Назначена")}
+          onConfirm={(uid) => void act("assign", () => assignTask(pid, id, uid), uid === null ? t("Назначение снято") : t("Назначена"))}
           onClose={close}
         />
       ) : null}
@@ -234,12 +235,12 @@ export function useHumanTaskActions({ pid, task }: { pid: number; task: Task }):
 
   return {
     main: main.length ? (
-      <div data-task-actions="main" role="group" aria-label="Главное действие" className={GROUP}>
+      <div data-task-actions="main" role="group" aria-label={t("Главное действие")} className={GROUP}>
         {main}
       </div>
     ) : null,
     more: more.length ? (
-      <div data-task-actions="more" role="group" aria-label="Другие действия" className={GROUP}>
+      <div data-task-actions="more" role="group" aria-label={t("Другие действия")} className={GROUP}>
         {more}
       </div>
     ) : null,
