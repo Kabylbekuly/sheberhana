@@ -90,7 +90,7 @@ test("off — всегда без агента", () => {
   assert.equal(pickAgent({ ...input({ agents: ALL }), project: {} }).agent, null);
 });
 
-test("rotate: кандидаты — исполнители роли по области; меньше запусков этой сложности, при равенстве — меньший id", () => {
+test("rotate: кандидаты — исполнители роли по области; дольше всех не бравший задачу этой сложности, при равенстве — меньший id", () => {
   let r = pickAgent(input({ agents: ALL }));
   assert.equal(r.agent?.agent.id, 1);
   assert.equal(r.reason, "по роли backend, чередование моделей");

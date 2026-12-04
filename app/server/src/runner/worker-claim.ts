@@ -17,7 +17,7 @@ import type { Escalation } from "../routing/escalate.ts";
 import { engineBusy, engineHold, waitEngineFree } from "./capacity.ts";
 import { fallbackConfigured } from "./fallback.ts";
 import type { EngineHold } from "./capacity.ts";
-import { engineInstalled, pickAgent, pickCandidates, pickHistory, pickLine } from "./pick-agent.ts";
+import { engineInstalled, engineLoadShare, pickAgent, pickCandidates, pickHistory, pickLine } from "./pick-agent.ts";
 import type { PickInput } from "./pick-agent.ts";
 import type { WorkerCtx } from "./worker-context.ts";
 import { agentEngine, choiceInput } from "./worker-engine.ts";
@@ -151,7 +151,9 @@ export function startableEngine(s: EngineSource, task: Task): string | null {
   const proj = getProject(db, pid);
   if (!proj || (proj.agent_pick ?? "off") === "off") return null;
   const fresh = getTask(db, pid, task.id) ?? task;
-  const agents = pickCandidates(db, (e) => s.installed?.(e) ?? true, (e) => s.limitUntil?.(e)).filter((c) => !engineBusy(db, c.agent.engine));
+  const agents = pickCandidates(db, (e) => s.installed?.(e) ?? true, (e) => s.limitUntil?.(e), (e) => engineLoadShare(db, e)).filter(
+    (c) => !engineBusy(db, c.agent.engine),
+  );
   const r = pickAgent({
     kind: "worker",
     task: pickTaskOf(fresh),
@@ -319,7 +321,9 @@ export async function pickFor(
   if ((proj.agent_pick ?? "off") === "off") return undefined;
   const fresh = getTask(db, pid, task.id) ?? task;
   await probeAgentEngines(ctx);
-  const all = pickCandidates(db, (e) => ctx.probes.get(e) ?? false, (e) => ctx.activeHit(e)?.until);
+  // загрузка движка — без сессии, уже занятой под эту задачу
+  const load = (e: string) => engineLoadShare(db, e, e === held ? 1 : 0);
+  const all = pickCandidates(db, (e) => ctx.probes.get(e) ?? false, (e) => ctx.activeHit(e)?.until, load);
   const busy = held === undefined ? [] : [...new Set(all.map((c) => c.agent.engine))].filter((e) => e !== held && engineBusy(db, e));
   const r = pickAgent({
     kind,
@@ -329,7 +333,11 @@ export async function pickFor(
     ruled: { engine: ruled.engine, ...(ruled.model ? { model: ruled.model } : {}), level, base: fresh.complexity ?? "normal" },
     history: pickHistory(db, kind),
   });
-  const line = pickLine(r) + busy.map((e) => `; ${e} — все сессии заняты (engine_concurrency), пропущен`).join("");
+  const loads = [...new Map(all.filter((c) => c.installed && (c.load ?? 0) > 0).map((c) => [c.agent.engine, c.load!])).entries()];
+  const line =
+    pickLine(r) +
+    busy.map((e) => `; ${e} — все сессии заняты (engine_concurrency), пропущен`).join("") +
+    (loads.length > 0 ? `; загрузка: ${loads.map(([e, l]) => `${e} ${Math.round(l * 100)}%`).join(", ")}` : "");
   board.note(pid, task.id, "sheber", line);
   opts.log(`${task.id}: ${line}`);
   return r.agent?.agent;
