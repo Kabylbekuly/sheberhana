@@ -42,16 +42,16 @@ function kindStyle(kind: FeedKind): { variant: "outline" | "secondary"; classNam
 }
 
 /** Статус завершённого запуска — плашкой; неизвестный статус показываем как есть. */
-const RUN_STATUS: Record<string, { label: string; className: string }> = {
-  ok: { label: t("успешно"), className: "border-success/50 bg-success/10 text-success" },
-  error: { label: t("ошибка"), className: "border-destructive/50 bg-destructive/10 text-destructive" },
-  stopped: { label: t("остановлен"), className: "border-warning/60 bg-warning/10 text-warning" },
-};
+const RUN_STATUS = new Map<string, { label: string; className: string }>([
+  ["ok", { label: t("успешно"), className: "border-success/50 bg-success/10 text-success" }],
+  ["error", { label: t("ошибка"), className: "border-destructive/50 bg-destructive/10 text-destructive" }],
+  ["stopped", { label: t("остановлен"), className: "border-warning/60 bg-warning/10 text-warning" }],
+]);
 
 function runStatus(item: FeedItem): { label: string; className: string } | null {
   const s = item.kind === "run_finished" ? item.run?.status : undefined;
   if (!s) return null;
-  return RUN_STATUS[s] ?? { label: s, className: "text-muted-foreground" };
+  return RUN_STATUS.get(s) ?? { label: s, className: "text-muted-foreground" };
 }
 
 /** Итог завершённого запуска без статуса: цена, токены, время, движок и модель. */

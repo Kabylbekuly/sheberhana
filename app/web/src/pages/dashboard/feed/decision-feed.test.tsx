@@ -74,6 +74,25 @@ test("статус запуска: ошибка и остановлен — св
   expect(within(list).getByText("остановлен")).toBeTruthy();
 });
 
+test("неизвестный статус запуска и имена из прототипа показываются как есть", async () => {
+  const run = { role: "worker" as const, engine: "claude", seconds: 10, cost_usd: 0.1 };
+  setup(
+    feedPage({
+      items: [
+        feedItem({ id: "rf:1", kind: "run_finished", text: "", run: { id: 1, status: "constructor", ...run } }),
+        feedItem({ id: "rf:2", kind: "run_finished", text: "", run: { id: 2, status: "toString", ...run } }),
+        feedItem({ id: "rf:3", kind: "run_finished", text: "", run: { id: 3, status: "__proto__", ...run } }),
+        feedItem({ id: "rf:4", kind: "run_finished", text: "", run: { id: 4, status: "timeout", ...run } }),
+      ],
+    }),
+  );
+  const list = await screen.findByRole("list");
+  for (const status of ["constructor", "toString", "__proto__", "timeout"]) {
+    const badge = within(list).getByText(status);
+    expect(badge.className).toContain("text-muted-foreground");
+  }
+});
+
 test("слияние: «Влита в main», короткий хеш; служебный хвост не показывается", async () => {
   setup(
     feedPage({
