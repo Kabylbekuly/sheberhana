@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -14,9 +15,9 @@ import { Costs, Discussions, Headline, People, Stuck } from "./Sections.tsx";
 import { rangeOf, type PeriodKind } from "./labels.ts";
 
 const PERIODS: { id: PeriodKind; label: string }[] = [
-  { id: "week", label: "Неделя" },
-  { id: "month", label: "Месяц" },
-  { id: "custom", label: "Свой" },
+  { id: "week", label: t("Неделя") },
+  { id: "month", label: t("Месяц") },
+  { id: "custom", label: t("Свой") },
 ];
 
 /** Период как в ответе сервиса: `2026-11-24 00:00:00` → `24.11`; конец не включительно — день раньше. */
@@ -51,13 +52,13 @@ export function ReportPage() {
             <Button asChild variant="outline" size="sm">
               <Link to={chatPageUrl(pid)}>
                 <MessagesSquareIcon aria-hidden="true" />
-                Темы
+                {t("Темы")}
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
               <a href={roomMetricsCsvUrl(pid, range)} download>
                 <DownloadIcon aria-hidden="true" />
-                Выгрузить CSV
+                {t("Выгрузить CSV")}
               </a>
             </Button>
           </>
@@ -68,7 +69,7 @@ export function ReportPage() {
   if (!ok) {
     return (
       <Page header={header}>
-        <EmptyState title="Проект не найден" />
+        <EmptyState title={t("Проект не найден")} />
       </Page>
     );
   }
@@ -82,7 +83,7 @@ export function ReportPage() {
             type="single"
             variant="outline"
             size="sm"
-            aria-label="Период"
+            aria-label={t("Период")}
             value={kind}
             onValueChange={(v) => {
               if (v) setKind(v as PeriodKind);
@@ -97,21 +98,21 @@ export function ReportPage() {
           {kind === "custom" ? (
             <>
               <div className="w-40">
-                <TextField label="С" type="date" value={custom.from} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
+                <TextField label={t("С")} type="date" value={custom.from} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
               </div>
               <div className="w-40">
-                <TextField label="По" type="date" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
+                <TextField label={t("По")} type="date" value={custom.to} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
               </div>
             </>
           ) : null}
           {m ? (
             <span data-slot="period-text" className="text-xs text-muted-foreground">
-              {periodText(m.period.from, m.period.to)}, сравнение с {periodText(m.period.prev_from, m.period.prev_to)}
+              {t("{period}, сравнение с {previous}", { period: periodText(m.period.from, m.period.to), previous: periodText(m.period.prev_from, m.period.prev_to) })}
             </span>
           ) : null}
         </div>
         {metrics.isError ? (
-          <ErrorState error={metrics.error} title="Отчёт не загрузился" onRetry={() => void metrics.refetch()} />
+          <ErrorState error={metrics.error} title={t("Отчёт не загрузился")} onRetry={() => void metrics.refetch()} />
         ) : !m ? (
           <LoadingState />
         ) : (

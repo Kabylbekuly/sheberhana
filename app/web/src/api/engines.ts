@@ -1,5 +1,13 @@
-import { EngineInfoSchema, EnginePingResultSchema, EngineReliabilitySchema, ReliabilitySettingsSchema } from "@sheberhana/shared";
-import type { EngineInfo, EnginePing, EnginePingResult, EngineReliability, ReliabilitySettings } from "@sheberhana/shared";
+import { EngineInfoSchema, EnginePingResultSchema, EngineReliabilitySchema, MemorySettingsSchema, ReliabilitySettingsSchema } from "@sheberhana/shared";
+import type {
+  EngineInfo,
+  EnginePing,
+  EnginePingResult,
+  EngineReliability,
+  MemorySettings,
+  ReliabilitySettings,
+  UpdateMemorySettings,
+} from "@sheberhana/shared";
 import { enc, list, obj, request } from "./client.ts";
 
 // --- движки
@@ -26,7 +34,15 @@ export const getEngineReliability = (): Promise<EngineReliabilityView> =>
 export const updateReliabilitySettings = (body: ReliabilitySettings): Promise<EngineReliabilityView> =>
   request(EngineReliabilityViewSchema, "PUT", "/api/engines/reliability/settings", body);
 
+// --- запас памяти машины для допуска исполнителя
+
+export const getMemorySettings = (): Promise<MemorySettings> => request(MemorySettingsSchema, "GET", "/api/engines/memory");
+/** `min_free_mb: null` — вернуть запас по умолчанию для этой машины. */
+export const updateMemorySettings = (body: UpdateMemorySettings): Promise<MemorySettings> =>
+  request(MemorySettingsSchema, "PUT", "/api/engines/memory", body);
+
 export const enginesKeys = {
   engines: () => ["engines"] as const,
   reliability: () => ["engines", "reliability"] as const,
+  memory: () => ["engines", "memory"] as const,
 };

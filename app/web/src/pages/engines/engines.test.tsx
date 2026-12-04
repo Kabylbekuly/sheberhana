@@ -9,6 +9,16 @@ vi.mock("sonner", async (orig) => ({ ...(await orig<typeof import("sonner")>()),
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const SETTINGS = { window: 20, min_runs: 5, max_failure_share: 0.25, overrides: {} };
+const GB = 2 ** 30;
+const memory = (over: Record<string, unknown> = {}) => ({
+  total_bytes: 16 * GB,
+  available_bytes: Math.round(2.3 * GB),
+  min_free_mb: 2048,
+  auto_min_free_mb: 2048,
+  custom: false,
+  agent_mb: 512,
+  ...over,
+});
 
 beforeEach(() => {
   localStorage.clear();
@@ -28,6 +38,7 @@ function api(over: Record<string, unknown> = {}) {
     "GET /api/engines": [engineInfo()],
     "GET /api/models": [model(), model({ id: 2, model_id: "gpt-x", provider: "openai" })],
     "GET /api/engines/reliability": { settings: SETTINGS, items: [] },
+    "GET /api/engines/memory": memory(),
     ...over,
   });
 }
@@ -260,4 +271,64 @@ test("порог: «25» уходит долей 0.25, ошибка 400 — те
   await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/reliability/settings")).toHaveLength(2));
   expect(sent(calls, "PUT", "/api/engines/reliability/settings")[1]?.body).toEqual({ ...SETTINGS, window: 30, max_failure_share: 0.25 });
   await vi.waitFor(() => expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Порог сохранён", undefined));
+});
+
+test("память машины: объём, свободно, запас по умолчанию, сколько нужно и чего не хватает", async () => {
+  api();
+  renderAt("/engines");
+  const section = await screen.findByRole("region", { name: "Память машины" });
+  const box = within(section);
+  expect(await box.findByText("16 ГБ")).toBeTruthy();
+  expect(box.getByText("2.3 ГБ")).toBeTruthy();
+  expect(box.getByText("2.0 ГБ")).toBeTruthy();
+  expect(box.getByText("по умолчанию для этой машины")).toBeTruthy();
+  expect(box.getByText("2.5 ГБ")).toBeTruthy();
+  expect(box.getByText("сейчас не хватает 0.2 ГБ")).toBeTruthy();
+  expect(box.queryByText(/На машине всего/)).toBeNull();
+  expect(box.queryByRole("button", { name: /Вернуть по умолчанию/ })).toBeNull();
+});
+
+test("маленькая машина: предупреждение с советом уменьшить запас", async () => {
+  api({ "GET /api/engines/memory": memory({ total_bytes: 8 * GB, available_bytes: 3 * GB, min_free_mb: 1024, auto_min_free_mb: 1024 }) });
+  renderAt("/engines");
+  const section = await screen.findByRole("region", { name: "Память машины" });
+  expect(await within(section).findByText("На машине всего 8 ГБ памяти")).toBeTruthy();
+  expect(within(section).getByText(/уменьшите запас/)).toBeTruthy();
+  expect(within(section).getByText("сейчас хватает")).toBeTruthy();
+});
+
+test("свой запас: 1,5 ГБ уходит PUT в мегабайтах; «Вернуть по умолчанию» шлёт null", async () => {
+  const saved = memory({ min_free_mb: 1536, custom: true });
+  const { calls } = api({
+    "PUT /api/engines/memory": async (req: Request) => json(((await req.json()) as { min_free_mb: number | null }).min_free_mb === null ? memory() : saved),
+  });
+  renderAt("/engines");
+  const user = userEvent.setup();
+  const field = await screen.findByLabelText("Запас, ГБ");
+  expect((field as HTMLInputElement).value).toBe("2");
+  await user.clear(field);
+  await user.type(field, "1,5");
+  await user.click(screen.getByRole("button", { name: "Сохранить запас" }));
+  await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/memory")).toHaveLength(1));
+  expect(sent(calls, "PUT", "/api/engines/memory")[0]?.body).toEqual({ min_free_mb: 1536 });
+  const section = screen.getByRole("region", { name: "Память машины" });
+  expect(await within(section).findByText("свой; по умолчанию 2.0 ГБ")).toBeTruthy();
+  await user.click(within(section).getByRole("button", { name: "Вернуть по умолчанию (2.0 ГБ)" }));
+  await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/memory")).toHaveLength(2));
+  expect(sent(calls, "PUT", "/api/engines/memory")[1]?.body).toEqual({ min_free_mb: null });
+  expect(await within(section).findByText("по умолчанию для этой машины")).toBeTruthy();
+});
+
+test("запас вне пределов или не число: подсказка, PUT не уходит", async () => {
+  const { calls } = api();
+  renderAt("/engines");
+  const user = userEvent.setup();
+  const field = await screen.findByLabelText("Запас, ГБ");
+  for (const bad of ["0.2", "20", "много"]) {
+    await user.clear(field);
+    await user.type(field, bad);
+    await user.click(screen.getByRole("button", { name: "Сохранить запас" }));
+    expect(await screen.findByText("введите число от 0.5 до 16 ГБ")).toBeTruthy();
+  }
+  expect(sent(calls, "PUT", "/api/engines/memory")).toHaveLength(0);
 });

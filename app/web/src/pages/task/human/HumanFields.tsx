@@ -1,6 +1,7 @@
 import { UserIcon } from "lucide-react";
 import type { Task } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 import { personName, useAssignees } from "./people.ts";
 
 // Карточка задачи для человека (SPR-46-WEB-HUMAN_ASSIGN): кто делает и кто закрыл, значок на доске.
@@ -12,11 +13,11 @@ export function HumanBadge({ className }: { className?: string }) {
   return (
     <span
       data-part="human-task"
-      title="Задача для человека: исполнители-агенты её не берут"
+      title={t("Задача для человека: исполнители-агенты её не берут")}
       className={cn("inline-flex items-center gap-1 rounded-md border border-border px-1.5 text-xs text-muted-foreground", className)}
     >
       <UserIcon aria-hidden="true" className="size-3" />
-      человек
+      {t("человек")}
     </span>
   );
 }
@@ -27,17 +28,17 @@ export function HumanRows({ pid, task }: { pid: number; task: Task }) {
   const name = (id: number) => personName(people.data, id);
   return (
     <>
-      <dt className={LABEL}>Кто делает</dt>
+      <dt className={LABEL}>{t("Кто делает")}</dt>
       <dd className="m-0 min-w-0 py-1">
         <HumanBadge />
       </dd>
-      <dt className={LABEL}>Исполнитель</dt>
+      <dt className={LABEL}>{t("Исполнитель")}</dt>
       <dd className="m-0 min-w-0 py-1" data-part="assignee">
-        {task.assignee_user_id === undefined ? <span className="text-muted-foreground">не назначена</span> : name(task.assignee_user_id)}
+        {task.assignee_user_id === undefined ? <span className="text-muted-foreground">{t("не назначена")}</span> : name(task.assignee_user_id)}
       </dd>
       {task.closed_by !== undefined ? (
         <>
-          <dt className={LABEL}>Закрыл(а)</dt>
+          <dt className={LABEL}>{t("Закрыл(а)")}</dt>
           <dd className="m-0 min-w-0 py-1">{name(task.closed_by)}</dd>
         </>
       ) : null}

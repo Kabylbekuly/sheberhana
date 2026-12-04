@@ -4,14 +4,16 @@ import { importKit, qk } from "../../api.ts";
 import { InlineError, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { t } from "@/i18n";
 
 /** Сводка переноса задач kit: сколько перенесено и что пропущено с причинами. */
 export function KitImportSummary({ result }: { result: KitImportResult }) {
   return (
     <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-card p-3">
       <p className="m-0 font-medium">
-        Перенесено задач: {result.imported.length}
-        {result.skipped.length ? `, пропущено: ${result.skipped.length}` : ""}
+        {result.skipped.length
+          ? t("Перенесено задач: {n}, пропущено: {skipped}", { n: result.imported.length, skipped: result.skipped.length })
+          : t("Перенесено задач: {n}", { n: result.imported.length })}
       </p>
       {result.skipped.length ? (
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-xs">
@@ -32,7 +34,7 @@ export function KitImportPanel({ pid }: { pid: number }) {
     mutationFn: () => importKit(pid),
     onSuccess: async (r) => {
       await client.invalidateQueries({ queryKey: qk.tasks(pid) });
-      notifyOk(`Перенесено задач: ${r.imported.length}`);
+      notifyOk(t("Перенесено задач: {n}", { n: r.imported.length }));
     },
   });
   return (
@@ -40,9 +42,9 @@ export function KitImportPanel({ pid }: { pid: number }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" disabled={run.isPending} onClick={() => run.mutate()}>
           {run.isPending ? <Spinner /> : null}
-          Перенести задачи из доски kit
+          {t("Перенести задачи из доски kit")}
         </Button>
-        <span className="text-xs text-muted-foreground">уже перенесённые задачи пропускаются, файлы kit не меняются</span>
+        <span className="text-xs text-muted-foreground">{t("уже перенесённые задачи пропускаются, файлы kit не меняются")}</span>
       </div>
       <InlineError error={run.isError ? run.error : null} />
       {run.data ? <KitImportSummary result={run.data} /> : null}

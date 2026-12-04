@@ -63,7 +63,7 @@ export function NewTopicDialog({ pid, seed, onClose }: { pid: number; seed: Topi
         </DialogHeader>
         <form className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
           <SelectField
-            label={t("Вид")}
+            label={t("Вид", "topic")}
             value={kind}
             options={NEW_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
             onChange={(e) => setKind(e.target.value as TopicKind)}

@@ -4,6 +4,7 @@ import type { DashboardProject, LastEvent } from "@sheberhana/shared";
 import { getDashboard, qk } from "../../../api.ts";
 import { ago, money } from "../../../format.ts";
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,9 +22,9 @@ const LINK_FOCUS = "rounded-sm focus-visible:ring-2 focus-visible:ring-ring focu
 export function lastEventPhrase(ev: LastEvent): string {
   if (ev.kind === "merged") {
     const m = /^влита в (\S+)/.exec(ev.text);
-    return m ? `в ${m[1]}` : ev.text;
+    return m ? t("в {branch}", { branch: m[1]! }) : ev.text;
   }
-  if (ev.kind === "take") return "в работу";
+  if (ev.kind === "take") return t("в работу");
   return ev.text;
 }
 
@@ -38,7 +39,7 @@ const STATUSES = [
 
 function ProjectCard({ p }: { p: DashboardProject }) {
   const ev = p.last_event;
-  const parts: SharePart[] = STATUSES.map(([k, label, tone]) => ({ key: k, label, value: p.counts[k], tone }));
+  const parts: SharePart[] = STATUSES.map(([k, label, tone]) => ({ key: k, label: t(label), value: p.counts[k], tone }));
   return (
     <li className="m-0 list-none p-0">
       <Card className="relative h-full gap-3 py-4 focus-within:ring-2 focus-within:ring-ring hover:bg-accent/40">
@@ -53,7 +54,7 @@ function ProjectCard({ p }: { p: DashboardProject }) {
             </Link>
             <ProjectStateDot state={p.state} className="shrink-0" />
           </div>
-          {!p.path_exists ? <div className="text-xs font-medium text-destructive">папка не найдена</div> : null}
+          {!p.path_exists ? <div className="text-xs font-medium text-destructive">{t("папка не найдена")}</div> : null}
         </CardHeader>
         <CardContent className="flex flex-col gap-2 px-4">
           <ShareBar parts={parts} />
@@ -62,15 +63,15 @@ function ProjectCard({ p }: { p: DashboardProject }) {
               to={{ pathname: "/", search: `?project=${p.id}`, hash: ANCHOR.waiting }}
               className={cn("relative z-10 w-fit text-xs font-medium text-warning", LINK_FOCUS)}
             >
-              ждёт вас: {p.waiting}
+              {t("ждёт вас: {n}", { n: p.waiting })}
             </Link>
           ) : (
-            <div className="text-xs text-muted-foreground">ждёт вас: 0</div>
+            <div className="text-xs text-muted-foreground">{t("ждёт вас: {n}", { n: 0 })}</div>
           )}
-          <div className="text-xs text-muted-foreground">расход сегодня {money(p.usage_today.cost_usd)}</div>
+          <div className="text-xs text-muted-foreground">{t("расход сегодня {cost}", { cost: money(p.usage_today.cost_usd) })}</div>
           {ev ? (
             <div className="flex min-w-0 items-baseline gap-1.5 text-xs">
-              <span className="shrink-0 font-medium">{FEED_KIND_LABEL[ev.kind] ?? ev.kind}</span>
+              <span className="shrink-0 font-medium">{Object.hasOwn(FEED_KIND_LABEL, ev.kind) ? t(FEED_KIND_LABEL[ev.kind]) : ev.kind}</span>
               <span className="shrink-0 text-muted-foreground">{ev.who}</span>
               <span className="min-w-0 flex-1 truncate" title={lastEventPhrase(ev)}>
                 {lastEventPhrase(ev)}
@@ -78,22 +79,22 @@ function ProjectCard({ p }: { p: DashboardProject }) {
               <span className="shrink-0 text-muted-foreground">{ago(ev.time)}</span>
             </div>
           ) : (
-            <div className="text-xs text-muted-foreground">событий пока нет</div>
+            <div className="text-xs text-muted-foreground">{t("событий пока нет")}</div>
           )}
           <div className="relative z-10 flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
               <Link to={projectUrl(p.id)} className="text-foreground! no-underline">
-                Доска
+                {t("Доска")}
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
               <Link to={`/p/${p.id}/day`} className="text-foreground! no-underline">
-                День
+                {t("День")}
               </Link>
             </Button>
             <Button asChild variant="outline" size="sm">
               <Link to={`/p/${p.id}/agents`} className="text-foreground! no-underline">
-                Запуск
+                {t("Запуск")}
               </Link>
             </Button>
           </div>
@@ -117,7 +118,7 @@ export function DashboardProjects() {
         {Array.from({ length: 3 }, (_, i) => (
           <Skeleton key={i} aria-hidden="true" className="h-40 w-full" />
         ))}
-        <span className="sr-only">загрузка…</span>
+        <span className="sr-only">{t("загрузка…")}</span>
       </div>
     );
   }
@@ -125,7 +126,7 @@ export function DashboardProjects() {
   return (
     <section aria-labelledby="dashboard-overview-title" className="flex flex-col gap-3">
       <h2 id="dashboard-overview-title" className="m-0 text-sm font-semibold">
-        Проекты
+        {t("Проекты")}
       </h2>
       <ul className={CARDS_GRID}>
         {q.data.projects.map((p) => (

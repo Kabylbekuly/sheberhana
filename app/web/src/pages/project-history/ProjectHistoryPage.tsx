@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState, PersonBadge, SwitchField, TaskId 
 import { getDashboardFeed, listAgents, qk, type FeedFilters } from "../../api.ts";
 import { ago } from "../../format.ts";
 import { FEED_KIND_LABEL, taskUrl } from "../dashboard/labels.tsx";
+import { t } from "@/i18n";
 
 const LIMIT = 30;
 
@@ -18,11 +19,11 @@ type Group = "all" | "decisions" | "holds" | "runs" | "notes";
 
 /** Те же виды событий, что в ленте главной. */
 const GROUPS: { id: Group; label: string; kinds?: FeedKind[] }[] = [
-  { id: "all", label: "Все" },
-  { id: "decisions", label: "Решения", kinds: ["take", "done", "to_review", "approve", "reject", "merged", "bounced"] },
-  { id: "holds", label: "Паузы", kinds: ["hold", "hold_owner", "hold_auto", "resume"] },
-  { id: "runs", label: "Запуски", kinds: ["run_started", "run_finished", "budget_stop"] },
-  { id: "notes", label: "Заметки", kinds: ["note"] },
+  { id: "all", label: t("Все") },
+  { id: "decisions", label: t("Решения"), kinds: ["take", "done", "to_review", "approve", "reject", "merged", "bounced"] },
+  { id: "holds", label: t("Паузы"), kinds: ["hold", "hold_owner", "hold_auto", "resume"] },
+  { id: "runs", label: t("Запуски"), kinds: ["run_started", "run_finished", "budget_stop"] },
+  { id: "notes", label: t("Заметки"), kinds: ["note"] },
 ];
 
 const SUCCESS: FeedKind[] = ["approve", "merged"];
@@ -51,7 +52,7 @@ function Row({ item, pid }: { item: FeedItem; pid: number }) {
         {ago(item.time)}
       </span>
       <Badge variant="outline" className={cn("shrink-0", kindClass(item.kind))}>
-        {FEED_KIND_LABEL[item.kind]}
+        {t(FEED_KIND_LABEL[item.kind])}
       </Badge>
       <PersonBadge name={item.who} />
       {item.task_id ? (
@@ -71,7 +72,7 @@ function Row({ item, pid }: { item: FeedItem; pid: number }) {
               aria-expanded={open}
               onClick={() => setOpen((v) => !v)}
             >
-              {open ? "свернуть" : "ещё"}
+              {open ? t("свернуть") : t("ещё")}
             </Button>
           ) : null}
         </div>
@@ -122,17 +123,17 @@ export function ProjectHistory({ pid }: { pid: number }) {
     <section aria-labelledby="project-feed-title" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <h3 id="project-feed-title" className="m-0 text-sm font-semibold">
-          Лента событий
+          {t("Лента событий")}
         </h3>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Link to={projectDayUrl(pid)} className="text-sm">
-            День
+            {t("День")}
           </Link>
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            Дата
+            {t("Дата")}
             <input
               type="date"
-              aria-label="Дата дня"
+              aria-label={t("Дата дня")}
               className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground"
               onChange={(e) => {
                 if (e.target.value) navigate(projectDayUrl(pid, e.target.value));
@@ -144,11 +145,11 @@ export function ProjectHistory({ pid }: { pid: number }) {
       <div className="flex flex-wrap items-center gap-2">
         <NativeSelect
           size="sm"
-          aria-label="Агент"
+          aria-label={t("Агент")}
           value={agent ?? ""}
           onChange={(e) => setAgent(e.target.value === "" ? undefined : e.target.value)}
         >
-          <NativeSelectOption value="">Все агенты</NativeSelectOption>
+          <NativeSelectOption value="">{t("Все агенты")}</NativeSelectOption>
           {agentNames.map((n) => (
             <NativeSelectOption key={n} value={n}>
               {n}
@@ -159,7 +160,7 @@ export function ProjectHistory({ pid }: { pid: number }) {
           type="single"
           variant="outline"
           size="sm"
-          aria-label="Вид событий"
+          aria-label={t("Вид событий")}
           value={group}
           onValueChange={(v) => v && setGroup(v as Group)}
         >
@@ -171,26 +172,26 @@ export function ProjectHistory({ pid }: { pid: number }) {
         </ToggleGroup>
         {group === "all" ? (
           <div className="w-fit">
-            <SwitchField label="Служебные события" checked={service} onCheckedChange={setService} />
+            <SwitchField label={t("Служебные события")}checked={service} onCheckedChange={setService} />
           </div>
         ) : null}
       </div>
       {q.isPending ? (
-        <LoadingState text="загружаю…" rows={3} />
+        <LoadingState text={t("загружаю…")} rows={3} />
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : items.length === 0 ? (
         filtered ? (
           <EmptyState
-            title="По этому фильтру событий нет"
+            title={t("По этому фильтру событий нет")}
             action={
               <Button variant="outline" size="sm" onClick={reset}>
-                Сбросить фильтр
+                {t("Сбросить фильтр")}
               </Button>
             }
           />
         ) : (
-          <EmptyState title="Событий нет" />
+          <EmptyState title={t("Событий нет")} />
         )
       ) : (
         <>
@@ -208,7 +209,7 @@ export function ProjectHistory({ pid }: { pid: number }) {
               aria-busy={q.isFetchingNextPage || undefined}
               onClick={() => void q.fetchNextPage()}
             >
-              {q.isFetchingNextPage ? "Загружаю …" : "Показать раньше"}
+              {q.isFetchingNextPage ? t("Загружаю …") : t("Показать раньше")}
             </Button>
           ) : null}
         </>

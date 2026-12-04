@@ -113,11 +113,11 @@ test("пары снимков отрисованы, нажатие открыв�
   });
   renderAt(URL_);
   const first = await screen.findByRole("listitem", { name: "Страница /projects" });
-  expect(within(first).getByAltText("До: /projects")).toBeTruthy();
-  expect(within(first).getByAltText("После: /projects")).toBeTruthy();
+  expect(within(first).getByAltText("Было: /projects")).toBeTruthy();
+  expect(within(first).getByAltText("Стало: /projects")).toBeTruthy();
   const second = screen.getByRole("listitem", { name: "Страница /" });
-  expect(within(second).getByText("До: снимка нет")).toBeTruthy();
-  await userEvent.setup().click(within(first).getByRole("button", { name: /После: \/projects/ }));
+  expect(within(second).getByText("Было: снимка нет")).toBeTruthy();
+  await userEvent.setup().click(within(first).getByRole("button", { name: /Стало: \/projects/ }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByAltText("снимок-01-projects-после.png")).toBeTruthy();
 });

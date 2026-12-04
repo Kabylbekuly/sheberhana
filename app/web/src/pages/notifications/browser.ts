@@ -5,6 +5,7 @@ import { NOTIFICATION_KIND_LABEL } from "@sheberhana/shared";
 import type { Notification as QNotification, NotificationSettings } from "@sheberhana/shared";
 import { getNotificationSettings, markRead, qk } from "../../api.ts";
 import { subscribeEvents } from "../../events.ts";
+import { t } from "@/i18n";
 
 /** Состояние разрешения браузера; `unsupported` — в браузере нет `Notification`. */
 export type BrowserPermission = NotificationPermission | "unsupported";
@@ -18,10 +19,10 @@ export function browserPermission(): BrowserPermission {
 }
 
 export const PERMISSION_LABEL: Record<BrowserPermission, string> = {
-  granted: "разрешены",
-  denied: "запрещены в браузере",
-  default: "ещё не разрешены",
-  unsupported: "браузер их не поддерживает",
+  granted: t("разрешены"),
+  denied: t("запрещены в браузере"),
+  default: t("ещё не разрешены"),
+  unsupported: t("браузер их не поддерживает"),
 };
 
 /** Состояние разрешения и запрос (только по нажатию пользователя). */
@@ -50,7 +51,7 @@ export function showBrowserNotification(
   const N = api();
   if (!N || N.permission !== "granted") return null;
   const note = new N(n.title, {
-    body: [NOTIFICATION_KIND_LABEL[n.kind], n.text].filter(Boolean).join(" · "),
+    body: [t(NOTIFICATION_KIND_LABEL[n.kind]), n.text].filter(Boolean).join(" · "),
     ...(n.id !== undefined ? { tag: `sheberhana-${n.id}` } : {}),
   });
   note.onclick = () => {

@@ -23,11 +23,12 @@ import {
   notifyError,
   notifyOk,
 } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { ReadinessBlock } from "./Readiness.tsx";
 
 const STATUSES = ["new", "work", "review", "hold", "done"] as const;
 const GRID = "grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))]";
-const BUSY_HINT = "сначала остановите исполнителей";
+const BUSY_HINT = t("сначала остановите исполнителей");
 const STACK_SHOWN = 5;
 
 function ProjectCard({ p }: { p: ProjectOverview }) {
@@ -37,11 +38,11 @@ function ProjectCard({ p }: { p: ProjectOverview }) {
     mutationFn: (archived: boolean) => setProjectArchived(p.id, archived),
     onSuccess: (_data, archived) => {
       setConfirm(false);
-      notifyOk(archived ? "Проект отключён" : "Проект возвращён");
+      notifyOk(archived ? t("Проект отключён") : t("Проект возвращён"));
       return client.invalidateQueries({ queryKey: qk.projects() });
     },
     onError: (err, archived) => {
-      if (!archived) notifyError(err, "Не удалось вернуть проект");
+      if (!archived) notifyError(err, t("Не удалось вернуть проект"));
     },
   });
   const busyRunners = p.runners > 0;
@@ -57,17 +58,17 @@ function ProjectCard({ p }: { p: ProjectOverview }) {
             <Link to={`/p/${p.id}`} className="mr-auto min-w-0 truncate text-base font-semibold text-foreground hover:underline">
               {p.name}
             </Link>
-            {p.archived ? <Badge variant="secondary">отключён</Badge> : null}
-            {p.review ? <Badge variant="outline">проверка</Badge> : null}
-            {p.auto_merge ? <Badge variant="outline">автослияние</Badge> : null}
+            {p.archived ? <Badge variant="secondary">{t("отключён")}</Badge> : null}
+            {p.review ? <Badge variant="outline">{t("проверка")}</Badge> : null}
+            {p.auto_merge ? <Badge variant="outline">{t("автослияние")}</Badge> : null}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <IconButton label={`Действия с проектом ${p.name}`} icon={<EllipsisIcon />} />
+                <IconButton label={t("Действия с проектом {name}", { name: p.name })} icon={<EllipsisIcon />} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {p.archived ? (
                   <DropdownMenuItem disabled={toggle.isPending} onSelect={() => toggle.mutate(false)}>
-                    Вернуть
+                    {t("Вернуть")}
                   </DropdownMenuItem>
                 ) : (
                   <span title={busyRunners ? BUSY_HINT : undefined} className="block">
@@ -80,7 +81,7 @@ function ProjectCard({ p }: { p: ProjectOverview }) {
                         setConfirm(true);
                       }}
                     >
-                      Отключить
+                      {t("Отключить")}
                     </DropdownMenuItem>
                   </span>
                 )}
@@ -92,7 +93,7 @@ function ProjectCard({ p }: { p: ProjectOverview }) {
           </div>
           {p.description ? <p className="m-0 line-clamp-2 text-ui text-foreground">{p.description}</p> : null}
           {stack.length ? (
-            <ul className="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="Стек">
+            <ul className="m-0 flex list-none flex-wrap gap-1 p-0" aria-label={t("Стек")}>
               {stack.slice(0, STACK_SHOWN).map((s) => (
                 <li key={s} className="m-0 p-0">
                   <Badge variant="secondary">{s}</Badge>
@@ -107,7 +108,13 @@ function ProjectCard({ p }: { p: ProjectOverview }) {
           ) : null}
           {p.goal ? (
             <p className="m-0 truncate text-xs text-muted-foreground" title={p.goal}>
-              Цель: <span className="text-foreground">{p.goal}</span>
+              {tNodes("Цель: {goal}", {
+                goal: (
+                  <span key="goal" className="text-foreground">
+                    {p.goal}
+                  </span>
+                ),
+              })}
             </p>
           ) : null}
           {links.length ? (
@@ -128,17 +135,31 @@ function ProjectCard({ p }: { p: ProjectOverview }) {
               <CircleAlertIcon aria-hidden="true" />
               <AlertDescription>
                 <span>
-                  <strong>папка не найдена</strong> — поправьте путь в настройках
+                  {tNodes("{missing} — поправьте путь в настройках", {
+                    missing: <strong key="missing">{t("папка не найдена")}</strong>,
+                  })}
                 </span>
               </AlertDescription>
             </Alert>
           ) : null}
           <div className="text-xs text-muted-foreground">
-            ветка: <span className="font-mono text-foreground">{p.main_branch}</span>
+            {tNodes("ветка: {branch}", {
+              branch: (
+                <span key="branch" className="font-mono text-foreground">
+                  {p.main_branch}
+                </span>
+              ),
+            })}
             {showCurrent ? (
               <>
                 {" "}
-                · сейчас: <span className="font-mono text-foreground">{p.current_branch}</span>
+                {tNodes("· сейчас: {branch}", {
+                  branch: (
+                    <span key="current" className="font-mono text-foreground">
+                      {p.current_branch}
+                    </span>
+                  ),
+                })}
               </>
             ) : null}
           </div>
@@ -156,31 +177,33 @@ function ProjectCard({ p }: { p: ProjectOverview }) {
               </li>
             ))}
           </ul>
-          <div className="text-xs text-muted-foreground">работают исполнители: {p.runners}</div>
+          <div className="text-xs text-muted-foreground">{t("работают исполнители: {n}", { n: p.runners })}</div>
           {p.readiness ? <ReadinessBlock pid={p.id} readiness={p.readiness} compact /> : null}
         </CardContent>
         {!p.archived ? (
           <CardFooter className="flex-wrap gap-2 px-4">
             <Button asChild variant="outline" size="sm">
-              <Link to={`/p/${p.id}`}>Доска</Link>
+              <Link to={`/p/${p.id}`}>{t("Доска")}</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link to={`/p/${p.id}/day`}>День</Link>
+              <Link to={`/p/${p.id}/day`}>{t("День")}</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link to={`/p/${p.id}/kb`}>База знаний</Link>
+              <Link to={`/p/${p.id}/kb`}>{t("База знаний")}</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link to={`/projects/${p.id}/edit`}>Настройки</Link>
+              <Link to={`/projects/${p.id}/edit`}>{t("Настройки")}</Link>
             </Button>
           </CardFooter>
         ) : null}
       </Card>
       <ConfirmDialog
         open={confirm}
-        title="Отключить проект?"
-        text={`Отключить проект «${p.name}»? Он пропадёт из списка и шапки. Репозиторий и задачи не трогаются, проект можно вернуть`}
-        confirmLabel="Отключить"
+        title={t("Отключить проект?")}
+        text={t("Отключить проект «{name}»? Он пропадёт из списка и шапки. Репозиторий и задачи не трогаются, проект можно вернуть", {
+          name: p.name,
+        })}
+        confirmLabel={t("Отключить")}
         danger
         busy={toggle.isPending}
         error={toggle.error}
@@ -197,7 +220,7 @@ function CardsSkeleton() {
       {Array.from({ length: 3 }, (_, i) => (
         <Skeleton key={i} aria-hidden="true" className="h-40 w-full" />
       ))}
-      <span className="text-xs text-muted-foreground">загрузка…</span>
+      <span className="text-xs text-muted-foreground">{t("загрузка…")}</span>
     </div>
   );
 }
@@ -211,7 +234,7 @@ export function ProjectsPage() {
   const projects = q.data ?? [];
   const connect = (
     <Button asChild>
-      <Link to="/projects/new">Подключить проект</Link>
+      <Link to="/projects/new">{t("Подключить проект")}</Link>
     </Button>
   );
 
@@ -221,7 +244,7 @@ export function ProjectsPage() {
         <PageHeader
           actions={
             <>
-              <SwitchField label="Показать отключённые" checked={showArchived} onCheckedChange={setShowArchived} />
+              <SwitchField label={t("Показать отключённые")} checked={showArchived} onCheckedChange={setShowArchived} />
               {connect}
             </>
           }
@@ -230,7 +253,7 @@ export function ProjectsPage() {
     >
       {q.isPending ? <CardsSkeleton /> : null}
       {q.isError ? <ErrorState error={q.error} onRetry={() => void q.refetch()} /> : null}
-      {q.isSuccess && projects.length === 0 ? <EmptyState title="Проектов нет, подключите первый." action={connect} /> : null}
+      {q.isSuccess && projects.length === 0 ? <EmptyState title={t("Проектов нет, подключите первый.")} action={connect} /> : null}
       {q.isSuccess && projects.length > 0 ? (
         <ul className={cn("m-0 list-none p-0", GRID)}>
           {projects.map((p) => (

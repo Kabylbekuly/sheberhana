@@ -1,6 +1,7 @@
 import {
   CreateProjectSchema,
   DirListingSchema,
+  GitGuardViewSchema,
   KitImportResultSchema,
   ProjectInspectionSchema,
   ProjectOverviewSchema,
@@ -11,6 +12,7 @@ import {
 } from "@sheberhana/shared";
 import type {
   DirListing,
+  GitGuardView,
   KitImportResult,
   Project,
   ProjectInspection,
@@ -50,10 +52,16 @@ export const createProject = (body: CreateProjectInput): Promise<Project> =>
 export const updateProject = (pid: number, body: UpdateProject): Promise<Project> =>
   request(ProjectSchema, "PATCH", P(pid), body);
 
+/** Сторож git проекта: что в настройке репозитория изменилось с подтверждённого набора. */
+export const getGitGuard = (pid: number): Promise<GitGuardView> => request(GitGuardViewSchema, "GET", `${P(pid)}/git-guard`);
+/** Подтвердить текущую настройку git: она становится доверенной, отказ «не удалось создать worktree» уходит. */
+export const acceptGitGuard = (pid: number): Promise<GitGuardView> => request(GitGuardViewSchema, "POST", `${P(pid)}/git-guard/accept`);
+
 export const projectsKeys = {
   projects: () => ["projects"] as const,
   project: (pid: number) => ["projects", pid] as const,
   projectWorkflow: (pid: number) => ["projects", pid, "workflow"] as const,
+  gitGuard: (pid: number) => ["projects", pid, "git-guard"] as const,
   projectOverview: (archived: boolean) => ["projects", "overview", archived] as const,
   dirs: (path?: string) => (path === undefined ? (["dirs"] as const) : (["dirs", path] as const)),
   inspect: (path: string) => ["inspect", path] as const,

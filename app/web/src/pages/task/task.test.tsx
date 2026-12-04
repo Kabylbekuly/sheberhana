@@ -214,6 +214,23 @@ test("причина паузы видна заметно", async () => {
   expect((await screen.findByRole("note")).textContent).toContain("ждём ключи");
 });
 
+test("пауза от сторожа git: ссылка на «Сторож git» в настройках проекта; у других пауз ссылки нет", async () => {
+  api({
+    [`GET ${API}`]: detail({
+      status: "hold",
+      hold_reason: "не удалось создать worktree /w/x: в настройке репозитория появилось remote.origin.url = https://github.com/me/new.git — его мог подложить агент.",
+    }),
+  });
+  renderAt(URL_);
+  const link = await screen.findByRole("link", { name: "Открыть «Сторож git» в настройках проекта" });
+  expect(link.getAttribute("href")).toMatch(/^\/projects\/\d+\/edit\?section=repo$/);
+  cleanup();
+  api({ [`GET ${API}`]: detail({ status: "hold", hold_reason: "ждём ключи" }) });
+  renderAt(URL_);
+  await screen.findByRole("note");
+  expect(screen.queryByRole("link", { name: "Открыть «Сторож git» в настройках проекта" })).toBeNull();
+});
+
 test("журнал: записи по времени, особые выделены", async () => {
   api();
   renderAt(`${URL_}?tab=journal`);

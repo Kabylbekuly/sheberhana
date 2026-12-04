@@ -6,6 +6,7 @@ import type { Home } from "@sheberhana/shared";
 import { getDashboard, getHome, qk, stopAllRunners, stopRunners } from "../../../api.ts";
 import { ago, money, tokens } from "../../../format.ts";
 import { cn } from "@/lib/utils";
+import { t, tNodes } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,14 +41,14 @@ function Section({ id, title, aside, children }: { id: string; title: string; as
 }
 
 function BlockState({ q, rows = 1, children }: { q: ReturnType<typeof useHome>; rows?: number; children: (h: Home) => ReactNode }) {
-  if (q.isError) return <ErrorState error={q.error} title="Не удалось загрузить главную" onRetry={() => void q.refetch()} />;
+  if (q.isError) return <ErrorState error={q.error} title={t("Не удалось загрузить главную")} onRetry={() => void q.refetch()} />;
   if (!q.data) {
     return (
       <div role="status" aria-live="polite" className="flex flex-col gap-2">
         {Array.from({ length: rows }, (_, i) => (
           <Skeleton key={i} aria-hidden="true" className="h-16 w-full" />
         ))}
-        <span className="sr-only">загрузка…</span>
+        <span className="sr-only">{t("загрузка…")}</span>
       </div>
     );
   }
@@ -62,20 +63,20 @@ function BlockState({ q, rows = 1, children }: { q: ReturnType<typeof useHome>; 
  */
 export function DayLine({ project }: { project?: number }) {
   const q = useHome(project);
-  if (q.isError) return <ErrorState error={q.error} title="Не удалось загрузить строку дня" onRetry={() => void q.refetch()} />;
+  if (q.isError) return <ErrorState error={q.error} title={t("Не удалось загрузить строку дня")} onRetry={() => void q.refetch()} />;
   if (!q.data) {
     return (
       <div role="status" aria-live="polite">
         <Skeleton aria-hidden="true" className="h-10 w-full" />
-        <span className="sr-only">загрузка…</span>
+        <span className="sr-only">{t("загрузка…")}</span>
       </div>
     );
   }
   const h = q.data;
   return (
-    <section aria-label="Сегодня" data-testid="day-line" className="flex min-w-0 flex-col gap-0.5 text-sm">
+    <section aria-label={t("Сегодня")} data-testid="day-line" className="flex min-w-0 flex-col gap-0.5 text-sm">
       <p className="m-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-        <span className="font-semibold">сегодня:</span>
+        <span className="font-semibold">{t("сегодня:")}</span>
         {DAY_KEYS.map(([key, label], i) => {
           const d = deltaText(h.today[key], h.yesterday[key]);
           // больше пауз — плохо: стрелка вверх у «на паузе» красная
@@ -83,11 +84,11 @@ export function DayLine({ project }: { project?: number }) {
           return (
             <span key={key} data-count={key} className="whitespace-nowrap">
               {i > 0 ? <span aria-hidden="true" className="mr-1.5 text-muted-foreground">·</span> : null}
-              {label} <span className="font-semibold tabular-nums">{h.today[key]}</span>
+              {t(label)} <span className="font-semibold tabular-nums">{h.today[key]}</span>
               {d.sign ? (
                 <span data-delta={d.dir} className={cn("ml-0.5 text-xs font-semibold", good ? "text-success" : "text-destructive")}>
                   <span aria-hidden="true">{d.sign}</span>
-                  <span className="sr-only">{d.dir === "up" ? " больше на " : " меньше на "}</span>
+                  <span className="sr-only">{d.dir === "up" ? t(" больше на ") : t(" меньше на ")}</span>
                   {d.text}
                 </span>
               ) : null}
@@ -97,9 +98,9 @@ export function DayLine({ project }: { project?: number }) {
       </p>
       <p
         className="m-0 text-xs text-muted-foreground"
-        title={h.yesterday_full ? `весь вчерашний день: ${dayCountsText(h.yesterday_full)}` : undefined}
+        title={h.yesterday_full ? t("весь вчерашний день: {counts}", { counts: dayCountsText(h.yesterday_full) }) : undefined}
       >
-        вчера к этому часу: {dayCountsText(h.yesterday)}
+        {t("вчера к этому часу: {counts}", { counts: dayCountsText(h.yesterday) })}
       </p>
     </section>
   );
@@ -111,8 +112,8 @@ export function DayLine({ project }: { project?: number }) {
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
   }, []);
   return now;
 }
@@ -130,7 +131,7 @@ export function WhoDoesWhat({ project, onShowFeed }: { project?: number; onShowF
     mutationFn: (r: { project_id: number; runner: string }) => stopRunners(r.project_id, r.runner),
     onMutate: (r) => setStopping(`${r.project_id}:${r.runner}`),
     onSuccess: (_d, r) => {
-      notifyOk(`${r.runner} остановлен`);
+      notifyOk(t("{who} остановлен", { who: r.runner }));
       void refresh();
     },
     onError: (e) => notifyError(e),
@@ -139,7 +140,7 @@ export function WhoDoesWhat({ project, onShowFeed }: { project?: number; onShowF
   const stopAll = useMutation({
     mutationFn: stopAllRunners,
     onSuccess: (r) => {
-      notifyOk(`Остановлено: ${r.stopped.length}`);
+      notifyOk(t("Остановлено: {n}", { n: r.stopped.length }));
       void refresh();
     },
     onError: (e) => notifyError(e),
@@ -159,11 +160,11 @@ export function WhoDoesWhat({ project, onShowFeed }: { project?: number; onShowF
   return (
     <Section
       id="home-live"
-      title="Кто что делает"
+      title={t("Кто что делает")}
       aside={
         q.data && q.data.live.length > 0 ? (
           <Button size="sm" variant="destructive" disabled={stopAll.isPending} onClick={() => setConfirm(true)}>
-            Остановить всё
+            {t("Остановить всё")}
           </Button>
         ) : null
       }
@@ -173,35 +174,41 @@ export function WhoDoesWhat({ project, onShowFeed }: { project?: number; onShowF
           h.live.length === 0 ? (
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-3">
-                <p className="m-0 text-sm text-muted-foreground">Никто не работает</p>
+                <p className="m-0 text-sm text-muted-foreground">{t("Никто не работает")}</p>
                 {last ? (
                   <Button asChild size="sm" variant="outline">
                     <Link to={`/p/${last.id}/agents`} className="text-foreground! no-underline">
-                      Запустить
+                      {t("Запустить")}
                     </Link>
                   </Button>
                 ) : null}
               </div>
               {stalls.length > 0 ? (
-                <ul aria-label="Почему стоит" className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+                <ul aria-label={t("Почему стоит")} className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
                   {stalls.map((s) => (
                     <li key={s.project_id} data-stall={s.reason} className="min-w-0 break-words">
-                      <Link to={projectUrl(s.project_id)} className={cn("font-medium", LINK)}>
-                        {s.project_name}
-                      </Link>{" "}
-                      стоит:{" "}
-                      {s.task_id ? (
-                        <Link
-                          to={taskUrl(s.project_id, s.task_id)}
-                          state={panel(taskUrl(s.project_id, s.task_id))}
-                          data-panel-task
-                          className={LINK}
-                        >
-                          {s.text}
-                        </Link>
-                      ) : (
-                        <span className="text-muted-foreground">{s.text}</span>
-                      )}
+                      {tNodes("{project} стоит: {reason}", {
+                        project: (
+                          <Link key="project" to={projectUrl(s.project_id)} className={cn("font-medium", LINK)}>
+                            {s.project_name}
+                          </Link>
+                        ),
+                        reason: s.task_id ? (
+                          <Link
+                            key="reason"
+                            to={taskUrl(s.project_id, s.task_id)}
+                            state={panel(taskUrl(s.project_id, s.task_id))}
+                            data-panel-task
+                            className={LINK}
+                          >
+                            {s.text}
+                          </Link>
+                        ) : (
+                          <span key="reason" className="text-muted-foreground">
+                            {s.text}
+                          </span>
+                        ),
+                      })}
                     </li>
                   ))}
                 </ul>
@@ -221,7 +228,7 @@ export function WhoDoesWhat({ project, onShowFeed }: { project?: number; onShowF
                         <TaskId id={r.task_id} />
                       </Link>
                     ) : (
-                      <span className="text-muted-foreground">ждёт задачу</span>
+                      <span className="text-muted-foreground">{t("ждёт задачу")}</span>
                     )}
                     <Link to={projectUrl(r.project_id)} className={cn("text-xs text-muted-foreground", LINK)}>
                       {r.project_name}
@@ -229,7 +236,7 @@ export function WhoDoesWhat({ project, onShowFeed }: { project?: number; onShowF
                     <span className="text-xs text-muted-foreground">{ago(r.since, now)}</span>
                     <span className="ml-auto">
                       <IconButton
-                        label={`Остановить ${r.label}`}
+                        label={t("Остановить {who}", { who: r.label })}
                         icon={busy ? <Spinner /> : <SquareIcon />}
                         disabled={busy}
                         aria-busy={busy || undefined}
@@ -248,13 +255,13 @@ export function WhoDoesWhat({ project, onShowFeed }: { project?: number; onShowF
         onClick={onShowFeed}
         className="w-fit cursor-pointer rounded-sm border-0 bg-transparent p-0 text-xs text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
-        Вся лента
+        {t("Вся лента")}
       </button>
       <ConfirmDialog
         open={confirm}
-        title="Остановить всё?"
-        text={`Остановить всех исполнителей (${q.data?.live.length ?? 0}) во всех проектах?`}
-        confirmLabel="Остановить всё"
+        title={t("Остановить всё?")}
+        text={t("Остановить всех исполнителей ({n}) во всех проектах?", { n: q.data?.live.length ?? 0 })}
+        confirmLabel={t("Остановить всё")}
         danger
         busy={stopAll.isPending}
         onConfirm={() => stopAll.mutate()}
@@ -271,7 +278,7 @@ export const DAYS_OPEN_KEY = "sheberhana.home.days-open";
 /** График за 14 дней — в конце страницы, свёрнут; раскрытие запоминается в браузере. */
 export function Days14({ project }: { project?: number }) {
   return (
-    <Fold id="home-days" title="За 14 дней" storeKey={DAYS_OPEN_KEY}>
+    <Fold id="home-days" title={t("За 14 дней")} storeKey={DAYS_OPEN_KEY}>
       <Days14Body project={project} />
     </Fold>
   );
@@ -289,31 +296,43 @@ function Days14Body({ project }: { project?: number }) {
             <Card className="gap-2 py-3">
               <CardContent className="flex flex-col gap-3 px-4">
                 <div>
-                  <div className="text-xs font-medium">Влито по дням</div>
+                  <div className="text-xs font-medium">{t("Влито по дням")}</div>
                   <BarChart
                     data={h.days.map((d) => ({
                       key: d.date,
                       label: dayLabel(d.date),
                       value: d.merged,
-                      hint: `${dayLabel(d.date)}: влито ${d.merged}`,
+                      hint: t("{day}: влито {n}", { day: dayLabel(d.date), n: d.merged }),
                     }))}
                     selectedKey={h.days[h.days.length - 1]!.date}
                     height={110}
-                    empty="За 14 дней ничего не влито"
+                    empty={t("За 14 дней ничего не влито")}
                   />
                 </div>
                 <div>
-                  <div className="text-xs font-medium">Возвраты по дням</div>
+                  <div className="text-xs font-medium">{t("Возвраты по дням")}</div>
                   <div className="h-8">
-                    <Sparkline values={h.days.map((d) => d.returned)} label="Возвраты по дням за 14 дней" />
+                    <Sparkline values={h.days.map((d) => d.returned)} label={t("Возвраты по дням за 14 дней")} />
                   </div>
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  влито: <span className="font-medium text-foreground">{total}</span> · возвратов:{" "}
-                  <span className="font-medium text-foreground">{returned}</span> · среднее время до слияния:{" "}
-                  <span data-testid="avg-minutes" className="font-medium text-foreground">
-                    {minutesText(avg)}
-                  </span>
+                  {tNodes("влито: {merged} · возвратов: {returned} · среднее время до слияния: {avg}", {
+                    merged: (
+                      <span key="merged" className="font-medium text-foreground">
+                        {total}
+                      </span>
+                    ),
+                    returned: (
+                      <span key="returned" className="font-medium text-foreground">
+                        {returned}
+                      </span>
+                    ),
+                    avg: (
+                      <span key="avg" data-testid="avg-minutes" className="font-medium text-foreground">
+                        {minutesText(avg)}
+                      </span>
+                    ),
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -330,17 +349,17 @@ export function TopAgents({ project }: { project?: number }) {
   return (
     <Section
       id="home-top"
-      title="Оценки агентов"
+      title={t("Оценки агентов")}
       aside={
         <Link to="/ratings" className="text-xs">
-          Весь рейтинг
+          {t("Весь рейтинг")}
         </Link>
       }
     >
       <BlockState q={q} rows={2}>
         {(h) =>
           h.top_agents.length === 0 ? (
-            <p className="m-0 text-sm text-muted-foreground">Оценок пока нет — поставьте звёзды влитой задаче, и здесь появятся агенты</p>
+            <p className="m-0 text-sm text-muted-foreground">{t("Оценок пока нет — поставьте звёзды влитой задаче, и здесь появятся агенты")}</p>
           ) : (
             <ol className="m-0 flex list-none flex-col divide-y divide-border rounded-md border border-border p-0">
               {h.top_agents.slice(0, 5).map((a) => (
@@ -355,7 +374,7 @@ export function TopAgents({ project }: { project?: number }) {
                     )}
                   </span>
                   <StarsValue value={a.owner_stars} label={a.label} />
-                  <span className="text-xs text-muted-foreground tabular-nums">{Math.round(a.first_time_pct)}% с первого раза</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{t("{n}% с первого раза", { n: Math.round(a.first_time_pct) })}</span>
                 </li>
               ))}
             </ol>
@@ -415,7 +434,7 @@ function Fold({ id, title, storeKey, children }: { id: string; title: string; st
 
 export function UsageFold({ project }: { project?: number }) {
   return (
-    <Fold id="home-usage" title="Расход и токены" storeKey={USAGE_OPEN_KEY}>
+    <Fold id="home-usage" title={t("Расход и токены")} storeKey={USAGE_OPEN_KEY}>
       <UsageBody project={project} />
     </Fold>
   );
@@ -430,15 +449,15 @@ function UsageBody({ project }: { project?: number }) {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {(
                   [
-                    ["Сегодня", h.usage_today],
-                    ["За 14 дней", h.usage_14d],
+                    [t("Сегодня"), h.usage_today],
+                    [t("За 14 дней"), h.usage_14d],
                   ] as const
                 ).map(([label, u]) => (
                   <Card key={label} className="gap-1 py-3">
                     <CardContent className="flex flex-col gap-0.5 px-4">
                       <div className="text-sm font-medium">{label}</div>
                       <div className="text-2xl font-semibold tabular-nums">{money(u.cost_usd)}</div>
-                      <div className="text-xs text-muted-foreground">{tokens(u.tokens)} токенов</div>
+                      <div className="text-xs text-muted-foreground">{t("{n} токенов", { n: tokens(u.tokens) })}</div>
                     </CardContent>
                   </Card>
                 ))}
@@ -447,7 +466,7 @@ function UsageBody({ project }: { project?: number }) {
           </BlockState>
           <QuotaTiles />
           <Link to="/usage" className="w-fit text-xs">
-            Подробнее о расходе
+            {t("Подробнее о расходе")}
           </Link>
     </>
   );

@@ -107,16 +107,16 @@ test("допуск: загрузка процессора старт не дер
   assert.ok(why?.startsWith("ждёт памяти: свободно 1.4 ГБ"), String(why));
 });
 
-test("admitNow: запас min_free_mb из настроек, по умолчанию 2048; неверное значение — умолчание", () => {
+test("admitNow: запас min_free_mb из настроек, по умолчанию на 16 ГБ — 2048; неверное значение — умолчание", () => {
   const db = openDb(":memory:");
-  assert.equal(getMinFreeMb(db), 2048);
-  const probe: MachineProbe = { availableBytes: () => 2.6 * GB, load1: () => 0, cores: () => 12 };
+  assert.equal(getMinFreeMb(db, 16 * GB), 2048);
+  const probe: MachineProbe = { availableBytes: () => 2.6 * GB, load1: () => 0, cores: () => 12, totalBytes: () => 16 * GB };
   const counts = { pendingAgents: 0, waitingFullChecks: 0 };
   assert.equal(admitNow(db, probe, counts), null);
   setSetting(db, "min_free_mb", "4096");
   assert.ok(admitNow(db, probe, counts)?.startsWith("ждёт памяти"));
   setSetting(db, "min_free_mb", "-5");
-  assert.equal(getMinFreeMb(db), 2048);
+  assert.equal(getMinFreeMb(db, 16 * GB), 2048);
 });
 
 // ---------- допуск в пуле и в GET /api/runners ----------
@@ -142,7 +142,7 @@ test("пул: мало памяти — исполнитель не старту
   const pid = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: await mkRepo(root), review: false }), "2026-11-29 10:00").id;
   let avail = 1.4 * GB;
   let load = 0;
-  const machine: MachineProbe = { availableBytes: () => avail, load1: () => load, cores: () => 12 };
+  const machine: MachineProbe = { availableBytes: () => avail, load1: () => load, cores: () => 12, totalBytes: () => 16 * GB };
   const fake = createFakeAdapter({ delayMs: 10 });
   const app = buildApp({ db, token: TOKEN, version: "1.0.0", engines: { fake, claude: fake }, pollMs: 20, machine });
   t.after(async () => {
@@ -186,7 +186,7 @@ test("пул: мало памяти — исполнитель не старту
 
 test("пул учитывает полную проверку в очереди; причина отказа истекает через две минуты", async (t) => {
   const s = await setup(t);
-  const machine: MachineProbe = { availableBytes: () => 3 * GB, load1: () => 0, cores: () => 12 };
+  const machine: MachineProbe = { availableBytes: () => 3 * GB, load1: () => 0, cores: () => 12, totalBytes: () => 16 * GB };
   const pool = createPool({ db: s.db, board: s.board, bus: new EventBus(), mergeQueue: createMergeQueue({ db: s.db, board: s.board }), engines: { claude: recordingAdapter("claude", s.jobs) }, machine });
   t.after(() => pool.stopAll());
   const first = await acquireCheckSlot("full", () => 1);
@@ -216,8 +216,8 @@ test("пул: count 3, памяти хватает на одного — оди�
   const pid = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: await mkRepo(root), review: false }), "2026-11-29 10:00").id;
   const board = createBoard({ db, bus: new EventBus() });
   board.create(pid, CreateTaskSchema.parse({ id: "SPR-1-A-ONE", title: "x", scope: ["src/a/"] }));
-  // ровно на одного: запас + агент; второй уже учитывает первого, чей агент ещё не поднят
-  const machine: MachineProbe = { availableBytes: () => (2048 + AGENT_MB) * 2 ** 20, load1: () => 0, cores: () => 12 };
+  // ровно на одного: запас (2048 на 16 ГБ) + агент; второй уже учитывает первого, чей агент ещё не поднят
+  const machine: MachineProbe = { availableBytes: () => (2048 + AGENT_MB) * 2 ** 20, load1: () => 0, cores: () => 12, totalBytes: () => 16 * GB };
   const fake = createFakeAdapter({ delayMs: 200 });
   const pool = createPool({ db, board, bus: new EventBus(), mergeQueue: createMergeQueue({ db, board }), engines: { fake, claude: fake }, pollMs: 20, machine });
   t.after(async () => {
@@ -240,7 +240,7 @@ test("пул: простаивающий исполнитель не счита�
   board.create(pid, CreateTaskSchema.parse({ id: "SPR-1-A-NEXT", title: "b", scope: ["src/b/"], depends_on: ["SPR-1-A-BUSY"] }));
   board.take(pid, "SPR-1-A-BUSY", "dev-9");
   // ровно на одного нового агента: живой не простаивающий исполнитель без сессии съел бы этот запас
-  const machine: MachineProbe = { availableBytes: () => (2048 + AGENT_MB) * 2 ** 20, load1: () => 0, cores: () => 12 };
+  const machine: MachineProbe = { availableBytes: () => (2048 + AGENT_MB) * 2 ** 20, load1: () => 0, cores: () => 12, totalBytes: () => 16 * GB };
   const fake = createFakeAdapter({ delayMs: 5 });
   const pool = createPool({ db, board, bus: new EventBus(), mergeQueue: createMergeQueue({ db, board }), engines: { fake, claude: fake }, pollMs: 20, machine });
   t.after(async () => {

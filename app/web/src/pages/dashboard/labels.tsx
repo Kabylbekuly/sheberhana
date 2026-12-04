@@ -1,7 +1,11 @@
 import type { AttentionKind, FeedKind, ProjectState } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 
-/** Общие подписи и метки блоков панели. Блоки их импортируют и не меняют. */
+/**
+ * Общие подписи и метки блоков панели. Блоки их импортируют и не меняют.
+ * Значения — русские строки, они же ключи словаря: блок переводит подпись при показе — `t(FEED_KIND_LABEL[kind])`.
+ */
 
 export const PROJECT_STATE_LABEL: Record<ProjectState, string> = {
   working: "работает",
@@ -23,7 +27,7 @@ export function ProjectStateDot({ state, className }: { state: ProjectState; cla
   return (
     <span data-state={state} className={cn("inline-flex items-center gap-1.5 text-xs text-muted-foreground", className)}>
       <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", PROJECT_STATE_DOT[state])} />
-      <span>{PROJECT_STATE_LABEL[state]}</span>
+      <span>{t(PROJECT_STATE_LABEL[state])}</span>
     </span>
   );
 }

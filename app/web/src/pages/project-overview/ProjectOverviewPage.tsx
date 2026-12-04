@@ -16,18 +16,19 @@ import { Workflow } from "./Workflow.tsx";
 import { Passport } from "../passport/Passport.tsx";
 import { ProjectTreeView } from "../tree/ProjectTreeView.tsx";
 import { Roadmap } from "../roadmap/Roadmap.tsx";
+import { t } from "@/i18n";
 
 type Tab = "summary" | "roadmap" | "tree" | "history" | "agents" | "automations" | "rules";
 const TABS: { id: Tab; label: string }[] = [
-  { id: "summary", label: "Сводка" },
-  { id: "roadmap", label: "Дорожная карта" },
-  { id: "tree", label: "Дерево" },
-  { id: "history", label: "История" },
-  { id: "agents", label: "Исполнители" },
-  { id: "automations", label: "Автоматизации" },
-  { id: "rules", label: "Правила" },
+  { id: "summary", label: t("Сводка") },
+  { id: "roadmap", label: t("Дорожная карта") },
+  { id: "tree", label: t("Дерево") },
+  { id: "history", label: t("История") },
+  { id: "agents", label: t("Исполнители") },
+  { id: "automations", label: t("Автоматизации") },
+  { id: "rules", label: t("Правила") },
 ];
-const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
+const isTab = (v: string | null): v is Tab => TABS.some((tab) => tab.id === v);
 
 /** Описание проекта одной строкой в шапке; полное — во всплывающей подсказке. */
 function Description({ pid }: { pid: number }) {
@@ -35,7 +36,7 @@ function Description({ pid }: { pid: number }) {
   const text = (q.data?.description ?? "").trim().split("\n")[0]?.trim() ?? "";
   if (!q.data) return null;
   if (!text) {
-    return <Link to={`/projects/${pid}/edit`}>Добавить описание</Link>;
+    return <Link to={`/projects/${pid}/edit`}>{t("Добавить описание")}</Link>;
   }
   return (
     <span data-slot="project-description" title={q.data.description} className="block max-w-[min(28rem,40vw)] truncate">
@@ -48,13 +49,13 @@ function Description({ pid }: { pid: number }) {
 function Live({ pid }: { pid: number }) {
   const q = useQuery({ queryKey: qk.home(pid), queryFn: () => getHome(pid) });
   return (
-    <Block id="live" title="Кто сейчас работает" aside={<Link to={`/p/${pid}/agents`}>Запустить и остановить</Link>}>
+    <Block id="live" title={t("Кто сейчас работает")} aside={<Link to={`/p/${pid}/agents`}>{t("Запустить и остановить")}</Link>}>
       {q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
         <Loading />
       ) : q.data.live.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">Никто не работает</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Никто не работает")}</p>
       ) : (
         <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-md border border-border p-0">
           {q.data.live.map((r) => (
@@ -66,7 +67,7 @@ function Live({ pid }: { pid: number }) {
               {r.task_id ? (
                 <TaskRef id={r.task_id} title={r.task_title} to={taskUrl(pid, r.task_id)} />
               ) : (
-                <span className="text-muted-foreground">ждёт задачу</span>
+                <span className="text-muted-foreground">{t("ждёт задачу")}</span>
               )}
               <span className="text-xs text-muted-foreground">{ago(r.since)}</span>
             </li>
@@ -95,7 +96,7 @@ export function ProjectOverviewPage() {
   if (!Number.isInteger(pid)) {
     return (
       <Page header={<PageHeader />}>
-        <EmptyState title="Нет такого проекта" />
+        <EmptyState title={t("Нет такого проекта")} />
       </Page>
     );
   }
@@ -110,10 +111,10 @@ export function ProjectOverviewPage() {
   return (
     <Page header={<PageHeader meta={<Description pid={pid} />} />}>
       <Tabs value={tab} onValueChange={select} className="gap-4">
-        <TabsList aria-label="Разделы проекта">
-          {TABS.map((t) => (
-            <TabsTrigger key={t.id} value={t.id}>
-              {t.label}
+        <TabsList aria-label={t("Разделы проекта")}>
+          {TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              {tab.label}
             </TabsTrigger>
           ))}
         </TabsList>

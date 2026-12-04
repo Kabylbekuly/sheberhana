@@ -80,3 +80,35 @@ export const ProjectWaitingSchema = z.object({
   load: ProjectLoadSchema,
 });
 export type ProjectWaiting = z.infer<typeof ProjectWaitingSchema>;
+
+/** Пределы запаса памяти для допуска исполнителя, МБ: ниже машина уходит в подкачку, выше смысла нет. */
+/** Машина с памятью не больше этого числа гигабайт — маленькая: отказ по памяти и страница «Движки» говорят об этом прямо. */
+export const SMALL_MACHINE_GB = 8;
+export const MIN_FREE_MB_MIN = 512;
+export const MIN_FREE_MB_MAX = 16384;
+
+/**
+ * Запас памяти машины (`GET` и `PUT /api/engines/memory`): новый исполнитель стартует, только если доступно не меньше
+ * запаса и ещё `agent_mb` на агента. Без настройки владельца запас считается от объёма памяти машины.
+ */
+export const MemorySettingsSchema = z.object({
+  /** Вся память машины, байт. */
+  total_bytes: z.number().int().positive(),
+  /** Доступная память сейчас, байт. */
+  available_bytes: z.number().int().nonnegative(),
+  /** Запас, который действует сейчас, МБ. */
+  min_free_mb: z.number().int().positive(),
+  /** Запас по умолчанию для этой машины (от объёма памяти), МБ. */
+  auto_min_free_mb: z.number().int().positive(),
+  /** true — запас задал владелец, false — действует запас по умолчанию. */
+  custom: z.boolean(),
+  /** Сколько памяти нужно каждому новому агенту сверх запаса, МБ. */
+  agent_mb: z.number().int().positive(),
+});
+export type MemorySettings = z.infer<typeof MemorySettingsSchema>;
+
+/** Новый запас, МБ; null — вернуть запас по умолчанию для этой машины. */
+export const UpdateMemorySettingsSchema = z
+  .object({ min_free_mb: z.number().int().min(MIN_FREE_MB_MIN).max(MIN_FREE_MB_MAX).nullable() })
+  .strict();
+export type UpdateMemorySettings = z.infer<typeof UpdateMemorySettingsSchema>;

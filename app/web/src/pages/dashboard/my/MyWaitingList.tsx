@@ -6,8 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "@/components/app";
 import { ago } from "../../../format.ts";
+import { t } from "@/i18n";
 
-/** Подпись вида пункта личного «Ждёт меня». */
+/** Подпись вида пункта личного «Ждёт меня»: русская строка — ключ словаря, переводится при показе. */
 export const MY_WAITING_KIND_LABEL: Record<MyWaitingKind, string> = {
   signal: "сигнал",
   author: "ждут вашего ответа",
@@ -42,10 +43,10 @@ function Item({ item }: { item: MyWaitingItem }) {
   return (
     <li data-slot="my-waiting-item" className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-card p-3">
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Badge variant={item.overdue ? "destructive" : "secondary"}>{MY_WAITING_KIND_LABEL[item.kind]}</Badge>
+        <Badge variant={item.overdue ? "destructive" : "secondary"}>{t(MY_WAITING_KIND_LABEL[item.kind])}</Badge>
         <span className="truncate">{item.project_name}</span>
         <span>· {ago(item.since)}</span>
-        {item.overdue ? <span className="font-medium text-destructive">· просрочено</span> : null}
+        {item.overdue ? <span className="font-medium text-destructive">{t("· просрочено")}</span> : null}
       </div>
       <Link to={itemLink(item)} className="min-w-0 break-words text-sm font-medium">
         {item.text || item.title}
@@ -67,32 +68,35 @@ export function MyWaitingList() {
   });
 
   if (waiting.isError) {
-    return <ErrorState error={waiting.error} title="Не удалось загрузить «Ждёт меня»" onRetry={() => void waiting.refetch()} />;
+    return <ErrorState error={waiting.error} title={t("Не удалось загрузить «Ждёт меня»")} onRetry={() => void waiting.refetch()} />;
   }
-  if (!waiting.data) return <LoadingState text="загружаю, что ждёт вас…" />;
+  if (!waiting.data) return <LoadingState text={t("загружаю, что ждёт вас…")} />;
 
   const items = waiting.data.items.filter((i) => i.mine);
   const reminders = waiting.data.reminders;
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
       {items.length === 0 ? (
-        <EmptyState title="Ничего не ждёт" description="Когда вас позовут в теме, назначат задачу или перепроверку — она появится здесь." />
+        <EmptyState
+          title={t("Ничего не ждёт")}
+          description={t("Когда вас позовут в теме, назначат задачу или перепроверку — она появится здесь.")}
+        />
       ) : (
-        <ul aria-label="Ждёт меня" className="m-0 flex list-none flex-col gap-2 p-0">
+        <ul aria-label={t("Ждёт меня")} className="m-0 flex list-none flex-col gap-2 p-0">
           {items.map((i) => (
             <Item key={`${i.kind}-${i.project_id}-${i.topic_num ?? ""}-${i.task_id ?? ""}-${i.since}`} item={i} />
           ))}
         </ul>
       )}
       {reminders.length > 0 ? (
-        <section aria-label="Напоминания" className="flex flex-col gap-2">
+        <section aria-label={t("Напоминания")} className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="m-0 text-sm font-semibold">
-              Напоминания{waiting.data.unread > 0 ? ` · новых ${waiting.data.unread}` : ""}
+              {waiting.data.unread > 0 ? t("Напоминания · новых {n}", { n: waiting.data.unread }) : t("Напоминания")}
             </h2>
             {waiting.data.unread > 0 ? (
               <Button size="sm" variant="outline" disabled={read.isPending} onClick={() => read.mutate()}>
-                Отметить прочитанными
+                {t("Отметить прочитанными")}
               </Button>
             ) : null}
           </div>

@@ -7,6 +7,7 @@ import { TaskIdSchema, cardIncomplete, isHumanTask } from "@sheberhana/shared";
 import type { ComplexityEstimateRequest, Task, TaskDetail, UpdateTask } from "@sheberhana/shared";
 import { assignTask, createTask, estimateComplexity, getProject, getTask, listEngines, listTasks, qk, readyTasks, startTask, updateTask } from "../../api.ts";
 import type { CreateTaskInput } from "../../api.ts";
+import { t, tNodes } from "@/i18n";
 import { Markdown } from "../../markdown/Markdown.tsx";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -40,12 +41,12 @@ import { VariantDialog } from "../../attachments/VariantDialog.tsx";
 import { addVariant, chooseVariant } from "../../markdown/variants.ts";
 
 const MODELS = [
-  { value: "", label: "по умолчанию" },
+  { value: "", label: t("по умолчанию") },
   { value: "haiku", label: "haiku" },
   { value: "sonnet", label: "sonnet" },
   { value: "opus", label: "opus" },
 ];
-const COMPLEXITIES = [{ value: "", label: "Не выбрано — оценит сервис" }, ...COMPLEXITY_OPTIONS];
+const COMPLEXITIES = [{ value: "", label: t("Не выбрано — оценит сервис") }, ...COMPLEXITY_OPTIONS];
 const PRIORITIES = ["P0", "P1", "P2", "P3"].map((p) => ({ value: p, label: p }));
 
 const lines = (s: string): string[] =>
@@ -106,31 +107,31 @@ interface Values {
   assignee: string;
 }
 
-function fromTask(t: TaskDetail): Values {
+function fromTask(task: TaskDetail): Values {
   return {
-    sprint: String(t.sprint),
-    area: t.area,
+    sprint: String(task.sprint),
+    area: task.area,
     what: "",
-    draft: t.status === "draft",
-    title: t.title,
-    priority: t.priority,
-    complexity: t.complexity ?? "",
-    estimate: t.estimate_min === undefined ? "" : String(t.estimate_min),
-    scope: t.scope.join("\n"),
-    dependsOn: t.depends_on.join("\n"),
-    check: t.check,
-    engine: t.engine ?? "",
-    model: t.model ?? "",
-    maxTurns: t.max_turns === undefined ? "" : String(t.max_turns),
-    body: t.body,
-    kind: isHumanTask(t) ? "human" : "ai",
-    assignee: t.assignee_user_id === undefined ? "" : String(t.assignee_user_id),
+    draft: task.status === "draft",
+    title: task.title,
+    priority: task.priority,
+    complexity: task.complexity ?? "",
+    estimate: task.estimate_min === undefined ? "" : String(task.estimate_min),
+    scope: task.scope.join("\n"),
+    dependsOn: task.depends_on.join("\n"),
+    check: task.check,
+    engine: task.engine ?? "",
+    model: task.model ?? "",
+    maxTurns: task.max_turns === undefined ? "" : String(task.max_turns),
+    body: task.body,
+    kind: isHumanTask(task) ? "human" : "ai",
+    assignee: task.assignee_user_id === undefined ? "" : String(task.assignee_user_id),
   };
 }
 
 /** Только изменённые поля (для `updateTask`). */
-function diff(v: Values, t: TaskDetail): UpdateTask {
-  const o = fromTask(t);
+function diff(v: Values, task: TaskDetail): UpdateTask {
+  const o = fromTask(task);
   const p: UpdateTask = {};
   if (v.title !== o.title) p.title = v.title.trim();
   if (v.priority !== o.priority) p.priority = v.priority as UpdateTask["priority"];
@@ -171,7 +172,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
   const qc = useQueryClient();
   const project = useQuery({ queryKey: qk.project(pid), queryFn: () => getProject(pid) });
   const engines = useQuery({ queryKey: qk.engines(), queryFn: listEngines });
-  const maxSprint = tasks.reduce((m, t) => Math.max(m, t.sprint), 0) || 1;
+  const maxSprint = tasks.reduce((m, x) => Math.max(m, x.sprint), 0) || 1;
   const [v, setV] = useState<Values>(() =>
     existing
       ? fromTask(existing)
@@ -222,46 +223,46 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
 
   const newId = "SPR-" + v.sprint + "-" + v.area + "-" + v.what;
   const idValid = TaskIdSchema.safeParse(newId).success;
-  const idTaken = !existing && tasks.some((t) => t.id === newId);
+  const idTaken = !existing && tasks.some((x) => x.id === newId);
   const idProblem = idTaken
-    ? "Такой ID уже занят"
+    ? t("Такой ID уже занят")
     : idValid
       ? undefined
       : !v.sprint
-        ? "Не указан спринт"
+        ? t("Не указан спринт")
         : !v.area
-          ? "Не указана область, например WEB"
+          ? t("Не указана область, например WEB")
           : !v.what
-            ? "Не указано действие и объект, например ADD_LOGIN_PAGE"
-            : "Спринт — число, область — латинские буквы, действие и объект — латиница, цифры и «_»";
+            ? t("Не указано действие и объект, например ADD_LOGIN_PAGE")
+            : t("Спринт — число, область — латинские буквы, действие и объект — латиница, цифры и «_»");
   const idError = existing || !(submitted || idTouched) ? undefined : idProblem;
-  const titleError = submitted && !v.title.trim() ? "Укажите заголовок" : undefined;
-  const turnsError = v.maxTurns.trim() !== "" && !/^\d+$/.test(v.maxTurns.trim()) ? "Целое число" : undefined;
+  const titleError = submitted && !v.title.trim() ? t("Укажите заголовок") : undefined;
+  const turnsError = v.maxTurns.trim() !== "" && !/^\d+$/.test(v.maxTurns.trim()) ? t("Целое число") : undefined;
   const estimateError =
-    v.estimate.trim() !== "" && !/^[1-9]\d*$/.test(v.estimate.trim()) ? "Целое число минут, не меньше 1" : undefined;
-  const known = new Set(tasks.map((t) => t.id));
+    v.estimate.trim() !== "" && !/^[1-9]\d*$/.test(v.estimate.trim()) ? t("Целое число минут, не меньше 1") : undefined;
+  const known = new Set(tasks.map((x) => x.id));
   const unknownDeps = lines(v.dependsOn).filter((d) => !known.has(d));
-  const areas = [...new Set(tasks.map((t) => t.area))];
+  const areas = [...new Set(tasks.map((x) => x.area))];
   const projectCheck = project.data?.check ? ": " + project.data.check : "";
   const tech = (name: string) => <code className="font-mono text-xs">{name}</code>;
 
   // движки — из сервиса; движок задачи, которого в сервисе уже нет, остаётся в списке, чтобы не потеряться при правке
   const engineOptions = [
-    { value: "", label: "по умолчанию" },
+    { value: "", label: t("по умолчанию") },
     ...(engines.data ?? []).map((e) => ({
       value: e.name,
-      label: e.installed ? e.name : `${e.name} — ${e.message ?? "не установлен"}`,
+      label: e.installed ? e.name : `${e.name} — ${e.message ?? t("не установлен")}`,
     })),
   ];
   if (v.engine && !engineOptions.some((o) => o.value === v.engine)) {
-    engineOptions.push({ value: v.engine, label: engines.data ? `${v.engine} (нет в сервисе)` : v.engine });
+    engineOptions.push({ value: v.engine, label: engines.data ? t("{name} (нет в сервисе)", { name: v.engine }) : v.engine });
   }
   const engineHint = engines.isError
-    ? "Список движков не загрузился — обновите страницу"
+    ? t("Список движков не загрузился — обновите страницу")
     : !engines.data
-      ? "Загружаю список движков…"
+      ? t("Загружаю список движков…")
       : engines.data.length === 0
-        ? "В сервисе нет движков"
+        ? t("В сервисе нет движков")
         : undefined;
 
   const inWork = existing?.status === "work";
@@ -270,9 +271,9 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
   const kindLocked = !existing
     ? undefined
     : isHumanTask(existing)
-      ? "задача для человека — агенту её не передать"
+      ? t("задача для человека — агенту её не передать")
       : !["draft", "new", "hold"].includes(existing.status)
-        ? "задачу уже делает исполнитель-агент"
+        ? t("задачу уже делает исполнитель-агент")
         : undefined;
   const title = v.title.trim();
   useEffect(() => {
@@ -345,7 +346,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
     }
   }
 
-  const saved = existing ? "Сохранено" : "Задача создана";
+  const saved = existing ? t("Сохранено") : t("Задача создана");
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -354,11 +355,11 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
   }
 
   const missing: string[] = [];
-  if (!human && lines(v.scope).length === 0) missing.push("не указаны файлы, которые можно менять");
-  if (!hasCriteria(v.body)) missing.push("нет ни одного пункта с текстом в «Критерии готовности»");
+  if (!human && lines(v.scope).length === 0) missing.push(t("не указаны файлы, которые можно менять"));
+  if (!hasCriteria(v.body)) missing.push(t("нет ни одного пункта с текстом в «Критерии готовности»"));
 
   function doReady() {
-    void run("Отправлена в работу", async (tid) => {
+    void run(t("Отправлена в работу"), async (tid) => {
       await readyTasks(pid, [tid]);
     });
   }
@@ -369,7 +370,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
   }
 
   const scopeError =
-    needScope && lines(v.scope).length === 0 ? "Чтобы запустить сразу, укажите файлы, которые можно менять" : undefined;
+    needScope && lines(v.scope).length === 0 ? t("Чтобы запустить сразу, укажите файлы, которые можно менять") : undefined;
 
   /**
    * «Создать и запустить»: задача создаётся не черновиком, и сервис сразу запускает на неё исполнителя.
@@ -392,15 +393,15 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
       try {
         runner = (await startTask(pid, tid)).runner;
       } catch (e) {
-        startError = errorText(e) ?? "неизвестная ошибка";
+        startError = errorText(e) ?? t("неизвестная ошибка");
       }
       await Promise.all([
         qc.invalidateQueries({ queryKey: qk.tasks(pid) }),
         qc.invalidateQueries({ queryKey: qk.task(pid, tid) }),
         qc.invalidateQueries({ queryKey: qk.runners(pid) }),
       ]);
-      if (startError === null) notifyOk("Задача создана, исполнитель запущен", `${runner} возьмёт ${tid}`);
-      else notifyOk("Задача создана");
+      if (startError === null) notifyOk(t("Задача создана, исполнитель запущен"), t("{runner} возьмёт {tid}", { runner, tid }));
+      else notifyOk(t("Задача создана"));
       navigate("/p/" + pid + "/tasks/" + tid, startError === null ? undefined : { state: { startError } });
     } catch (e) {
       setError(e);
@@ -439,16 +440,16 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                   }
                 >
                   <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                  {cardIssue.blocking ? "Исполнитель не возьмёт" : "Не заполнена"}
+                  {cardIssue.blocking ? t("Исполнитель не возьмёт") : t("Не заполнена")}
                   <span className="sr-only">: {cardIssue.reason}</span>
                 </a>
               ) : null}
               <Kbd>{isMac() ? "⌘↵" : "Ctrl+↵"}</Kbd>
               <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => navigate(back)}>
-                Отмена
+                {t("Отмена")}
               </Button>
               <Button type="submit" form="task-form" size="sm" disabled={busy} aria-busy={busy || undefined}>
-                {existing ? "Сохранить" : "Создать"}
+                {existing ? t("Сохранить") : t("Создать")}
               </Button>
               {existing || human ? null : (
                 <Button
@@ -457,10 +458,10 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                   size="sm"
                   disabled={busy}
                   aria-busy={busy || undefined}
-                  title="Создать задачу не черновиком и сразу запустить на неё исполнителя"
+                  title={t("Создать задачу не черновиком и сразу запустить на неё исполнителя")}
                   onClick={() => void createAndStart()}
                 >
-                  Создать и запустить
+                  {t("Создать и запустить")}
                 </Button>
               )}
             </>
@@ -471,18 +472,18 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
       <form id="task-form" className="m-0 flex flex-col gap-4" onSubmit={onSubmit} noValidate>
         {isDraft ? (
           <Alert className="flex flex-wrap items-center gap-3 py-2">
-            <strong>черновик</strong>
+            <strong>{t("черновик")}</strong>
             <span>·</span>
-            <span>исполнителям пока не достаётся</span>
+            <span>{t("исполнителям пока не достаётся")}</span>
             <Button type="button" size="sm" onClick={ready} disabled={busy}>
-              Готово к работе
+              {t("Готово к работе")}
             </Button>
           </Alert>
         ) : null}
         {cardIssue ? (
           <section
             id="task-issues"
-            aria-label="Что не заполнено"
+            aria-label={t("Что не заполнено")}
             className={
               "flex scroll-mt-20 flex-col gap-1 rounded-lg border px-3.5 py-2.5 " +
               (cardIssue.blocking ? "border-warning/40 bg-warning/8" : "border-border bg-muted/50")
@@ -490,7 +491,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
           >
             <p className={"m-0 flex items-center gap-1.5 font-semibold " + (cardIssue.blocking ? "text-warning" : "text-foreground")}>
               <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0" />
-              {cardIssue.blocking ? "Исполнитель не возьмёт задачу" : "Исполнитель возьмёт, но может понять задачу не так"}
+              {cardIssue.blocking ? t("Исполнитель не возьмёт задачу") : t("Исполнитель возьмёт, но может понять задачу не так")}
             </p>
             <ul className="m-0 list-disc pl-[1.6rem] text-muted-foreground">
               {cardIssue.reason.split("; ").map((r) => (
@@ -504,7 +505,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                         className="cursor-pointer border-0 bg-transparent p-0 text-primary hover:underline"
                         onClick={() => document.getElementById("task-scope")?.focus()}
                       >
-                        указать файлы
+                        {t("указать файлы")}
                       </button>
                     </>
                   ) : null}
@@ -515,16 +516,16 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
         ) : null}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-3">
-            <TextField label="Заголовок" required value={v.title} error={titleError} onChange={(e) => set("title", e.target.value)} />
+            <TextField label={t("Заголовок")} required value={v.title} error={titleError} onChange={(e) => set("title", e.target.value)} />
             <Tabs defaultValue="text">
               <TabsList>
-                <TabsTrigger value="text">Текст</TabsTrigger>
-                <TabsTrigger value="preview">Просмотр</TabsTrigger>
+                <TabsTrigger value="text">{t("Текст")}</TabsTrigger>
+                <TabsTrigger value="preview">{t("Просмотр")}</TabsTrigger>
               </TabsList>
               <TabsContent value="text">
                 <TextAreaField
                   ref={bodyRef}
-                  label="Тело (Markdown)"
+                  label={t("Тело (Markdown)")}
                   mono
                   className="min-h-[60vh]"
                   rows={24}
@@ -553,9 +554,9 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
             </Tabs>
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" size="sm" variant="outline" onClick={() => setVariantOpen(true)}>
-                <ColumnsIcon aria-hidden="true" /> Добавить вариант
+                <ColumnsIcon aria-hidden="true" /> {t("Добавить вариант")}
               </Button>
-              <span className="text-xs text-muted-foreground">сравнение на выбор: фото, видео, код, текст или ссылка</span>
+              <span className="text-xs text-muted-foreground">{t("сравнение на выбор: фото, видео, код, текст или ссылка")}</span>
             </div>
             <Attachments files={files} onInsert={insertFiles} />
             <VariantDialog
@@ -571,7 +572,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                 <h3 className={group}>ID</h3>
                 <div className="grid grid-cols-[72px_1fr] gap-2">
                   <TextField
-                    label="Спринт"
+                    label={t("Спринт")}
                     required
                     inputMode="numeric"
                     value={v.sprint}
@@ -580,10 +581,10 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                   />
                   <div>
                     <TextField
-                      label="Область"
+                      label={t("Область")}
                       required
                       list="task-areas"
-                      hint="например WEB, SERVER"
+                      hint={t("например WEB, SERVER")}
                       onBlur={() => setIdTouched(true)}
                       value={v.area}
                       onChange={(e) => set("area", e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
@@ -596,20 +597,20 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                   </div>
                 </div>
                 <TextField
-                  label="Действие и объект"
+                  label={t("Действие и объект")}
                   required
-                  hint={<>например {tech("ADD_LOGIN_PAGE")}</>}
+                  hint={<>{tNodes("например {code}", { code: tech("ADD_LOGIN_PAGE") })}</>}
                   value={v.what}
                   error={idError}
                   onBlur={() => setIdTouched(true)}
                   onChange={(e) => set("what", e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ""))}
                 />
                 <p className={"m-0 break-all font-mono text-xs " + (idError ? "text-destructive" : "text-muted-foreground")}>ID: {newId}</p>
-                <CheckboxField label="Черновик — исполнителям пока не достаётся" checked={v.draft} onCheckedChange={(c) => set("draft", c)} />
+                <CheckboxField label={t("Черновик — исполнителям пока не достаётся")} checked={v.draft} onCheckedChange={(c) => set("draft", c)} />
               </section>
             ) : null}
             <section className="flex flex-col gap-2">
-              <h3 className={group}>Свойства</h3>
+              <h3 className={group}>{t("Свойства")}</h3>
               <WhoDoes
                 pid={pid}
                 kind={v.kind}
@@ -618,17 +619,17 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                 onKind={(k) => set("kind", k)}
                 onAssignee={(a) => set("assignee", a)}
               />
-              <SelectField label="Приоритет" options={PRIORITIES} value={v.priority} onChange={(e) => set("priority", e.target.value)} />
+              <SelectField label={t("Приоритет")} options={PRIORITIES} value={v.priority} onChange={(e) => set("priority", e.target.value)} />
               <SelectField
-                label="Сложность"
+                label={t("Сложность")}
                 options={COMPLEXITIES}
                 value={v.complexity}
                 disabled={inWork}
                 hint={
                   inWork
-                    ? "нельзя менять, пока задача в работе"
+                    ? t("нельзя менять, пока задача в работе")
                     : existing?.complexity_auto && v.complexity === (existing.complexity ?? "")
-                      ? "предложено автоматически"
+                      ? t("предложено автоматически")
                       : undefined
                 }
                 onChange={(e) => set("complexity", e.target.value)}
@@ -636,30 +637,30 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
               {!inWork && estimate.data ? (
                 <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="complexity-hint">
                   <span className="inline-flex items-center gap-1">
-                    Подсказка: <ComplexityBadge level={estimate.data.level} /> — {estimate.data.reason}
+                    {t("Подсказка:")} <ComplexityBadge level={estimate.data.level} /> — {estimate.data.reason}
                   </span>
                   <Button type="button" variant="outline" size="sm" onClick={() => set("complexity", estimate.data.level)}>
-                    Взять
+                    {t("Взять")}
                   </Button>
                 </p>
               ) : null}
               <TextField
-                label="Оценка, минут"
+                label={t("Оценка, минут")}
                 inputMode="numeric"
-                hint="сколько минут работы исполнителя"
+                hint={t("сколько минут работы исполнителя")}
                 error={estimateError}
                 value={v.estimate}
                 onChange={(e) => set("estimate", e.target.value)}
               />
               {human ? null : (
                 <>
-                  <SelectField label="Движок" options={engineOptions} hint={engineHint} value={v.engine} onChange={(e) => set("engine", e.target.value)} />
-                  <SelectField label="Модель" options={MODELS} value={v.model} onChange={(e) => set("model", e.target.value)} />
+                  <SelectField label={t("Движок")} options={engineOptions} hint={engineHint} value={v.engine} onChange={(e) => set("engine", e.target.value)} />
+                  <SelectField label={t("Модель")} options={MODELS} value={v.model} onChange={(e) => set("model", e.target.value)} />
                   <TextField
-                    label="Потолок ходов"
+                    label={t("Потолок ходов")}
                     inputMode="numeric"
                     placeholder="80"
-                    hint="Сколько шагов может сделать исполнитель. Пусто — 80"
+                    hint={t("Сколько шагов может сделать исполнитель. Пусто — 80")}
                     error={turnsError}
                     value={v.maxTurns}
                     onChange={(e) => set("maxTurns", e.target.value)}
@@ -668,14 +669,14 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
               )}
             </section>
             <section className="flex flex-col gap-2">
-              <h3 className={group}>Зависимости</h3>
+              <h3 className={group}>{t("Зависимости")}</h3>
               <TextAreaField
-                label="Ждёт задач"
+                label={t("Ждёт задач")}
                 hint={
                   unknownDeps.length ? (
-                    "Предупреждение: неизвестные задачи — " + unknownDeps.join(", ")
+                    t("Предупреждение: неизвестные задачи — {ids}", { ids: unknownDeps.join(", ") })
                   ) : (
-                    "Задачи, которые должны быть готовы раньше. По одной в строке"
+                    t("Задачи, которые должны быть готовы раньше. По одной в строке")
                   )
                 }
                 mono
@@ -684,9 +685,9 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                 onChange={(e) => set("dependsOn", e.target.value)}
               />
               <TextField
-                label="Добавить зависимость"
+                label={t("Добавить зависимость")}
                 list="task-ids"
-                hint="начните вводить ID задачи проекта"
+                hint={t("начните вводить ID задачи проекта")}
                 value={dep}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -697,28 +698,28 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                 }}
               />
               <datalist id="task-ids">
-                {tasks.map((t) => (
-                  <option key={t.id} value={t.id} />
+                {tasks.map((x) => (
+                  <option key={x.id} value={x.id} />
                 ))}
               </datalist>
             </section>
             {human ? null : (
               <>
                 <section className="flex flex-col gap-2">
-                  <h3 className={group}>Файлы</h3>
-                  <TextAreaField id="task-scope" label="Какие файлы можно менять" error={scopeError} hint="Папки и файлы, которые исполнитель может менять. По одному пути в строке" mono rows={3} value={v.scope} onChange={(e) => set("scope", e.target.value)} />
+                  <h3 className={group}>{t("Файлы")}</h3>
+                  <TextAreaField id="task-scope" label={t("Какие файлы можно менять")} error={scopeError} hint={t("Папки и файлы, которые исполнитель может менять. По одному пути в строке")} mono rows={3} value={v.scope} onChange={(e) => set("scope", e.target.value)} />
                 </section>
                 <section className="flex flex-col gap-2">
-                  <h3 className={group}>Закрытие</h3>
+                  <h3 className={group}>{t("Закрытие")}</h3>
                   <TextAreaField
-                    label="Проверка"
+                    label={t("Проверка")}
                     mono
                     rows={2}
                     hint={
                       <>
-                        Команда, которая должна пройти перед закрытием
+                        {t("Команда, которая должна пройти перед закрытием")}
                         <br />
-                        {"пусто — команда проекта" + projectCheck}
+                        {t("пусто — команда проекта") + projectCheck}
                       </>
                     }
                     value={v.check}
@@ -733,14 +734,14 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
       </form>
       <ConfirmDialog
         open={confirm}
-        title="Задача заполнена не полностью"
+        title={t("Задача заполнена не полностью")}
         text={
           <>
-            Всё равно перевести в работу?
+            {t("Всё равно перевести в работу?")}
             <span className="mt-2 block">{missing.join("; ")}</span>
           </>
         }
-        confirmLabel="Всё равно готово"
+        confirmLabel={t("Всё равно готово")}
         busy={busy}
         onConfirm={doReady}
         onClose={() => setConfirm(false)}

@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, ErrorState, IconButton, LoadingState } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { subscribeEvents } from "../../../events.ts";
 import { diffKey, getTaskDiff } from "./api.ts";
 import { useReturnDrafts } from "./drafts.ts";
@@ -72,19 +73,19 @@ const SEVERITY_SUMMARY: Record<FindingSeverity, string> = {
 export function sourceText(d: Pick<TaskDiff, "source" | "base" | "head">): string {
   switch (d.source) {
     case "worktree":
-      return `рабочая копия (вместе с незакоммиченным) · ${d.base}…${d.head}`;
+      return t("рабочая копия (вместе с незакоммиченным) · {base}…{head}", { base: d.base, head: d.head });
     case "branch":
-      return `ветка ${d.head} от ${d.base}`;
+      return t("ветка {head} от {base}", { head: d.head, base: d.base });
     case "merged":
-      return `влито коммитом ${d.head}`;
+      return t("влито коммитом {head}", { head: d.head });
     case "none":
-      return "изменений нет: ветки нет и задача не влита";
+      return t("изменений нет: ветки нет и задача не влита");
   }
 }
 
 function Counts({ added, removed }: { added: number | null; removed: number | null }) {
   if (added === null || removed === null) {
-    return <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">двоичный</span>;
+    return <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{t("двоичный")}</span>;
   }
   return (
     <span className="shrink-0 font-mono text-xs whitespace-nowrap">
@@ -131,7 +132,7 @@ function spotOf(path: string, kind: LineKind, no: LineNo): CommentSpot | null {
 }
 
 const lineButtonLabel = (s: CommentSpot) =>
-  s.side === "old" ? `Замечание к удалённой строке ${s.line}` : `Замечание к строке ${s.line}`;
+  s.side === "old" ? t("Замечание к удалённой строке {line}", { line: s.line }) : t("Замечание к строке {line}", { line: s.line });
 
 /** Поле замечания под строкой: «Сохранить» (и Cmd/Ctrl+Enter) / «Отмена» (и Esc). */
 function CommentEditor({
@@ -162,8 +163,8 @@ function CommentEditor({
       <Textarea
         autoFocus
         rows={2}
-        aria-label={`Замечание к ${spotLabel(spot)}`}
-        placeholder="Что не так в этой строке"
+        aria-label={t("Замечание к {spot}", { spot: spotLabel(spot) })}
+        placeholder={t("Что не так в этой строке")}
         maxLength={RETURN_COMMENT_MAX}
         className="[field-sizing:fixed] resize-y bg-background"
         value={value}
@@ -180,10 +181,10 @@ function CommentEditor({
       />
       <div className="flex items-center justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Отмена
+          {t("Отмена")}
         </Button>
         <Button type="submit" size="sm" disabled={blank}>
-          Сохранить
+          {t("Сохранить")}
         </Button>
       </div>
     </form>
@@ -207,8 +208,8 @@ function FindingBadges({
       {lineFindings.map((f, fi) => {
         const fid = `${lk}:${fi}`;
         const expanded = open[fid] ?? false;
-        const lens = LENS_LABEL[f.lens];
-        const sev = SEVERITY_LABEL[f.severity];
+        const lens = t(LENS_LABEL[f.lens]);
+        const sev = t(SEVERITY_LABEL[f.severity]);
         return (
           <button
             key={fid}
@@ -216,7 +217,7 @@ function FindingBadges({
             data-lens-badge={f.lens}
             data-severity={f.severity}
             aria-expanded={expanded}
-            aria-label={`${lens}, ${sev} — строка ${f.line}`}
+            aria-label={t("{lens}, {severity} — строка {line}", { lens, severity: sev, line: f.line })}
             onClick={() => onToggle(fid)}
             className={cn(
               "inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0 text-[11px] leading-[1.4] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
@@ -265,10 +266,10 @@ function FindingPanels({
           >
             <div className="mb-0.5 flex items-center justify-between gap-2 text-xs">
               <span className="font-medium">
-                {LENS_LABEL[f.lens]} · {SEVERITY_LABEL[f.severity]}
+                {t(LENS_LABEL[f.lens])} · {t(SEVERITY_LABEL[f.severity])}
               </span>
               <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => onToggle(fid)}>
-                Свернуть
+                {t("Свернуть")}
               </Button>
             </div>
             <p className="m-0 break-words whitespace-pre-wrap text-foreground">{f.text}</p>
@@ -398,17 +399,17 @@ function ReviewLines({ chunk, drafts, findings }: { chunk: Chunk; drafts: Return
                   <div className="flex min-w-0 items-start gap-2">
                     <p className="m-0 min-w-0 flex-1 break-words whitespace-pre-wrap">{saved.text}</p>
                     <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => setEditing(key)}>
-                      Изменить
+                      {t("Изменить")}
                     </Button>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
                       className="shrink-0"
-                      aria-label={`Убрать замечание к ${spotLabel(spot)}`}
+                      aria-label={t("Убрать замечание к {spot}", { spot: spotLabel(spot) })}
                       onClick={() => drafts.removeComment(spot)}
                     >
-                      Убрать
+                      {t("Убрать")}
                     </Button>
                   </div>
                 ) : null}
@@ -517,8 +518,8 @@ function DiffBody({
             <li key={f.path} data-diff-file="" className="flex min-w-0 items-center gap-2 px-2 py-1">
               <Badge
                 variant="outline"
-                title={kind.label}
-                aria-label={kind.label}
+                title={t(kind.label)}
+                aria-label={t(kind.label)}
                 className={cn("size-4 shrink-0 rounded px-0 py-0 font-mono text-[10px] leading-none font-semibold", kind.tone)}
               >
                 {kind.sign}
@@ -538,10 +539,10 @@ function DiffBody({
                 <Badge
                   variant="outline"
                   data-file-findings={fileFindings.length}
-                  title={`находок линз: ${fileFindings.length}`}
+                  title={t("находок линз: {n}", { n: fileFindings.length })}
                   className={cn("shrink-0 px-1.5 text-[11px] font-medium", SEVERITY_BADGE[topSev])}
                 >
-                  линзы: {fileFindings.length}
+                  {t("линзы: {n}", { n: fileFindings.length })}
                 </Badge>
               ) : null}
               <Counts added={f.added} removed={f.removed} />
@@ -554,18 +555,24 @@ function DiffBody({
           <FileWarningIcon aria-hidden="true" />
           <AlertDescription className="text-warning">
             <span>
-              дифф обрезан, полностью — <code className="font-mono">git diff</code> в репозитории
+              {tNodes("дифф обрезан, полностью — {cmd} в репозитории", {
+                cmd: (
+                  <code key="cmd" className="font-mono">
+                    git diff
+                  </code>
+                ),
+              })}
             </span>
           </AlertDescription>
         </Alert>
       ) : null}
       {unanchored.length > 0 ? (
         <section
-          aria-label="Находки вне текущего диффа"
+          aria-label={t("Находки вне текущего диффа")}
           data-unanchored-findings=""
           className="flex flex-col gap-1.5 rounded-md border bg-card p-2.5"
         >
-          <div className="text-xs font-medium text-muted-foreground">Находки вне строк текущего диффа</div>
+          <div className="text-xs font-medium text-muted-foreground">{t("Находки вне строк текущего диффа")}</div>
           <ul className="m-0 list-none divide-y divide-border p-0">
             {unanchored.map((f, i) => (
               <li key={`${f.path}:${f.line}:${f.lens}:${i}`} className="flex flex-col gap-1 py-1.5 first:pt-0 last:pb-0">
@@ -574,7 +581,7 @@ function DiffBody({
                     {f.path}:{f.line}
                   </span>
                   <Badge variant="outline" className={cn("px-1.5 text-[11px] font-medium", SEVERITY_BADGE[f.severity])}>
-                    {LENS_LABEL[f.lens]} · {SEVERITY_LABEL[f.severity]}
+                    {t(LENS_LABEL[f.lens])} · {t(SEVERITY_LABEL[f.severity])}
                   </Badge>
                 </div>
                 <p className="m-0 break-words whitespace-pre-wrap text-ui text-foreground">{f.text}</p>
@@ -620,7 +627,7 @@ function DiffBody({
                       variant="outline"
                       className={cn("shrink-0 px-1.5 text-[11px] font-medium", SEVERITY_BADGE[chunkSev])}
                     >
-                      линзы: {chunkFindings.length}
+                      {t("линзы: {n}", { n: chunkFindings.length })}
                     </Badge>
                   ) : null}
                   {file ? <Counts added={file.added} removed={file.removed} /> : null}
@@ -679,12 +686,12 @@ export function DiffPanel({
 
   return (
     <section className="flex flex-col gap-3 text-ui" data-pid={pid} data-task={taskId}>
-      <h2 className="sr-only">Изменения в коде</h2>
+      <h2 className="sr-only">{t("Изменения в коде")}</h2>
       <header className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
         {d ? <span className="min-w-0 font-mono text-xs break-all text-muted-foreground">{sourceText(d)}</span> : null}
         {hasBody && sum ? (
           <span data-diff-total="" className="text-xs whitespace-nowrap text-muted-foreground">
-            файлов: {d.files.length} ·{" "}
+            {t("файлов: {n}", { n: d.files.length })} ·{" "}
             <span className="font-mono">
               <span className="text-success">+{sum.added}</span> <span className="text-destructive">−{sum.removed}</span>
             </span>
@@ -699,7 +706,7 @@ export function DiffPanel({
           </span>
         ) : null}
         <IconButton
-          label="обновить"
+          label={t("обновить")}
           className="ml-auto"
           aria-busy={q.isFetching || undefined}
           onClick={() => void q.refetch()}
@@ -717,9 +724,9 @@ export function DiffPanel({
       {q.isPending ? (
         <LoadingState />
       ) : q.isError ? (
-        <ErrorState error={q.error} title="Не удалось загрузить изменения" onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} title={t("Не удалось загрузить изменения")} onRetry={() => void q.refetch()} />
       ) : q.data.source === "none" ? null : !hasBody ? (
-        <EmptyState title="изменений в коде нет" />
+        <EmptyState title={t("изменений в коде нет")} />
       ) : (
         <DiffBody
           key={`${q.data.base}…${q.data.head}`}
