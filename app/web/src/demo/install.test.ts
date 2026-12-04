@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_WRITE_MESSAGE, demoResponse, shiftDates } from "./install.ts";
+import { DEMO_WRITE_MESSAGE, demoResponse, latestTime, shiftDates } from "./install.ts";
 import snapshot from "./snapshot.json";
 
 const at = (path: string) => new URL(path, "https://example.github.io");
@@ -41,6 +41,18 @@ describe("shiftDates", () => {
     const body = JSON.stringify({ a: "2026-12-04 04:25:36", b: "2026-12-04 23:50", c: "2026-12-04", d: "не дата 2026-12-04" });
     const out = JSON.parse(shiftDates(body, DAY));
     expect(out).toEqual({ a: "2026-12-05 04:25:36", b: "2026-12-05 23:50", c: "2026-12-05", d: "не дата 2026-12-04" });
+  });
+
+  it("момент записи — по прошедшим событиям: будущий сброс лимита не в счёт", () => {
+    const body = JSON.stringify({ created: "2026-12-04 04:25", at: "2026-12-04 04:20:10", day: "2026-12-05", resets_at: "2026-12-07 00:00:00" });
+    expect(latestTime([body])).toBe(new Date(2026, 11, 4, 4, 25).getTime());
+  });
+
+  it("самая свежая задача демо — несколько минут назад, сколько бы дней ни прошло с записи", async () => {
+    const tasks: { created: string }[] = await demoResponse("GET", at("/api/projects/1/tasks"))!.json();
+    const newest = Math.max(...tasks.map((t) => new Date(t.created.replace(" ", "T")).getTime()));
+    expect(Date.now() - newest).toBeGreaterThanOrEqual(0);
+    expect(Date.now() - newest).toBeLessThan(15 * 60_000);
   });
 
   it("сдвиг через границу месяца и нулевой сдвиг", () => {

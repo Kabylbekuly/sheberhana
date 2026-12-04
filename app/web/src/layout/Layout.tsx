@@ -321,13 +321,19 @@ function MobileMenuButton() {
   return <IconButton label="Меню" icon={<PanelLeftIcon />} onClick={toggleSidebar} className="-ml-1.5 shrink-0" />;
 }
 
-/** Знак sheberhana: плитка «ваш ход» с вырезом — сигнальный цвет панели. */
+/** Знак sheberhana: ветка задачи уходит от main к открытому коммиту — на плитке сигнального цвета (как public/icon.svg). */
 function LogoMark({ className }: { className?: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" className={cn("size-5 shrink-0", className)}>
-      <rect x="1" y="1" width="18" height="18" rx="5" className="fill-signal" />
-      <circle cx="8.6" cy="9" r="3.5" fill="none" strokeWidth="2.1" className="stroke-signal-foreground" />
-      <path d="M12.1 6v9.6" strokeWidth="2.1" strokeLinecap="round" className="stroke-signal-foreground" />
+    <svg aria-hidden="true" viewBox="0 0 64 64" className={cn("size-5 shrink-0", className)}>
+      <rect width="64" height="64" rx="15" className="fill-signal" />
+      <path
+        d="M12 44H52M20 44C28 44 28 22 36 22H44"
+        fill="none"
+        strokeWidth="6"
+        strokeLinecap="round"
+        className="stroke-signal-foreground"
+      />
+      <circle cx="44" cy="22" r="6" strokeWidth="5" className="fill-signal stroke-signal-foreground" />
     </svg>
   );
 }

@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#0d1117" />
-  <circle cx="242" cy="238" r="88" fill="none" stroke="#e6edf3" stroke-width="38" />
-  <rect x="310" y="150" width="38" height="224" rx="19" fill="#4493f8" />
+  <!-- во весь квадрат: система сама скругляет или режет края; знак — в безопасном круге 80% -->
+  <rect width="512" height="512" fill="#f5b83d" />
+  <g transform="translate(256 256) scale(0.8) translate(-256 -256)">
+    <path d="M96 352H416M160 352C224 352 224 176 288 176H352" fill="none" stroke="#1d1400" stroke-width="48" stroke-linecap="round" />
+    <circle cx="352" cy="176" r="48" fill="#f5b83d" stroke="#1d1400" stroke-width="40" />
+  </g>
 </svg>

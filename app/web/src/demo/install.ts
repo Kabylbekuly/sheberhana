@@ -30,12 +30,17 @@ for (const [url, r] of Object.entries(recorded)) {
 const DATE_RE = /"(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?"/g;
 const pad = (n: number) => String(n).padStart(2, "0");
 
-function latestTime(): number {
+/** Поля с датой в будущем (сброс лимита и т. п.): по ним момент записи не считается, иначе сдвиг выходит отрицательным. */
+const FUTURE_KEY = /reset|until|expire|due|next/i;
+const KEYED_DATE_RE = new RegExp(`"(\\w+)":${DATE_RE.source}`, "g");
+
+/** Момент записи снимка: самая поздняя дата со временем среди прошедших событий. */
+export function latestTime(bodies: Iterable<string>): number {
   let max = 0;
-  for (const r of Object.values(recorded)) {
-    for (const m of r.body.matchAll(DATE_RE)) {
-      if (m[4] === undefined) continue;
-      const t = new Date(+m[1]!, +m[2]! - 1, +m[3]!, +m[4], +m[5]!, +(m[6] ?? 0)).getTime();
+  for (const body of bodies) {
+    for (const m of body.matchAll(KEYED_DATE_RE)) {
+      if (m[5] === undefined || FUTURE_KEY.test(m[1]!)) continue;
+      const t = new Date(+m[2]!, +m[3]! - 1, +m[4]!, +m[5], +m[6]!, +(m[7] ?? 0)).getTime();
       if (t > max) max = t;
     }
   }
@@ -55,7 +60,7 @@ export function shiftDates(body: string, deltaMs: number): string {
   });
 }
 
-const latest = latestTime();
+const latest = latestTime(Object.values(recorded).map((r) => r.body));
 const DELTA_MS = latest > 0 ? Math.max(0, Date.now() - 3 * 60_000 - latest) : 0;
 
 const json = (status: number, body: unknown) =>
