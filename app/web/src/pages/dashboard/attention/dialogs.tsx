@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -32,7 +33,7 @@ export function joinAnswers(parts: QuestionPart[], answers: string[]): string {
     .join("; ");
 }
 
-const QUICK = ["дубль", "уже сделано", "не нужна"];
+const QUICK = [t("дубль"), t("уже сделано"), t("не нужна")];
 
 export function ArchiveDialog({
   open,
@@ -73,10 +74,10 @@ export function ArchiveDialog({
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogContent aria-describedby={undefined} showCloseButton={!busy} onEscapeKeyDown={(e) => busy && e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>Закрыть как ненужную: {id}</DialogTitle>
+          <DialogTitle>{t("Закрыть как ненужную: {id}", { id })}</DialogTitle>
         </DialogHeader>
         <form className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Быстрые причины">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Быстрые причины")}>
             {QUICK.map((q) => (
               <Button key={q} type="button" size="sm" variant="outline" disabled={busy} onClick={() => setReason(q)}>
                 {q}
@@ -84,19 +85,19 @@ export function ArchiveDialog({
             ))}
           </div>
           <TextField
-            label="Причина"
+            label={t("Причина")}
             required
             value={reason}
-            error={empty && !reason.trim() ? "Заполните поле" : undefined}
+            error={empty && !reason.trim() ? t("Заполните поле") : undefined}
             onChange={(e) => setReason(e.target.value)}
           />
           <InlineError error={error} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-              Отмена
+              {t("Отмена")}
             </Button>
             <Button type="submit" variant="destructive" disabled={busy} aria-busy={busy || undefined}>
-              {busy ? "Закрыть как ненужную …" : "Закрыть как ненужную"}
+              {busy ? t("Закрыть как ненужную …") : t("Закрыть как ненужную")}
             </Button>
           </DialogFooter>
         </form>

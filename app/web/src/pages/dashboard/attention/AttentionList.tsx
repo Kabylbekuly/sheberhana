@@ -1,3 +1,4 @@
+import { plural, t } from "@/i18n";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -66,7 +67,7 @@ const BLOCK_OF: Record<AttentionKind, AttentionBlock> = {
   backup_failed: "fails",
 };
 
-const BLOCK_TITLE: Record<AttentionBlock, string> = { decide: "Решить", accept: "Принять", fails: "Сбои" };
+const BLOCK_TITLE: Record<AttentionBlock, string> = { decide: t("Решить"), accept: t("Принять"), fails: t("Сбои") };
 
 /** Раскладка по блокам; в «Решить» вопросы — первыми, по убыванию `blocks` (сколько задач держат), дальше остальное. */
 export function splitBlocks(items: AttentionItem[]): Record<AttentionBlock, AttentionItem[]> {
@@ -82,21 +83,17 @@ export function splitBlocks(items: AttentionItem[]): Record<AttentionBlock, Atte
 
 /** «держит 7 задач». */
 export function blocksText(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  const word = m10 === 1 && m100 !== 11 ? "задачу" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "задачи" : "задач";
-  return `держит ${n} ${word}`;
+  const word = plural(n, "задачу", "задачи", "задач");
+  return t("держит {n} {word}", { n, word });
 }
 
 /** «Claude дважды вышел, не закрыв задачу · 3 файла изменено». */
 export function stalledText(item: AttentionItem): string {
-  const who = item.engine ? item.engine : "Исполнитель";
+  const who = item.engine ? item.engine : t("Исполнитель");
   const n = item.changed_files;
-  if (n === null || n === undefined) return `${who} дважды вышел, не закрыв задачу`;
-  const m10 = n % 10;
-  const m100 = n % 100;
-  const word = m10 === 1 && m100 !== 11 ? "файл" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "файла" : "файлов";
-  return `${who} дважды вышел, не закрыв задачу · ${n} ${word} изменено`;
+  if (n === null || n === undefined) return t("{who} дважды вышел, не закрыв задачу", { who });
+  const word = plural(n, "файл", "файла", "файлов");
+  return t("{who} дважды вышел, не закрыв задачу · {n} {word} изменено", { who, n, word });
 }
 
 function readAll(): boolean {
@@ -141,8 +138,8 @@ function MoreMenu({ busy, children }: { busy: boolean; children: ReactNode }) {
           variant="outline"
           size="sm"
           className={`${BTN} min-w-11 sm:min-w-8`}
-          aria-label="Другие действия"
-          title="Другие действия"
+          aria-label={t("Другие действия")}
+          title={t("Другие действия")}
           disabled={busy}
         >
           ⋯
@@ -196,7 +193,7 @@ function More({ text }: { text: string }) {
   return (
     <details className="text-ui text-muted-foreground">
       <summary className="w-fit cursor-pointer text-xs text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
-        Подробнее
+        {t("Подробнее")}
       </summary>
       <div className="mt-1">
         <RichText text={text} />
@@ -259,14 +256,14 @@ function AnswerForm({
     if (await onSend(text.trim())) setText("");
   };
   return (
-    <form aria-label="Свой ответ" className="flex flex-col gap-1.5" onSubmit={(e) => void submit(e)}>
+    <form aria-label={t("Свой ответ")} className="flex flex-col gap-1.5" onSubmit={(e) => void submit(e)}>
       <TextAreaField
-        label="Ваш ответ"
+        label={t("Ваш ответ")}
         rows={2}
         value={text}
         autoFocus={autoFocus}
         disabled={busy}
-        error={empty ? "Заполните поле" : undefined}
+        error={empty ? t("Заполните поле") : undefined}
         onChange={(e) => setText(e.target.value)}
       />
       <Button
@@ -277,7 +274,7 @@ function AnswerForm({
         disabled={busy}
         aria-busy={busy || undefined}
       >
-        Ответить
+        {t("Ответить")}
       </Button>
     </form>
   );
@@ -300,19 +297,19 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
   const answer = (body: { option?: number; text?: string }, what: string) =>
     run(async () => {
       await answerTask(pid, id, body);
-      notifyOk("Ответ отправлен", `${id}: ${what}`);
+      notifyOk(t("Ответ отправлен"), `${id}: ${what}`);
     });
 
   const resume = () =>
     run(async () => {
       await resumeTask(pid, id);
-      notifyOk("Снята с паузы", id);
+      notifyOk(t("Снята с паузы"), id);
     });
 
   const doArchive = async (reason: string) => {
     const ok = await run(async () => {
       await archiveTask(pid, id, reason);
-      notifyOk("Закрыта как ненужную", id);
+      notifyOk(t("Закрыта как ненужную"), id);
     });
     if (ok) setArchive(false);
   };
@@ -327,7 +324,7 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
               {blocksText(blocks)}
             </Badge>
           ) : !question ? (
-            <Badge variant="secondary">{ATTENTION_KIND_LABEL[item.kind]}</Badge>
+            <Badge variant="secondary">{t(ATTENTION_KIND_LABEL[item.kind])}</Badge>
           ) : null
         }
       />
@@ -341,7 +338,7 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
         </div>
       )}
       {question && options.length > 0 ? (
-        <div role="group" aria-label="Варианты ответа" className="flex flex-wrap items-center gap-2 sm:gap-1.5">
+        <div role="group" aria-label={t("Варианты ответа")} className="flex flex-wrap items-center gap-2 sm:gap-1.5">
           {options.map((o, i) => (
             <Button
               key={i}
@@ -356,7 +353,7 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
             </Button>
           ))}
           <Button size="sm" variant="ghost" className={BTN} aria-expanded={own} disabled={busy} onClick={() => setOwn(!own)}>
-            Свой ответ
+            {t("Свой ответ")}
           </Button>
         </div>
       ) : null}
@@ -368,19 +365,19 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
       <div className="flex flex-wrap items-center gap-1.5">
         {question ? null : (
           <Button size="sm" className={BTN} variant={first ? "default" : "outline"} disabled={busy} onClick={() => void resume()}>
-            Снять с паузы
+            {t("Снять с паузы")}
           </Button>
         )}
         <Button asChild size="sm" variant="ghost" className={BTN}>
           <Link to={taskUrl(pid, id)} state={panel(taskUrl(pid, id))} data-panel-task>
-            Открыть
+            {t("Открыть")}
           </Link>
         </Button>
         <span className="ml-auto">
           <MoreMenu busy={busy}>
-            {question ? <MenuBtn label="Снять с паузы" busy={busy} onClick={resume} /> : null}
-            <MenuBtn label="Закрыть как ненужную" busy={busy} onClick={() => setArchive(true)} />
-            <MenuLink to={`/p/${pid}/tasks/${id}/edit`} label="Править карточку" />
+            {question ? <MenuBtn label={t("Снять с паузы")} busy={busy} onClick={resume} /> : null}
+            <MenuBtn label={t("Закрыть как ненужную")} busy={busy} onClick={() => setArchive(true)} />
+            <MenuLink to={`/p/${pid}/tasks/${id}/edit`} label={t("Править карточку")} />
           </MoreMenu>
         </span>
       </div>
@@ -410,16 +407,16 @@ function StalledCard({ item, first }: { item: AttentionItem; first: boolean }) {
   const retry = () =>
     run(async () => {
       const next = await retryOnOtherEngine(pid, id, item.engine);
-      notifyOk(`Повтор на ${next}`, id);
+      notifyOk(t("Повтор на {engine}", { engine: next }), id);
     });
 
   return (
     <li data-kind={item.kind} className="flex w-full min-w-0 flex-col gap-2 border-b border-border px-3 py-3 last:border-b-0">
-      <CardHead item={item} aside={<Badge variant="destructive">{ATTENTION_KIND_LABEL.stalled}</Badge>} />
+      <CardHead item={item} aside={<Badge variant="destructive">{t(ATTENTION_KIND_LABEL.stalled)}</Badge>} />
       <p data-stalled className="m-0 font-medium break-words text-foreground">
         {stalledText(item)}
       </p>
-      {item.model ? <p className="m-0 text-xs text-muted-foreground">модель: {item.model}</p> : null}
+      {item.model ? <p className="m-0 text-xs text-muted-foreground">{t("модель: {model}", { model: item.model })}</p> : null}
       {details ? <More text={details} /> : null}
       {error ? <InlineError error={error} /> : null}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -431,11 +428,11 @@ function StalledCard({ item, first }: { item: AttentionItem; first: boolean }) {
           aria-busy={busy || undefined}
           onClick={() => void retry()}
         >
-          Повторить на другом движке
+          {t("Повторить на другом движке")}
         </Button>
         <Button asChild size="sm" variant="outline" className={BTN}>
           <Link to={taskUrl(pid, id)} state={panel(taskUrl(pid, id))} data-panel-task>
-            Открыть
+            {t("Открыть")}
           </Link>
         </Button>
       </div>
@@ -452,19 +449,19 @@ function McpRequestCard({ item, first }: { item: AttentionItem; first: boolean }
   const approve = () =>
     run(async () => {
       const r = await approveMcpRequest(id);
-      if (r.status === "failed") notifyError(r.result || "действие не выполнено", "Разрешено, но не выполнилось");
-      else notifyOk("Разрешено и выполнено", r.result.slice(0, 200) || item.mcp_tool);
+      if (r.status === "failed") notifyError(r.result || t("действие не выполнено"), t("Разрешено, но не выполнилось"));
+      else notifyOk(t("Разрешено и выполнено"), r.result.slice(0, 200) || item.mcp_tool);
     });
   const reject = () =>
     run(async () => {
       await rejectMcpRequest(id);
-      notifyOk("Запрос отклонён", item.mcp_tool);
+      notifyOk(t("Запрос отклонён"), item.mcp_tool);
     });
 
   return (
     <li data-kind={item.kind} className="flex w-full min-w-0 flex-col gap-2 border-b border-border px-3 py-3 last:border-b-0">
       <div className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        <Badge variant="secondary">{ATTENTION_KIND_LABEL.mcp_request}</Badge>
+        <Badge variant="secondary">{t(ATTENTION_KIND_LABEL.mcp_request)}</Badge>
         {pid > 0 && item.project_name ? (
           <Link to={projectUrl(pid)} className="shrink-0 text-muted-foreground">
             {item.project_name}
@@ -487,13 +484,13 @@ function McpRequestCard({ item, first }: { item: AttentionItem; first: boolean }
           aria-busy={busy || undefined}
           onClick={() => void approve()}
         >
-          Разрешить
+          {t("Разрешить")}
         </Button>
         <Button size="sm" className={BTN} variant="outline" disabled={busy} onClick={() => void reject()}>
-          Отклонить
+          {t("Отклонить")}
         </Button>
         <Button asChild size="sm" variant="ghost" className={BTN}>
-          <Link to="/mcp-keys">Ключи</Link>
+          <Link to="/mcp-keys">{t("Ключи")}</Link>
         </Button>
       </div>
     </li>
@@ -523,25 +520,25 @@ function EngineSwitch({ pid, id, limited, primary }: { pid: number; id: string; 
   const move = (engine: string) =>
     run(async () => {
       const r = await moveToEngine(pid, id, engine);
-      if (r.runner) notifyOk(`Перенесена на ${engine}, исполнитель запущен`, `${r.runner} возьмёт ${id}`);
-      else notifyOk(`Перенесена на ${engine}`, `запуск отложен: ${errorText(r.startError) ?? "причина неизвестна"} — задача ждёт в «Новых»`);
+      if (r.runner) notifyOk(t("Перенесена на {engine}, исполнитель запущен", { engine }), t("{runner} возьмёт {id}", { runner: r.runner, id }));
+      else notifyOk(t("Перенесена на {engine}", { engine }), t("запуск отложен: {reason} — задача ждёт в «Новых»", { reason: errorText(r.startError) ?? t("причина неизвестна") }));
     });
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button size="sm" className={BTN} variant={primary ? "default" : "outline"} disabled={busy} aria-busy={busy || undefined}>
-          Запустить на другом движке
+          {t("Запустить на другом движке")}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-60">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          Модель возьмётся по правилам нового движка
+          {t("Модель возьмётся по правилам нового движка")}
         </DropdownMenuLabel>
-        {engines.isPending ? <DropdownMenuItem disabled>загружаю движки…</DropdownMenuItem> : null}
-        {engines.isError ? <DropdownMenuItem disabled>не удалось получить движки</DropdownMenuItem> : null}
+        {engines.isPending ? <DropdownMenuItem disabled>{t("загружаю движки…")}</DropdownMenuItem> : null}
+        {engines.isError ? <DropdownMenuItem disabled>{t("не удалось получить движки")}</DropdownMenuItem> : null}
         {engines.isSuccess && options.length === 0 ? (
-          <DropdownMenuItem disabled>других установленных движков нет</DropdownMenuItem>
+          <DropdownMenuItem disabled>{t("других установленных движков нет")}</DropdownMenuItem>
         ) : null}
         {options.map((e) => {
           const until = hitUntil(e.name);
@@ -549,7 +546,7 @@ function EngineSwitch({ pid, id, limited, primary }: { pid: number; id: string; 
             <DropdownMenuItem key={e.name} disabled={until !== null} onSelect={() => void move(e.name)}>
               {e.name}
               {until ? (
-                <DropdownMenuShortcut className="tracking-normal">лимит до {until.slice(11, 16)}</DropdownMenuShortcut>
+                <DropdownMenuShortcut className="tracking-normal">{t("лимит до {time}", { time: until.slice(11, 16) })}</DropdownMenuShortcut>
               ) : e.version ? (
                 <DropdownMenuShortcut className="tracking-normal">{e.version}</DropdownMenuShortcut>
               ) : null}
@@ -587,7 +584,7 @@ function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) 
     const ok = await run(async () => {
       await returnTask(pid, id, body);
       clearDrafts(pid, id);
-      notifyOk("Возвращена исполнителю", id);
+      notifyOk(t("Возвращена исполнителю"), id);
     });
     if (ok) setReturning(false);
   };
@@ -621,37 +618,37 @@ function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) 
       if (id) {
         actions = (
           <>
-            {btn(isPrReady ? "Влить" : "Принять", () => setMerging(true), true)}
-            {btn("Вернуть", () => setReturning(true))}
+            {btn(isPrReady ? t("Влить") : t("Принять"), () => setMerging(true), true)}
+            {btn(t("Вернуть"), () => setReturning(true))}
           </>
         );
-        more = <MenuLink to={taskUrl(pid, id)} label="Изменения" state={panel(taskUrl(pid, id))} />;
+        more = <MenuLink to={taskUrl(pid, id)} label={t("Изменения")} state={panel(taskUrl(pid, id))} />;
       }
       break;
     case "engine_limit":
       actions = (
         <>
           {id ? <EngineSwitch pid={pid} id={id} limited={item.engine ?? limitedEngine(item.text)} primary={first} /> : null}
-          {link("/limits", "К лимитам")}
+          {link("/limits", t("К лимитам"))}
         </>
       );
       break;
     case "automation_off":
-      actions = link(projectUrl(pid), "К проекту");
+      actions = link(projectUrl(pid), t("К проекту"));
       break;
     case "run_silent": {
       // без имени исполнителя «Остановить» не показываем: пустое имя остановило бы всех исполнителей проекта
       const who = item.who;
       actions = (
         <>
-          {id ? link(taskUrl(pid, id), "Запуски", panel(taskUrl(pid, id))) : link(`/p/${pid}/agents`, "Запуски")}
+          {id ? link(taskUrl(pid, id), t("Запуски"), panel(taskUrl(pid, id))) : link(`/p/${pid}/agents`, t("Запуски"))}
           {who
             ? btn(
-                "Остановить",
+                t("Остановить"),
                 () =>
                   run(async () => {
                     await stopRunners(pid, who);
-                    notifyOk(`${who} остановлен`, id ?? undefined);
+                    notifyOk(t("{who} остановлен", { who }), id ?? undefined);
                   }),
                 true,
               )
@@ -661,31 +658,31 @@ function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) 
       break;
     }
     case "cost_drift":
-      actions = link("/usage", "К расходу");
+      actions = link("/usage", t("К расходу"));
       break;
     case "backup_failed":
-      actions = link("/backup", "К копиям");
+      actions = link("/backup", t("К копиям"));
       break;
     case "budget_stop":
-      actions = link(`/p/${pid}/agents`, "К запуску");
+      actions = link(`/p/${pid}/agents`, t("К запуску"));
       break;
     case "plan_ready":
     case "plan_failed":
-      actions = link(item.plan_id !== undefined ? `/p/${pid}/plans/${item.plan_id}` : `/p/${pid}/plans`, "Открыть план");
+      actions = link(item.plan_id !== undefined ? `/p/${pid}/plans/${item.plan_id}` : `/p/${pid}/plans`, t("Открыть план"));
       break;
     case "kb_question":
-      actions = link(`/p/${pid}/kb/questions#q-${item.question_id ?? ""}`, "Ответить");
+      actions = link(`/p/${pid}/kb/questions#q-${item.question_id ?? ""}`, t("Ответить"));
       break;
     case "idea_waiting": {
       const l = item.idea_links;
       actions = link(
         l?.orchestra != null ? orchestraUrl(pid, l.orchestra) : l?.chat != null ? chatUrl(pid, l.chat) : projectUrl(pid),
-        "Ответить",
+        t("Ответить"),
       );
       break;
     }
     default:
-      actions = id ? link(taskUrl(pid, id), "Открыть", panel(taskUrl(pid, id))) : link(projectUrl(pid), "Открыть");
+      actions = id ? link(taskUrl(pid, id), t("Открыть"), panel(taskUrl(pid, id))) : link(projectUrl(pid), t("Открыть"));
       break;
   }
 
@@ -699,7 +696,7 @@ function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) 
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:contents">
         <Badge variant={item.kind === "plan_ready" || item.kind === "kb_question" ? "default" : "secondary"} className="shrink-0">
-          {isPrReady ? "PR готов" : ATTENTION_KIND_LABEL[item.kind]}
+          {isPrReady ? t("PR готов") : t(ATTENTION_KIND_LABEL[item.kind])}
         </Badge>
         {pid > 0 && item.project_name ? (
           <Link to={projectUrl(pid)} className="min-w-0 truncate text-xs text-muted-foreground sm:shrink-0">
@@ -727,12 +724,12 @@ function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) 
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
-            {open ? "Свернуть" : "Показать полностью"}
+            {open ? t("Свернуть") : t("Показать полностью")}
           </button>
         ) : null}
         {item.kind === "run_silent" && item.last_output ? (
           <p data-last-output className="m-0 text-xs">
-            последний вывод {ago(item.last_output)}
+            {t("последний вывод {time}", { time: ago(item.last_output) })}
           </p>
         ) : null}
       </div>
@@ -747,7 +744,7 @@ function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) 
       {id && item.kind === "unmerged" ? (
         <MergeDialog
           open={merging}
-          text={isPrReady ? `Влить PR задачи ${id}?` : `Влить ветку задачи ${id}?`}
+          text={isPrReady ? t("Влить PR задачи {id}?", { id }) : t("Влить ветку задачи {id}?", { id })}
           busy={busy}
           error={error}
           onConfirm={doMerge}
@@ -803,7 +800,7 @@ function Block({ block, items, all, onAll }: { block: AttentionBlock; items: Att
       </ul>
       {!all && items.length > LIMIT ? (
         <Button variant="ghost" size="sm" className={`${BTN} self-start`} onClick={onAll}>
-          Показать все ({items.length})
+          {t("Показать все ({n})", { n: items.length })}
         </Button>
       ) : null}
     </section>
@@ -827,10 +824,10 @@ export function AttentionList({ empty }: { empty?: ReactNode }) {
     setAll(true);
   }
 
-  if (q.isPending) return <LoadingState text="загружаю…" rows={2} />;
-  if (q.isError) return <ErrorState error={q.error} title="Не удалось загрузить «Ждёт меня»" onRetry={() => void q.refetch()} />;
+  if (q.isPending) return <LoadingState text={t("загружаю…")} rows={2} />;
+  if (q.isError) return <ErrorState error={q.error} title={t("Не удалось загрузить «Ждёт меня»")} onRetry={() => void q.refetch()} />;
   const items = q.data.items;
-  if (items.length === 0) return <>{empty ?? <p className="m-0 text-sm text-muted-foreground">Ничего не ждёт вас</p>}</>;
+  if (items.length === 0) return <>{empty ?? <p className="m-0 text-sm text-muted-foreground">{t("Ничего не ждёт вас")}</p>}</>;
   const blocks = splitBlocks(items);
   return (
     <div className="flex w-full min-w-0 flex-col gap-6 overflow-x-hidden">

@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { useId } from "react";
 import { Link } from "react-router";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,11 +30,11 @@ function useToggleAutopilot(pid: number, projectName?: string) {
         client.invalidateQueries({ queryKey: ["autopilot", "actions"] }),
       ]);
       const suffix = projectName ? `: ${projectName}` : "";
-      notifyOk(saved.enabled ? `Автопилот включён${suffix}` : `Автопилот выключен${suffix}`);
+      notifyOk(saved.enabled ? t("Автопилот включён{suffix}", { suffix }) : t("Автопилот выключен{suffix}", { suffix }));
     },
     onError: (err) => {
       const suffix = projectName ? ` (${projectName})` : "";
-      notifyError(err, `Не удалось переключить автопилот${suffix}`);
+      notifyError(err, t("Не удалось переключить автопилот{suffix}", { suffix }));
     },
   });
 }
@@ -50,7 +51,7 @@ function SingleProjectToggle({ pid, projectName }: { pid: number; projectName?: 
   if (settings.isPending) {
     return (
       <span role="status" className="text-xs text-muted-foreground">
-        Автопилот…
+        {t("Автопилот…")}
       </span>
     );
   }
@@ -58,9 +59,9 @@ function SingleProjectToggle({ pid, projectName }: { pid: number; projectName?: 
   if (settings.isError) {
     return (
       <div role="alert" className="flex min-w-0 items-center gap-1.5 text-xs text-destructive">
-        <span>Автопилот: ошибка</span>
+        <span>{t("Автопилот: ошибка")}</span>
         <Button type="button" variant="outline" size="sm" onClick={() => void settings.refetch()}>
-          Повторить
+          {t("Повторить")}
         </Button>
       </div>
     );
@@ -73,14 +74,14 @@ function SingleProjectToggle({ pid, projectName }: { pid: number; projectName?: 
     <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="autopilot-single-toggle">
       <label
         htmlFor={switchId}
-        title={projectName ? `Автопилот проекта ${projectName}` : "Автопилот"}
+        title={projectName ? t("Автопилот проекта {name}", { name: projectName }) : t("Автопилот")}
         className="cursor-pointer text-xs font-medium text-foreground select-none"
       >
-        Автопилот
+        {t("Автопилот")}
       </label>
       <Switch
         id={switchId}
-        aria-label="Автопилот"
+        aria-label={t("Автопилот")}
         checked={data.enabled}
         disabled={toggle.isPending}
         onCheckedChange={(checked) => toggle.mutate(checked)}
@@ -89,10 +90,10 @@ function SingleProjectToggle({ pid, projectName }: { pid: number; projectName?: 
         <Badge
           variant="outline"
           className="border-warning/60 text-warning"
-          title={`Выключен предохранителем: ${data.disabled_reason}`}
+          title={t("Выключен предохранителем: {reason}", { reason: data.disabled_reason })}
         >
           <TriangleAlertIcon className="size-3 shrink-0" aria-hidden="true" />
-          предохранитель
+          {t("предохранитель")}
         </Badge>
       ) : null}
       {errMsg ? (
@@ -134,15 +135,15 @@ function ProjectAutopilotRow({
         </Link>
         {isPending ? (
           <span role="status" className="shrink-0 text-xs text-muted-foreground">
-            загрузка…
+            {t("загрузка…")}
           </span>
         ) : isError ? (
           <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 px-2 text-xs" onClick={onRetry}>
-            Повторить
+            {t("Повторить")}
           </Button>
         ) : data ? (
           <Switch
-            aria-label={`Автопилот: ${project.name}`}
+            aria-label={t("Автопилот: {name}", { name: project.name })}
             checked={data.enabled}
             disabled={toggle.isPending}
             onCheckedChange={(checked) => toggle.mutate(checked)}
@@ -151,13 +152,13 @@ function ProjectAutopilotRow({
       </div>
       {isError ? (
         <p role="alert" className="m-0 min-w-0 break-words text-xs text-destructive">
-          {errorText(error) ?? "Не удалось загрузить настройки"}
+          {errorText(error) ?? t("Не удалось загрузить настройки")}
         </p>
       ) : null}
       {data?.disabled_reason ? (
         <p className="m-0 flex min-w-0 items-start gap-1.5 break-words text-xs text-warning">
           <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 break-words">Предохранитель: {data.disabled_reason}</span>
+          <span className="min-w-0 break-words">{t("Предохранитель: {reason}", { reason: data.disabled_reason })}</span>
         </p>
       ) : null}
       {toggle.isError ? <InlineError error={toggle.error} /> : null}
@@ -180,10 +181,10 @@ function MultiProjectToggle({ projects }: { projects: readonly DashboardProject[
   const enabledCount = results.filter((r) => r.data?.enabled === true).length;
 
   const label = allPending
-    ? "Автопилот…"
+    ? t("Автопилот…")
     : allError
-      ? "Автопилот: ошибка"
-      : `Автопилот: вкл в ${enabledCount} из ${total}`;
+      ? t("Автопилот: ошибка")
+      : t("Автопилот: вкл в {n} из {total}", { n: enabledCount, total });
 
   return (
     <Popover>
@@ -206,7 +207,7 @@ function MultiProjectToggle({ projects }: { projects: readonly DashboardProject[
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)] p-3">
-        <div className="mb-2 text-xs font-medium text-muted-foreground">Автопилот по проектам</div>
+        <div className="mb-2 text-xs font-medium text-muted-foreground">{t("Автопилот по проектам")}</div>
         <ul className="m-0 flex w-full min-w-0 list-none flex-col gap-2 p-0">
           {projects.map((p, i) => {
             const q = results[i];

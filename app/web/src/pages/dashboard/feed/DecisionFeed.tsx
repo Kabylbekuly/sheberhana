@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -21,11 +22,11 @@ const TEXT_LINES = 2;
 type Group = "all" | "decisions" | "holds" | "runs" | "notes";
 
 const GROUPS: { id: Group; label: string; kinds?: FeedKind[] }[] = [
-  { id: "all", label: "Все" },
-  { id: "decisions", label: "Решения", kinds: ["take", "done", "to_review", "approve", "reject", "merged", "bounced"] },
-  { id: "holds", label: "Паузы", kinds: ["hold", "hold_owner", "hold_auto", "resume"] },
-  { id: "runs", label: "Запуски", kinds: ["run_started", "run_finished", "budget_stop"] },
-  { id: "notes", label: "Заметки", kinds: ["note"] },
+  { id: "all", label: t("Все") },
+  { id: "decisions", label: t("Решения"), kinds: ["take", "done", "to_review", "approve", "reject", "merged", "bounced"] },
+  { id: "holds", label: t("Паузы"), kinds: ["hold", "hold_owner", "hold_auto", "resume"] },
+  { id: "runs", label: t("Запуски"), kinds: ["run_started", "run_finished", "budget_stop"] },
+  { id: "notes", label: t("Заметки"), kinds: ["note"] },
 ];
 
 const SUCCESS: FeedKind[] = ["approve", "merged"];
@@ -42,9 +43,9 @@ function kindStyle(kind: FeedKind): { variant: "outline" | "secondary"; classNam
 
 /** Статус завершённого запуска — плашкой; неизвестный статус показываем как есть. */
 const RUN_STATUS: Record<string, { label: string; className: string }> = {
-  ok: { label: "успешно", className: "border-success/50 bg-success/10 text-success" },
-  error: { label: "ошибка", className: "border-destructive/50 bg-destructive/10 text-destructive" },
-  stopped: { label: "остановлен", className: "border-warning/60 bg-warning/10 text-warning" },
+  ok: { label: t("успешно"), className: "border-success/50 bg-success/10 text-success" },
+  error: { label: t("ошибка"), className: "border-destructive/50 bg-destructive/10 text-destructive" },
+  stopped: { label: t("остановлен"), className: "border-warning/60 bg-warning/10 text-warning" },
 };
 
 function runStatus(item: FeedItem): { label: string; className: string } | null {
@@ -59,7 +60,7 @@ function runSummary(item: FeedItem): string | null {
   if (!r || item.kind !== "run_finished") return null;
   const parts: string[] = [];
   if (r.cost_usd !== undefined) parts.push(money(r.cost_usd));
-  if (r.tokens !== undefined) parts.push(`${tokens(r.tokens)} ток.`);
+  if (r.tokens !== undefined) parts.push(t("{n} ток.", { n: tokens(r.tokens) }));
   if (r.seconds !== undefined) parts.push(duration(r.seconds));
   parts.push(r.model ? `${r.engine} · ${r.model}` : r.engine);
   return parts.join(" · ");
@@ -107,7 +108,7 @@ function FeedRow({ item }: { item: FeedItem }) {
         <TooltipContent>{item.time}</TooltipContent>
       </Tooltip>
       <Badge variant={style.variant} className={cn("shrink-0", style.className)}>
-        {FEED_KIND_LABEL[item.kind]}
+        {t(FEED_KIND_LABEL[item.kind])}
       </Badge>
       <PersonBadge name={item.who} />
       <Link to={projectUrl(item.project_id)} className="shrink-0 text-xs text-muted-foreground">
@@ -132,7 +133,7 @@ function FeedRow({ item }: { item: FeedItem }) {
         ) : null}
         {body.merged ? (
           <div className="flex flex-wrap items-baseline gap-2">
-            <span>Влита в {body.merged.into}</span>
+            <span>{t("Влита в {branch}", { branch: body.merged.into })}</span>
             {body.merged.hash ? <code className="font-mono text-xs text-muted-foreground">{body.merged.hash}</code> : null}
           </div>
         ) : null}
@@ -151,7 +152,7 @@ function FeedRow({ item }: { item: FeedItem }) {
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
           >
-            {open ? "свернуть" : "ещё"}
+            {open ? t("свернуть") : t("ещё")}
           </Button>
         ) : null}
       </div>
@@ -198,16 +199,16 @@ export function DecisionFeed() {
   return (
     <section aria-labelledby="dashboard-feed-title" className="flex flex-col gap-2">
       <h2 id="dashboard-feed-title" className="m-0 text-sm font-semibold">
-        Лента решений
+        {t("Лента решений")}
       </h2>
       <div className="flex flex-wrap items-center gap-2">
         <NativeSelect
           size="sm"
-          aria-label="Проект"
+          aria-label={t("Проект")}
           value={project === undefined ? "" : String(project)}
           onChange={(e) => setProject(e.target.value === "" ? undefined : Number(e.target.value))}
         >
-          <NativeSelectOption value="">Все проекты</NativeSelectOption>
+          <NativeSelectOption value="">{t("Все проекты")}</NativeSelectOption>
           {dash.data?.projects.map((p) => (
             <NativeSelectOption key={p.id} value={String(p.id)}>
               {p.name}
@@ -216,11 +217,11 @@ export function DecisionFeed() {
         </NativeSelect>
         <NativeSelect
           size="sm"
-          aria-label="Агент"
+          aria-label={t("Агент")}
           value={agent ?? ""}
           onChange={(e) => setAgent(e.target.value === "" ? undefined : e.target.value)}
         >
-          <NativeSelectOption value="">Все агенты</NativeSelectOption>
+          <NativeSelectOption value="">{t("Все агенты")}</NativeSelectOption>
           {agentNames.map((n) => (
             <NativeSelectOption key={n} value={n}>
               {n}
@@ -231,7 +232,7 @@ export function DecisionFeed() {
           type="single"
           variant="outline"
           size="sm"
-          aria-label="Вид событий"
+          aria-label={t("Вид событий")}
           value={group}
           onValueChange={(v) => v && setGroup(v as Group)}
         >
@@ -243,21 +244,21 @@ export function DecisionFeed() {
         </ToggleGroup>
       </div>
       {q.isPending ? (
-        <LoadingState text="загружаю…" rows={3} />
+        <LoadingState text={t("загружаю…")} rows={3} />
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : items.length === 0 ? (
         filtered ? (
           <EmptyState
-            title="По этому фильтру событий нет"
+            title={t("По этому фильтру событий нет")}
             action={
               <Button variant="outline" size="sm" onClick={reset}>
-                Сбросить фильтр
+                {t("Сбросить фильтр")}
               </Button>
             }
           />
         ) : (
-          <EmptyState title="Событий нет" />
+          <EmptyState title={t("Событий нет")} />
         )
       ) : (
         <>
@@ -275,7 +276,7 @@ export function DecisionFeed() {
               aria-busy={q.isFetchingNextPage || undefined}
               onClick={() => void q.fetchNextPage()}
             >
-              {q.isFetchingNextPage ? "Загружаю …" : "Показать раньше"}
+              {q.isFetchingNextPage ? t("Загружаю …") : t("Показать раньше")}
             </Button>
           ) : null}
         </>
