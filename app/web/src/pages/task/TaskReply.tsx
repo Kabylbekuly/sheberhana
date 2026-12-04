@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { Task } from "@sheberhana/shared";
 import { Button } from "@/components/ui/button";
 import { InlineError, TextAreaField, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { noteTask, qk, resumeTask } from "../../api.ts";
 import { joinAnswers, splitNumbered } from "../dashboard/attention/dialogs.tsx";
 
@@ -52,7 +53,7 @@ export function TaskReply({ pid, task, initialOpen = false }: { pid: number; tas
         noted.current = text;
       }
       await resumeTask(pid, id);
-      notifyOk("Ответ записан, задача снова в очереди", id);
+      notifyOk(t("Ответ записан, задача снова в очереди"), id);
       await Promise.all([
         client.invalidateQueries({ queryKey: qk.task(pid, id) }),
         client.invalidateQueries({ queryKey: qk.tasks(pid) }),
@@ -75,7 +76,7 @@ export function TaskReply({ pid, task, initialOpen = false }: { pid: number; tas
   if (!open) {
     return (
       <Button variant="outline" size="sm" className="self-start" aria-expanded={false} onClick={() => setOpen(true)}>
-        Ответить
+        {t("Ответить")}
       </Button>
     );
   }
@@ -85,7 +86,7 @@ export function TaskReply({ pid, task, initialOpen = false }: { pid: number; tas
     <form
       ref={form}
       data-part="reply"
-      aria-label="Ответ на вопрос"
+      aria-label={t("Ответ на вопрос")}
       className="m-0 flex flex-col gap-3 rounded-md border border-border p-3"
       onSubmit={(e) => void submit(e)}
       noValidate
@@ -98,33 +99,36 @@ export function TaskReply({ pid, task, initialOpen = false }: { pid: number; tas
             rows={2}
             value={answers[i] ?? ""}
             disabled={busy}
-            error={emptyError && i === 0 ? "Ответьте хотя бы на один пункт" : undefined}
+            error={emptyError && i === 0 ? t("Ответьте хотя бы на один пункт") : undefined}
             onChange={(e) => change(i, e.target.value)}
           />
         ))
       ) : (
         <TextAreaField
-          label="Ответ"
+          label={t("Ответ")}
           required
           rows={3}
           value={answers[0] ?? ""}
           disabled={busy}
-          error={emptyError ? "Заполните поле" : undefined}
+          error={emptyError ? t("Заполните поле") : undefined}
           onChange={(e) => change(0, e.target.value)}
         />
       )}
       {confirming ? (
         <p role="status" className="m-0 text-sm text-muted-foreground">
-          Заполнено {filled} из {parts.length}. Остальные пункты в заметку не попадут. Отправить как есть?
+          {t("Заполнено {filled} из {total}. Остальные пункты в заметку не попадут. Отправить как есть?", {
+            filled,
+            total: parts.length,
+          })}
         </p>
       ) : null}
       <InlineError error={error} />
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setOpen(false)}>
-          Отмена
+          {t("Отмена")}
         </Button>
         <Button type="submit" size="sm" disabled={busy} aria-busy={busy || undefined}>
-          {confirming ? "Да, отправить и снять с паузы" : "Ответить и снять с паузы"}
+          {confirming ? t("Да, отправить и снять с паузы") : t("Ответить и снять с паузы")}
           {busy ? " …" : ""}
         </Button>
       </div>

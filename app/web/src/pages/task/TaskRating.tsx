@@ -5,6 +5,7 @@ import type { MergeResult, TaskDetail } from "@sheberhana/shared";
 import { getTaskRating, listRuns, merge, qk, rateTask } from "../../api.ts";
 import { ConfirmDialog, InlineError, notifyError, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
+import { t, tNodes } from "@/i18n";
 import { RatingFields, StarsValue } from "../ratings/Stars.tsx";
 
 /** Блок «Оцените работу» на влитой задаче: звёзды владельца, «почему», кто делал, звёзды проверяющего. */
@@ -25,7 +26,7 @@ export function TaskRating({ pid, task }: { pid: number; task: TaskDetail }) {
     onSuccess: async (r) => {
       setWhy(null);
       setOpened(true); // только что оценили — блок не схлопывается под рукой
-      notifyOk(`Оценка ${r.stars} из 5 сохранена`);
+      notifyOk(t("Оценка {stars} из 5 сохранена", { stars: r.stars }));
       await client.invalidateQueries({ queryKey: ["ratings"] });
     },
   });
@@ -33,9 +34,9 @@ export function TaskRating({ pid, task }: { pid: number; task: TaskDetail }) {
   const worker = [...(runs.data ?? [])].reverse().find((x) => x.run.role === "worker")?.run;
   const doneBy = worker ? (
     worker.agent_id !== undefined ? (
-      <Link to={`/agents/${worker.agent_id}`}>{worker.agent}</Link>
+      <Link key="who" to={`/agents/${worker.agent_id}`}>{worker.agent}</Link>
     ) : (
-      <span>{`${worker.model || worker.engine} (без агента)`}</span>
+      <span key="who">{t("{name} (без агента)", { name: worker.model || worker.engine })}</span>
     )
   ) : null;
 
@@ -44,36 +45,36 @@ export function TaskRating({ pid, task }: { pid: number; task: TaskDetail }) {
 
   return (
     <details
-      aria-label="Оценка работы"
+      aria-label={t("Оценка работы")}
       data-part="rating"
       className="rounded-lg border border-border"
       open={open}
       onToggle={(e) => setOpened(e.currentTarget.open)}
     >
       <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
-        <h3 className="m-0 text-sm font-semibold">{owner ? "Оценка работы" : "Оцените работу"}</h3>
-        {owner ? <StarsValue value={owner.stars} label="Ваша оценка" /> : null}
-        {ratings.isPending ? <span className="text-xs text-muted-foreground">загрузка…</span> : null}
-        <span className="ml-auto text-xs text-muted-foreground">{open ? "свернуть" : owner ? "изменить" : "раскрыть"}</span>
+        <h3 className="m-0 text-sm font-semibold">{owner ? t("Оценка работы") : t("Оцените работу")}</h3>
+        {owner ? <StarsValue value={owner.stars} label={t("Ваша оценка")} /> : null}
+        {ratings.isPending ? <span className="text-xs text-muted-foreground">{t("загрузка…")}</span> : null}
+        <span className="ml-auto text-xs text-muted-foreground">{open ? t("свернуть") : owner ? t("изменить") : t("раскрыть")}</span>
       </summary>
       <div className="flex flex-col gap-3 border-t border-border px-4 py-3">
-        {doneBy ? <p className="m-0 text-ui text-muted-foreground">Делал: {doneBy}</p> : null}
+        {doneBy ? <p className="m-0 text-ui text-muted-foreground">{tNodes("Делал: {who}", { who: doneBy })}</p> : null}
         <RatingFields
           stars={owner?.stars ?? null}
           onStars={(n) => rate.mutate(n)}
           why={text}
           onWhy={setWhy}
           disabled={rate.isPending}
-          starsLabel="Оценка владельца"
+          starsLabel={t("Оценка владельца")}
         />
         {owner ? (
           <div className="flex items-center gap-2">
             <p className="m-0 text-xs text-muted-foreground">
-              Ваша оценка: {owner.stars} из 5. Новая заменит её.
+              {t("Ваша оценка: {stars} из 5. Новая заменит её.", { stars: owner.stars })}
             </p>
             {why !== null && why !== owner.text ? (
               <Button size="sm" variant="outline" disabled={rate.isPending} onClick={() => rate.mutate(owner.stars)}>
-                Сохранить пояснение
+                {t("Сохранить пояснение")}
               </Button>
             ) : null}
           </div>
@@ -83,7 +84,7 @@ export function TaskRating({ pid, task }: { pid: number; task: TaskDetail }) {
         {reviewer ? (
           <div className="flex flex-col gap-0.5 border-t pt-2">
             <span className="flex items-center gap-2 text-ui">
-              Проверяющий {reviewer.by_name}: <StarsValue value={reviewer.stars} label="Звёзды проверяющего" />
+              {t("Проверяющий {name}:", { name: reviewer.by_name })} <StarsValue value={reviewer.stars} label={t("Звёзды проверяющего")} />
             </span>
             {reviewer.text ? <span className="text-ui text-muted-foreground">{reviewer.text}</span> : null}
           </div>
@@ -105,21 +106,21 @@ export interface MergeRating {
 export async function mergeAndRate(pid: number, id: string, rating: MergeRating): Promise<MergeResult> {
   const rs = await merge(pid, id);
   const r = rs.find((x) => x.id === id) ?? rs[0];
-  if (!r) throw new Error("Сервис не вернул итог слияния");
+  if (!r) throw new Error(t("Сервис не вернул итог слияния"));
   if (r.result !== "merged") {
     notifyError(r.message);
     return r;
   }
   if (rating.stars === null) {
-    notifyOk("Влита", r.message);
+    notifyOk(t("Влита"), r.message);
     return r;
   }
   try {
     await rateTask(pid, id, rating.stars, rating.why.trim() || undefined);
-    notifyOk(`Влита · оценка ${rating.stars} из 5`, r.message);
+    notifyOk(t("Влита · оценка {stars} из 5", { stars: rating.stars }), r.message);
   } catch (e) {
-    notifyOk("Влита", r.message);
-    notifyError(`Оценку не сохранить: ${e instanceof Error ? e.message : String(e)}`);
+    notifyOk(t("Влита"), r.message);
+    notifyError(t("Оценку не сохранить: {err}", { err: e instanceof Error ? e.message : String(e) }));
   }
   return r;
 }
@@ -148,9 +149,9 @@ export function MergeDialog({
   return (
     <ConfirmDialog
       open={open}
-      title="Влить"
+      title={t("Влить")}
       text={text}
-      confirmLabel="Влить"
+      confirmLabel={t("Влить")}
       busy={busy}
       error={error}
       onConfirm={() =>

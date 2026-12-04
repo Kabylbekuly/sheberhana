@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getTask, qk } from "../../api.ts";
 import { RunStepLine } from "../board/run-step.tsx";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { t } from "@/i18n";
 import { TaskContent } from "./TaskPage.tsx";
 import { PanelNavigation } from "./panel-navigation.tsx";
 
@@ -56,7 +57,7 @@ export function TaskPanel() {
           const links = [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].filter((a) => a.getAttribute("href") === origin.current && !a.closest("[data-task-panel]"));
           (links.find((a) => a.hasAttribute("data-panel-task")) ?? links[0])?.focus();
         }}>
-        <SheetTitle className="sr-only">Карточка задачи</SheetTitle>
+        <SheetTitle className="sr-only">{t("Карточка задачи")}</SheetTitle>
         {step ? (
           // pr-10 — место под крестик панели
           <div data-part="last-step" className="min-w-0 border-b px-4 py-2 pr-10">

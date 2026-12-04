@@ -18,6 +18,7 @@ import {
   incompleteInfo,
 } from "@/components/app";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { t, tNodes } from "@/i18n";
 import { ApiError, getTask, listProjects, listTasks, qk } from "../../api.ts";
 import { PreviewPanel } from "./PreviewPanel.tsx";
 import { money } from "../../format.ts";
@@ -89,15 +90,15 @@ export function TaskContent({ panel = false }: { panel?: boolean }) {
       <Page header={<PageHeader />}>
         {missing ? (
           <EmptyState
-            title={`Задача ${id} не найдена.`}
+            title={t("Задача {id} не найдена.", { id })}
             action={
               <Button asChild variant="outline" size="sm">
-                <Link to={board}>К доске</Link>
+                <Link to={board}>{t("К доске")}</Link>
               </Button>
             }
           />
         ) : (
-          <ErrorState error={task.error} title="Не удалось загрузить задачу:" onRetry={() => void task.refetch()} />
+          <ErrorState error={task.error} title={t("Не удалось загрузить задачу:")} onRetry={() => void task.refetch()} />
         )}
       </Page>
     );
@@ -141,7 +142,7 @@ interface TaskViewProps {
  * Загруженная задача. Сверху вниз: шапка с названием и главным действием, сводка (статус, ID, исполнитель, цена),
  * затем описание с вкладками и оценка; свойства — справа, на телефоне — свёрнутым блоком под сводкой.
  */
-function TaskView({ pid, task: t, tasks, parentTitle, tab, selectTab, panel = false, hasPreview = false }: TaskViewProps) {
+function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false, hasPreview = false }: TaskViewProps) {
   const mobile = useIsMobile();
   // панель открыта кнопкой «Ответить» — поле ответа сразу развёрнуто
   const replyOpen = useContext(PanelNavigation)?.reply === true;
@@ -156,34 +157,34 @@ function TaskView({ pid, task: t, tasks, parentTitle, tab, selectTab, panel = fa
     }, 0);
   }
 
-  const actions = useTaskActions({ pid, task: t, onReturn: openReview });
-  const fields = <TaskFields pid={pid} task={t} tasks={tasks} />;
+  const actions = useTaskActions({ pid, task, onReturn: openReview });
+  const fields = <TaskFields pid={pid} task={task} tasks={tasks} />;
   // плашка о незаполненной карточке — пока задача ждёт исполнителя
-  const waits = t.status === "draft" || t.status === "new" || t.status === "hold";
-  const incomplete = waits ? incompleteInfo(t.scope, t.incomplete) : null;
+  const waits = task.status === "draft" || task.status === "new" || task.status === "hold";
+  const incomplete = waits ? incompleteInfo(task.scope, task.incomplete) : null;
 
   const header = (
     <PageHeader
       // название задачи длинное: на этой странице оно чуть крупнее и переносится на вторую строку, а не обрезается
       className="[&_h1]:line-clamp-2 [&_h1]:text-base [&_h1]:whitespace-normal"
       // заголовок и вкладка браузера — название задачи; ID виден в сводке ниже
-      object={t.title}
+      object={task.title}
       actions={
         <>
           {actions.main}
           {/* у черновика правка — само главное действие; без главного действия «Изменить» заметнее */}
-          {t.status === "draft" ? null : (
+          {task.status === "draft" ? null : (
             <Button asChild variant={actions.main ? "ghost" : "outline"} size="sm" className={LINK_BTN}>
-              <Link to={`/p/${pid}/tasks/${enc(t.id)}/edit`}>
+              <Link to={`/p/${pid}/tasks/${enc(task.id)}/edit`}>
                 <PencilIcon aria-hidden="true" />
-                Изменить
+                {t("Изменить")}
               </Link>
             </Button>
           )}
           <Button asChild variant="ghost" size="sm" className={LINK_BTN}>
-            <a href={`/api/projects/${pid}/tasks/${enc(t.id)}/file`} target="_blank" rel="noreferrer">
+            <a href={`/api/projects/${pid}/tasks/${enc(task.id)}/file`} target="_blank" rel="noreferrer">
               <ExternalLinkIcon aria-hidden="true" />
-              Файл задачи
+              {t("Файл задачи")}
             </a>
           </Button>
         </>
@@ -194,31 +195,31 @@ function TaskView({ pid, task: t, tasks, parentTitle, tab, selectTab, panel = fa
   return (
     <Page header={panel ? (
       <header className="flex flex-col gap-3 border-b p-4 pr-10">
-        <h2 className="m-0 text-base font-semibold">{t.title}</h2>
+        <h2 className="m-0 text-base font-semibold">{task.title}</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={t.status} />
-          <Copyable value={t.id} what="ID" />
-          <Button asChild variant="outline" size="sm"><Link replace to={`/p/${pid}/tasks/${enc(t.id)}`}>Открыть на всю страницу</Link></Button>
-          <Button asChild variant="ghost" size="sm"><Link to={`/p/${pid}/tasks/${enc(t.id)}/edit`}>Изменить</Link></Button>
+          <StatusBadge status={task.status} />
+          <Copyable value={task.id} what="ID" />
+          <Button asChild variant="outline" size="sm"><Link replace to={`/p/${pid}/tasks/${enc(task.id)}`}>{t("Открыть на всю страницу")}</Link></Button>
+          <Button asChild variant="ghost" size="sm"><Link to={`/p/${pid}/tasks/${enc(task.id)}/edit`}>{t("Изменить")}</Link></Button>
           {actions.main}
         </div>
       </header>
     ) : header}>
-      <section aria-label="Сводка" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <section aria-label={t("Сводка")} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <StatusBadge status={t.status} />
-          <Copyable value={t.id} what="ID" />
-          {t.owner ? <PersonBadge name={t.owner} /> : <span className="text-xs text-muted-foreground">без исполнителя</span>}
-          <span className="text-xs whitespace-nowrap text-muted-foreground" title="Цена задачи">
-            {money(t.cost)}
+          <StatusBadge status={task.status} />
+          <Copyable value={task.id} what="ID" />
+          {task.owner ? <PersonBadge name={task.owner} /> : <span className="text-xs text-muted-foreground">{t("без исполнителя")}</span>}
+          <span className="text-xs whitespace-nowrap text-muted-foreground" title={t("Цена задачи")}>
+            {money(task.cost)}
           </span>
           {/* задача для человека не вливается: merged = "-" — служебная отметка закрытия (SPR-46-SERVER-HUMAN_TASKS) */}
-          {t.merged && !isHumanTask(t) ? (
+          {task.merged && !isHumanTask(task) ? (
             <span className="text-xs text-muted-foreground">
-              влита: <code className="font-mono text-foreground">{t.merged}</code>
+              {tNodes("влита: {sha}", { sha: <code key="sha" className="font-mono text-foreground">{task.merged}</code> })}
             </span>
           ) : null}
-          <PrLine task={t} />
+          <PrLine task={task} />
         </div>
         {actions.more}
       </section>
@@ -226,86 +227,89 @@ function TaskView({ pid, task: t, tasks, parentTitle, tab, selectTab, panel = fa
       {actions.dialogs}
       {mobile || panel ? (
         <details data-part="fields">
-          <summary className="cursor-pointer text-ui font-medium">Свойства</summary>
+          <summary className="cursor-pointer text-ui font-medium">{t("Свойства")}</summary>
           <div className="pt-2">{fields}</div>
         </details>
       ) : null}
       <div className={panel ? "grid items-start gap-6" : "grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]"}>
         <div className="flex min-w-0 flex-col gap-4">
-          {t.parent_id ? (
+          {task.parent_id ? (
             <p className="m-0 min-w-0 truncate text-ui text-muted-foreground">
-              Часть задачи{" "}
-              <Link to={`/p/${pid}/tasks/${enc(t.parent_id)}`} className="font-mono text-xs">
-                {t.parent_id}
-              </Link>
+              {tNodes("Часть задачи {link}", {
+                link: (
+                  <Link key="link" to={`/p/${pid}/tasks/${enc(task.parent_id)}`} className="font-mono text-xs">
+                    {task.parent_id}
+                  </Link>
+                ),
+              })}
               {parentTitle ? `: ${parentTitle}` : ""}
             </p>
           ) : null}
-          {t.hold_reason ? (
+          {task.hold_reason ? (
             <Alert role="note" className="border-warning/60 bg-warning/10 text-foreground">
               <PauseCircleIcon aria-hidden="true" className="text-warning!" />
-              <AlertTitle>Причина паузы:</AlertTitle>
-              <AlertDescription className="text-foreground">{t.hold_reason}</AlertDescription>
+              <AlertTitle>{t("Причина паузы:")}</AlertTitle>
+              <AlertDescription className="text-foreground">{task.hold_reason}</AlertDescription>
             </Alert>
           ) : null}
-          {t.status === "hold" ? <TaskReply pid={pid} task={t} initialOpen={replyOpen} /> : null}
+          {task.status === "hold" ? <TaskReply pid={pid} task={task} initialOpen={replyOpen} /> : null}
           {incomplete ? (
             <Alert role="note" data-part="incomplete" className="border-warning/60 bg-warning/10 text-foreground">
               <TriangleAlertIcon aria-hidden="true" className="text-warning!" />
-              <AlertTitle>{incomplete.blocking ? "Исполнитель не возьмёт:" : "Карточка не заполнена:"}</AlertTitle>
+              <AlertTitle>{incomplete.blocking ? t("Исполнитель не возьмёт:") : t("Карточка не заполнена:")}</AlertTitle>
               <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-foreground">
                 <span>
                   {incomplete.reason}
                   {incomplete.blocking ? null : (
-                    <span className="text-muted-foreground"> — исполнитель возьмёт, но может понять задачу не так</span>
+                    <span className="text-muted-foreground"> — {t("исполнитель возьмёт, но может понять задачу не так")}</span>
                   )}
                 </span>
                 <Button asChild variant="outline" size="sm" className={LINK_BTN}>
-                  <Link to={`/p/${pid}/tasks/${enc(t.id)}/edit`}>
+                  <Link to={`/p/${pid}/tasks/${enc(task.id)}/edit`}>
                     <PencilIcon aria-hidden="true" />
-                    Заполнить
+                    {t("Заполнить")}
                   </Link>
                 </Button>
               </AlertDescription>
             </Alert>
           ) : null}
-          {t.parent_id ? null : <Subtasks pid={pid} task={t} />}
+          {task.parent_id ? null : <Subtasks pid={pid} task={task} />}
           <Tabs value={tab} onValueChange={selectTab} className="gap-3">
-            <TabsList aria-label="Разделы задачи">
-              <TabsTrigger value="description">Описание</TabsTrigger>
-              <TabsTrigger value="runs">Запуски</TabsTrigger>
-              <TabsTrigger value="diff">Изменения</TabsTrigger>
-              {hasPreview ? <TabsTrigger value="preview">Предпросмотр</TabsTrigger> : null}
+            <TabsList aria-label={t("Разделы задачи")}>
+              <TabsTrigger value="description">{t("Описание")}</TabsTrigger>
+              <TabsTrigger value="runs">{t("Запуски")}</TabsTrigger>
+              <TabsTrigger value="diff">{t("Изменения")}</TabsTrigger>
+              {hasPreview ? <TabsTrigger value="preview">{t("Предпросмотр")}</TabsTrigger> : null}
               <TabsTrigger value="journal">
-                Журнал
+                {t("Журнал")}
                 <span className="rounded-sm bg-muted-foreground/15 px-1 font-mono text-xs text-muted-foreground">
-                  {t.events.length}
+                  {task.events.length}
                 </span>
               </TabsTrigger>
             </TabsList>
             <TabsContent value="description">
-              <TaskDescription pid={pid} task={t} />
-              <TaskLinks pid={pid} taskId={t.id} />
+              <TaskDescription pid={pid} task={task} />
+              <TaskLinks pid={pid} taskId={task.id} />
               {/* свёрнут: граф проекта запрашивается, только когда блок раскроют */}
-              <LocalGraph key={t.id} pid={pid} center={`task:${t.id}`} className="mt-4" />
-              <TaskDecisions pid={pid} scope={t.scope} />
+              <LocalGraph key={task.id} pid={pid} center={`task:${task.id}`} className="mt-4" />
+              <TaskDecisions pid={pid} scope={task.scope} />
             </TabsContent>
             <TabsContent value="runs">
-              <RunsPanel pid={pid} taskId={t.id} />
+              <RunsPanel pid={pid} taskId={task.id} />
             </TabsContent>
             <TabsContent value="diff">
-              <DiffPanel pid={pid} taskId={t.id} task={t} />
+              <DiffPanel pid={pid} taskId={task.id} task={task} />
             </TabsContent>
             {hasPreview ? (
               <TabsContent value="preview">
-                <PreviewPanel pid={pid} taskId={t.id} />
+                <PreviewPanel pid={pid} taskId={task.id} />
               </TabsContent>
             ) : null}
             <TabsContent value="journal">
-              <Journal pid={pid} taskId={t.id} events={t.events} />
+              <Journal pid={pid} taskId={task.id} events={task.events} />
             </TabsContent>
           </Tabs>
-          {t.merged && !isHumanTask(t) ? <TaskRating pid={pid} task={t} /> : null}
+          {task.merged && !isHumanTask(task) ? <TaskRating pid={pid} task={task} /> : null}
         </div>
         {mobile || panel ? null : <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-0">{fields}</aside>}
       </div>

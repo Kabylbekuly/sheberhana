@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { CircleAlertIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/components/app";
+import { t } from "@/i18n";
 
 // «Запустить сейчас»: POST …/tasks/:id/start. Сервис отвечает 409 с причиной своими словами (scope, max_runners,
 // sheber merge) — здесь она переводится на язык сайта.
@@ -12,33 +13,42 @@ export interface StartProblem {
   emptyScope: boolean;
 }
 
-const PREFIX = "Не запущена: ";
-
 /** Понятный текст причины, почему исполнитель на задачу не запустился; `null` — ошибки нет. */
 export function startProblem(error: unknown): StartProblem | null {
   const raw = errorText(error);
   if (raw === null) return null;
-  const plain = (text: string): StartProblem => ({ text: PREFIX + text, emptyScope: false });
 
   if (/пустой scope/.test(raw)) {
-    return { text: PREFIX + "не указаны файлы, которые можно менять.", emptyScope: true };
+    return { text: t("Не запущена: не указаны файлы, которые можно менять."), emptyScope: true };
   }
   const limit = /исполнителей уже (\d+) из (\d+)/.exec(raw);
   if (limit) {
-    return plain(
-      `уже работают исполнители — ${limit[1]} из ${limit[2]}, это предел проекта. ` +
-        "Дождитесь, пока кто-то освободится, или поднимите «Исполнителей одновременно» в настройках проекта.",
-    );
+    return {
+      text: t(
+        "Не запущена: уже работают исполнители — {busy} из {max}, это предел проекта. Дождитесь, пока кто-то освободится, или поднимите «Исполнителей одновременно» в настройках проекта.",
+        { busy: limit[1]!, max: limit[2]! },
+      ),
+      emptyScope: false,
+    };
   }
   const unmerged = /ждёт слияния (.+?)(?:\s*\(sheber merge\))?$/.exec(raw);
-  if (unmerged) return plain(`ждёт, пока вольют ${list(unmerged[1]!)}.`);
+  if (unmerged) return { text: t("Не запущена: ждёт, пока вольют {ids}.", { ids: list(unmerged[1]!) }), emptyScope: false };
   const waiting = /ждёт: (.+)$/.exec(raw);
-  if (waiting) return plain(`ждёт задачи: ${list(waiting[1]!)}.`);
+  if (waiting) return { text: t("Не запущена: ждёт задачи: {ids}.", { ids: list(waiting[1]!) }), emptyScope: false };
   const clash = /пересекается по scope с (\S+)/.exec(raw);
-  if (clash) return plain(`меняет те же файлы, что ${clash[1]} — та в работе или готова, но не влита.`);
-  if (/черновик/.test(raw)) return plain("это черновик. Сначала отправьте задачу в работу.");
-  if (/нет в new/.test(raw)) return plain("задача уже не в «Новых» — её взяли или перенесли.");
-  return plain(raw);
+  if (clash) {
+    return {
+      text: t("Не запущена: меняет те же файлы, что {id} — та в работе или готова, но не влита.", { id: clash[1]! }),
+      emptyScope: false,
+    };
+  }
+  if (/черновик/.test(raw)) {
+    return { text: t("Не запущена: это черновик. Сначала отправьте задачу в работу."), emptyScope: false };
+  }
+  if (/нет в new/.test(raw)) {
+    return { text: t("Не запущена: задача уже не в «Новых» — её взяли или перенесли."), emptyScope: false };
+  }
+  return { text: t("Не запущена: {reason}", { reason: raw }), emptyScope: false };
 }
 
 const list = (ids: string) => ids.trim().split(/\s+/).join(", ");
@@ -66,7 +76,7 @@ export function StartError({
     <>
       {" "}
       <Link to={`/p/${pid}/tasks/${encodeURIComponent(id)}/edit`} className="font-medium underline">
-        Заполнить карточку
+        {t("Заполнить карточку")}
       </Link>
     </>
   ) : null;
