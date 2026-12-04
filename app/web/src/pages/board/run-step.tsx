@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BrainIcon, CircleHelpIcon, FileTextIcon, PencilIcon, TerminalIcon, WrenchIcon, type LucideIcon } from "lucide-react";
 import type { RunStep, Task } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 import { parseTime } from "../../format.ts";
 
 /** Шаг старше этого — «нет вывода N мин»: подсказка, что запуск мог зависнуть. */
@@ -23,8 +24,8 @@ export function runStepOf(task: Task): RunStep | undefined {
 
 /** Сколько полных минут шаг без нового вывода; время не разобрано — 0. */
 export function silentMin(step: RunStep, now: Date = new Date()): number {
-  const t = parseTime(step.at).getTime();
-  return Number.isNaN(t) ? 0 : Math.max(0, Math.floor((now.getTime() - t) / 60000));
+  const at = parseTime(step.at).getTime();
+  return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((now.getTime() - at) / 60000));
 }
 
 /** Текущее время, обновляется раз в полминуты — чтобы «нет вывода» появлялось без событий. */
@@ -47,7 +48,7 @@ export function RunStepLine({ step, className }: { step: RunStep; className?: st
   const ask = step.kind === "ask";
   const stale = !ask && min >= STALE_MIN;
   const Icon = ICON[step.kind];
-  const silent = `нет вывода ${min} мин`;
+  const silent = t("нет вывода {min} мин", { min });
   return (
     <p
       data-run-step={step.kind}

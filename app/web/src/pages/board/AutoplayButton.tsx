@@ -14,9 +14,10 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { notifyError, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { updateProject, qk } from "../../api.ts";
 
-export const AUTOPLAY_HINT = "Проект сам делает задачи из очереди, пока они есть";
+export const AUTOPLAY_HINT = t("Проект сам делает задачи из очереди, пока они есть");
 
 export type AutoplayStats = { inWork: number; left: number };
 
@@ -24,14 +25,14 @@ export type AutoplayStats = { inWork: number; left: number };
 export function autoplayStats(tasks: Task[]): AutoplayStats {
   let inWork = 0;
   let left = 0;
-  for (const t of tasks) {
-    if (t.status === "work") inWork++;
-    else if (t.status === "new" && !isFreeScope(t.scope)) left++;
+  for (const task of tasks) {
+    if (task.status === "work") inWork++;
+    else if (task.status === "new" && !isFreeScope(task.scope)) left++;
   }
   return { inWork, left };
 }
 
-const statusText = (s: AutoplayStats) => `идёт: ${s.inWork} в работе · осталось ${s.left}`;
+const statusText = (s: AutoplayStats) => t("идёт: {inWork} в работе · осталось {left}", { inWork: s.inWork, left: s.left });
 
 /** PATCH auto_start одного проекта; ответ кладётся и в карточку проекта, и в список проектов. */
 export function useAutoplayToggle({ quiet = false }: { quiet?: boolean } = {}) {
@@ -42,9 +43,9 @@ export function useAutoplayToggle({ quiet = false }: { quiet?: boolean } = {}) {
       client.setQueryData(qk.project(p.id), p);
       client.setQueryData<Project[]>(qk.projects(), (list) => list?.map((x) => (x.id === p.id ? p : x)));
       void client.invalidateQueries({ queryKey: qk.projects(), exact: true });
-      if (!quiet) notifyOk(p.auto_start ? `Автоплей включён · ${p.name}` : `Автоплей выключен · ${p.name}`);
+      if (!quiet) notifyOk(p.auto_start ? t("Автоплей включён · {name}", { name: p.name }) : t("Автоплей выключен · {name}", { name: p.name }));
     },
-    onError: (e) => notifyError(e, "Не удалось изменить автоплей"),
+    onError: (e) => notifyError(e, t("Не удалось изменить автоплей")),
   });
 }
 
@@ -58,7 +59,7 @@ const Fab = forwardRef<HTMLButtonElement, FabProps>(function Fab({ on, pending, 
       ref={ref}
       type="button"
       title={AUTOPLAY_HINT}
-      aria-label={`Автоплей: ${AUTOPLAY_HINT.toLowerCase()}`}
+      aria-label={t("Автоплей: {hint}", { hint: AUTOPLAY_HINT.toLowerCase() })}
       data-on={on ? "true" : "false"}
       className={cn(
         "flex h-12 min-w-12 cursor-pointer items-center justify-center gap-2 rounded-full border-0 px-3 shadow-lg outline-none",
@@ -70,7 +71,7 @@ const Fab = forwardRef<HTMLButtonElement, FabProps>(function Fab({ on, pending, 
     >
       {pending ? <Spinner className="size-5" /> : <Icon aria-hidden="true" className="size-5 shrink-0" fill="currentColor" />}
       <span className="flex flex-col items-start leading-tight max-md:hidden">
-        <span className="text-sm font-semibold">Автоплей</span>
+        <span className="text-sm font-semibold">{t("Автоплей")}</span>
         {on && status ? <span className="text-[11px] whitespace-nowrap tabular-nums opacity-90">{status}</span> : null}
       </span>
     </button>
@@ -100,7 +101,7 @@ export function AutoplayButton({ project, tasks, loading = false, error = false 
   const on = project?.auto_start ?? false;
   const status = on ? statusText(autoplayStats(tasks)) : undefined;
   return (
-    <Dock status={status} error={error ? "Автоплей недоступен" : null}>
+    <Dock status={status} error={error ? t("Автоплей недоступен") : null}>
       <Fab
         on={on}
         aria-pressed={on}
@@ -118,7 +119,7 @@ export function AutoplayMenu({ projects, tasks, loading = false, error = false }
   const toggle = useAutoplayToggle();
   const bulk = useAutoplayToggle({ quiet: true });
   const list = projects.filter((p) => !p.archived);
-  const stats = new Map(list.map((p) => [p.id, autoplayStats(tasks.filter((t) => t.project_id === p.id))]));
+  const stats = new Map(list.map((p) => [p.id, autoplayStats(tasks.filter((task) => task.project_id === p.id))]));
   const running = list.filter((p) => p.auto_start);
   const anyOn = running.length > 0;
   const sum = running.reduce<AutoplayStats>((s, p) => {
@@ -139,11 +140,11 @@ export function AutoplayMenu({ projects, tasks, loading = false, error = false }
         // ошибку покажет onError; остальные проекты всё равно включаем
       }
     }
-    if (ok > 0) notifyOk(`Автоплей включён в проектах: ${ok}`);
+    if (ok > 0) notifyOk(t("Автоплей включён в проектах: {n}", { n: ok }));
   }
 
   return (
-    <Dock status={status} error={error ? "Автоплей недоступен: не загрузились проекты" : null}>
+    <Dock status={status} error={error ? t("Автоплей недоступен: не загрузились проекты") : null}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild disabled={loading || error}>
           <Fab on={anyOn} pending={pending || loading} status={status} />
@@ -152,7 +153,7 @@ export function AutoplayMenu({ projects, tasks, loading = false, error = false }
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{AUTOPLAY_HINT}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           {list.length === 0 ? (
-            <DropdownMenuItem disabled>Проектов нет</DropdownMenuItem>
+            <DropdownMenuItem disabled>{t("Проектов нет")}</DropdownMenuItem>
           ) : (
             list.map((p) => {
               const s = stats.get(p.id)!;
@@ -166,7 +167,8 @@ export function AutoplayMenu({ projects, tasks, loading = false, error = false }
                 >
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-                    {s.inWork > 0 ? `${s.inWork} в работе · ` : ""}осталось {s.left}
+                    {s.inWork > 0 ? `${t("{n} в работе", { n: s.inWork })} · ` : ""}
+                    {t("осталось {n}", { n: s.left })}
                   </span>
                 </DropdownMenuCheckboxItem>
               );
@@ -174,7 +176,7 @@ export function AutoplayMenu({ projects, tasks, loading = false, error = false }
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={pending || candidates.length === 0} onSelect={() => void enableAll()}>
-            Включить везде, где есть задачи
+            {t("Включить везде, где есть задачи")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

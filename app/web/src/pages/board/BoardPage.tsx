@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader, useHotkey } from "@/components/app";
+import { t } from "@/i18n";
 import { getProject, getWaiting, listRunners, listTasks, qk } from "../../api.ts";
 import { AutoplayButton } from "./AutoplayButton.tsx";
 import { BoardScope } from "./BoardScope.tsx";
@@ -45,13 +46,13 @@ export function BoardPage() {
     return (
       <Page header={<PageHeader />}>
         <ErrorState
-          title="Не удалось открыть доску"
-          error={valid ? tasksQ.error : "Неверный номер проекта"}
+          title={t("Не удалось открыть доску")}
+          error={valid ? tasksQ.error : t("Неверный номер проекта")}
           onRetry={valid ? () => void tasksQ.refetch() : undefined}
         />
         <Button asChild variant="outline" size="sm" className="self-start">
           <Link to="/projects" className="text-foreground! no-underline">
-            К проектам
+            {t("К проектам")}
           </Link>
         </Button>
       </Page>
@@ -64,7 +65,7 @@ export function BoardPage() {
   if (!tasksQ.data) {
     return (
       <Page fill header={header()}>
-        <LoadingState text="загружаю доску…" rows={0} />
+        <LoadingState text={t("загружаю доску…")} rows={0} />
         <BoardSkeleton />
       </Page>
     );
@@ -73,13 +74,13 @@ export function BoardPage() {
   const tasks = tasksQ.data;
   const runners = runnersQ.data ?? [];
   const live = new Set(runners.filter((r) => r.alive).map((r) => r.name));
-  const hasNew = tasks.some((t) => t.status === "new");
+  const hasNew = tasks.some((task) => task.status === "new");
   const nobody = runnersQ.isSuccess && live.size === 0;
 
   const newTask = (
     <Button asChild size="sm">
       <Link to={`/p/${pid}/tasks/new`} className="text-signal-foreground! no-underline">
-        Новая задача
+        {t("Новая задача")}
         <Kbd aria-hidden="true" className="bg-primary-foreground text-primary border-signal-foreground/20 bg-signal-foreground/10! text-signal-foreground!">
           C
         </Kbd>
@@ -93,7 +94,7 @@ export function BoardPage() {
       {hasNew && nobody ? (
         <Button asChild variant="outline" size="sm">
           <Link to={`/p/${pid}/agents`} className="text-foreground! no-underline">
-            Запустить исполнителей
+            {t("Запустить исполнителей")}
           </Link>
         </Button>
       ) : null}
@@ -107,14 +108,14 @@ export function BoardPage() {
     return (
       <Page fill header={header(actions)}>
         <EmptyState
-          title="Задач пока нет"
-          description="Создайте задачу вручную или составьте план — lead разобьёт идею на задачи."
+          title={t("Задач пока нет")}
+          description={t("Создайте задачу вручную или составьте план — lead разобьёт идею на задачи.")}
           action={
             <div className="flex flex-wrap justify-center gap-2">
               {newTask}
               <Button asChild variant="outline" size="sm">
                 <Link to={`/p/${pid}/plans`} className="text-foreground! no-underline">
-                  Составить план
+                  {t("Составить план")}
                 </Link>
               </Button>
             </div>
@@ -131,8 +132,8 @@ export function BoardPage() {
   // большие задачи — одной карточкой с подзадачами внутри; «Плоско» — прежний вид
   const grouped = prefs.flat ? null : groupEpics(tasks, filtered);
   const shown = grouped ? grouped.cards : filtered;
-  const shownCount = shown.filter((t) => columns.includes(t.status)).length;
-  const draftCount = shown.filter((t) => t.status === "draft").length;
+  const shownCount = shown.filter((task) => columns.includes(task.status)).length;
+  const draftCount = shown.filter((task) => task.status === "draft").length;
 
   return (
     <Page fill header={header(actions)} className="gap-3">

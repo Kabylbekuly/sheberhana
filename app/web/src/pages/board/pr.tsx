@@ -1,6 +1,7 @@
 import type { Task } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { t } from "@/i18n";
 
 /**
  * Состояние PR задачи в режиме слияния через PR. Сервис отдаёт только номер, ссылку, `pr_ready`,
@@ -20,11 +21,17 @@ export function prState(task: Task): PrState | null {
   return "running";
 }
 
-const STATE_LABEL: Record<PrState, string> = {
-  running: "проверки идут",
-  failed: "проверки упали или есть замечания",
-  ready: "одобрен, готов к слиянию",
-  merged: "влит",
+const stateLabel = (state: PrState): string => {
+  switch (state) {
+    case "running":
+      return t("проверки идут");
+    case "failed":
+      return t("проверки упали или есть замечания");
+    case "ready":
+      return t("одобрен, готов к слиянию");
+    case "merged":
+      return t("влит");
+  }
 };
 
 const STATE_COLOR: Record<PrState, string> = {
@@ -38,13 +45,13 @@ const STATE_COLOR: Record<PrState, string> = {
 export function prChecks(state: PrState): string {
   switch (state) {
     case "running":
-      return "CI: идёт или ждёт ревью";
+      return t("CI: идёт или ждёт ревью");
     case "failed":
-      return "CI: упал или ревью: замечания · возвращена исполнителю";
+      return t("CI: упал или ревью: замечания · возвращена исполнителю");
     case "ready":
-      return "CI: зелёный · ревью: одобрено";
+      return t("CI: зелёный · ревью: одобрено");
     case "merged":
-      return "CI: зелёный · ревью: одобрено · влит";
+      return t("CI: зелёный · ревью: одобрено · влит");
   }
 }
 
@@ -71,7 +78,7 @@ export function PrLine({ task }: { task: Task }) {
 export function PrBadge({ task, className }: { task: Task; className?: string }) {
   const state = prState(task);
   if (!state || !task.pr_number) return null;
-  const label = `PR #${task.pr_number}: ${STATE_LABEL[state]}`;
+  const label = `PR #${task.pr_number}: ${stateLabel(state)}`;
   const body = (
     <Badge variant="outline" data-pr={state} className={cn("px-1.5 font-normal tabular-nums", STATE_COLOR[state], className)}>
       PR #{task.pr_number}
