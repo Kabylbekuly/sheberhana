@@ -113,7 +113,7 @@ export default {
   "и ещё {n}": "and {n} more",
   "Опубликовано {n}": "Published {n}",
   "Остались черновиками: {n}": "Left as drafts: {n}",
-  "Открыть доску": "Open board",
+  "Открыть доску": "Open the board",
   "Опубликовано задач: {n}": "Tasks published: {n}",
   "План отклонён": "Plan rejected",
   "Предложенные задачи": "Proposed tasks",
