@@ -3,6 +3,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { RoomMemberView, RoomMessageView, RoomOverview, RoomTopic, TopicDetail } from "@sheberhana/shared";
 import { connectEvents } from "../../events.ts";
+import { setLanguageForTests } from "../../i18n/index.ts";
 import { FakeSocket, json, mockApi, sent } from "../../test/helpers.tsx";
 import { renderLegacyAt as renderAt } from "../../test/legacy-pages.tsx";
 import { agent, project } from "../../test/fixtures.ts";
@@ -91,11 +92,12 @@ beforeEach(() => {
   FakeSocket.reset();
   localStorage.clear();
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   closeEvents?.();
   closeEvents = null;
   vi.unstubAllGlobals();
+  await setLanguageForTests("ru");
 });
 
 function api(extra: Record<string, unknown> = {}, topics: RoomTopic[] = [], general: RoomMessageView[] = []) {
@@ -377,6 +379,7 @@ test("«Сделать темой» у сообщения общего чата 
   await screen.findByText("У меня не грузится отчёт");
   await user.click(screen.getByRole("button", { name: "Сделать темой" }));
   const dialog = await screen.findByRole("dialog", { name: "Сделать темой" });
+  expect(within(dialog).getByLabelText("Вид")).toBeTruthy();
   expect((within(dialog).getByLabelText("Заголовок", { exact: false }) as HTMLInputElement).value).toBe("У меня не грузится отчёт");
   await user.type(within(dialog).getByLabelText("Что хотим получить"), "чтобы грузился");
   await user.click(within(dialog).getByRole("button", { name: "Открыть тему" }));
@@ -429,4 +432,15 @@ test("нет такой темы — пустое состояние со ссы
   renderAt("/p/1/room/99");
   expect(await screen.findByText("Темы №99 нет")).toBeTruthy();
   expect(screen.getByRole("link", { name: "В общий чат" }).getAttribute("href")).toBe("/p/1/chat");
+});
+
+test("в английском окне «Новая тема» подпись поля «Вид» переводится как Type, а не View", async () => {
+  await setLanguageForTests("en");
+  api();
+  const user = userEvent.setup();
+  renderAt("/p/1/chat");
+  await user.click(await screen.findByRole("button", { name: "New topic" }));
+  const dialog = await screen.findByRole("dialog", { name: "New topic" });
+  expect(within(dialog).getByLabelText("Type")).toBeTruthy();
+  expect(within(dialog).queryByLabelText("View")).toBeNull();
 });

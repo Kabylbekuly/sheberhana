@@ -68,9 +68,9 @@ export default {
 
   // human/
   "человек №{id}": "person #{id}",
-  "не назначена": "unassigned",
+  "не назначена": "not assigned",
   "Задача для человека: исполнители-агенты её не берут": "Human task: AI runners won't pick it up",
-  человек: "human",
+  человек: "person",
   "Кто делает": "Handled by",
   "Закрыл(а)": "Closed by",
   "Назначить человеку": "Assign to person",
