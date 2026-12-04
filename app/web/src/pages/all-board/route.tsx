@@ -1,5 +1,6 @@
 import { KanbanIcon, SquareKanbanIcon } from "lucide-react";
 import { navBadge, under, type PageRoute } from "../../layout/page-route.ts";
+import { t } from "@/i18n";
 import { AllProjectsBoardPage } from "./AllProjectsBoardPage.tsx";
 
 /** Доска всех проектов — та же «Доска» в режиме «все проекты». */
@@ -12,7 +13,7 @@ export const route: PageRoute = {
     {
       // «Доска» с выбранным проектом — доска проекта, без проекта — доска всех проектов
       group: "main",
-      label: "Доска",
+      label: t("Доска"),
       icon: SquareKanbanIcon,
       order: 30,
       to: (pid) => (pid === null ? ALL_BOARD_URL : `/p/${pid}`),
@@ -23,7 +24,7 @@ export const route: PageRoute = {
     {
       // в меню — из переключателя на доске; в палитре — только когда «Доска» ведёт в проект
       group: "palette",
-      label: "Общая доска",
+      label: t("Общая доска"),
       icon: KanbanIcon,
       order: 20,
       to: (pid) => (pid === null ? null : ALL_BOARD_URL),

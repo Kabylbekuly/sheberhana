@@ -4,6 +4,7 @@ import { CheckIcon, MoreHorizontalIcon } from "lucide-react";
 import type { Task, TaskStatus, TaskWaiting } from "@sheberhana/shared";
 import { isHumanTask } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -64,7 +65,7 @@ export function moveTargets(from: TaskStatus): TaskStatus[] {
   return BOARD_COLUMNS.filter((to) => moveKind(from, to) !== null);
 }
 
-const MOVE_LABEL: Record<MoveKind, string> = { ready: "В новые", hold: "На паузу", resume: "Снять с паузы", start: "В работу" };
+const MOVE_LABEL: Record<MoveKind, string> = { ready: t("В новые"), hold: t("На паузу"), resume: t("Снять с паузы"), start: t("В работу") };
 
 export type ActionKind = "merge";
 export type Action = { kind: ActionKind; task: Task } | null;
@@ -111,9 +112,9 @@ function TaskMenu({
   async function copyId() {
     try {
       await navigator.clipboard.writeText(task.id);
-      notifyOk("ID скопирован", task.id);
+      notifyOk(t("ID скопирован"), task.id);
     } catch (e) {
-      notifyError(e, "Не удалось скопировать ID");
+      notifyError(e, t("Не удалось скопировать ID"));
     }
   }
   const canMerge = task.status === "done" && !task.merged;
@@ -121,7 +122,7 @@ function TaskMenu({
     <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <IconButton
-          label={`Действия с задачей ${task.id}`}
+          label={t("Действия с задачей {id}", { id: task.id })}
           icon={<MoreHorizontalIcon aria-hidden="true" />}
           size="icon-sm"
           className="relative z-10 -my-1 -mr-1 size-6 shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
@@ -129,20 +130,20 @@ function TaskMenu({
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-        <DropdownMenuItem onSelect={() => openPanel(taskUrl(pid, task.id))}>Открыть</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => navigate(`${taskUrl(pid, task.id)}/edit`)}>Править</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void copyId()}>Скопировать ID</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openPanel(taskUrl(pid, task.id))}>{t("Открыть")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => navigate(`${taskUrl(pid, task.id)}/edit`)}>{t("Править")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void copyId()}>{t("Скопировать ID")}</DropdownMenuItem>
         {task.status === "new" ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => handlers.onStart(task)}>Запустить сейчас</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => handlers.onStart(task)}>{t("Запустить сейчас")}</DropdownMenuItem>
           </>
         ) : null}
         {targets.length > 0 ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuGroup aria-label="Переместить в…">
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Переместить в…</DropdownMenuLabel>
+            <DropdownMenuGroup aria-label={t("Переместить в…")}>
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t("Переместить в…")}</DropdownMenuLabel>
               {targets.map((to) => (
                 <DropdownMenuItem key={to} onSelect={() => handlers.onMove(task, to)}>
                   {MOVE_LABEL[moveKind(task.status, to)!]}
@@ -154,7 +155,7 @@ function TaskMenu({
         {canMerge ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => handlers.onAction({ kind: "merge", task })}>Влить</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => handlers.onAction({ kind: "merge", task })}>{t("Влить")}</DropdownMenuItem>
           </>
         ) : null}
       </DropdownMenuContent>
@@ -166,13 +167,13 @@ function TaskMenu({
 
 /** Сколько задача в работе — по времени последнего изменения (взятие в работу его обновляет). */
 function inWorkFor(updated: string, now = new Date()): string | null {
-  const t = parseTime(updated).getTime();
-  if (Number.isNaN(t)) return null;
-  const min = Math.max(0, Math.floor((now.getTime() - t) / 60000));
-  if (min < 60) return `${min} мин`;
+  const at = parseTime(updated).getTime();
+  if (Number.isNaN(at)) return null;
+  const min = Math.max(0, Math.floor((now.getTime() - at) / 60000));
+  if (min < 60) return t("{n} мин", { n: min });
   const h = Math.floor(min / 60);
-  if (h < 24) return `${h} ч`;
-  return `${Math.floor(h / 24)} дн`;
+  if (h < 24) return t("{n} ч", { n: h });
+  return t("{n} дн", { n: Math.floor(h / 24) });
 }
 
 export interface CardProps {
@@ -237,14 +238,14 @@ export function BoardTaskCard({ pid, task, live, project, finished, waits, handl
       {kids ? (
         <span
           data-children
-          title={`Подзадач сделано: ${kids.done} из ${kids.total}`}
+          title={t("Подзадач сделано: {done} из {total}", { done: kids.done, total: kids.total })}
           className="shrink-0 rounded-sm bg-muted-foreground/15 px-1 font-sans tabular-nums"
         >
           {kids.done}/{kids.total}
         </span>
       ) : null}
       {task.parent_id ? (
-        <span data-parent title={`Часть задачи ${task.parent_id}`} className="min-w-0 break-all opacity-70">
+        <span data-parent title={t("Часть задачи {id}", { id: task.parent_id })} className="min-w-0 break-all opacity-70">
           ↑ {task.parent_id}
         </span>
       ) : null}
@@ -264,11 +265,11 @@ export function BoardTaskCard({ pid, task, live, project, finished, waits, handl
           <span className="min-w-0 flex-1">{idEl}</span>
           <PrBadge task={task} />
           {task.merged ? (
-            <span role="img" aria-label="влита" title="влита" className="inline-flex shrink-0 text-success">
+            <span role="img" aria-label={t("влита")} title={t("влита")} className="inline-flex shrink-0 text-success">
               <CheckIcon aria-hidden="true" className="size-3.5" />
             </span>
           ) : (
-            <Tag tone="warn">не влита</Tag>
+            <Tag tone="warn">{t("не влита")}</Tag>
           )}
         </div>
         <div className="flex min-w-0 flex-wrap gap-1">
@@ -300,10 +301,10 @@ export function BoardTaskCard({ pid, task, live, project, finished, waits, handl
       <span
         key="est"
         data-part="estimate"
-        title={`Оценка lead: ${task.estimate_min} мин работы исполнителя`}
+        title={t("Оценка lead: {n} мин работы исполнителя", { n: task.estimate_min })}
         className="self-center text-[11px] text-muted-foreground tabular-nums"
       >
-        ~{task.estimate_min} мин
+        {t("~{n} мин", { n: task.estimate_min })}
       </span>,
     );
   }
@@ -313,18 +314,18 @@ export function BoardTaskCard({ pid, task, live, project, finished, waits, handl
   if (status === "review") {
     state.push(
       task.reviewer ? (
-        <PersonBadge key="rev" name={`проверяет: ${task.reviewer}`} live={live.has(task.reviewer)} />
+        <PersonBadge key="rev" name={t("проверяет: {name}", { name: task.reviewer })} live={live.has(task.reviewer)} />
       ) : (
-        <Tag key="rev" tone="warn">ждёт проверки</Tag>
+        <Tag key="rev" tone="warn">{t("ждёт проверки")}</Tag>
       ),
     );
   }
   // незаполненная карточка: видно, почему её никто не берёт; в работе и дальше уже не важно
   const incomplete = !isHumanTask(task) && (status === "draft" || status === "new" || status === "hold") ? incompleteInfo(task.scope, task.incomplete) : null;
   if (incomplete) state.push(<IncompleteBadge key="incomplete" info={incomplete} />);
-  if (task.returns > 0) state.push(<Tag key="ret" tone="warn">возвратов: {task.returns}</Tag>);
+  if (task.returns > 0) state.push(<Tag key="ret" tone="warn">{t("возвратов: {n}", { n: task.returns })}</Tag>);
 
-  const spend = [task.tokens > 0 ? `${tokens(task.tokens)} ток.` : null, task.cost > 0 ? money(task.cost) : null].filter(Boolean);
+  const spend = [task.tokens > 0 ? t("{n} ток.", { n: tokens(task.tokens) }) : null, task.cost > 0 ? money(task.cost) : null].filter(Boolean);
   const spendTitle = [task.model, task.engine].filter(Boolean).join(" · ");
   // новая задача: причина ожидания словами сервиса вместо счётчика зависимостей
   const why = status === "new" ? waits?.get(waitKey(task.project_id, task.id)) : undefined;
@@ -346,7 +347,7 @@ export function BoardTaskCard({ pid, task, live, project, finished, waits, handl
       <div className="flex min-w-0 items-baseline gap-2">
         <span className="min-w-0 flex-1">{idEl}</span>
         <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-          {starting ? "запускается…" : workFor ? `в работе ${workFor}` : ago(task.updated)}
+          {starting ? t("запускается…") : workFor ? t("в работе {n}", { n: workFor }) : ago(task.updated)}
         </span>
       </div>
       <div className="flex min-w-0 flex-wrap gap-1">{chips}</div>
@@ -363,7 +364,7 @@ export function BoardTaskCard({ pid, task, live, project, finished, waits, handl
       {why ? <WaitWhy pid={pid} why={why} /> : null}
       {waiting.length > 0 ? (
         <p title={waiting.join(", ")} className="m-0 text-xs break-words text-muted-foreground">
-          ждёт: {waiting.length}
+          {t("ждёт: {n}", { n: waiting.length })}
         </p>
       ) : null}
       {spend.length > 0 ? (
@@ -451,7 +452,7 @@ export function BoardColumn({ status, tasks, projectName, bySprint, drop = null,
       <span data-col-name className="min-w-0 truncate">{STATUS_LABEL[status]}</span>
       <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{sorted.length}</span>
       {sum ? (
-        <span className="ml-auto shrink-0 font-normal text-muted-foreground tabular-nums" title="расход">
+        <span className="ml-auto shrink-0 font-normal text-muted-foreground tabular-nums" title={t("расход")}>
           {sum}
         </span>
       ) : null}
@@ -477,14 +478,14 @@ export function BoardColumn({ status, tasks, projectName, bySprint, drop = null,
       </h3>
       {note}
       {empty ? (
-        <p className="m-0 px-3 py-2 text-xs text-muted-foreground">пусто</p>
+        <p className="m-0 px-3 py-2 text-xs text-muted-foreground">{t("пусто")}</p>
       ) : (
         <ul aria-labelledby={headId} className="m-0 flex list-none flex-col gap-2 p-2 pt-0">
           {groups.map(([sp, list]) => (
             <Fragment key={sp ?? "all"}>
               {sp !== null ? (
                 <li role="presentation" data-sprint={sp} className="px-1 pt-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  Спринт {sp}
+                  {t("Спринт {n}", { n: sp })}
                 </li>
               ) : null}
               {list.map((t) => {
@@ -511,7 +512,7 @@ export function BoardColumn({ status, tasks, projectName, bySprint, drop = null,
       {rest > 0 ? (
         <div className="p-1.5 pt-0">
           <Button variant="ghost" size="sm" className="w-full" onClick={() => setLimit((n) => n + DONE_MORE)}>
-            Показать ещё {Math.min(DONE_MORE, rest)}
+            {t("Показать ещё {n}", { n: Math.min(DONE_MORE, rest) })}
           </Button>
         </div>
       ) : null}

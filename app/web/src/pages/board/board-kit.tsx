@@ -18,6 +18,7 @@ import {
 import { SlidersHorizontalIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { COMPLEXITY_OPTIONS, ConfirmDialog, PromptDialog, notifyError, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { holdTask, merge, qk, readyTasks, resumeTask, startTask } from "../../api.ts";
 import { STATUS_LABEL } from "../../format.ts";
 import type { Epic } from "./epic.tsx";
@@ -173,37 +174,37 @@ export function BoardToolbar({
   const sprints = uniq(tasks.map((t) => t.sprint)).sort((a, b) => b - a);
   const opt = (xs: (string | number)[]) => xs.map((x) => ({ value: String(x), label: String(x) }));
   return (
-    <div role="search" aria-label="Фильтр задач" className="flex shrink-0 items-center gap-2 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-1 max-sm:[scrollbar-width:none] sm:flex-wrap [&>*]:shrink-0">
+    <div role="search" aria-label={t("Фильтр задач")} className="flex shrink-0 items-center gap-2 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-1 max-sm:[scrollbar-width:none] sm:flex-wrap [&>*]:shrink-0">
       <Input
         ref={searchRef}
         type="search"
-        aria-label="Найти задачу"
-        placeholder="Найти по ID или названию…  /"
+        aria-label={t("Найти задачу")}
+        placeholder={t("Найти по ID или названию…  /")}
         value={values.q}
         onChange={(e) => set("q", e.target.value)}
         className="h-7 w-44 text-xs"
       />
-      {projects ? <Select label="Проект" value={values.project} onChange={(v) => set("project", v)} options={projects} /> : null}
-      <Select label="Область" value={values.area} onChange={(v) => set("area", v)} options={opt(areas)} />
-      <Select label="Исполнитель" value={values.owner} onChange={(v) => set("owner", v)} options={opt(owners)} />
+      {projects ? <Select label={t("Проект")} value={values.project} onChange={(v) => set("project", v)} options={projects} /> : null}
+      <Select label={t("Область")} value={values.area} onChange={(v) => set("area", v)} options={opt(areas)} />
+      <Select label={t("Исполнитель")} value={values.owner} onChange={(v) => set("owner", v)} options={opt(owners)} />
       <Select
-        label="Сложность"
+        label={t("Сложность")}
         value={values.complexity}
         onChange={(v) => set("complexity", v)}
         options={COMPLEXITY_OPTIONS.map((o) => ({ value: o.value, label: String(o.label) }))}
       />
       <Select
-        label="Спринт"
+        label={t("Спринт")}
         value={values.sprint}
         onChange={(v) => set("sprint", v)}
-        options={sprints.map((s) => ({ value: String(s), label: `Спринт ${s}` }))}
+        options={sprints.map((s) => ({ value: String(s), label: t("Спринт {n}", { n: s }) }))}
       />
       <span aria-live="polite" className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-        {active ? `найдено: ${shownCount}` : `задач: ${shownCount}`}
+        {active ? t("найдено: {n}", { n: shownCount }) : t("задач: {n}", { n: shownCount })}
       </span>
       {active ? (
         <Button variant="ghost" size="sm" className="h-7" onClick={reset}>
-          Сбросить
+          {t("Сбросить")}
         </Button>
       ) : null}
       {flatToggle ? (
@@ -211,11 +212,11 @@ export function BoardToolbar({
           variant={prefs.flat ? "secondary" : "outline"}
           size="sm"
           aria-pressed={prefs.flat}
-          title="Все задачи отдельными карточками, без группировки подзадач"
+          title={t("Все задачи отдельными карточками, без группировки подзадач")}
           onClick={() => setPrefs({ flat: !prefs.flat })}
           className="ml-auto h-7 text-xs"
         >
-          Плоско
+          {t("Плоско")}
         </Button>
       ) : null}
       <ViewMenu prefs={prefs} setPrefs={setPrefs} draftCount={draftCount} pushed={flatToggle} />
@@ -243,24 +244,24 @@ function ViewMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className={cn("h-7 gap-1.5 text-xs", !pushed && "ml-auto")} aria-label="Вид">
+        <Button variant="outline" size="sm" className={cn("h-7 gap-1.5 text-xs", !pushed && "ml-auto")} aria-label={t("Вид")}>
           <SlidersHorizontalIcon aria-hidden="true" className="size-3.5" />
-          Вид
+          {t("Вид")}
           {changed ? <span aria-hidden="true" data-view-changed className="size-1.5 rounded-full bg-primary" /> : null}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Показывать на доске</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{t("Показывать на доске")}</DropdownMenuLabel>
         <DropdownMenuCheckboxItem checked={prefs.drafts} onSelect={keep} onCheckedChange={(v) => setPrefs({ drafts: v })}>
-          Черновики
+          {t("Черновики")}
           <DropdownMenuShortcut className="tabular-nums">{draftCount}</DropdownMenuShortcut>
         </DropdownMenuCheckboxItem>
         <DropdownMenuCheckboxItem checked={prefs.archive} onSelect={keep} onCheckedChange={(v) => setPrefs({ archive: v })}>
-          Архив
+          {t("Архив")}
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem checked={prefs.bySprint} onSelect={keep} onCheckedChange={(v) => setPrefs({ bySprint: v })}>
-          Группировать по спринту
+          {t("Группировать по спринту")}
         </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -296,8 +297,8 @@ export function useBoardActions(listKey: QueryKey, tasks?: Task[]) {
       if (kind === "ready") await readyTasks(pid, [task.id]);
       else if (kind === "resume") await resumeTask(pid, task.id);
       else if (kind === "hold") await holdTask(pid, task.id, reason ?? "");
-      else throw new Error("такой переход недоступен");
-      return kind === "ready" ? "Задача в новых" : kind === "resume" ? "Пауза снята" : "Задача на паузе";
+      else throw new Error(t("такой переход недоступен"));
+      return kind === "ready" ? t("Задача в новых") : kind === "resume" ? t("Пауза снята") : t("Задача на паузе");
     },
     onMutate: async ({ task, to }) => {
       await client.cancelQueries({ queryKey: listKey });
@@ -313,7 +314,7 @@ export function useBoardActions(listKey: QueryKey, tasks?: Task[]) {
     onError: (e, { task, reason }, ctx) => {
       if (ctx?.before) client.setQueryData(listKey, ctx.before);
       // ошибку паузы показывает окно; остальное — уведомлением
-      if (reason === undefined) notifyError(e, `Не удалось перенести ${task.id}`);
+      if (reason === undefined) notifyError(e, t("Не удалось перенести {id}", { id: task.id }));
     },
     onSuccess: async (text, { task }) => {
       setHoldFor(null);
@@ -326,11 +327,11 @@ export function useBoardActions(listKey: QueryKey, tasks?: Task[]) {
     mutationFn: async (task: Task) => {
       const results = await merge(task.project_id, task.id);
       const r = results.find((x) => x.id === task.id) ?? results[0];
-      if (!r || r.result !== "merged") throw new Error(r?.message || "задача не влита");
+      if (!r || r.result !== "merged") throw new Error(r?.message || t("задача не влита"));
     },
     onSuccess: async (_, task) => {
       setAction(null);
-      notifyOk("Задача влита", task.id);
+      notifyOk(t("Задача влита"), task.id);
       await refresh(task);
     },
   });
@@ -375,7 +376,7 @@ export function useBoardActions(listKey: QueryKey, tasks?: Task[]) {
     },
     onSettled: (_, __, task) => { pending.current.delete(startKey(task)); },
     onSuccess: async (r, task) => {
-      notifyOk("Исполнитель запущен", `${r.runner} возьмёт ${task.id}`);
+      notifyOk(t("Исполнитель запущен"), t("{runner} возьмёт {id}", { runner: r.runner, id: task.id }));
       await Promise.all([refresh(task), client.invalidateQueries({ queryKey: qk.runners(task.project_id) })]);
     },
   });
@@ -410,11 +411,11 @@ export function useBoardActions(listKey: QueryKey, tasks?: Task[]) {
     <>
       <PromptDialog
         open={holdFor !== null}
-        title={holdFor ? `На паузу: ${holdFor.id}` : "На паузу"}
-        label="Причина"
+        title={holdFor ? t("На паузу: {id}", { id: holdFor.id }) : t("На паузу")}
+        label={t("Причина")}
         required
         multiline
-        confirmLabel="На паузу"
+        confirmLabel={t("На паузу")}
         busy={move.isPending}
         error={holdFor ? move.error : null}
         onConfirm={(reason) => holdFor && move.mutate({ task: holdFor, to: "hold", reason })}
@@ -422,9 +423,9 @@ export function useBoardActions(listKey: QueryKey, tasks?: Task[]) {
       />
       <ConfirmDialog
         open={action?.kind === "merge"}
-        title="Влить задачу?"
-        text={action ? `Ветка задачи ${action.task.id} будет влита в основную.` : ""}
-        confirmLabel="Влить"
+        title={t("Влить задачу?")}
+        text={action ? t("Ветка задачи {id} будет влита в основную.", { id: action.task.id }) : ""}
+        confirmLabel={t("Влить")}
         busy={mergeM.isPending}
         error={mergeM.error}
         onConfirm={() => action && mergeM.mutate(action.task)}
@@ -491,7 +492,7 @@ export function BoardRow({
   const dropFor = (s: TaskStatus): DropState => (!drag || s === drag.status ? null : targets.includes(s) ? "ok" : "no");
   return (
     <>
-      <div role="tablist" aria-label="Колонки доски" data-board-switcher className="flex shrink-0 gap-1 overflow-x-auto sm:hidden">
+      <div role="tablist" aria-label={t("Колонки доски")} data-board-switcher className="flex shrink-0 gap-1 overflow-x-auto sm:hidden">
         {columns.map((s) => (
           <button
             key={s}

@@ -6,11 +6,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { InlineError, Page, PageHeader, TextAreaField, isMac, useHotkey } from "@/components/app";
+import { t } from "@/i18n";
 import { createQuickTask, listAgents, listModels, listRoles, qk } from "../../api.ts";
 import { agentChip } from "../roles/RolesPage.tsx";
 import { plansUrl } from "../plans/labels.tsx";
 
-const EXAMPLE = "Например: на странице входа добавить кнопку «Забыли пароль?» и письмо со ссылкой для сброса.";
+const EXAMPLE = () => t("Например: на странице входа добавить кнопку «Забыли пароль?» и письмо со ссылкой для сброса.");
 const MAX = 5000;
 
 /** «Техлид · Fable» — роль и модель агента-техлида; null, если такого агента нет. */
@@ -64,17 +65,17 @@ export function QuickTaskPage() {
         }}
       >
         <TextAreaField
-          label="Что нужно сделать?"
+          label={t("Что нужно сделать?")}
           rows={8}
           autoFocus
           value={text}
           maxLength={MAX}
-          placeholder={EXAMPLE}
+          placeholder={EXAMPLE()}
           onChange={(e) => setText(e.target.value)}
           disabled={send.isPending}
         />
         <fieldset disabled={send.isPending} className="flex flex-wrap gap-3" aria-describedby="parallel-hint">
-          <legend className="mb-2 text-sm font-medium">Исполнителей</legend>
+          <legend className="mb-2 text-sm font-medium">{t("Исполнителей")}</legend>
           {[1, 2, 3, 4, 5].map((n) => (
             <label key={n} className="flex items-center gap-1.5">
               <input type="radio" name="parallel" value={n} checked={parallel === n} onChange={() => setParallel(n)} />
@@ -82,18 +83,19 @@ export function QuickTaskPage() {
             </label>
           ))}
         </fieldset>
-        <p id="parallel-hint" className="m-0 text-xs text-muted-foreground">Больше — быстрее, но дороже на проверки и склейку.</p>
-        <InlineError error={send.error} title="Не удалось отправить" />
+        <p id="parallel-hint" className="m-0 text-xs text-muted-foreground">{t("Больше — быстрее, но дороже на проверки и склейку.")}</p>
+        <InlineError error={send.error} title={t("Не удалось отправить")} />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={!valid || send.isPending} aria-busy={send.isPending || undefined}>
-            Отправить техлиду
+            {t("Отправить техлиду")}
           </Button>
           <Link to={`${board}/tasks/new`} className="text-sm underline-offset-4 hover:underline">
-            Подробная форма
+            {t("Подробная форма")}
           </Link>
         </div>
         <p className="m-0 text-xs text-muted-foreground">
-          {techlead ? `Перепишет: ${techlead}. ` : ""}Вы увидите, во что превратилась задача, и одобрите её или отклоните.
+          {techlead ? `${t("Перепишет: {who}.", { who: techlead })} ` : ""}
+          {t("Вы увидите, во что превратилась задача, и одобрите её или отклоните.")}
         </p>
       </form>
     </Page>

@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import type { TaskWaiting } from "@sheberhana/shared";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
+import { t } from "@/i18n";
 import { getWaiting, listAllTasks, listProjects, qk } from "../../api.ts";
 import { LOAD_POLL_MS } from "../board/WorkLoad.tsx";
 import { waitMap } from "../board/WaitWhy.tsx";
@@ -23,7 +24,7 @@ export function AllProjectsBoardPage() {
   const { handlers, dialogs } = useBoardActions(qk.allTasks(), tasksQ.data);
   const projectsQ = useQuery({ queryKey: qk.projects(), queryFn: () => listProjects() });
   // причины ожидания — только у проектов, где есть новые задачи
-  const withNew = [...new Set((tasksQ.data ?? []).filter((t) => t.status === "new").map((t) => t.project_id))].sort((a, b) => a - b);
+  const withNew = [...new Set((tasksQ.data ?? []).filter((task) => task.status === "new").map((task) => task.project_id))].sort((a, b) => a - b);
   const waits = useQueries({
     queries: withNew.map((pid) => ({ queryKey: qk.waiting(pid), queryFn: () => getWaiting(pid), refetchInterval: LOAD_POLL_MS })),
     combine: (rs) => {
@@ -41,7 +42,7 @@ export function AllProjectsBoardPage() {
   if (tasksQ.isError) {
     return (
       <Page header={header}>
-        <ErrorState title="Не удалось открыть общую доску" error={tasksQ.error} onRetry={() => void tasksQ.refetch()} />
+        <ErrorState title={t("Не удалось открыть общую доску")} error={tasksQ.error} onRetry={() => void tasksQ.refetch()} />
       </Page>
     );
   }
@@ -49,7 +50,7 @@ export function AllProjectsBoardPage() {
   if (!tasksQ.data) {
     return (
       <Page fill header={header}>
-        <LoadingState text="загружаю доску…" rows={0} />
+        <LoadingState text={t("загружаю доску…")} rows={0} />
         <BoardSkeleton />
       </Page>
     );
@@ -60,7 +61,7 @@ export function AllProjectsBoardPage() {
   // В фильтре выбран один проект — кнопка переключает его; иначе — меню по всем проектам.
   const picked = filters.values.project ? projects.find((p) => String(p.id) === filters.values.project) : undefined;
   const autoplay = picked ? (
-    <AutoplayButton project={picked} tasks={tasks.filter((t) => t.project_id === picked.id)} />
+    <AutoplayButton project={picked} tasks={tasks.filter((task) => task.project_id === picked.id)} />
   ) : (
     <AutoplayMenu projects={projects} tasks={tasks} loading={projectsQ.isPending} error={projectsQ.isError} />
   );
@@ -68,7 +69,7 @@ export function AllProjectsBoardPage() {
   if (tasks.length === 0) {
     return (
       <Page fill header={header}>
-        <EmptyState title="Задач пока нет" description="Задачи проектов появятся здесь, когда их создадут на досках проектов." />
+        <EmptyState title={t("Задач пока нет")} description={t("Задачи проектов появятся здесь, когда их создадут на досках проектов.")} />
         <BoardRow columns={boardColumns(prefs)} tasks={tasks} allTasks={tasks} live={noLive} handlers={handlers} bySprint={prefs.bySprint} />
         {autoplay}
       </Page>
@@ -76,8 +77,8 @@ export function AllProjectsBoardPage() {
   }
 
   const names = new Map((projectsQ.data ?? []).map((p) => [p.id, p.name]));
-  const nameOf = (pid: number) => names.get(pid) ?? `Проект ${pid}`;
-  const projectIds = [...new Set(tasks.map((t) => t.project_id))].sort((a, b) => a - b);
+  const nameOf = (pid: number) => names.get(pid) ?? t("Проект {pid}", { pid });
+  const projectIds = [...new Set(tasks.map((task) => task.project_id))].sort((a, b) => a - b);
   const columns = boardColumns(prefs);
   const shown = applyFilters(tasks, filters.values);
 
@@ -85,8 +86,8 @@ export function AllProjectsBoardPage() {
     <Page fill header={header} className="gap-3">
       <BoardToolbar
         tasks={tasks}
-        shownCount={shown.filter((t) => columns.includes(t.status)).length}
-        draftCount={shown.filter((t) => t.status === "draft").length}
+        shownCount={shown.filter((task) => columns.includes(task.status)).length}
+        draftCount={shown.filter((task) => task.status === "draft").length}
         filters={filters}
         prefs={prefs}
         setPrefs={setPrefs}
