@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Launch, LaunchTaskRef } from "@sheberhana/shared";
 import { InLaunchBadge, LaunchControls, LaunchError, LaunchProgressSection, PickBox, launchTaskKeys, pickKey, useLaunch } from "./launch.tsx";
+import { locale, t } from "@/i18n";
 
 const LIST_LIMIT = 30;
 
@@ -40,12 +41,12 @@ function shift(date: string, days: number): string {
 
 /** «среда, 25 ноября». */
 function longDate(date: string): string {
-  return utc(date).toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  return utc(date).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 }
 
 /** «25 ноября». */
 function shortDate(date: string): string {
-  return utc(date).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
+  return utc(date).toLocaleDateString(locale(), { day: "numeric", month: "long", timeZone: "UTC" });
 }
 
 function hhmm(time: string): string {
@@ -85,16 +86,16 @@ function TodayScope({ date, filter, pid, name }: { date?: string; filter: number
   return (
     <div
       role="group"
-      aria-label="Какие проекты"
+      aria-label={t("Какие проекты")}
       data-slot="today-scope"
       className="inline-flex h-7 items-center rounded-lg bg-muted p-[3px] text-muted-foreground"
     >
       <Link to={todayUrl(date)} aria-current={filter === null ? "page" : undefined} className={SCOPE_ITEM}>
-        Все проекты
+        {t("Все проекты")}
       </Link>
       {pid === null ? (
-        <span aria-disabled="true" title="Сначала выберите проект" className={`${SCOPE_ITEM} cursor-not-allowed opacity-50`}>
-          Этот проект
+        <span aria-disabled="true" title={t("Сначала выберите проект")} className={`${SCOPE_ITEM} cursor-not-allowed opacity-50`}>
+          {t("Этот проект")}
         </span>
       ) : (
         <Link
@@ -103,7 +104,7 @@ function TodayScope({ date, filter, pid, name }: { date?: string; filter: number
           title={name}
           className={SCOPE_ITEM}
         >
-          Этот проект
+          {t("Этот проект")}
         </Link>
       )}
     </div>
@@ -206,18 +207,18 @@ function GroupedBlock({
               <ProjectLink project={p} />
             </div>
             <ul className="m-0 list-none p-0">
-              {tasks.map((t, i) => {
-                const key = pickKey(p.project_id, t.id);
+              {tasks.map((task, i) => {
+                const key = pickKey(p.project_id, task.id);
                 return (
                   <TaskLine
-                    key={t.id}
+                    key={task.id}
                     pid={p.project_id}
-                    task={t}
-                    note={kind === "blocked" ? t.reason : undefined}
+                    task={task}
+                    note={kind === "blocked" ? task.reason : undefined}
                     lead={
                       picking ? (
                         <PickBox
-                          label={`Отметить ${t.id} (${p.project_name})`}
+                          label={t("Отметить {id} ({project})", { id: task.id, project: p.project_name })}
                           checked={picking.picked.has(key)}
                           disabled={picking.running}
                           onChange={(on) => {
@@ -232,7 +233,7 @@ function GroupedBlock({
                     extra={
                       kind === "ready" ? (
                         <>
-                          <span className="text-xs text-muted-foreground">{i + 1}-я в очереди</span>
+                          <span className="text-xs text-muted-foreground">{t("{n}-я в очереди", { n: i + 1 })}</span>
                           {picking?.inLaunch.has(key) ? <InLaunchBadge /> : null}
                         </>
                       ) : undefined
@@ -249,36 +250,36 @@ function GroupedBlock({
 }
 
 function PlanSection({ report, picking }: { report: AllDayReport; picking?: Picking }) {
-  const waiting = report.projects.flatMap((p) => (p.report.plan?.waiting_owner ?? []).map((t) => ({ p, t })));
+  const waiting = report.projects.flatMap((p) => (p.report.plan?.waiting_owner ?? []).map((task) => ({ p, task })));
   return (
-    <section aria-label="План на сегодня" className="flex flex-col gap-4">
-      <Block title="Ждёт меня" count={waiting.length}>
+    <section aria-label={t("План на сегодня")} className="flex flex-col gap-4">
+      <Block title={t("Ждёт меня")} count={waiting.length}>
         {waiting.length ? (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {waiting.map(({ p, t }) => (
-              <li key={`${p.project_id}/${t.id}`} className="flex flex-col gap-1.5 rounded-md border border-border p-3">
+            {waiting.map(({ p, task }) => (
+              <li key={`${p.project_id}/${task.id}`} className="flex flex-col gap-1.5 rounded-md border border-border p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <ProjectLink project={p} />
                   <TaskRef
-                    id={t.id}
-                    title={t.title}
-                    area={t.area}
-                    to={`/p/${p.project_id}/tasks/${t.id}`}
+                    id={task.id}
+                    title={task.title}
+                    area={task.area}
+                    to={`/p/${p.project_id}/tasks/${task.id}`}
                   />
                 </div>
-                <p className="m-0 whitespace-pre-line text-sm">{t.reason}</p>
+                <p className="m-0 whitespace-pre-line text-sm">{task.reason}</p>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="m-0 text-sm text-muted-foreground">Ничего не ждёт вас</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("Ничего не ждёт вас")}</p>
         )}
       </Block>
       <div className="grid gap-4 lg:grid-cols-2">
-        <GroupedBlock title="В работе" projects={report.projects} kind="in_work" />
-        <GroupedBlock title="На проверке" projects={report.projects} kind="in_review" />
+        <GroupedBlock title={t("В работе")} projects={report.projects} kind="in_work" />
+        <GroupedBlock title={t("На проверке")} projects={report.projects} kind="in_review" />
         <GroupedBlock
-          title="Можно брать"
+          title={t("Можно брать")}
           projects={report.projects}
           kind="ready"
           picking={picking}
@@ -288,7 +289,7 @@ function PlanSection({ report, picking }: { report: AllDayReport; picking?: Pick
             ) : undefined
           }
         />
-        <GroupedBlock title="Ждёт другого" projects={report.projects} kind="blocked" />
+        <GroupedBlock title={t("Ждёт другого")}projects={report.projects} kind="blocked" />
       </div>
     </section>
   );
@@ -311,9 +312,9 @@ function UsageTable({ title, rows }: { title: string; rows: DayUsageRow[] }) {
         <TableHeader>
           <TableRow>
             <TableHead>{title}</TableHead>
-            <TableHead>Запусков</TableHead>
-            <TableHead>Токены</TableHead>
-            <TableHead>Расход</TableHead>
+            <TableHead>{t("Запусков")}</TableHead>
+            <TableHead>{t("Токены")}</TableHead>
+            <TableHead>{t("Расход")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -332,26 +333,30 @@ function UsageTable({ title, rows }: { title: string; rows: DayUsageRow[] }) {
 }
 
 function Summary({ report }: { report: AllDayReport }) {
-  const t = report.totals;
-  const u = t.usage;
+  const totals = report.totals;
+  const u = totals.usage;
   return (
-    <section aria-label="Сводка" className="flex flex-col gap-3">
-      <h3 className="m-0 text-base font-semibold">Сводка</h3>
-      <div aria-label="Итого" role="group" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Figure label="Готово"value={t.done} />
-        <Figure label="Влито" value={t.merged} />
-        <Figure label="Возвратов" value={t.bounced} />
-        <Figure label="Расход" value={money(u.cost_usd)} hint={`${tokens(u.tokens)} токенов · запусков: ${u.runs}`} />
+    <section aria-label={t("Сводка")} className="flex flex-col gap-3">
+      <h3 className="m-0 text-base font-semibold">{t("Сводка")}</h3>
+      <div aria-label={t("Итого")} role="group" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Figure label={t("Готово")} value={totals.done} />
+        <Figure label={t("Влито")} value={totals.merged} />
+        <Figure label={t("Возвратов")} value={totals.bounced} />
+        <Figure
+          label={t("Расход")}
+          value={money(u.cost_usd)}
+          hint={t("{tokens} токенов · запусков: {runs}", { tokens: tokens(u.tokens), runs: u.runs })}
+        />
       </div>
       <div className="overflow-x-auto rounded-md border border-border">
-        <Table aria-label="По проектам">
+        <Table aria-label={t("По проектам")}>
           <TableHeader>
             <TableRow>
-              <TableHead>Проект</TableHead>
-              <TableHead>Готово</TableHead>
-              <TableHead>Влито</TableHead>
-              <TableHead>Возвратов</TableHead>
-              <TableHead>Расход</TableHead>
+              <TableHead>{t("Проект")}</TableHead>
+              <TableHead>{t("Готово")}</TableHead>
+              <TableHead>{t("Влито")}</TableHead>
+              <TableHead>{t("Возвратов")}</TableHead>
+              <TableHead>{t("Расход")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -373,8 +378,8 @@ function Summary({ report }: { report: AllDayReport }) {
       </div>
       {u.by_agent.length || u.by_model.length ? (
         <div className="grid gap-4 md:grid-cols-2">
-          {u.by_agent.length ? <UsageTable title="Исполнитель" rows={u.by_agent} /> : null}
-          {u.by_model.length ? <UsageTable title="Модель" rows={u.by_model} /> : null}
+          {u.by_agent.length ? <UsageTable title={t("Исполнитель")} rows={u.by_agent} /> : null}
+          {u.by_model.length ? <UsageTable title={t("Модель")} rows={u.by_model} /> : null}
         </div>
       ) : null}
     </section>
@@ -422,17 +427,17 @@ function isEmptyDay(r: AllDayReport): boolean {
 function DoneSection({ report }: { report: AllDayReport }) {
   if (isEmptyDay(report)) {
     return (
-      <section aria-label="Сделано" className="flex flex-col gap-2">
-        <h3 className="m-0 text-base font-semibold">Сделано</h3>
-        <p className="m-0 text-sm">В этот день ничего не происходило</p>
+      <section aria-label={t("Сделано")} className="flex flex-col gap-2">
+        <h3 className="m-0 text-base font-semibold">{t("Сделано")}</h3>
+        <p className="m-0 text-sm">{t("В этот день ничего не происходило")}</p>
       </section>
     );
   }
   const groups = report.projects.filter((p) => p.report.done.length > 0);
   return (
-    <section aria-label="Сделано" className="flex flex-col gap-3">
-      <h3 className="m-0 text-base font-semibold">Сделано</h3>
-      {groups.length === 0 ? <p className="m-0 text-sm text-muted-foreground">Готовых задач нет</p> : null}
+    <section aria-label={t("Сделано")} className="flex flex-col gap-3">
+      <h3 className="m-0 text-base font-semibold">{t("Сделано")}</h3>
+      {groups.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{t("Готовых задач нет")}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         {groups.map((p) => (
           <div key={p.project_id} className="flex flex-col gap-1">
@@ -443,14 +448,14 @@ function DoneSection({ report }: { report: AllDayReport }) {
               <span className="font-normal text-muted-foreground"> · {p.report.done.length}</span>
             </h4>
             <ul className="m-0 list-none p-0">
-              {p.report.done.map((t) => (
+              {p.report.done.map((task) => (
                 <TaskLine
-                  key={t.id}
+                  key={task.id}
                   pid={p.project_id}
-                  task={t}
+                  task={task}
                   extra={
                     <span className="text-xs text-muted-foreground">
-                      {hhmm(t.time)} · {t.merged ? "влита" : "не влита"}
+                      {hhmm(task.time)} · {task.merged ? t("влита") : t("не влита")}
                     </span>
                   }
                 />
@@ -465,8 +470,8 @@ function DoneSection({ report }: { report: AllDayReport }) {
 
 function DaysList({ days, current, pid }: { days: { date: string; done: number; cost_usd: number }[]; current: string; pid: number | null }) {
   return (
-    <nav aria-label="Последние дни" className="flex flex-col gap-2">
-      <h3 className="m-0 text-sm font-semibold">Последние {LIST_LIMIT} дней</h3>
+    <nav aria-label={t("Последние дни")} className="flex flex-col gap-2">
+      <h3 className="m-0 text-sm font-semibold">{t("Последние {n} дней", { n: LIST_LIMIT })}</h3>
       <ul className="m-0 flex list-none flex-col p-0">
         {days.map((d) => (
           <li key={d.date}>
@@ -477,7 +482,7 @@ function DaysList({ days, current, pid }: { days: { date: string; done: number; 
             >
               <span>{shortDate(d.date)}</span>
               <span className="text-muted-foreground">
-                готово {d.done} · {money(d.cost_usd)}
+                {t("готово {n}", { n: d.done })} · {money(d.cost_usd)}
               </span>
             </Link>
           </li>
@@ -536,12 +541,12 @@ export function TodayPage() {
     return (
       <Page header={<PageHeader />}>
         <EmptyState
-          title="Такой даты нет"
-          description="Адрес вида /today/2026-11-25."
+          title={t("Такой даты нет")}
+          description={t("Адрес вида /today/2026-11-25.")}
           action={
             <Button asChild>
               <Link to="/today" className="text-primary-foreground! no-underline">
-                К сегодняшнему дню
+                {t("К сегодняшнему дню")}
               </Link>
             </Button>
           }
@@ -556,31 +561,34 @@ export function TodayPage() {
       <TodayScope date={params.date} filter={filter} pid={scopePid} name={scopeName} />
       <Button asChild variant="outline" size="sm">
         <Link to={todayUrl(shift(date, -1), filter)} className="text-foreground! no-underline">
-          ← Раньше
+          {t("← Раньше")}
         </Link>
       </Button>
       {date >= today ? (
         <Button variant="outline" size="sm" disabled>
-          Позже →
+          {t("Позже →")}
         </Button>
       ) : (
         <Button asChild variant="outline" size="sm">
           <Link to={todayUrl(later >= today ? undefined : later, filter)} className="text-foreground! no-underline">
-            Позже →
+            {t("Позже →")}
           </Link>
         </Button>
       )}
       <Button asChild variant="outline" size="sm">
         <Link to={todayUrl(undefined, filter)} className="text-foreground! no-underline">
-          Сегодня
+          {t("Сегодня")}
         </Link>
       </Button>
     </div>
   );
 
-  const when = isToday ? "сегодня" : date === shift(today, -1) ? "вчера" : null;
+  const when = isToday ? t("сегодня") : date === shift(today, -1) ? t("вчера") : null;
   // с фильтром — имя проекта в приписке: «среда, 25 ноября · alpha»
-  const only = filter === null ? null : (scopeName ?? report.data?.projects.find((p) => p.project_id === filter)?.project_name ?? `проект ${filter}`);
+  const only =
+    filter === null
+      ? null
+      : (scopeName ?? report.data?.projects.find((p) => p.project_id === filter)?.project_name ?? t("проект {pid}", { pid: filter }));
   const meta = (text: string | null) => [text, only].filter(Boolean).join(" · ") || null;
 
   // `/today` — «Сегодня» с датой в приписке; `/today/<дата>` — дата и есть объект пути: «Сегодня › 26 ноября»
@@ -596,16 +604,16 @@ export function TodayPage() {
       <div className="flex min-w-0 flex-col gap-6" onClickCapture={onTaskClick}>
         {report.isPending ? <LoadingState rows={4} /> : null}
         {report.error ? (
-          <ErrorState error={report.error} title="Не удалось загрузить день" onRetry={() => void report.refetch()} />
+          <ErrorState error={report.error} title={t("Не удалось загрузить день")}onRetry={() => void report.refetch()} />
         ) : null}
         {missing ? (
           <EmptyState
-            title="Этого проекта нет в дне"
-            description="Проект отключён или не найден. Посмотрите день по всем проектам."
+            title={t("Этого проекта нет в дне")}
+            description={t("Проект отключён или не найден. Посмотрите день по всем проектам.")}
             action={
               <Button asChild variant="outline" size="sm">
                 <Link to={todayUrl(params.date)} className="text-foreground! no-underline">
-                  Все проекты
+                  {t("Все проекты")}
                 </Link>
               </Button>
             }
@@ -630,7 +638,7 @@ export function TodayPage() {
         ) : null}
         {days.isPending ? <LoadingState rows={3} /> : null}
         {days.error ? (
-          <ErrorState error={days.error} title="Не удалось загрузить список дней" onRetry={() => void days.refetch()} />
+          <ErrorState error={days.error} title={t("Не удалось загрузить список дней")}onRetry={() => void days.refetch()} />
         ) : null}
         {days.data ? <DaysList days={days.data} current={date} pid={filter} /> : null}
       </div>
