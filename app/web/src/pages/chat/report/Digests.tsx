@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -9,8 +10,8 @@ import { Section } from "./Sections.tsx";
 import { WEEKDAYS, cronOf, scheduleOf, scheduleText, type SimpleSchedule } from "./labels.ts";
 
 const KINDS: { kind: DigestKind; field: keyof DigestSettings; title: string; hint: string }[] = [
-  { kind: "owner", field: "owner_cron", title: "Утренняя сводка", hint: "владельцу: на сайт и в его чат с ботом" },
-  { kind: "group", field: "group_cron", title: "Недельная сводка", hint: "в группу Telegram, без денег" },
+  { kind: "owner", field: "owner_cron", title: t("Утренняя сводка"), hint: t("владельцу: на сайт и в его чат с ботом") },
+  { kind: "group", field: "group_cron", title: t("Недельная сводка"), hint: t("в группу Telegram, без денег") },
 ];
 
 /** Одна сводка: вкл/выкл, дни недели, время, «Сохранить» и «Показать пример». */
@@ -30,12 +31,12 @@ function DigestRow({ pid, data, k }: { pid: number; data: RoomDigest; k: (typeof
       client.setQueryData(roomMetricsKeys.roomDigest(pid), d);
       notifyOk(`${k.title}: ${scheduleText(scheduleOf(d.settings[k.field], d.defaults[k.field]))}`);
     },
-    onError: (e) => notifyError(e, "Расписание не сохранилось"),
+    onError: (e) => notifyError(e, t("Расписание не сохранилось")),
   });
   const show = useMutation({
     mutationFn: () => previewRoomDigest(pid, k.kind),
     onSuccess: (r) => setPreview(r.text),
-    onError: (e) => notifyError(e, "Пример не получился"),
+    onError: (e) => notifyError(e, t("Пример не получился")),
   });
 
   return (
@@ -48,7 +49,7 @@ function DigestRow({ pid, data, k }: { pid: number; data: RoomDigest; k: (typeof
       />
       {s.enabled ? (
         <div className="flex flex-wrap items-end gap-3">
-          <div role="group" aria-label="Дни недели" className="flex flex-wrap gap-1">
+          <div role="group" aria-label={t("Дни недели")} className="flex flex-wrap gap-1">
             {WEEKDAYS.map((w) => (
               <Toggle
                 key={w.day}
@@ -68,17 +69,17 @@ function DigestRow({ pid, data, k }: { pid: number; data: RoomDigest; k: (typeof
             ))}
           </div>
           <div className="w-28">
-            <TextField label="Время" type="time" value={s.time} onChange={(e) => setS((p) => ({ ...p, custom: null, time: e.target.value || p.time }))} />
+            <TextField label={t("Время")} type="time" value={s.time} onChange={(e) => setS((p) => ({ ...p, custom: null, time: e.target.value || p.time }))} />
           </div>
         </div>
       ) : null}
-      {s.enabled && !s.custom && s.days.length === 0 ? <p className="m-0 text-xs text-warning">Не выбран ни один день — сводка не придёт</p> : null}
+      {s.enabled && !s.custom && s.days.length === 0 ? <p className="m-0 text-xs text-warning">{t("Не выбран ни один день — сводка не придёт")}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
-          Сохранить
+          {t("Сохранить")}
         </Button>
         <Button size="sm" variant="outline" disabled={show.isPending} onClick={() => show.mutate()}>
-          Показать пример
+          {t("Показать пример")}
         </Button>
       </div>
       {preview !== null ? (
@@ -94,9 +95,9 @@ function DigestRow({ pid, data, k }: { pid: number; data: RoomDigest; k: (typeof
 export function Digests({ pid }: { pid: number }) {
   const q = useQuery({ queryKey: roomMetricsKeys.roomDigest(pid), queryFn: () => getRoomDigest(pid) });
   return (
-    <Section id="digests" title="Сводки">
+    <Section id="digests" title={t("Сводки")}>
       {q.isError ? (
-        <ErrorState error={q.error} title="Настройки сводок не загрузились" onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} title={t("Настройки сводок не загрузились")} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
         <LoadingState rows={2} />
       ) : (
