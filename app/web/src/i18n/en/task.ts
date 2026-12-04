@@ -77,7 +77,7 @@ export default {
   "Вернуть с замечаниями": "Return with comments",
   "Снять с паузы": "Resume",
   Влить: "Merge",
-  "Вернуть с замечанием": "Return with feedback",
+  "Вернуть с замечанием": "Return with comment",
   Причина: "Reason",
   "Поставить на паузу": "Pause",
   "На паузе": "On hold",
@@ -106,7 +106,7 @@ export default {
   "(вывода нет)": "(no output)",
   "Закрыть окно": "Close dialog",
   "Главное действие": "Main action",
-  "Другие действия": "More actions",
+  "Другие действия": "Other actions",
 
   // start.tsx
   "Не запущена: не указаны файлы, которые можно менять.": "Not started: no files allowed to change are specified.",
@@ -165,7 +165,7 @@ export default {
 
   // TaskReply
   "Ответ записан, задача снова в очереди": "Reply saved, task is back in the queue",
-  Ответить: "Answer",
+  Ответить: "Reply",
   "Ответ на вопрос": "Reply to question",
   "Ответьте хотя бы на один пункт": "Answer at least one item",
   Ответ: "Reply",
