@@ -80,7 +80,7 @@ export default {
 
   // assign/SplitDialog.tsx
   ИИ: "AI",
-  человек: "person",
+  человек: "human",
   "Распределено: задач {n}": "Split into tasks: {n}",
   "Распределить {code}": "Split {code}",
   "Раскладка техлида ({author}), можно править": "Tech lead’s breakdown ({author}), you can edit it",
