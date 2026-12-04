@@ -102,10 +102,10 @@ export function DutySection({ pid, members }: { pid: number; members: readonly R
 
   const name = (id: number): string => {
     const view = members.find((x) => x.id === id);
-    if (view) return view.kind === "agent" ? (view.agent_name ?? t("Агент {id}", { id: view.agent_id })) : view.name;
+    if (view) return view.kind === "agent" ? (view.agent_name ?? t("Агент {id}", { id: String(view.agent_id) })) : view.name;
     const m = duty.data?.members.find((x) => x.id === id);
     if (!m) return t("участник {id}", { id });
-    return m.kind === "agent" ? t("Агент {id}", { id: m.agent_id }) : m.name;
+    return m.kind === "agent" ? t("Агент {id}", { id: String(m.agent_id) }) : m.name;
   };
 
   return (
