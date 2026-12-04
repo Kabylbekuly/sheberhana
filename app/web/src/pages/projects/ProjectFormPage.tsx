@@ -13,6 +13,7 @@ import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { t, tNodes } from "@/i18n";
 import { FolderPicker } from "./FolderPicker.tsx";
 import { WorkflowDraft } from "./WorkflowDraft.tsx";
+import { GitGuardPanel } from "./GitGuardPanel.tsx";
 import { KitImportPanel, KitImportSummary } from "./KitImportPanel.tsx";
 import { ProjectRouting } from "./ProjectRouting.tsx";
 import { ReadinessBlock } from "./Readiness.tsx";
@@ -208,6 +209,16 @@ function EditProject({ pid }: { pid: number }) {
                 </Button>
               </div>
             </form>
+            {section === "repo" ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-ui">Сторож git</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <GitGuardPanel pid={pid} />
+                </CardContent>
+              </Card>
+            ) : null}
             {section === "repo" ? (
               <Card>
                 <CardHeader>
@@ -433,7 +444,7 @@ function NextSteps(props: { project: Project; imported: KitImportResult | null; 
   const steps = [
     { label: t("Заполнить базу знаний"), to: `/p/${p.id}/kb`, why: t("Агенты читают её перед работой: что строим и как принято.") },
     { label: t("Запустить исполнителей"), to: `/p/${p.id}/agents`, why: t("Без исполнителей некому брать задачи проекта.") },
-    { label: t("Составить первый план"), to: `/p/${p.id}/plans`, why: t("Цель превращается в задачи на доске.") },
+    { label: t("Составить первый план"), to: `/p/${p.id}/tasks/quick`, why: t("Напишите обычным текстом, что нужно, — техлид разобьёт на задачи.") },
     { label: t("Открыть доску"), to: `/p/${p.id}`, why: t("Сразу к задачам проекта.") },
   ];
   return (

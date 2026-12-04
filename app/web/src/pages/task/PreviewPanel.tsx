@@ -171,8 +171,8 @@ function Shots({ pid, taskId }: { pid: number; taskId: string }) {
             <li key={pr.key} className="flex flex-col gap-1" aria-label={t("Страница {page}", { page: pr.page })}>
               <code className="font-mono text-xs text-muted-foreground">{pr.page}</code>
               <div className="grid gap-3 sm:grid-cols-2">
-                {([["До", pr.before], ["После", pr.after]] as const).map(([label, f]) => {
-                  const side = label === "До" ? t("До") : t("После");
+                {([["before", pr.before], ["after", pr.after]] as const).map(([label, f]) => {
+                  const side = label === "before" ? t("Было") : t("Стало");
                   return f ? (
                     <button
                       key={label}

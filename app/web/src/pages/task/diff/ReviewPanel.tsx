@@ -5,6 +5,7 @@ import { RETURN_TEXT_MAX, formatReturnMessage } from "@sheberhana/shared";
 import type { ReturnComment } from "@sheberhana/shared";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, IconButton, TextAreaField, notifyError, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { merge, qk } from "../../../api.ts";
 import { diffKey, returnTask } from "./api.ts";
 import { isEmptyDraft, useReturnDrafts } from "./drafts.ts";
@@ -12,7 +13,7 @@ import type { CommentSpot } from "./drafts.ts";
 
 /** Подпись места замечания: `путь:строка`, у удалённой строки — с пометкой. */
 export function spotLabel(c: CommentSpot): string {
-  return `${c.path}:${c.line}${c.side === "old" ? " (удалённая строка)" : ""}`;
+  return c.side === "old" ? t("{path}:{line} (удалённая строка)", { path: c.path, line: c.line }) : `${c.path}:${c.line}`;
 }
 
 /** Порядок как в сообщении возврата: по пути, затем по номеру строки. */
@@ -48,10 +49,10 @@ export function ReviewPanel({ pid, taskId, onJump }: { pid: number; taskId: stri
     try {
       await returnTask(pid, taskId, { text: draft.text.trim(), comments: draft.comments });
       drafts.clear();
-      notifyOk("Возвращена исполнителю с замечаниями", taskId);
+      notifyOk(t("Возвращена исполнителю с замечаниями"), taskId);
       await refresh();
     } catch (e) {
-      notifyError(e, "Не удалось вернуть задачу");
+      notifyError(e, t("Не удалось вернуть задачу"));
     } finally {
       setBusy(null);
     }
@@ -64,33 +65,33 @@ export function ReviewPanel({ pid, taskId, onJump }: { pid: number; taskId: stri
     try {
       const rs = await merge(pid, taskId);
       const r = rs.find((x) => x.id === taskId) ?? rs[0];
-      if (!r) throw new Error("Сервис не вернул итог слияния");
+      if (!r) throw new Error(t("Сервис не вернул итог слияния"));
       if (r.result !== "merged") throw new Error(r.message);
       drafts.clear();
-      notifyOk("Влита", r.message);
+      notifyOk(t("Влита"), r.message);
       setConfirmMerge(false);
       await refresh();
     } catch (e) {
       setMergeError(e);
-      notifyError(e, "Не удалось влить");
+      notifyError(e, t("Не удалось влить"));
     } finally {
       setBusy(null);
     }
   }
 
   return (
-    <section aria-label="Приёмка" data-review="" className="flex flex-col gap-3 rounded-md border bg-card p-3">
-      <h3 className="m-0 text-ui font-semibold">Приёмка</h3>
+    <section aria-label={t("Приёмка")} data-review="" className="flex flex-col gap-3 rounded-md border bg-card p-3">
+      <h3 className="m-0 text-ui font-semibold">{t("Приёмка")}</h3>
       <div className="flex flex-col gap-1.5">
-        <div className="text-xs text-muted-foreground">Неотправленные замечания: {comments.length}</div>
+        <div className="text-xs text-muted-foreground">{t("Неотправленные замечания: {n}", { n: comments.length })}</div>
         {comments.length ? (
-          <ul aria-label="Неотправленные замечания" className="m-0 list-none divide-y divide-border rounded-md border p-0">
+          <ul aria-label={t("Неотправленные замечания")} className="m-0 list-none divide-y divide-border rounded-md border p-0">
             {comments.map((c) => (
               <li key={`${c.path}\n${c.side}:${c.line}`} className="flex min-w-0 items-start gap-2 px-2 py-1">
                 <div className="min-w-0 flex-1 leading-relaxed">
                   <button
                     type="button"
-                    title="Перейти к строке"
+                    title={t("Перейти к строке")}
                     className="m-0 cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left font-mono text-xs break-all text-foreground hover:underline focus-visible:underline focus-visible:outline-none"
                     onClick={() => onJump(c)}
                   >
@@ -100,7 +101,7 @@ export function ReviewPanel({ pid, taskId, onJump }: { pid: number; taskId: stri
                   <span className="break-words whitespace-pre-wrap">{c.text}</span>
                 </div>
                 <IconButton
-                  label={`Удалить замечание к ${spotLabel(c)}`}
+                  label={t("Удалить замечание к {spot}", { spot: spotLabel(c) })}
                   className="shrink-0"
                   disabled={busy !== null}
                   onClick={() => drafts.removeComment(c)}
@@ -111,12 +112,12 @@ export function ReviewPanel({ pid, taskId, onJump }: { pid: number; taskId: stri
           </ul>
         ) : (
           <p className="m-0 text-xs text-muted-foreground">
-            Замечаний к строкам нет. Наведи на строку изменений и нажми «+», чтобы оставить замечание.
+            {t("Замечаний к строкам нет. Наведи на строку изменений и нажми «+», чтобы оставить замечание.")}
           </p>
         )}
       </div>
       <TextAreaField
-        label="Общее замечание"
+        label={t("Общее замечание")}
         rows={2}
         maxLength={RETURN_TEXT_MAX}
         value={draft.text}
@@ -125,7 +126,7 @@ export function ReviewPanel({ pid, taskId, onJump }: { pid: number; taskId: stri
       />
       {empty ? null : (
         <div className="flex flex-col gap-1">
-          <div className="text-xs text-muted-foreground">Сообщение исполнителю</div>
+          <div className="text-xs text-muted-foreground">{t("Сообщение исполнителю")}</div>
           <pre
             data-review-preview=""
             className="m-0 max-h-48 overflow-auto rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs leading-[1.45] break-words whitespace-pre-wrap"
@@ -145,7 +146,7 @@ export function ReviewPanel({ pid, taskId, onJump }: { pid: number; taskId: stri
             setConfirmMerge(true);
           }}
         >
-          Влить
+          {t("Влить")}
         </Button>
         <Button
           type="button"
@@ -154,18 +155,18 @@ export function ReviewPanel({ pid, taskId, onJump }: { pid: number; taskId: stri
           aria-busy={busy === "return" || undefined}
           onClick={() => void doReturn()}
         >
-          {busy === "return" ? "Вернуть с замечанием …" : "Вернуть с замечанием"}
+          {busy === "return" ? t("Вернуть с замечанием …") : t("Вернуть с замечанием")}
         </Button>
       </div>
       <ConfirmDialog
         open={confirmMerge}
-        title={`Влить ${taskId}?`}
+        title={t("Влить {id}?", { id: taskId })}
         text={
           empty
-            ? "Ветка задачи будет влита в основную."
-            : "Ветка задачи будет влита в основную. Неотправленные замечания исполнителю не уйдут и будут удалены."
+            ? t("Ветка задачи будет влита в основную.")
+            : t("Ветка задачи будет влита в основную. Неотправленные замечания исполнителю не уйдут и будут удалены.")
         }
-        confirmLabel="Влить"
+        confirmLabel={t("Влить")}
         busy={busy === "merge"}
         error={mergeError}
         onConfirm={() => void doMerge()}

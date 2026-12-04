@@ -229,7 +229,8 @@ export default {
   "Запустить исполнителей": "Start runners",
   "Без исполнителей некому брать задачи проекта.": "Without runners, nobody takes the project's tasks.",
   "Составить первый план": "Make the first plan",
-  "Цель превращается в задачи на доске.": "The goal turns into tasks on the board.",
+  "Напишите обычным текстом, что нужно, — техлид разобьёт на задачи.":
+    "Write in plain text what you need — the tech lead will break it into tasks.",
   "Открыть доску": "Open the board",
   "Сразу к задачам проекта.": "Straight to the project's tasks.",
   "Проект «{name}» подключён. Что дальше": "Project “{name}” is connected. What's next",

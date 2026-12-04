@@ -1,0 +1,158 @@
+import type { Dict } from "../index.ts";
+
+/**
+ * Страница задачи — изменения (дифф и приёмка), задачи для человека, связи, запуски (лента и лог), рой:
+ * pages/task/{diff,human,links,runs,swarm}/**.
+ * Строки, уже переведённые в common.ts / common-ui.ts / task.ts / attention.ts / board.ts / chat.ts, здесь не повторяются.
+ */
+export default {
+  // diff/findings.ts
+  безопасность: "security",
+  ошибки: "errors",
+  тесты: "tests",
+  критичная: "critical",
+  серьёзная: "major",
+  мелкая: "minor",
+  "серьёзная|серьёзных|серьёзных": "serious",
+  "мелкая|мелких|мелких": "minor",
+  "линзы: {parts}": "lenses: {parts}",
+  "линзы: находок нет": "lenses: no findings",
+
+  // diff/DiffPanel.tsx
+  добавлен: "added",
+  изменён: "modified",
+  удалён: "deleted",
+  переименован: "renamed",
+  другое: "other",
+  "рабочая копия (вместе с незакоммиченным) · {base}…{head}":
+    "working tree (with uncommitted changes) · {base}…{head}",
+  "ветка {head} от {base}": "branch {head} from {base}",
+  "влито коммитом {head}": "merged by commit {head}",
+  "изменений нет: ветки нет и задача не влита": "no changes: no branch and task is not merged",
+  двоичный: "binary",
+  "Замечание к удалённой строке {line}": "Comment on deleted line {line}",
+  "Замечание к строке {line}": "Comment on line {line}",
+  "Замечание к {spot}": "Comment on {spot}",
+  "Что не так в этой строке": "What's wrong with this line",
+  "{lens}, {severity} — строка {line}": "{lens}, {severity} — line {line}",
+  "Убрать замечание к {spot}": "Remove comment on {spot}",
+  Убрать: "Remove",
+  "находок линз: {n}": "lens findings: {n}",
+  "линзы: {n}": "lenses: {n}",
+  "дифф обрезан, полностью — {cmd} в репозитории": "diff truncated, full output via {cmd} in the repo",
+  "Находки вне текущего диффа": "Findings outside the current diff",
+  "Находки вне строк текущего диффа": "Findings outside the current diff lines",
+  "Изменения в коде": "Code changes",
+  "файлов: {n}": "files: {n}",
+  обновить: "refresh",
+  "Не удалось загрузить изменения": "Couldn't load changes",
+  "изменений в коде нет": "no code changes",
+
+  // diff/ReviewPanel.tsx
+  "{path}:{line} (удалённая строка)": "{path}:{line} (deleted line)",
+  "Возвращена исполнителю с замечаниями": "Returned to runner with feedback",
+  "Не удалось вернуть задачу": "Couldn't return task",
+  "Не удалось влить": "Couldn't merge",
+  Приёмка: "Review",
+  "Неотправленные замечания: {n}": "Unsent comments: {n}",
+  "Неотправленные замечания": "Unsent comments",
+  "Перейти к строке": "Jump to line",
+  "Удалить замечание к {spot}": "Delete comment on {spot}",
+  "Замечаний к строкам нет. Наведи на строку изменений и нажми «+», чтобы оставить замечание.":
+    "No line comments yet. Hover over a diff line and click “+” to leave a comment.",
+  "Сообщение исполнителю": "Message to runner",
+  "Влить {id}?": "Merge {id}?",
+  "Ветка задачи будет влита в основную.": "The task branch will be merged into the main branch.",
+  "Ветка задачи будет влита в основную. Неотправленные замечания исполнителю не уйдут и будут удалены.":
+    "The task branch will be merged into the main branch. Unsent comments won't be sent to the runner and will be discarded.",
+
+  // human/
+  "человек №{id}": "person #{id}",
+  "не назначена": "not assigned",
+  "Задача для человека: исполнители-агенты её не берут": "Human task: AI runners won't pick it up",
+  человек: "human",
+  "Кто делает": "Handled by",
+  "Закрыл(а)": "Closed by",
+  "Назначить человеку": "Assign to person",
+  "Список участников не загрузился — назначать людей может владелец":
+    "Couldn't load member list — only the owner can assign people",
+  "участники проекта": "project members",
+  Назначить: "Assign",
+  "Назначить…": "Assign…",
+  "Готово…": "Done…",
+  "Что сделано": "What was done",
+  "Назначение снято": "Unassigned",
+  Назначена: "Assigned",
+
+  // links/TaskLinks.tsx
+  "связи…": "links…",
+  "Связи не загрузились": "Couldn't load links",
+  "Ссылки отсюда": "Outgoing links",
+
+  // runs/RunFeed.tsx, RunLog.tsx, RunsPanel.tsx
+  начало: "start",
+  подумал: "thought",
+  прочитал: "read",
+  искал: "searched",
+  изменил: "edited",
+  запустил: "ran",
+  спросил: "asked",
+  шаг: "step",
+  итог: "result",
+  "Лента не открылась": "Couldn't open feed",
+  "лента загружается…": "loading feed…",
+  "Лента не обновилась": "Couldn't refresh feed",
+  "показан конец: лог длинный, целиком — во вкладке «Лог»":
+    "showing the end: log is long, see full output in the “Log” tab",
+  "шагов нет": "no steps",
+  "Лента запуска {id}": "Run {id} feed",
+  "К концу": "To bottom",
+  "Лог не открылся": "Couldn't open log",
+  "лог загружается…": "loading log…",
+  "лога нет": "no log",
+  "Лог запуска {id}": "Run {id} log",
+  исполнитель: "runner",
+  проверка: "review",
+  "вход {input}, выход {output}, чтение кэша {cacheRead}, запись кэша {cacheWrite}":
+    "input {input}, output {output}, cache read {cacheRead}, cache write {cacheWrite}",
+  идёт: "running",
+  "{status}, код {code}": "{status}, code {code}",
+  Лента: "Feed",
+  Лог: "Log",
+  "Вид запуска {id}": "Run {id} view",
+  "Запуски не загрузились": "Couldn't load runs",
+  "запусков не было": "no runs yet",
+  "Всего: запусков {runs} · токенов {tokens} · % недели {total}":
+    "Total: {runs} runs · {tokens} tokens · {total} of week",
+  "Всего: запусков {runs} · токенов {tokens} · цена {total}": "Total: {runs} runs · {tokens} tokens · cost {total}",
+  "№": "#",
+  Начало: "Started",
+  Длительность: "Duration",
+  Шаги: "Steps",
+  Токены: "Tokens",
+  "% недели": "% of week",
+  Цена: "Cost",
+  "запуск {id}": "run {id}",
+  "модель агента": "agent model",
+  "модель задачи": "task model",
+  "правило проекта": "project rule",
+  "общее правило": "global rule",
+  "модель движка по умолчанию": "engine default model",
+
+  // swarm/Swarm.tsx
+  "Ждут исполнителя": "Waiting for runner",
+  "Ход роя": "Swarm progress",
+  "Рой · до {n} исполнителей · завершён": "Swarm · up to {n} runners · finished",
+  "Рой · до {n} исполнителей · идёт": "Swarm · up to {n} runners · running",
+  "Влито {merged} из {total} · осталось {left}": "Merged {merged} of {total} · {left} left",
+  "По часам {wall} мин · работы исполнителей {agent} мин · ускорение {speedup}":
+    "Wall time {wall} min · runner time {agent} min · speedup {speedup}",
+  "Не удалось обновить итог роя": "Couldn't refresh swarm summary",
+  "Не удалось загрузить время подзадач": "Couldn't load subtask durations",
+  "Подзадач роя пока нет": "No swarm subtasks yet",
+  "Дорожка: {owner}": "Lane: {owner}",
+  Сборка: "Assembly",
+  Контракт: "Contract",
+  "Время —": "Time —",
+  "Ждёт слияния": "Awaiting merge",
+} satisfies Dict;

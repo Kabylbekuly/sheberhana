@@ -1,3 +1,4 @@
+import { locale, t } from "@/i18n";
 import type { Compare } from "@sheberhana/shared";
 import type { RoomMetricsRange } from "../../../api/room-metrics.ts";
 
@@ -16,15 +17,17 @@ export function numOfCode(code: string): number | null {
 export function span(sec: number | null | undefined): string {
   if (sec === null || sec === undefined || !Number.isFinite(sec)) return "—";
   const s = Math.max(0, sec);
-  if (s < 60) return "<1 мин";
-  if (s < 3600) return `${Math.round(s / 60)} мин`;
+  if (s < 60) return t("<1 мин");
+  if (s < 3600) return t("{n} мин", { n: Math.round(s / 60) });
   if (s < 86400) {
     const h = s / 3600;
-    return h < 10 && Math.round(h * 10) % 10 !== 0 ? `${h.toFixed(1).replace(".", ",")} ч` : `${Math.round(h)} ч`;
+    return h < 10 && Math.round(h * 10) % 10 !== 0
+      ? t("{n} ч", { n: Number(h.toFixed(1)).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
+      : t("{n} ч", { n: Math.round(h) });
   }
   const d = Math.floor(s / 86400);
   const h = Math.round((s % 86400) / 3600);
-  return h > 0 ? `${d} дн ${h} ч` : `${d} дн`;
+  return h > 0 ? t("{d} дн {h} ч", { d, h }) : t("{n} дн", { n: d });
 }
 
 /** Доля 0..1 → `25%`; null — «—». */
@@ -36,7 +39,7 @@ export type Better = "up" | "down" | "none";
 export function compare(c: Compare, fmt: (n: number) => string, better: Better): { arrow: string; text: string; tone: "good" | "bad" | "flat" } | null {
   if (c.now === null || c.was === null) return null;
   const d = c.now - c.was;
-  if (Math.abs(d) < 1e-9) return { arrow: "→", text: "как раньше", tone: "flat" };
+  if (Math.abs(d) < 1e-9) return { arrow: "→", text: t("как раньше"), tone: "flat" };
   const tone = better === "none" ? "flat" : (d > 0) === (better === "up") ? "good" : "bad";
   return { arrow: d > 0 ? "↑" : "↓", text: `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}`, tone };
 }
@@ -67,13 +70,13 @@ export function rangeOf(kind: PeriodKind, today: Date, custom: { from: string; t
 
 /** Дни недели по порядку пн…вс; число — день недели cron (0 — воскресенье). */
 export const WEEKDAYS: { day: number; label: string }[] = [
-  { day: 1, label: "пн" },
-  { day: 2, label: "вт" },
-  { day: 3, label: "ср" },
-  { day: 4, label: "чт" },
-  { day: 5, label: "пт" },
-  { day: 6, label: "сб" },
-  { day: 0, label: "вс" },
+  { day: 1, label: t("пн") },
+  { day: 2, label: t("вт") },
+  { day: 3, label: t("ср") },
+  { day: 4, label: t("чт") },
+  { day: 5, label: t("пт") },
+  { day: 6, label: t("сб") },
+  { day: 0, label: t("вс") },
 ];
 
 /** Простое расписание; `custom` — cron, который не сводится к «дни + время» (показывается как есть). */
@@ -104,9 +107,9 @@ export function cronOf(s: Pick<SimpleSchedule, "enabled" | "days" | "time">): st
 
 /** Человеческое описание расписания: «пн–пт в 09:00». */
 export function scheduleText(s: SimpleSchedule): string {
-  if (!s.enabled) return "выключена";
-  if (s.custom) return `по расписанию ${s.custom}`;
+  if (!s.enabled) return t("выключена");
+  if (s.custom) return t("по расписанию {schedule}", { schedule: s.custom });
   const order = WEEKDAYS.filter((w) => s.days.includes(w.day)).map((w) => w.label);
-  const days = order.length === 7 ? "каждый день" : order.join(", ");
-  return `${days} в ${s.time}`;
+  const days = order.length === 7 ? t("каждый день") : order.join(", ");
+  return t("{days} в {time}", { days, time: s.time });
 }

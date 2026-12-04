@@ -338,6 +338,7 @@ export function buildApp(
     exams,
     jev,
     mcpApp,
+    machine,
   };
   // маршруты: каждый файл api/*.ts с экспортом register — сам, по имени файла; новый маршрут = новый файл
   for (const { mod } of loadApiModules()) mod.register(app, ctx);

@@ -20,12 +20,17 @@ next to the logo; switching reloads the page.
 
    <h2>{t("Ждёт меня")}</h2>
    t("{n} мин назад", { n: 5 })                       // placeholders: {name}
+   t("Вид", "topic")                                  // homonym context (or t("Вид", vars, "topic"))
    `${n} ${plural(n, "задача", "задачи", "задач")}`   // Russian has three forms, English two
    tNodes("Откройте {link} и войдите", { link: <a href={url}>{t("ссылку")}</a> })
    ```
 
    Keep the whole phrase in one key, not pieces glued together: word order differs between languages.
    `t()` is a plain function, so it also works in module-level constants.
+   When the same Russian word has different meanings in different places (e.g. «Вид» = *View* on the board, *Type*
+   in a topic form), pass a short lowercase ASCII context: `t("Вид", "topic")`, `t("Вид", vars, "topic")`, or
+   `tNodes(text, nodes, "topic")`, and add `"Вид|topic": "Type"` to the dictionary. Russian output stays «Вид»;
+   if the contextual key is missing in English, it falls back to Russian rather than the uncontextual translation.
 3. Add the translations to `app/web/src/i18n/en/<screen>.ts` (one file per screen; files are picked up automatically):
 
    ```ts
@@ -34,6 +39,7 @@ next to the logo; switching reloads the page.
    export default {
      "Ждёт меня": "Waiting for me",
      "{n} мин назад": "{n} min ago",
+     "Вид|topic": "Type",
      "задача|задачи|задач": "task|tasks",
      "Откройте {link} и войдите": "Open {link} and sign in",
    } satisfies Dict;

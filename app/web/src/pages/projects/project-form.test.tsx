@@ -93,7 +93,7 @@ test("мастер: папка → осмотр → поля из suggest с «�
   expect(router.state.location.pathname).toBe("/projects/new");
   expect(screen.getByRole("link", { name: "Заполнить базу знаний" }).getAttribute("href")).toBe("/p/1/kb");
   expect(screen.getByRole("link", { name: "Запустить исполнителей" }).getAttribute("href")).toBe("/p/1/agents");
-  expect(screen.getByRole("link", { name: "Составить первый план" }).getAttribute("href")).toBe("/p/1/plans");
+  expect(screen.getByRole("link", { name: "Составить первый план" }).getAttribute("href")).toBe("/p/1/tasks/quick");
   expect(screen.getByRole("link", { name: "Открыть доску" }).getAttribute("href")).toBe("/p/1");
   expect(posts(calls, "/api/projects")[0]!.body).toEqual({
     name: "alpha2",
@@ -366,6 +366,7 @@ test("правка: пробный check по полям и перенос kit",
     "GET /api/projects/1": full,
     "POST /api/projects/try-check": tryCheckResult(),
     "POST /api/projects/1/import-kit": () => (typeof kit === "function" ? kit() : kit),
+    "GET /api/projects/1/git-guard": guardView(),
   });
   const user = userEvent.setup();
   renderAt("/projects/1/edit");
@@ -386,6 +387,41 @@ test("правка: пробный check по полям и перенос kit",
   expect(await screen.findByText(/Перенесено задач: 0, пропущено: 1/)).toBeTruthy();
   expect(screen.getByText(/— уже есть/)).toBeTruthy();
   expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+});
+
+const ORIGIN = { key: "remote.origin.url", value: "https://github.com/me/new.git", hash: "h-new" };
+const OLD_ORIGIN = { key: "remote.origin.url", value: "https://github.com/me/old.git", hash: "h-old" };
+const guardView = (over: Record<string, unknown> = {}) => ({
+  trusted: [OLD_ORIGIN],
+  current: [OLD_ORIGIN],
+  added: [],
+  removed: [],
+  trusted_at: "2026-12-04 02:36:00",
+  trusted_auto: false,
+  ...over,
+});
+
+test("правка: «Сторож git» показывает новую запись настройки git и подтверждает её", async () => {
+  const changed = guardView({ current: [ORIGIN], added: [ORIGIN], removed: [OLD_ORIGIN] });
+  const { calls, user } = await openEdit({}, {
+    "GET /api/projects/1/git-guard": changed,
+    "POST /api/projects/1/git-guard/accept": guardView({ trusted: [ORIGIN], current: [ORIGIN] }),
+  });
+  await user.click(screen.getByRole("button", { name: /Репозиторий/ }));
+  expect(await screen.findByText("Появились записи, которых не было")).toBeTruthy();
+  expect(screen.getByText("remote.origin.url = https://github.com/me/new.git")).toBeTruthy();
+  expect(screen.getByText("remote.origin.url = https://github.com/me/old.git")).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Подтвердить настройку git" }));
+  await vi.waitFor(() => expect(posts(calls, "/api/projects/1/git-guard/accept")).toHaveLength(1));
+  expect(await screen.findByText("Настройка git не менялась с подтверждения.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Подтвердить настройку git" })).toBeNull();
+});
+
+test("правка: «Сторож git» без изменений — кнопки нет; набор, запомненный сам, — просит посмотреть", async () => {
+  const { user } = await openEdit({}, { "GET /api/projects/1/git-guard": guardView({ trusted_auto: true }) });
+  await user.click(screen.getByRole("button", { name: /Репозиторий/ }));
+  expect(await screen.findByText(/Набор запомнен сам при первой проверке/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Подтвердить настройку git" })).toBeTruthy();
 });
 
 async function openEdit(over: Parameters<typeof project>[0] = {}, extra: Record<string, unknown> = {}) {

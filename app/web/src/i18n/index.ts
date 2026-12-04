@@ -91,35 +91,50 @@ export function setLanguage(lang: Lang): void {
 }
 
 /** Только для тестов: язык и словарь без перезагрузки. Русский — без словаря. */
-export async function setLanguageForTests(lang: Lang): Promise<void> {
+export async function setLanguageForTests(lang: Lang, customDict?: Dict): Promise<void> {
   current = lang;
-  dict = lang === "en" ? (await import("./en/index.ts")).EN : null;
+  dict = lang === "en" ? (customDict ?? (await import("./en/index.ts")).EN) : null;
 }
 
 function fill(text: string, vars: Vars): string {
-  return text.replace(/\{(\w+)\}/g, (m, key: string) => (key in vars ? String(vars[key]) : m));
+  return text.replace(/\{(\w+)\}/g, (m, key: string) => (Object.hasOwn(vars, key) ? String(vars[key]) : m));
+}
+
+function lookup(text: string, context?: string): string {
+  if (!dict) return text;
+  const key = context ? `${text}|${context}` : text;
+  return Object.hasOwn(dict, key) ? dict[key]! : text;
 }
 
 /**
  * Перевод строки. Подстановки — `{имя}`: `t("{n} мин назад", { n: 5 })`.
  * В ключ идёт вся фраза целиком, а не её куски: порядок слов в языках разный.
+ *
+ * Для омонимов (одно русское слово с разным смыслом) передаётся необязательный контекст:
+ * `t("Вид", "topic")` или `t("Вид", vars, "topic")` ищет ключ `"Вид|topic"` в словаре,
+ * а по-русски возвращает `"Вид"`. Если перевода с этим контекстом нет, возвращается русская строка.
  */
-export function t(text: string, vars?: Vars): string {
-  const s = dict?.[text] ?? text;
+export function t(text: string, context: string): string;
+export function t(text: string, vars?: Vars, context?: string): string;
+export function t(text: string, varsOrContext?: Vars | string, context?: string): string {
+  const vars = typeof varsOrContext === "string" ? undefined : varsOrContext;
+  const ctx = typeof varsOrContext === "string" ? varsOrContext : context;
+  const s = lookup(text, ctx);
   return vars ? fill(s, vars) : s;
 }
 
 /**
  * Перевод фразы, в которую вставлены элементы (ссылка, `<code>`, число жирным): `{имя}` заменяется узлом.
  * `tNodes("Откройте {link} и войдите", { link: <a href="…">ссылку</a> })` → массив для JSX.
+ * Необязательный `context` ищет ключ `"фраза|context"` так же, как `t()`.
  */
-export function tNodes(text: string, nodes: Readonly<Record<string, ReactNode>>): ReactNode[] {
-  const s = dict?.[text] ?? text;
+export function tNodes(text: string, nodes: Readonly<Record<string, ReactNode>>, context?: string): ReactNode[] {
+  const s = lookup(text, context);
   const out: ReactNode[] = [];
   let last = 0;
   for (const m of s.matchAll(/\{(\w+)\}/g)) {
     const key = m[1]!;
-    if (!(key in nodes)) continue;
+    if (!Object.hasOwn(nodes, key)) continue;
     if (m.index > last) out.push(s.slice(last, m.index));
     out.push(nodes[key]);
     last = m.index + m[0].length;
@@ -141,7 +156,8 @@ function ruForm(n: number, one: string, few: string, many: string): string {
  * В английском словаре ключ — три формы через `|`, значение — две: `"задача|задачи|задач": "task|tasks"`.
  */
 export function plural(n: number, one: string, few: string, many: string): string {
-  const en = dict?.[`${one}|${few}|${many}`];
+  const key = `${one}|${few}|${many}`;
+  const en = dict && Object.hasOwn(dict, key) ? dict[key] : undefined;
   if (en !== undefined) {
     const [singular, plural = singular] = en.split("|");
     return Math.abs(n) === 1 ? singular! : plural;

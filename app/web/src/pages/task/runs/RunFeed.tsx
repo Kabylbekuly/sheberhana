@@ -18,6 +18,7 @@ import type { Run, RunFeed as Feed, RunFeedItem, RunFeedKind } from "@sheberhana
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { IconButton, InlineError, LoadingState } from "@/components/app";
+import { t } from "@/i18n";
 import { getRunFeed } from "../../../api/run-feed.ts";
 import { subscribeEvents } from "../../../events.ts";
 
@@ -68,7 +69,7 @@ const KIND_TONE: Record<RunFeedKind, string> = {
 };
 
 /** `HH:MM:SS` из `YYYY-MM-DD HH:MM:SS`. */
-const clock = (t: string) => t.slice(11);
+const clock = (ts: string) => ts.slice(11);
 
 /**
  * Ключи пунктов по содержимому (время начала и вид; у совпавших — порядковый номер среди таких же), а не по
@@ -106,7 +107,7 @@ function ItemText({ item }: { item: RunFeedItem }) {
           className="mt-0.5 cursor-pointer text-xs text-primary underline-offset-4 hover:underline"
           onClick={() => setMore((v) => !v)}
         >
-          {more ? "свернуть" : "ещё"}
+          {more ? t("свернуть") : t("ещё")}
         </button>
       ) : null}
     </div>
@@ -115,7 +116,8 @@ function ItemText({ item }: { item: RunFeedItem }) {
 
 function Item({ item }: { item: RunFeedItem }) {
   const Icon = KIND_ICON[item.kind];
-  const label = FEED_KIND_LABEL[item.kind];
+  const rawLabel = FEED_KIND_LABEL[item.kind];
+  const label = t(rawLabel);
   const range = item.until && item.until !== item.at ? `${clock(item.at)}–${clock(item.until)}` : clock(item.at);
   const showText = item.text.trim() !== "" && item.text !== item.title;
   return (
@@ -141,7 +143,7 @@ function Item({ item }: { item: RunFeedItem }) {
             <Icon aria-hidden="true" className="size-3.5 shrink-0 self-center" />
             {label}
           </span>
-          {item.title !== label ? (
+          {item.title !== rawLabel && item.title !== label ? (
             <span
               data-part="title"
               className={cn("min-w-0 text-ui [overflow-wrap:anywhere]", item.kind === "end" && "font-semibold")}
@@ -253,26 +255,26 @@ export function RunFeed({ pid, run }: { pid: number; run: Run }) {
   }
 
   if (feed === null) {
-    if (error) return <InlineError error={error} title="Лента не открылась" />;
-    return <LoadingState text="лента загружается…" rows={2} />;
+    if (error) return <InlineError error={error} title={t("Лента не открылась")} />;
+    return <LoadingState text={t("лента загружается…")} rows={2} />;
   }
   const keys = feedKeys(feed.items);
   return (
     <div className="flex flex-col gap-1.5">
-      {error ? <InlineError error={error} title="Лента не обновилась" /> : null}
+      {error ? <InlineError error={error} title={t("Лента не обновилась")} /> : null}
       {feed.truncated ? (
         <p data-part="truncated" className="m-0 text-xs text-muted-foreground">
-          показан конец: лог длинный, целиком — во вкладке «Лог»
+          {t("показан конец: лог длинный, целиком — во вкладке «Лог»")}
         </p>
       ) : null}
       {feed.items.length === 0 ? (
-        <p className="m-0 py-1 text-xs text-muted-foreground">шагов нет</p>
+        <p className="m-0 py-1 text-xs text-muted-foreground">{t("шагов нет")}</p>
       ) : (
         <div className="relative">
           <ol
             ref={box}
             onScroll={onScroll}
-            aria-label={`Лента запуска ${runId}`}
+            aria-label={t("Лента запуска {id}", { id: runId })}
             className="m-0 max-h-[60vh] list-none overflow-auto rounded-md border bg-background p-0 py-1"
           >
             {feed.items.map((it, i) => (
@@ -281,7 +283,7 @@ export function RunFeed({ pid, run }: { pid: number; run: Run }) {
           </ol>
           {following && away ? (
             <IconButton
-              label="К концу"
+              label={t("К концу")}
               icon={<ArrowDownToLineIcon />}
               variant="secondary"
               className="absolute right-3 bottom-2 shadow-sm"

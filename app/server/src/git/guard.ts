@@ -158,7 +158,7 @@ export function refusalText(pid: number, added: GuardEntry[]): string {
   if (!first) return "";
   const tail = more.length > 0 ? ` (и ещё ${more.length}: ${more.map((e) => e.key).join(", ")})` : "";
   return `в настройке репозитория появилось ${first.key} = ${first.value}${tail} — его мог подложить агент. ` +
-    `Не ваше — удалите (${first.key.includes("//***@") ? "`git config --edit`: учётные данные в имени ключа скрыты" : `\`git config --unset ${first.key}\``}); ваше — подтвердите на странице проекта или ` +
+    `Не ваше — удалите (${first.key.includes("//***@") ? "`git config --edit`: учётные данные в имени ключа скрыты" : `\`git config --unset ${first.key}\``}); ваше — подтвердите в настройках проекта («Репозиторий» → «Сторож git») или ` +
     `\`POST /api/projects/${pid}/git-guard/accept\``;
 }
 

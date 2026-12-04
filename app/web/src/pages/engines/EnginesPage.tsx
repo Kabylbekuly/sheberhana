@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { MemoryReserve } from "./MemoryReserve.tsx";
 import { Reliability } from "./Reliability.tsx";
 
 function pingParts(r: EnginePingResult): string[] {
@@ -132,6 +133,7 @@ export function EnginesPage() {
           </TableBody>
         </Table>
       )}
+      <MemoryReserve />
       <Reliability />
     </Page>
   );

@@ -331,3 +331,22 @@ export const ProjectWorkflowSchema = z.object({
   errors: z.array(z.string()),
 });
 export type ProjectWorkflow = z.infer<typeof ProjectWorkflowSchema>;
+
+/** Запись настройки git, которую сторожит сервис (git/guard.ts): секретное значение замаскировано, сравнение — по hash. */
+export const GitGuardEntrySchema = z.object({ key: z.string(), value: z.string(), hash: z.string() });
+export type GitGuardEntry = z.infer<typeof GitGuardEntrySchema>;
+
+/** Сторож git проекта: доверенный набор опасных ключей настройки репозитория и чем от него отличается текущая. */
+export const GitGuardViewSchema = z.object({
+  /** null — набор ещё не запомнен (проверки не было) */
+  trusted: z.array(GitGuardEntrySchema).nullable(),
+  current: z.array(GitGuardEntrySchema),
+  /** опасные ключи текущей настройки, которых нет в доверенном наборе: из-за них отказ «не удалось создать worktree» */
+  added: z.array(GitGuardEntrySchema),
+  /** ключи доверенного набора, которых уже нет */
+  removed: z.array(GitGuardEntrySchema),
+  trusted_at: z.string().nullable(),
+  /** набор запомнен сам при первой проверке и владельцем ещё не подтверждён */
+  trusted_auto: z.boolean(),
+});
+export type GitGuardView = z.infer<typeof GitGuardViewSchema>;
