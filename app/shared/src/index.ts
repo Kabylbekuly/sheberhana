@@ -487,8 +487,13 @@ export {
   MemoryLoadSchema,
   ProjectLoadSchema,
   ProjectWaitingSchema,
+  MIN_FREE_MB_MIN,
+  SMALL_MACHINE_GB,
+  MIN_FREE_MB_MAX,
+  MemorySettingsSchema,
+  UpdateMemorySettingsSchema,
 } from "./waiting.ts";
-export type { WaitKind, TaskWaiting, EngineLoad, MemoryLoad, ProjectLoad, ProjectWaiting } from "./waiting.ts";
+export type { WaitKind, TaskWaiting, EngineLoad, MemoryLoad, ProjectLoad, ProjectWaiting, MemorySettings, UpdateMemorySettings } from "./waiting.ts";
 // ── ./dashboard.ts
 export {
   ProjectStateSchema,

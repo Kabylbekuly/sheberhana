@@ -10,6 +10,7 @@ import type { Planner } from "../planning/planner.ts";
 import type { ExamRunner } from "../routing/exam.ts";
 import type { JevEstimator } from "../routing/jev.ts";
 import type { AutoStart } from "../runner/autostart.ts";
+import type { MachineProbe } from "../runner/capacity.ts";
 import type { Launcher } from "../runner/launch.ts";
 import type { MergeQueue } from "../runner/merge-queue.ts";
 import type { Pool } from "../runner/pool.ts";
@@ -46,6 +47,8 @@ export interface ApiContext {
   jev?: JevEstimator | undefined;
   /** Тот же app, но внутренние inject-запросы пишутся в журнал с actor = "mcp" (audit.mcpApp). */
   mcpApp?: FastifyInstance | undefined;
+  /** Показания машины (рабочий сервис — osProbe); нет — маршруты берут osProbe сами. */
+  machine?: MachineProbe | undefined;
 }
 
 /** Модуль маршрутов: файл `api/<имя>.ts` с экспортом `register`; app.ts подключает его сам. */

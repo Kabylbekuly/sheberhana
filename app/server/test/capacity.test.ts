@@ -107,16 +107,16 @@ test("допуск: загрузка процессора старт не дер
   assert.ok(why?.startsWith("ждёт памяти: свободно 1.4 ГБ"), String(why));
 });
 
-test("admitNow: запас min_free_mb из настроек, по умолчанию 2048; неверное значение — умолчание", () => {
+test("admitNow: запас min_free_mb из настроек, по умолчанию на 16 ГБ — 2048; неверное значение — умолчание", () => {
   const db = openDb(":memory:");
-  assert.equal(getMinFreeMb(db), 2048);
-  const probe: MachineProbe = { availableBytes: () => 2.6 * GB, load1: () => 0, cores: () => 12 };
+  assert.equal(getMinFreeMb(db, 16 * GB), 2048);
+  const probe: MachineProbe = { availableBytes: () => 2.6 * GB, load1: () => 0, cores: () => 12, totalBytes: () => 16 * GB };
   const counts = { pendingAgents: 0, waitingFullChecks: 0 };
   assert.equal(admitNow(db, probe, counts), null);
   setSetting(db, "min_free_mb", "4096");
   assert.ok(admitNow(db, probe, counts)?.startsWith("ждёт памяти"));
   setSetting(db, "min_free_mb", "-5");
-  assert.equal(getMinFreeMb(db), 2048);
+  assert.equal(getMinFreeMb(db, 16 * GB), 2048);
 });
 
 // ---------- допуск в пуле и в GET /api/runners ----------
