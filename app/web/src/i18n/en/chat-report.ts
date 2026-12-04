@@ -103,7 +103,7 @@ export default {
   "Напишите в группе команду с кодом": "Send the command with the code in the group",
   "Команда для группы": "Command for the group",
   "Получить новый код": "Get a new code",
-  "Получить код": "Get code",
+  "Получить код": "Get a code",
   "Ждём команду в группе…": "Waiting for the command in the group…",
   "Код не выдан": "Couldn't issue the code",
   "Состояние Telegram не загрузилось": "Couldn't load Telegram status",
