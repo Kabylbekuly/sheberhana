@@ -97,18 +97,22 @@ function ServiceStatus() {
   const events = useEventsStatus();
   const eventsDown = events !== "online";
   if (health.data) {
-    const details = `v${health.data.version} · схема БД ${health.data.db.schemaVersion} · события: ${eventsDown ? "нет связи" : "онлайн"}`;
+    const vars = { version: health.data.version, schema: health.data.db.schemaVersion };
+    const details = eventsDown
+      ? t("v{version} · схема БД {schema} · события: нет связи", vars)
+      : t("v{version} · схема БД {schema} · события: онлайн", vars);
     return eventsDown ? (
-      <StatusLine tone="warn" text="сервис работает · события: нет связи" details={details} />
+      <StatusLine tone="warn" text={t("сервис работает · события: нет связи")} details={details} />
     ) : (
-      <StatusLine tone="ok" text="сервис работает" details={details} />
+      <StatusLine tone="ok" text={t("сервис работает")} details={details} />
     );
   }
   if (health.isError) {
-    const text = `сервис недоступен: ${health.error.message}${eventsDown ? " · события: нет связи" : ""}`;
+    const error = health.error.message;
+    const text = eventsDown ? t("сервис недоступен: {error} · события: нет связи", { error }) : t("сервис недоступен: {error}", { error });
     return <StatusLine tone="warn" text={text} details={text} />;
   }
-  return <StatusLine tone="wait" text="подключаюсь…" />;
+  return <StatusLine tone="wait" text={t("подключаюсь…")} />;
 }
 
 /** Счётчики меню — из панели (тот же запрос и обновление). */
@@ -228,7 +232,7 @@ function AppSidebar({ pid, onSearch, viewer }: { pid: number | null; onSearch: (
   const groups = person ? personNavGroups(navGroups(pid, stats)) : [];
   const bottom: NavGroup = { id: "footer", place: "footer", items: person ? [] : sidebarBottom(pid, stats) };
   const mac = isMac();
-  const toggleLabel = state === "collapsed" ? "Развернуть меню" : "Свернуть меню";
+  const toggleLabel = state === "collapsed" ? t("Развернуть меню") : t("Свернуть меню");
 
   // на телефоне меню — выезжающая панель: после перехода закрываем её
   const lastPath = useRef(pathname);
@@ -275,20 +279,20 @@ function AppSidebar({ pid, onSearch, viewer }: { pid: number | null; onSearch: (
           ) : null}
           <SidebarMenuItem>
             <SidebarMenuButton
-              aria-label="Поиск и команды"
+              aria-label={t("Поиск и команды")}
               aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
-              tooltip="Поиск и команды"
+              tooltip={t("Поиск и команды")}
               onClick={onSearch}
             >
               <SearchIcon />
-              <span className="flex-1">Поиск и команды</span>
+              <span className="flex-1">{t("Поиск и команды")}</span>
               <Kbd className="group-data-[collapsible=icon]:hidden">{mac ? "⌘K" : "Ctrl K"}</Kbd>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <nav aria-label="Разделы">
+        <nav aria-label={t("Разделы")}>
           {person ? (
             groups.filter((g) => g.place === "main").map((g) => view(g))
           ) : (
@@ -302,7 +306,7 @@ function AppSidebar({ pid, onSearch, viewer }: { pid: number | null; onSearch: (
       </SidebarContent>
       {person ? null : (
         <SidebarFooter>
-          <nav aria-label="Расход и настройки" className="flex flex-col gap-1">
+          <nav aria-label={t("Расход и настройки")} className="flex flex-col gap-1">
             {view(bottom)}
           </nav>
           <ServiceStatus />
@@ -319,7 +323,7 @@ function MobileBar({ hidden }: { hidden: boolean }) {
   if (!isMobile || hidden) return null;
   return (
     <div data-slot="mobile-bar" className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
-      <IconButton label="Меню" icon={<PanelLeftIcon />} onClick={toggleSidebar} />
+      <IconButton label={t("Меню")} icon={<PanelLeftIcon />} onClick={toggleSidebar} />
       <div data-slot="logo" className="m-0 font-display text-sm font-semibold text-muted-foreground lowercase">
         SHEBERHANA
       </div>
@@ -331,7 +335,7 @@ function MobileBar({ hidden }: { hidden: boolean }) {
 function MobileMenuButton() {
   const { isMobile, toggleSidebar } = useSidebar();
   if (!isMobile) return null;
-  return <IconButton label="Меню" icon={<PanelLeftIcon />} onClick={toggleSidebar} className="-ml-1.5 shrink-0" />;
+  return <IconButton label={t("Меню")} icon={<PanelLeftIcon />} onClick={toggleSidebar} className="-ml-1.5 shrink-0" />;
 }
 
 /** Знак sheberhana: ветка задачи уходит от main к открытому коммиту — на плитке сигнального цвета (как public/icon.svg). */

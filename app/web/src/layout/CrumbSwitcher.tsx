@@ -6,6 +6,7 @@ import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { t } from "@/i18n";
 import { getKbTree, listAgents, listOrchestras, listPlans, listProjects, listTasks } from "../api.ts";
 import { sameSectionIn, type ObjectSwitch } from "./switch.ts";
 
@@ -34,7 +35,7 @@ function SwitchList({ source, placeholder, onDone }: { source: Source; placehold
     <Command>
       <CommandInput placeholder={placeholder} />
       <CommandList>
-        <CommandEmpty>{list.isPending ? "Загружаю…" : list.isError ? "Не удалось загрузить" : "Ничего не нашлось"}</CommandEmpty>
+        <CommandEmpty>{list.isPending ? t("Загружаю…") : list.isError ? t("Не удалось загрузить") : t("Ничего не нашлось")}</CommandEmpty>
         {(options ?? []).map((o) => (
           <CommandItem
             key={o.key}
@@ -64,7 +65,7 @@ function Switcher({ label, source, placeholder }: { label: string; source: Sourc
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Переключить: ${label}`}
+          aria-label={t("Переключить: {label}", { label })}
           data-slot="crumb-switch"
           className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-border text-foreground/70 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
@@ -92,16 +93,16 @@ export function ProjectSwitcher({ pid, label }: { pid: number; label: string }) 
         current: p.id === pid,
       })),
   };
-  return <Switcher label={label} source={source} placeholder="Найти проект…" />;
+  return <Switcher label={label} source={source} placeholder={t("Найти проект…")} />;
 }
 
 const PLACEHOLDER: Record<ObjectSwitch["kind"], string> = {
-  tasks: "Найти задачу…",
-  chats: "Найти чат…",
-  orchestras: "Найти оркестр…",
-  plans: "Найти план…",
-  kb: "Найти страницу…",
-  agents: "Найти агента…",
+  tasks: t("Найти задачу…"),
+  chats: t("Найти чат…"),
+  orchestras: t("Найти оркестр…"),
+  plans: t("Найти план…"),
+  kb: t("Найти страницу…"),
+  agents: t("Найти агента…"),
 };
 
 async function loadOptions(sw: ObjectSwitch): Promise<Option[]> {
@@ -116,15 +117,19 @@ async function loadOptions(sw: ObjectSwitch): Promise<Option[]> {
   });
   switch (sw.kind) {
     case "tasks":
-      return (await listTasks(pid)).map((t) => opt(t.id, `${t.id} · ${t.title}`, `${base}/tasks/${t.id}`));
+      return (await listTasks(pid)).map((task) => opt(task.id, `${task.id} · ${task.title}`, `${base}/tasks/${task.id}`));
     case "chats":
-      return (await listOrchestras(pid, "idea")).map((o) => opt(o.id, `Чат №${o.id} · ${o.goal}`, `${base}/chats/${o.id}`));
+      return (await listOrchestras(pid, "idea")).map((o) =>
+        opt(o.id, `${t("Чат №{id}", { id: o.id })} · ${o.goal}`, `${base}/chats/${o.id}`),
+      );
     case "orchestras":
       return (await listOrchestras(pid, "build")).map((o) =>
-        opt(o.id, `Оркестр №${o.id} · ${o.goal}`, `${base}/orchestras/${o.id}`),
+        opt(o.id, `${t("Оркестр №{id}", { id: o.id })} · ${o.goal}`, `${base}/orchestras/${o.id}`),
       );
     case "plans":
-      return (await listPlans(pid)).map((p) => opt(p.id, `План №${p.id} · ${p.title ?? p.goal}`, `${base}/plans/${p.id}`));
+      return (await listPlans(pid)).map((p) =>
+        opt(p.id, `${t("План №{id}", { id: p.id })} · ${p.title ?? p.goal}`, `${base}/plans/${p.id}`),
+      );
     case "kb":
       return (await getKbTree(pid)).pages.map((p) => opt(p.id, p.title, `${base}/kb/${p.id}`));
     case "agents":

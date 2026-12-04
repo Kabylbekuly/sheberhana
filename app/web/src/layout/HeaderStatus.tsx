@@ -8,12 +8,14 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { isMac } from "@/components/app";
+import { plural, t } from "@/i18n";
 import { getDashboard, getQuota, qk } from "../api.ts";
 import { money, pct } from "../format.ts";
 import { waitingTotal } from "../pages/dashboard/overview/waiting.ts";
 
-function plural(n: number, one: string, many: string): string {
-  return n % 10 === 1 && n % 100 !== 11 ? one : many;
+/** «работает» после числа исполнителей: 1, 21 — «работает», иначе «работают». */
+function working(n: number): string {
+  return plural(n, "работает", "работают", "работают");
 }
 
 const PILL =
@@ -45,7 +47,9 @@ function QuotaStatus() {
   const week = busiestWeek(quota.data);
   if (!week || week.used < QUOTA_WARN_PCT) return null;
   const over = week.over || week.used >= QUOTA_OVER_PCT;
-  const text = `Недельный лимит ${week.engine}: использовано ${pct(week.used)}${week.resets ? `, сброс ${shortTime(week.resets)}` : ""}`;
+  const text = week.resets
+    ? t("Недельный лимит {engine}: использовано {used}, сброс {when}", { engine: week.engine, used: pct(week.used), when: shortTime(week.resets) })
+    : t("Недельный лимит {engine}: использовано {used}", { engine: week.engine, used: pct(week.used) });
   return (
     <Link
       to="/usage"
@@ -62,7 +66,7 @@ function QuotaStatus() {
       )}
     >
       <GaugeIcon aria-hidden="true" className="size-3.5" />
-      <span className="max-md:hidden">лимит</span> {pct(week.used)}
+      <span className="max-md:hidden">{t("лимит")}</span> {pct(week.used)}
     </Link>
   );
 }
@@ -82,9 +86,9 @@ export function HeaderStatus({ pid, onSearch }: { pid: number | null; onSearch: 
       type="button"
       variant="outline"
       size="sm"
-      aria-label="Поиск"
+      aria-label={t("Поиск")}
       aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
-      title="Поиск и команды"
+      title={t("Поиск и команды")}
       onClick={onSearch}
       className="h-8 gap-2 border-border bg-card px-2 text-muted-foreground shadow-none md:hidden"
     >
@@ -101,11 +105,11 @@ export function HeaderStatus({ pid, onSearch }: { pid: number | null; onSearch: 
           <Link
             to={liveTo}
             data-slot="live-status"
-            aria-label="Живой статус: нет данных"
-            title={`Не удалось загрузить: ${dash.error.message}`}
+            aria-label={t("Живой статус: нет данных")}
+            title={t("Не удалось загрузить: {error}", { error: dash.error.message })}
             className={PILL}
           >
-            нет данных
+            {t("нет данных")}
           </Link>
         ) : null}
         <QuotaStatus />
@@ -119,8 +123,8 @@ export function HeaderStatus({ pid, onSearch }: { pid: number | null; onSearch: 
   const agents = project ? project.agents.length : pid === null ? dash.data.totals.agents : 0;
   const cost = project ? project.usage_today.cost_usd : pid === null ? dash.data.totals.usage_today.cost_usd : 0;
   const waiting = waitingTotal(dash.data.projects);
-  const work = `${agents} ${plural(agents, "работает", "работают")}`;
-  const where = pid === null ? "все проекты" : (project?.name ?? `проект ${pid}`);
+  const work = `${agents} ${working(agents)}`;
+  const where = pid === null ? t("все проекты") : (project?.name ?? t("проект {pid}", { pid }));
 
   return (
     <>
@@ -130,8 +134,8 @@ export function HeaderStatus({ pid, onSearch }: { pid: number | null; onSearch: 
           to={liveTo}
           data-slot="live-status"
           data-live="true"
-          aria-label={`Живой статус, ${where}: ${work}`}
-          title={`${where}: ${work}, расход сегодня ${money(cost)}`}
+          aria-label={t("Живой статус, {where}: {work}", { where, work })}
+          title={t("{where}: {work}, расход сегодня {cost}", { where, work, cost: money(cost) })}
           className={PILL}
         >
           <span aria-hidden="true" className="relative flex size-2">
@@ -140,7 +144,7 @@ export function HeaderStatus({ pid, onSearch }: { pid: number | null; onSearch: 
           </span>
           <span className="text-foreground">
             {agents}
-            <span className="max-md:hidden"> {plural(agents, "работает", "работают")}</span>
+            <span className="max-md:hidden"> {working(agents)}</span>
           </span>
         </Link>
       ) : null}
@@ -150,8 +154,8 @@ export function HeaderStatus({ pid, onSearch }: { pid: number | null; onSearch: 
           to="/"
           data-slot="waiting-count"
           data-tone="attention"
-          aria-label={`Ждёт меня: ${waiting}`}
-          title={`Ждёт меня: ${waiting}`}
+          aria-label={t("Ждёт меня: {n}", { n: waiting })}
+          title={t("Ждёт меня: {n}", { n: waiting })}
           className={cn(PILL, "bg-signal font-semibold text-signal-foreground! hover:bg-signal/88 hover:text-signal-foreground!")}
         >
           <InboxIcon aria-hidden="true" className="size-3.5" />
