@@ -185,6 +185,8 @@ export {
   WORKFLOW_PATH,
   WorkflowSchema,
   ProjectWorkflowSchema,
+  GitGuardEntrySchema,
+  GitGuardViewSchema,
 } from "./project.ts";
 export type {
   Project,
@@ -200,6 +202,8 @@ export type {
   ReadinessFacts,
   Workflow,
   ProjectWorkflow,
+  GitGuardEntry,
+  GitGuardView,
 } from "./project.ts";
 // ── ./project-setup.ts
 export {

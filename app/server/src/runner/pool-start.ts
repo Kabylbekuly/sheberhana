@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { ROLE_RIGHTS, connectionAllowed, engineProvider } from "@sheberhana/shared";
+import { DEFAULT_MAX_RUNNERS, ROLE_RIGHTS, connectionAllowed, engineProvider } from "@sheberhana/shared";
 import type { Agent, AgentRole, StartAgent, StartRunners, StartRunnersResult, Task } from "@sheberhana/shared";
 import { BoardError } from "../core/errors.ts";
 import { nowSecond } from "../core/time.ts";
@@ -107,12 +107,21 @@ export function createStarters(core: PoolCore) {
     if (req.budget_usd !== undefined) budget.usd = req.budget_usd;
     if (req.budget_tokens !== undefined) budget.tokens = req.budget_tokens;
 
-    const othersAlive = ofProject(projectId).some((e) => e.alive);
+    const alive = ofProject(projectId).filter((e) => e.alive).length;
+    const othersAlive = alive > 0;
     const result: StartRunnersResult = { started: [] };
     if (review && req.count === 1 && !othersAlive) result.warning = REVIEW_WARNING;
+    // предел проекта «Исполнителей одновременно» — тот же, что у автоплея и «Запустить сейчас»
+    const max = project.max_runners ?? DEFAULT_MAX_RUNNERS;
 
     const taken = new Set<string>();
     for (let n = 0; n < req.count; n++) {
+      if (alive + n >= max) {
+        const why = `исполнителей уже ${alive + n} из ${max} — это предел проекта («Исполнителей одновременно» в настройках проекта)`;
+        if (n === 0) throw new BoardError("conflict", `Исполнитель не запущен: ${why}`);
+        result.warning = `Запущено ${n} из ${req.count}: ${why}`;
+        break;
+      }
       // допуск по памяти и процессору — перед каждым: запущенные раньше уже входят в оценку
       const why = admit();
       if (why) {

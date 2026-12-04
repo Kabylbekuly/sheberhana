@@ -249,7 +249,12 @@ function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false
             <Alert role="note" className="border-warning/60 bg-warning/10 text-foreground">
               <PauseCircleIcon aria-hidden="true" className="text-warning!" />
               <AlertTitle>{t("Причина паузы:")}</AlertTitle>
-              <AlertDescription className="text-foreground">{task.hold_reason}</AlertDescription>
+              <AlertDescription className="text-foreground">
+                {task.hold_reason}
+                {/в настройке репозитория появилось/.test(task.hold_reason) ? (
+                  <Link to={`/projects/${pid}/edit?section=repo`}>{t("Открыть «Сторож git» в настройках проекта")}</Link>
+                ) : null}
+              </AlertDescription>
             </Alert>
           ) : null}
           {task.status === "hold" ? <TaskReply pid={pid} task={task} initialOpen={replyOpen} /> : null}

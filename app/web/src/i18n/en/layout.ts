@@ -39,7 +39,7 @@ export default {
 
   // переключатели в пути шапки (CrumbSwitcher.tsx)
   "Загружаю…": "Loading…",
-  "Не удалось загрузить": "Failed to load",
+  "Не удалось загрузить": "Couldn't load",
   "Ничего не нашлось": "Nothing found",
   "Переключить: {label}": "Switch: {label}",
   "Найти проект…": "Find a project…",
