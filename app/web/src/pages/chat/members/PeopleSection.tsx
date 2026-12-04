@@ -7,6 +7,7 @@ import type { MemberRole, RoomInvite, RoomTelegramMember } from "@sheberhana/sha
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InlineError, SelectField, TextField } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { getRoomTelegram, inviteRoomMember, roomTelegramKeys } from "../../../api/room-telegram.ts";
 import { ROLE_LABEL } from "../labels.ts";
 import { CommandCode, secondsLeft } from "../telegram/CommandCode.tsx";
@@ -55,7 +56,7 @@ export function PeopleSection({ pid }: { pid: number }) {
   const [role, setRole] = useState<Exclude<MemberRole, "owner">>("tester");
   const [touched, setTouched] = useState(false);
   const parsed = CreateRoomInviteSchema.safeParse({ name, role });
-  const nameError = touched && !parsed.success ? (parsed.error.issues[0]?.message ?? "проверьте имя") : undefined;
+  const nameError = touched && !parsed.success ? (parsed.error.issues[0]?.message ?? t("проверьте имя")) : undefined;
 
   const invite = useMutation({
     mutationFn: () => inviteRoomMember(pid, { name: name.trim(), role }),
@@ -76,19 +77,19 @@ export function PeopleSection({ pid }: { pid: number }) {
   const linked = status.data?.linked ?? false;
 
   return (
-    <section data-part="people" aria-label="Люди" className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
-      <h3 className="m-0 text-sm font-semibold">Люди</h3>
-      {status.isError ? <InlineError error={status.error} title="Люди из Telegram не загрузились" /> : null}
+    <section data-part="people" aria-label={t("Люди")} className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
+      <h3 className="m-0 text-sm font-semibold">{t("Люди")}</h3>
+      {status.isError ? <InlineError error={status.error} title={t("Люди из Telegram не загрузились")} /> : null}
       {members.length === 0 && waiting.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">Людей, кроме владельца, нет. Пригласите — они будут писать через Telegram.</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Людей, кроме владельца, нет. Пригласите — они будут писать через Telegram.")}</p>
       ) : (
-        <ul aria-label="Люди чата" className="m-0 flex list-none flex-col gap-1 p-0">
+        <ul aria-label={t("Люди чата")} className="m-0 flex list-none flex-col gap-1 p-0">
           {members.map((m) => (
             <li key={`m${m.member_id}`} data-part="person" className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
               <span className="min-w-0 truncate font-medium">{m.name}</span>
               <span className="text-muted-foreground">{ROLE_LABEL[m.role]}</span>
               <Badge variant="secondary" className="ml-auto">
-                в Telegram: {tgName(m)}
+                {t("в Telegram: {name}", { name: tgName(m) })}
               </Badge>
             </li>
           ))}
@@ -97,7 +98,7 @@ export function PeopleSection({ pid }: { pid: number }) {
               <span className="min-w-0 truncate font-medium">{i.name}</span>
               <span className="text-muted-foreground">{ROLE_LABEL[i.role]}</span>
               <Badge variant="outline" className="ml-auto">
-                ждёт /join
+                {t("ждёт /join")}
               </Badge>
             </li>
           ))}
@@ -106,11 +107,17 @@ export function PeopleSection({ pid }: { pid: number }) {
 
       {status.data && !status.data.configured ? (
         <p data-part="telegram-no-bot" className="m-0 text-sm">
-          Приглашать людей можно, когда настроен бот Telegram: <Link to={TELEGRAM_SETTINGS_URL}>Уведомления → Telegram</Link>.
+          {tNodes("Приглашать людей можно, когда настроен бот Telegram: {link}.", {
+            link: (
+              <Link key="link" to={TELEGRAM_SETTINGS_URL}>
+                {t("Уведомления → Telegram")}
+              </Link>
+            ),
+          })}
         </p>
       ) : status.data ? (
         <form
-          aria-label="Пригласить человека"
+          aria-label={t("Пригласить человека")}
           className="flex min-w-0 flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
@@ -120,29 +127,33 @@ export function PeopleSection({ pid }: { pid: number }) {
         >
           <div className="flex min-w-0 flex-wrap items-end gap-2">
             <div className="min-w-0 flex-1 basis-40">
-              <TextField label="Имя" value={name} error={nameError} maxLength={100} onChange={(e) => setName(e.target.value)} onBlur={() => setTouched(name !== "")} />
+              <TextField label={t("Имя")} value={name} error={nameError} maxLength={100} onChange={(e) => setName(e.target.value)} onBlur={() => setTouched(name !== "")} />
             </div>
             <SelectField
-              label="Роль человека"
+              label={t("Роль человека")}
               value={role}
               options={INVITE_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
               onChange={(e) => setRole(e.target.value as Exclude<MemberRole, "owner">)}
             />
             <Button type="submit" variant="outline" disabled={invite.isPending} aria-busy={invite.isPending || undefined}>
-              Пригласить человека
+              {t("Пригласить человека")}
             </Button>
           </div>
-          <InlineError error={invite.error} title="Приглашение не создано" />
+          <InlineError error={invite.error} title={t("Приглашение не создано")} />
         </form>
       ) : null}
 
       {last ? (
         <div data-part="invite-code" className="flex min-w-0 flex-col gap-1 rounded-md bg-muted/50 p-2 text-sm">
           <p className="m-0 [overflow-wrap:anywhere]">
-            Передайте {last.name} команду. Её нужно написать {linked ? "в связанной группе Telegram" : "в группе проекта"} или боту{" "}
-            {bot ? `@${bot}` : "sheberhana"} в личку — после этого {last.name} в чате как {ROLE_LABEL[last.role]}.
+            {t(
+              linked
+                ? "Передайте {name} команду. Её нужно написать в связанной группе Telegram или боту {bot} в личку — после этого {name} в чате как {role}."
+                : "Передайте {name} команду. Её нужно написать в группе проекта или боту {bot} в личку — после этого {name} в чате как {role}.",
+              { name: last.name, bot: bot ? `@${bot}` : "sheberhana", role: ROLE_LABEL[last.role] },
+            )}
           </p>
-          <CommandCode command={last.command} expires={last.expires} label={`Команда для ${last.name}`} />
+          <CommandCode command={last.command} expires={last.expires} label={t("Команда для {name}", { name: last.name })} />
         </div>
       ) : null}
     </section>

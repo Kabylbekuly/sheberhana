@@ -3,6 +3,7 @@ import { FileIcon, MicIcon, SendIcon } from "lucide-react";
 import type { MessageAttachment, RoomMessageView } from "@sheberhana/shared";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { t } from "@/i18n";
 import { PHONE_SAFE_DIALOG } from "../telegram/TelegramDialog.tsx";
 
 // Источник и вложения сообщения чата (SPR-45). Вложение — только описание (shared/src/room.ts: имя, ссылка,
@@ -26,16 +27,16 @@ export function attachmentKind(a: MessageAttachment): AttachmentKind {
 
 /** «12 КБ», «3.4 МБ». */
 export function sizeText(n: number): string {
-  if (n < 1024) return `${n} Б`;
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} КБ`;
-  return `${(n / 1024 / 1024).toFixed(1)} МБ`;
+  if (n < 1024) return t("{n} Б", { n });
+  if (n < 1024 * 1024) return t("{n} КБ", { n: Math.round(n / 1024) });
+  return t("{n} МБ", { n: (n / 1024 / 1024).toFixed(1) });
 }
 
 /** Значок источника: сообщение пришло из группы Telegram. С сайта — ничего. */
 export function SourceBadge({ message }: { message: Pick<RoomMessageView, "source"> }) {
   if (message.source !== "telegram") return null;
   return (
-    <span data-part="source" data-source="telegram" title="Из группы Telegram" className="inline-flex items-center gap-0.5 self-center text-[11px] text-info">
+    <span data-part="source" data-source="telegram" title={t("Из группы Telegram")} className="inline-flex items-center gap-0.5 self-center text-[11px] text-info">
       <SendIcon aria-hidden="true" className="size-3" />
       <span className="sr-only sm:not-sr-only">Telegram</span>
     </span>
@@ -51,7 +52,7 @@ function ImageItem({ a }: { a: MessageAttachment }) {
       <button
         type="button"
         data-part="attachment-image"
-        aria-label={`Открыть картинку ${a.name}`}
+        aria-label={t("Открыть картинку {name}", { name: a.name })}
         className="block cursor-zoom-in overflow-hidden rounded-md border border-border bg-muted p-0"
         onClick={() => setOpen(true)}
       >
@@ -77,8 +78,8 @@ function AudioItem({ a, transcript }: { a: MessageAttachment; transcript: boolea
         <MicIcon aria-hidden="true" className="size-3" />
         {a.name}
       </span>
-      {a.url ? <audio controls preload="none" src={a.url} aria-label={`Голосовое ${a.name}`} className="h-8 max-w-full" /> : null}
-      {transcript ? <span className="text-muted-foreground">Расшифровка — в тексте сообщения</span> : null}
+      {a.url ? <audio controls preload="none" src={a.url} aria-label={t("Голосовое {name}", { name: a.name })} className="h-8 max-w-full" /> : null}
+      {transcript ? <span className="text-muted-foreground">{t("Расшифровка — в тексте сообщения")}</span> : null}
     </div>
   );
 }
@@ -107,7 +108,7 @@ export function MessageAttachments({ message }: { message: Pick<RoomMessageView,
   if (message.attachments.length === 0) return null;
   const hasText = message.text.trim() !== "";
   return (
-    <ul aria-label="Вложения" className="m-0 flex min-w-0 list-none flex-wrap items-start gap-2 p-0 text-xs">
+    <ul aria-label={t("Вложения")} className="m-0 flex min-w-0 list-none flex-wrap items-start gap-2 p-0 text-xs">
       {message.attachments.map((a, i) => {
         const kind = attachmentKind(a);
         return (

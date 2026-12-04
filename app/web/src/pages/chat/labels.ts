@@ -1,5 +1,6 @@
 import type { Agent, MemberRole, RoomMemberView, RoomMessageView, RoomTopic, TopicKind, TopicStatus } from "@sheberhana/shared";
 import { topicStatuses } from "@sheberhana/shared";
+import { language, t } from "@/i18n";
 import type { CaseActionKind } from "../../api/rooms.ts";
 
 // Подписи и правила страницы «Чат» (docs/TEAM-CHAT.md, раздел «Сайт»).
@@ -10,34 +11,34 @@ export const chatPageUrl = (pid: number) => `/p/${pid}/chat`;
 export const roomTopicUrl = (pid: number, num: number) => `/p/${pid}/room/${num}`;
 
 export const KIND_LABEL: Record<TopicKind, string> = {
-  case: "Обращение",
-  discussion: "Обсуждение",
-  question: "Вопрос",
-  decision: "Решение",
+  case: t("Обращение"),
+  discussion: t("Обсуждение"),
+  question: t("Вопрос"),
+  decision: t("Решение"),
 };
 
 /** Группы слева — по видам; решения показываются вместе с обсуждениями. */
 export const TOPIC_GROUPS: { id: string; title: string; kinds: TopicKind[] }[] = [
-  { id: "case", title: "Обращения", kinds: ["case"] },
-  { id: "discussion", title: "Обсуждения", kinds: ["discussion", "decision"] },
-  { id: "question", title: "Вопросы", kinds: ["question"] },
+  { id: "case", title: t("Обращения"), kinds: ["case"] },
+  { id: "discussion", title: t("Обсуждения"), kinds: ["discussion", "decision"] },
+  { id: "question", title: t("Вопросы"), kinds: ["question"] },
 ];
 
 export const STATUS_LABEL: Record<TopicStatus, string> = {
-  signal: "новое",
-  triage: "разбор",
-  waiting: "ждёт уточнений",
-  fixing: "исправляется",
-  retest: "перепроверка",
-  escalated: "эскалация",
-  closed: "закрыто",
-  open: "открыто",
-  ideas: "идеи",
-  converge: "сводим",
-  conclusion: "вывод",
-  answered: "есть ответ",
-  accepted: "принято",
-  dropped: "снято",
+  signal: t("новое"),
+  triage: t("разбор"),
+  waiting: t("ждёт уточнений"),
+  fixing: t("исправляется"),
+  retest: t("перепроверка"),
+  escalated: t("эскалация"),
+  closed: t("закрыто"),
+  open: t("открыто"),
+  ideas: t("идеи"),
+  converge: t("сводим"),
+  conclusion: t("вывод"),
+  answered: t("есть ответ"),
+  accepted: t("принято"),
+  dropped: t("снято"),
 };
 
 /** Тон значка статуса: ждёт человека, идёт работа, закрыто. */
@@ -48,14 +49,22 @@ export function statusTone(status: TopicStatus): "attention" | "active" | "done"
 }
 
 export const ROLE_LABEL: Record<MemberRole, string> = {
-  tester: "тестировщик",
-  analyst: "аналитик",
-  lead: "лид",
-  techlead: "техлид",
-  dev: "разработчик",
-  moderator: "ведущий",
-  owner: "владелец",
+  tester: t("тестировщик"),
+  analyst: t("аналитик"),
+  lead: t("лид"),
+  techlead: t("техлид"),
+  dev: t("разработчик"),
+  moderator: t("ведущий"),
+  owner: t("владелец"),
 };
+
+/**
+ * Слово для `@роль` в тексте сообщения. Сервис понимает русское название и ключ роли (ROLE_MENTIONS в shared),
+ * а перевод («tech lead») — нет, поэтому не по-русски вставляется ключ: `@techlead`.
+ */
+export function roleMention(role: MemberRole): string {
+  return language() === "ru" ? ROLE_LABEL[role] : role;
+}
 
 /** Номер агента из ключа автора `agent:<id>`; не агент — `null`. */
 export function agentIdOf(author: string): number | null {
@@ -78,13 +87,13 @@ export function authorInfo(
   agents: readonly Agent[],
 ): AuthorInfo {
   const role = m.author_role && Object.hasOwn(ROLE_LABEL, m.author_role) ? ROLE_LABEL[m.author_role as MemberRole] : m.author_role;
-  if (m.author === "system") return { name: "Система", sub: null, agent: false };
-  if (m.author === "owner") return { name: "Владелец", sub: null, agent: false };
+  if (m.author === "system") return { name: t("Система"), sub: null, agent: false };
+  if (m.author === "owner") return { name: t("Владелец"), sub: null, agent: false };
   const id = agentIdOf(m.author);
   if (id === null) return { name: m.author_name || m.author, sub: role, agent: false };
   const agent = agents.find((a) => a.id === id);
   const member = members.find((x) => x.agent_id === id);
-  const name = agent?.name ?? member?.agent_name ?? `Агент ${id}`;
+  const name = agent?.name ?? member?.agent_name ?? t("Агент {id}", { id });
   const sub = [role ?? (member ? ROLE_LABEL[member.role] : null), agent?.model ?? null].filter(Boolean).join(" · ");
   return { name, sub: sub || null, agent: true };
 }
@@ -108,9 +117,9 @@ export function sortTopics(topics: readonly RoomTopic[]): RoomTopic[] {
 }
 
 /** Какие действия обращения доступны в статусе (сервис проверяет то же самое: rooms/case.ts). */
-export function caseActions(t: Pick<RoomTopic, "kind" | "status">): CaseActionKind[] {
-  if (t.kind !== "case") return [];
-  switch (t.status) {
+export function caseActions(topic: Pick<RoomTopic, "kind" | "status">): CaseActionKind[] {
+  if (topic.kind !== "case") return [];
+  switch (topic.status) {
     case "signal":
       return ["take"];
     case "triage":
@@ -128,14 +137,14 @@ export function caseActions(t: Pick<RoomTopic, "kind" | "status">): CaseActionKi
 }
 
 export const CASE_ACTION_LABEL: Record<CaseActionKind, string> = {
-  take: "Взять в разбор",
-  duplicate: "Дубликат…",
-  not_a_bug: "Не баг…",
-  need_info: "Нужны уточнения…",
-  task: "Создать задачу…",
-  retest_ok: "✓ Работает",
-  retest_fail: "✗ Не работает…",
-  reopen: "Открыть заново",
+  take: t("Взять в разбор"),
+  duplicate: t("Дубликат…"),
+  not_a_bug: t("Не баг…"),
+  need_info: t("Нужны уточнения…"),
+  task: t("Создать задачу…"),
+  retest_ok: t("✓ Работает"),
+  retest_fail: t("✗ Не работает…"),
+  reopen: t("Открыть заново"),
 };
 
 /** Метка предложения агента в первой строке сообщения (server/src/rooms/agent-actions.ts). */
@@ -153,7 +162,7 @@ export function parseVerdict(m: Pick<RoomMessageView, "kind" | "text">): Verdict
   const head = first.trim();
   if (!head.startsWith(VERDICT_MARK)) return null;
   const rest = head.slice(VERDICT_MARK.length).trim();
-  const reason = second.trim() || "по предложению агента";
+  const reason = second.trim() || t("по предложению агента");
   const dup = /^duplicate (?:BUG|T)-(\d+)$/.exec(rest);
   if (dup) return { verdict: "duplicate", of: Number(dup[1]), reason };
   return rest === "not_a_bug" ? { verdict: "not_a_bug", reason } : null;
@@ -176,5 +185,5 @@ export function mentionAt(text: string, caret: number): { start: number; query: 
 export function suggestRoles(query: string, members: readonly RoomMemberView[]): MemberRole[] {
   const roles: MemberRole[] = [];
   for (const m of members) if (m.role !== "owner" && !roles.includes(m.role)) roles.push(m.role);
-  return roles.filter((r) => ROLE_LABEL[r].startsWith(query) || r.startsWith(query));
+  return roles.filter((r) => ROLE_LABEL[r].toLowerCase().startsWith(query) || r.startsWith(query));
 }

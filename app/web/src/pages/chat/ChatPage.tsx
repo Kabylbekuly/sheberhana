@@ -4,6 +4,7 @@ import { ChartColumnIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
+import { t } from "@/i18n";
 import { ApiError } from "../../api.ts";
 import { canWriteIn, useViewer } from "../../auth/viewer.ts";
 import { chatPageUrl } from "./labels.ts";
@@ -56,7 +57,7 @@ export function ChatPage() {
             <Button asChild variant="outline" size="sm">
               <Link to={chatReportUrl(pid)}>
                 <ChartColumnIcon aria-hidden="true" />
-                Отчёт
+                {t("Отчёт")}
               </Link>
             </Button>
           ) : null}
@@ -64,7 +65,7 @@ export function ChatPage() {
           {canWrite ? (
             <Button variant="outline" size="sm" onClick={() => setMembersOpen(true)} disabled={!overview.isSuccess}>
               <UsersIcon aria-hidden="true" />
-              Участники
+              {t("Участники")}
             </Button>
           ) : null}
         </>
@@ -75,7 +76,7 @@ export function ChatPage() {
   if (!(pid > 0)) {
     return (
       <Page header={header}>
-        <EmptyState title="Проект не найден" />
+        <EmptyState title={t("Проект не найден")} />
       </Page>
     );
   }
@@ -84,7 +85,7 @@ export function ChatPage() {
       <Page header={header}>
         <ErrorState
           error={overview.error ?? topics.error}
-          title="Чат не загрузился"
+          title={t("Чат не загрузился")}
           onRetry={() => {
             void overview.refetch();
             void topics.refetch();
@@ -98,17 +99,17 @@ export function ChatPage() {
   if (missing) {
     center = (
       <EmptyState
-        title={`Темы №${params.num} нет`}
-        description="Тему могли не создать или она в другом проекте."
+        title={t("Темы №{num} нет", { num: params.num ?? "" })}
+        description={t("Тему могли не создать или она в другом проекте.")}
         action={
           <Button asChild variant="outline">
-            <Link to={chatPageUrl(pid)}>В общий чат</Link>
+            <Link to={chatPageUrl(pid)}>{t("В общий чат")}</Link>
           </Button>
         }
       />
     );
   } else if (messages.isError) {
-    center = <ErrorState error={messages.error} title="Сообщения не загрузились" onRetry={() => void messages.refetch()} />;
+    center = <ErrorState error={messages.error} title={t("Сообщения не загрузились")} onRetry={() => void messages.refetch()} />;
   } else if (messages.isPending || (num !== null && topic.isPending)) {
     center = <LoadingState />;
   } else {
@@ -130,12 +131,12 @@ export function ChatPage() {
     <Page header={header}>
       {noAgents ? (
         <p data-part="no-agents" className="m-0 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-          В чате нет агентов — на сообщения ответит только владелец.
+          {t("В чате нет агентов — на сообщения ответит только владелец.")}
           {owner ? (
             <>
               {" "}
               <Button variant="link" className="h-auto p-0" onClick={() => setMembersOpen(true)}>
-                Добавить участников
+                {t("Добавить участников")}
               </Button>
             </>
           ) : null}
@@ -151,11 +152,11 @@ export function ChatPage() {
         {topic.data && !missing ? (
           <TopicCard pid={pid} detail={topic.data} members={members} />
         ) : (
-          <aside data-part="topic-card" aria-label="Карточка темы" className="hidden text-sm text-muted-foreground lg:block">
+          <aside data-part="topic-card" aria-label={t("Карточка темы")} className="hidden text-sm text-muted-foreground lg:block">
             {num === null
               ? canWrite
-                ? "Общий чат проекта. Выберите тему слева или сделайте темой сообщение."
-                : "Общий чат проекта. Выберите тему слева."
+                ? t("Общий чат проекта. Выберите тему слева или сделайте темой сообщение.")
+                : t("Общий чат проекта. Выберите тему слева.")
               : null}
           </aside>
         )}

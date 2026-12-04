@@ -4,6 +4,7 @@ import type { RoomMemberView, TaskStatus, TopicDetail, TopicLinkKind } from "@sh
 import { TaskStatusSchema } from "@sheberhana/shared";
 
 import { StatusBadge } from "@/components/app";
+import { t } from "@/i18n";
 import { useViewer } from "../../auth/viewer.ts";
 import { CaseActions } from "./CaseActions.tsx";
 import { SplitButton } from "./assign/SplitDialog.tsx";
@@ -12,9 +13,9 @@ import { KIND_LABEL, STATUS_LABEL, roomTopicUrl } from "./labels.ts";
 import { displayActor } from "./permissions.ts";
 
 const LINK_LABEL: Record<TopicLinkKind, { out: string; in: string }> = {
-  spawned: { out: "выросла из", in: "породила" },
-  duplicate: { out: "дубликат", in: "оригинал для" },
-  reopen: { out: "повтор", in: "открыта заново как" },
+  spawned: { out: t("выросла из"), in: t("породила") },
+  duplicate: { out: t("дубликат"), in: t("оригинал для") },
+  reopen: { out: t("повтор"), in: t("открыта заново как") },
 };
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -32,36 +33,36 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  */
 export function TopicCard({ pid, detail, members = [] }: { pid: number; detail: TopicDetail; members?: readonly RoomMemberView[] }) {
   const viewer = useViewer();
-  const { topic: t, tasks, links } = detail;
+  const { topic, tasks, links } = detail;
   return (
-    <aside aria-label={`Карточка ${t.code}`} data-part="topic-card" className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3">
+    <aside aria-label={t("Карточка {code}", { code: topic.code })} data-part="topic-card" className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="font-mono font-semibold text-foreground" data-part="code">
-            {t.code}
+            {topic.code}
           </span>
-          <span>{KIND_LABEL[t.kind]}</span>
+          <span>{KIND_LABEL[topic.kind]}</span>
         </div>
-        <h2 className="m-0 text-base font-semibold [overflow-wrap:anywhere]">{t.title}</h2>
+        <h2 className="m-0 text-base font-semibold [overflow-wrap:anywhere]">{topic.title}</h2>
       </div>
       <dl className="m-0 flex flex-col gap-1.5">
-        <Row label="Статус">
-          <span data-part="status" data-status={t.status}>
-            {STATUS_LABEL[t.status]}
+        <Row label={t("Статус")}>
+          <span data-part="status" data-status={topic.status}>
+            {STATUS_LABEL[topic.status]}
           </span>
         </Row>
-        <Row label="Ведёт">{t.owner ? displayActor(t.owner, viewer) : "—"}</Row>
-        <Row label="Открыл">{displayActor(t.author, viewer)}</Row>
-        {t.due ? <Row label="Срок">{t.due}</Row> : null}
-        {t.kind === "case" ? <Row label="Попытки">{t.attempts}</Row> : null}
+        <Row label={t("Ведёт")}>{topic.owner ? displayActor(topic.owner, viewer) : "—"}</Row>
+        <Row label={t("Открыл")}>{displayActor(topic.author, viewer)}</Row>
+        {topic.due ? <Row label={t("Срок")}>{topic.due}</Row> : null}
+        {topic.kind === "case" ? <Row label={t("Попытки")}>{topic.attempts}</Row> : null}
       </dl>
-      {t.brief ? <p className="m-0 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{t.brief}</p> : null}
-      <CaseActions pid={pid} topic={t} members={members} />
-      <SplitButton pid={pid} topic={t} />
+      {topic.brief ? <p className="m-0 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{topic.brief}</p> : null}
+      <CaseActions pid={pid} topic={topic} members={members} />
+      <SplitButton pid={pid} topic={topic} />
       <Discussion pid={pid} detail={detail} />
       {tasks.length > 0 ? (
-        <section aria-label="Задачи" className="flex flex-col gap-1">
-          <h3 className="m-0 text-xs font-semibold text-muted-foreground">Задачи</h3>
+        <section aria-label={t("Задачи")} className="flex flex-col gap-1">
+          <h3 className="m-0 text-xs font-semibold text-muted-foreground">{t("Задачи")}</h3>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {tasks.map((task) => {
               const status = TaskStatusSchema.safeParse(task.status);
@@ -79,8 +80,8 @@ export function TopicCard({ pid, detail, members = [] }: { pid: number; detail: 
         </section>
       ) : null}
       {links.length > 0 ? (
-        <section aria-label="Связи" className="flex flex-col gap-1">
-          <h3 className="m-0 text-xs font-semibold text-muted-foreground">Связи</h3>
+        <section aria-label={t("Связи")} className="flex flex-col gap-1">
+          <h3 className="m-0 text-xs font-semibold text-muted-foreground">{t("Связи")}</h3>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {links.map((l) => (
               <li key={`${l.direction}:${l.kind}:${l.topic.id}`} className="text-sm">
