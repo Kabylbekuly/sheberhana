@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CloseRefusal } from "./Subtasks.tsx";
 import { CheckboxField, ConfirmDialog, InlineError, PromptDialog, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import {
   ME,
   approveTask,
@@ -33,7 +34,8 @@ function isTask(x: unknown): x is Task {
   return typeof x === "object" && x !== null && "id" in x && "status" in x && "branch" in x;
 }
 
-const CHECK_TITLE = (r: CheckResult) => (r.skipped ? "Проверка пропущена" : r.ok ? "Проверка прошла" : "Проверка не прошла");
+const checkTitle = (r: CheckResult) =>
+  r.skipped ? t("Проверка пропущена") : r.ok ? t("Проверка прошла") : t("Проверка не прошла");
 
 const busyText = (label: string, busy: boolean) => (busy ? `${label} …` : label);
 
@@ -138,12 +140,12 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
 
   const holdBtn = (
     <Button key="hold" variant="outline" size="sm" onClick={() => open("hold")}>
-      На паузу
+      {t("На паузу")}
     </Button>
   );
 
   const foreignReviewer = task.status === "review" && task.reviewer && task.reviewer !== ME ? task.reviewer : null;
-  const reviewHint = foreignReviewer ? `Проверяет ${foreignReviewer} — решение только за ним` : undefined;
+  const reviewHint = foreignReviewer ? t("Проверяет {name} — решение только за ним", { name: foreignReviewer }) : undefined;
 
   let main: ReactNode[] = [];
   let more: ReactNode[] = [];
@@ -151,7 +153,7 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
     case "draft":
       main = [
         <Button key="edit" asChild size="sm" className="text-primary-foreground! no-underline">
-          <Link to={`/p/${pid}/tasks/${encodeURIComponent(id)}/edit`}>Изменить и отправить в работу</Link>
+          <Link to={`/p/${pid}/tasks/${encodeURIComponent(id)}/edit`}>{t("Изменить и отправить в работу")}</Link>
         </Button>,
       ];
       more = [holdBtn];
@@ -166,14 +168,14 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
           onClick={async () => {
             const r = await act("start", () => startTask(pid, id));
             if (!r) return;
-            notifyOk("Исполнитель запущен", `${r.runner} возьмёт ${id}`);
+            notifyOk(t("Исполнитель запущен"), t("{runner} возьмёт {id}", { runner: r.runner, id }));
             await client.invalidateQueries({ queryKey: qk.runners(pid) });
           }}
         >
-          {busyText("Запустить сейчас", busy === "start")}
+          {busyText(t("Запустить сейчас"), busy === "start")}
         </Button>,
         <Button key="take" variant="outline" size="sm" onClick={() => open("take")}>
-          Взять себе
+          {t("Взять себе")}
         </Button>,
       ];
       more = [holdBtn];
@@ -181,7 +183,7 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
     case "work":
       main = [
         <Button key="done" size="sm" onClick={() => open("done")}>
-          Закрыть
+          {t("Закрыть")}
         </Button>,
       ];
       more = [
@@ -196,10 +198,10 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
             if (r) setCheck(r);
           }}
         >
-          {busyText("Прогнать проверку", busy === "check")}
+          {busyText(t("Прогнать проверку"), busy === "check")}
         </Button>,
         <Button key="release" variant="outline" size="sm" onClick={() => open("release")}>
-          Вернуть в новые
+          {t("Вернуть в новые")}
         </Button>,
         holdBtn,
       ];
@@ -208,12 +210,12 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
       main = [
         <WithHint key="approve" hint={reviewHint}>
           <Button size="sm" disabled={!!foreignReviewer} onClick={() => open("approve")}>
-            Одобрить
+            {t("Одобрить")}
           </Button>
         </WithHint>,
         <WithHint key="reject" hint={reviewHint}>
           <Button variant="destructive" size="sm" disabled={!!foreignReviewer} onClick={() => open("reject")}>
-            Вернуть с замечаниями
+            {t("Вернуть с замечаниями")}
           </Button>
         </WithHint>,
       ];
@@ -222,7 +224,7 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
     case "hold":
       main = [
         <Button key="resume" size="sm" onClick={() => open("resume")}>
-          Снять с паузы
+          {t("Снять с паузы")}
         </Button>,
       ];
       break;
@@ -230,13 +232,13 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
       if (!task.merged) {
         main = [
           <Button key="merge" size="sm" onClick={() => open("merge")}>
-            Влить
+            {t("Влить")}
           </Button>,
         ];
         if (onReturn) {
           main.push(
             <Button key="return" variant="outline" size="sm" onClick={onReturn}>
-              Вернуть с замечанием
+              {t("Вернуть с замечанием")}
             </Button>,
           );
         }
@@ -272,39 +274,39 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
     <>
       <PromptDialog
         open={dialog === "hold"}
-        title="На паузу"
-        label="Причина"
+        title={t("На паузу")}
+        label={t("Причина")}
         required
-        confirmLabel="Поставить на паузу"
+        confirmLabel={t("Поставить на паузу")}
         busy={busy === "hold"}
         error={error}
-        onConfirm={(text) => void act("hold", () => holdTask(pid, id, text), "На паузе")}
+        onConfirm={(text) => void act("hold", () => holdTask(pid, id, text), t("На паузе"))}
         onClose={close}
       />
       <ConfirmDialog
         open={dialog === "take"}
-        title="Взять себе"
-        text={`Задача ${id} перейдёт к вам (${ME}): исполнители её не возьмут, пока вы не вернёте её в новые.`}
-        confirmLabel="Взять"
+        title={t("Взять себе")}
+        text={t("Задача {id} перейдёт к вам ({me}): исполнители её не возьмут, пока вы не вернёте её в новые.", { id, me: ME })}
+        confirmLabel={t("Взять")}
         busy={busy === "take"}
         error={error}
-        onConfirm={() => void act("take", () => takeTask(pid, id), "Задача взята")}
+        onConfirm={() => void act("take", () => takeTask(pid, id), t("Задача взята"))}
         onClose={close}
       />
       <ConfirmDialog
         open={dialog === "done"}
-        title="Закрыть задачу"
-        text="Сервис проверит «Итог», критерии, чистоту рабочей копии и прогонит проверку задачи."
-        confirmLabel="Закрыть"
+        title={t("Закрыть задачу")}
+        text={t("Сервис проверит «Итог», критерии, чистоту рабочей копии и прогонит проверку задачи.")}
+        confirmLabel={t("Закрыть")}
         danger={force}
         busy={busy === "done"}
         error={error}
-        onConfirm={() => void act("done", () => doneTask(pid, id, force ? true : undefined), "Задача закрыта")}
+        onConfirm={() => void act("done", () => doneTask(pid, id, force ? true : undefined), t("Задача закрыта"))}
         onClose={close}
       >
         <CloseRefusal pid={pid} error={error} />
         <CheckboxField
-          label="закрыть без проверки (FORCE)"
+          label={t("закрыть без проверки (FORCE)")}
           checked={force}
           onCheckedChange={setForce}
           disabled={busy === "done"}
@@ -312,51 +314,51 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
       </ConfirmDialog>
       <PromptDialog
         open={dialog === "release"}
-        title="Вернуть в новые"
-        label="Причина (необязательно)"
-        confirmLabel="Вернуть"
+        title={t("Вернуть в новые")}
+        label={t("Причина (необязательно)")}
+        confirmLabel={t("Вернуть")}
         busy={busy === "release"}
         error={error}
-        onConfirm={(text) => void act("release", () => releaseTask(pid, id, text || undefined), "Возвращена в новые")}
+        onConfirm={(text) => void act("release", () => releaseTask(pid, id, text || undefined), t("Возвращена в новые"))}
         onClose={close}
       />
       <PromptDialog
         open={dialog === "approve"}
-        title="Одобрить"
-        label="Комментарий (необязательно)"
+        title={t("Одобрить")}
+        label={t("Комментарий (необязательно)")}
         multiline
-        confirmLabel="Одобрить"
+        confirmLabel={t("Одобрить")}
         busy={busy === "approve"}
         error={error}
-        onConfirm={(text) => void act("approve", () => approveTask(pid, id, text || undefined), "Одобрено")}
+        onConfirm={(text) => void act("approve", () => approveTask(pid, id, text || undefined), t("Одобрено"))}
         onClose={close}
       />
       <PromptDialog
         open={dialog === "reject"}
-        title="Вернуть с замечаниями"
-        label="Замечания"
+        title={t("Вернуть с замечаниями")}
+        label={t("Замечания")}
         required
         multiline
         danger
-        confirmLabel="Вернуть автору"
+        confirmLabel={t("Вернуть автору")}
         busy={busy === "reject"}
         error={error}
-        onConfirm={(text) => void act("reject", () => rejectTask(pid, id, text), "Возвращена автору")}
+        onConfirm={(text) => void act("reject", () => rejectTask(pid, id, text), t("Возвращена автору"))}
         onClose={close}
       />
       <ConfirmDialog
         open={dialog === "resume"}
-        title="Снять с паузы"
-        text={`Снять задачу ${id} с паузы?`}
-        confirmLabel="Снять с паузы"
+        title={t("Снять с паузы")}
+        text={t("Снять задачу {id} с паузы?", { id })}
+        confirmLabel={t("Снять с паузы")}
         busy={busy === "resume"}
         error={error}
-        onConfirm={() => void act("resume", () => resumeTask(pid, id), "Снята с паузы")}
+        onConfirm={() => void act("resume", () => resumeTask(pid, id), t("Снята с паузы"))}
         onClose={close}
       />
       <MergeDialog
         open={dialog === "merge"}
-        text={`Влить ветку ${task.branch} задачи ${id}?`}
+        text={t("Влить ветку {branch} задачи {id}?", { branch: task.branch, id })}
         busy={busy === "merge"}
         error={error}
         onConfirm={async (rating) => {
@@ -377,7 +379,7 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
       >
         <DialogContent aria-describedby={undefined} className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{check ? CHECK_TITLE(check) : ""}</DialogTitle>
+            <DialogTitle>{check ? checkTitle(check) : ""}</DialogTitle>
           </DialogHeader>
           {check ? (
             <div className="flex min-w-0 flex-col gap-2">
@@ -385,16 +387,16 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
                 variant={check.skipped ? "secondary" : check.ok ? "outline" : "destructive"}
                 className={cn("w-fit", !check.skipped && check.ok && "border-success/60 text-success")}
               >
-                {check.skipped ? "пропущена" : check.ok ? "ok" : "не прошла"}
+                {check.skipped ? t("пропущена") : check.ok ? "ok" : t("не прошла")}
               </Badge>
               <pre className="m-0 max-h-80 overflow-auto rounded-md border border-border bg-muted p-2 font-mono text-xs whitespace-pre">
-                {check.output || "(вывода нет)"}
+                {check.output || t("(вывода нет)")}
               </pre>
             </div>
           ) : null}
           <DialogFooter>
             <Button variant="outline" onClick={() => setCheck(null)}>
-              Закрыть окно
+              {t("Закрыть окно")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -404,12 +406,12 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
 
   return {
     main: main.length ? (
-      <div data-task-actions="main" role="group" aria-label="Главное действие" className={GROUP}>
+      <div data-task-actions="main" role="group" aria-label={t("Главное действие")} className={GROUP}>
         {main}
       </div>
     ) : null,
     more: more.length ? (
-      <div data-task-actions="more" role="group" aria-label="Другие действия" className={GROUP}>
+      <div data-task-actions="more" role="group" aria-label={t("Другие действия")} className={GROUP}>
         {more}
       </div>
     ) : null,

@@ -4,6 +4,7 @@ import type { TaskEvent } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { InlineError, TextAreaField } from "@/components/app";
+import { t } from "@/i18n";
 import { noteTask, qk } from "../../api.ts";
 import { useCanWrite } from "../../auth/viewer.ts";
 
@@ -52,8 +53,8 @@ export function Journal({ pid, taskId, events }: { pid: number; taskId: string; 
   }
 
   return (
-    <section className="flex flex-col gap-3 text-ui" aria-label="Журнал">
-      <h3 className="sr-only">Журнал</h3>
+    <section className="flex flex-col gap-3 text-ui" aria-label={t("Журнал")}>
+      <h3 className="sr-only">{t("Журнал")}</h3>
       {sorted.length ? (
         <ol className="m-0 flex list-none flex-col p-0">
           {sorted.map((ev) => {
@@ -77,12 +78,12 @@ export function Journal({ pid, taskId, events }: { pid: number; taskId: string; 
           })}
         </ol>
       ) : (
-        <p className="m-0 text-muted-foreground">Записей нет.</p>
+        <p className="m-0 text-muted-foreground">{t("Записей нет.")}</p>
       )}
       {canWrite ? (
       <form className="m-0 flex flex-col gap-2 border-t border-border pt-3" onSubmit={submit} noValidate>
         <TextAreaField
-          label="Запись в журнал"
+          label={t("Запись в журнал")}
           rows={2}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -96,13 +97,13 @@ export function Journal({ pid, taskId, events }: { pid: number; taskId: string; 
         <div className="flex items-center justify-end gap-2">
           <span className="text-xs text-muted-foreground">Cmd/Ctrl+Enter</span>
           <Button type="submit" size="sm" disabled={busy || !text.trim()} aria-busy={busy || undefined}>
-            {busy ? "Записать …" : "Записать"}
+            {busy ? t("Записать …") : t("Записать")}
           </Button>
         </div>
         <InlineError error={error} />
       </form>
       ) : (
-        <p className="m-0 border-t border-border pt-3 text-xs text-muted-foreground">Вы наблюдатель: читаете журнал, писать могут участники.</p>
+        <p className="m-0 border-t border-border pt-3 text-xs text-muted-foreground">{t("Вы наблюдатель: читаете журнал, писать могут участники.")}</p>
       )}
     </section>
   );

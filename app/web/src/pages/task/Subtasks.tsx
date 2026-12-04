@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { InlineError, LoadingState, StatusBadge, TaskId, notifyOk } from "@/components/app";
 import { ErrorState } from "@/components/app";
+import { t } from "@/i18n";
 import { createTask, listSubtasks, listTasks, qk } from "../../api.ts";
 import { BoardRow, useBoardActions } from "../board/board-kit.tsx";
 import { BOARD_COLUMNS } from "../board/columns.tsx";
@@ -49,7 +50,7 @@ function AddSubtask({ pid, parent, taken }: { pid: number; parent: TaskDetail; t
     if (!text || busy) return;
     const id = nextSubtaskId(parent.id, taken);
     if (!id) {
-      setError(new Error("Не удалось подобрать номер подзадачи"));
+      setError(new Error(t("Не удалось подобрать номер подзадачи")));
       return;
     }
     setBusy(true);
@@ -57,7 +58,7 @@ function AddSubtask({ pid, parent, taken }: { pid: number; parent: TaskDetail; t
     try {
       await createTask(pid, { id, title: text, priority: parent.priority, draft: true, parent_id: parent.id });
       setTitle("");
-      notifyOk("Подзадача добавлена", id);
+      notifyOk(t("Подзадача добавлена"), id);
       await Promise.all([
         client.invalidateQueries({ queryKey: qk.tasks(pid) }),
         client.invalidateQueries({ queryKey: qk.task(pid, parent.id) }),
@@ -70,11 +71,11 @@ function AddSubtask({ pid, parent, taken }: { pid: number; parent: TaskDetail; t
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-2" aria-label="Добавить подзадачу">
+    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-2" aria-label={t("Добавить подзадачу")}>
       <div className="flex gap-2">
         <Input
-          aria-label="Заголовок подзадачи"
-          placeholder="Заголовок новой подзадачи"
+          aria-label={t("Заголовок подзадачи")}
+          placeholder={t("Заголовок новой подзадачи")}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           disabled={busy}
@@ -82,7 +83,7 @@ function AddSubtask({ pid, parent, taken }: { pid: number; parent: TaskDetail; t
         />
         <Button type="submit" size="sm" disabled={busy || !title.trim()}>
           <PlusIcon aria-hidden="true" />
-          Добавить подзадачу
+          {t("Добавить подзадачу")}
         </Button>
       </div>
       <InlineError error={error} />
@@ -92,14 +93,14 @@ function AddSubtask({ pid, parent, taken }: { pid: number; parent: TaskDetail; t
 
 function SubtaskList({ pid, items }: { pid: number; items: Task[] }) {
   return (
-    <ul aria-label="Список подзадач" className="m-0 flex list-none flex-col divide-y divide-border rounded-md border border-border p-0">
-      {items.map((t) => (
-        <li key={t.id} className="flex min-w-0 items-center gap-2 px-2.5 py-1.5 text-sm">
-          <StatusBadge status={t.status} className="shrink-0" />
-          <Link to={taskUrl(pid, t.id)} className="min-w-0 flex-1 truncate text-foreground! no-underline">
-            {t.title}
+    <ul aria-label={t("Список подзадач")} className="m-0 flex list-none flex-col divide-y divide-border rounded-md border border-border p-0">
+      {items.map((item) => (
+        <li key={item.id} className="flex min-w-0 items-center gap-2 px-2.5 py-1.5 text-sm">
+          <StatusBadge status={item.status} className="shrink-0" />
+          <Link to={taskUrl(pid, item.id)} className="min-w-0 flex-1 truncate text-foreground! no-underline">
+            {item.title}
           </Link>
-          <TaskId id={t.id} className="max-sm:hidden" />
+          <TaskId id={item.id} className="max-sm:hidden" />
         </li>
       ))}
     </ul>
@@ -135,14 +136,14 @@ export function Subtasks({ pid, task }: { pid: number; task: TaskDetail }) {
   const summary: EpicSummary = subs.data
     ? epicSummary(items)
     : { ...epicSummary([]), total: task.children?.total ?? 0, merged: task.children?.done ?? 0 };
-  const cost = items.reduce((s, t) => s + (t.cost || 0), 0) + (task.cost || 0);
-  const taken = [...(all.data ?? []).map((t) => t.id), ...items.map((t) => t.id)];
+  const cost = items.reduce((s, item) => s + (item.cost || 0), 0) + (task.cost || 0);
+  const taken = [...(all.data ?? []).map((item) => item.id), ...items.map((item) => item.id)];
 
   return (
     <section aria-labelledby="subtasks-title" className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 id="subtasks-title" className="m-0 text-sm font-semibold">
-          Подзадачи · {summary.total}
+          {t("Подзадачи · {n}", { n: summary.total })}
         </h2>
         <ToggleGroup
           type="single"
@@ -150,25 +151,25 @@ export function Subtasks({ pid, task }: { pid: number; task: TaskDetail }) {
           size="sm"
           value={view}
           onValueChange={pick}
-          aria-label="Вид подзадач"
+          aria-label={t("Вид подзадач")}
           className="ml-auto"
         >
           <ToggleGroupItem value="list" className="text-xs">
-            Список
+            {t("Список")}
           </ToggleGroupItem>
           <ToggleGroupItem value="board" className="text-xs">
-            Доска
+            {t("Доска")}
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
       <EpicProgress summary={summary} cost={subs.data ? cost : undefined} />
       {task.swarm ? <Swarm pid={pid} id={task.id} stats={task.swarm} items={items} /> : null}
       {subs.isError && !subs.data ? (
-        <ErrorState error={subs.error} title="Не удалось загрузить подзадачи:" onRetry={() => void subs.refetch()} />
+        <ErrorState error={subs.error} title={t("Не удалось загрузить подзадачи:")} onRetry={() => void subs.refetch()} />
       ) : !subs.data ? (
         <LoadingState rows={2} />
       ) : items.length === 0 ? (
-        <p className="m-0 text-ui text-muted-foreground">Подзадач нет</p>
+        <p className="m-0 text-ui text-muted-foreground">{t("Подзадач нет")}</p>
       ) : view === "list" ? (
         <SubtaskList pid={pid} items={items} />
       ) : (
@@ -199,7 +200,7 @@ export function CloseRefusal({ pid, error }: { pid: number; error: unknown }) {
   if (ids.length === 0) return null;
   return (
     <div role="alert" className="rounded-md border border-warning/60 bg-warning/10 p-2.5 text-sm text-foreground">
-      <p className="m-0">Задачу нельзя закрыть, пока не готовы подзадачи:</p>
+      <p className="m-0">{t("Задачу нельзя закрыть, пока не готовы подзадачи:")}</p>
       <ul className="m-0 mt-1 flex list-none flex-wrap gap-x-3 gap-y-1 p-0">
         {ids.map((id) => (
           <li key={id}>

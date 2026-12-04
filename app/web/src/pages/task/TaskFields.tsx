@@ -16,6 +16,7 @@ import {
   notifyError,
   notifyOk,
 } from "@/components/app";
+import { t } from "@/i18n";
 import { qk, updateTask } from "../../api.ts";
 import { money, tokens } from "../../format.ts";
 import { EstimateFact } from "../plans/labels.tsx";
@@ -29,17 +30,21 @@ const LABEL = "py-1 text-xs text-muted-foreground";
 /** Длинное значение: переносится только по дефису или «/», полный текст — в подсказке, рядом «Скопировать». */
 export function Copyable({ value, what }: { value: string; what: string }) {
   const copy = () => {
-    navigator.clipboard.writeText(value).then(
-      () => notifyOk("Скопировано", value),
-      (e: unknown) => notifyError(e),
-    );
+    try {
+      Promise.resolve(navigator.clipboard.writeText(value))
+        .then(() => notifyOk(t("Скопировано"), value))
+        .catch((e: unknown) => notifyError(e));
+    } catch (e: unknown) {
+      notifyError(e);
+    }
   };
+  const label = t("Скопировать {what}", { what });
   return (
     <span className="inline-flex max-w-full items-center gap-1">
       <code title={value} className="min-w-0 font-mono text-xs [overflow-wrap:normal] [word-break:normal]">
         {value}
       </code>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={`Скопировать ${what}`} title={`Скопировать ${what}`} onClick={copy}>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={copy}>
         <CopyIcon aria-hidden="true" />
       </Button>
     </span>
@@ -60,7 +65,6 @@ const text = (v: string | undefined) => (v ? v : DASH);
 const person = (v: string | undefined) => (v ? <PersonBadge name={v} /> : DASH);
 
 const NONE = "";
-const COMPLEXITY_CHOICES = [{ value: NONE, label: "не задана" }, ...COMPLEXITY_OPTIONS];
 
 /**
  * Сложность — одно поле: пока задачу можно менять, это список с подписью строки;
@@ -69,10 +73,11 @@ const COMPLEXITY_CHOICES = [{ value: NONE, label: "не задана" }, ...COMP
 function ComplexityRow({ pid, task }: { pid: number; task: Task }) {
   const client = useQueryClient();
   const selectId = useId();
+  const choices = [{ value: NONE, label: t("не задана") }, ...COMPLEXITY_OPTIONS];
   const change = useMutation({
     mutationFn: (value: string) => updateTask(pid, task.id, { complexity: value === NONE ? null : (value as Complexity) }),
     onSuccess: async () => {
-      notifyOk("Сложность изменена", task.id);
+      notifyOk(t("Сложность изменена"), task.id);
       await Promise.all([
         client.invalidateQueries({ queryKey: qk.task(pid, task.id) }),
         client.invalidateQueries({ queryKey: qk.tasks(pid) }),
@@ -83,17 +88,17 @@ function ComplexityRow({ pid, task }: { pid: number; task: Task }) {
   const editable = task.status !== "work" && task.status !== "old";
   if (!editable) {
     return (
-      <Row label="Сложность">
+      <Row label={t("Сложность")}>
         {task.complexity ? (
           <ComplexityBadge level={task.complexity} auto={task.complexity_auto} />
         ) : (
-          <span className="text-muted-foreground">обычная (не задана)</span>
+          <span className="text-muted-foreground">{t("обычная (не задана)")}</span>
         )}
       </Row>
     );
   }
   return (
-    <Row label={<label htmlFor={selectId}>Сложность</label>}>
+    <Row label={<label htmlFor={selectId}>{t("Сложность")}</label>}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <NativeSelect
           id={selectId}
@@ -103,16 +108,16 @@ function ComplexityRow({ pid, task }: { pid: number; task: Task }) {
           disabled={change.isPending}
           onChange={(e) => change.mutate(e.target.value)}
         >
-          {COMPLEXITY_CHOICES.map((o) => (
+          {choices.map((o) => (
             <NativeSelectOption key={o.value} value={o.value}>
               {o.label}
             </NativeSelectOption>
           ))}
         </NativeSelect>
         {task.complexity && task.complexity_auto ? (
-          <span className="text-xs text-muted-foreground">предложена автоматически</span>
+          <span className="text-xs text-muted-foreground">{t("предложена автоматически")}</span>
         ) : null}
-        {task.complexity ? null : <span className="text-xs text-muted-foreground">считается обычной</span>}
+        {task.complexity ? null : <span className="text-xs text-muted-foreground">{t("считается обычной")}</span>}
       </div>
     </Row>
   );
@@ -123,47 +128,47 @@ function ComplexityRow({ pid, task }: { pid: number; task: Task }) {
  * `tasks` — список задач проекта (для статусов зависимостей), пока не загружен — `undefined`.
  */
 export function TaskFields({ pid, task, tasks }: { pid: number; task: Task; tasks?: Task[] }) {
-  const byId = new Map((tasks ?? []).map((t) => [t.id, t]));
+  const byId = new Map((tasks ?? []).map((item) => [item.id, item]));
   // у задачи для человека нет движка, ветки, слияния, файлов и проверки — вместо них исполнитель-человек
   const human = isHumanTask(task);
   return (
-    <section className="rounded-lg border border-border p-3 text-ui" aria-label="Поля задачи">
+    <section className="rounded-lg border border-border p-3 text-ui" aria-label={t("Поля задачи")}>
       <dl className="m-0 grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-x-3">
-        <Row label="Приоритет">
+        <Row label={t("Приоритет")}>
           <PriorityBadge priority={task.priority} />
         </Row>
         <ComplexityRow pid={pid} task={task} />
-        <Row label="Область">
+        <Row label={t("Область")}>
           <AreaBadge area={task.area} />
         </Row>
-        <Row label="Веха">
+        <Row label={t("Веха")}>
           <TaskMilestone key={task.id} pid={pid} taskId={task.id} />
         </Row>
         {human ? <HumanRows pid={pid} task={task} /> : null}
-        {human ? null : <Row label="Проверяющий">{person(task.reviewer)}</Row>}
-        {human ? null : <Row label="Модель">{text(task.model)}</Row>}
-        {human ? null : <Row label="Движок">{text(task.engine)}</Row>}
-        <Row label="Расход">
-          {money(task.cost)} · {tokens(task.tokens)} ток.
+        {human ? null : <Row label={t("Проверяющий")}>{person(task.reviewer)}</Row>}
+        {human ? null : <Row label={t("Модель")}>{text(task.model)}</Row>}
+        {human ? null : <Row label={t("Движок")}>{text(task.engine)}</Row>}
+        <Row label={t("Расход")}>
+          {money(task.cost)} · {t("{n} ток.", { n: tokens(task.tokens) })}
         </Row>
-        <Row label="Время">
+        <Row label={t("Время")}>
           {task.estimate_min === undefined && task.actual_min === undefined ? (
-            <span className="text-muted-foreground">оценки нет</span>
+            <span className="text-muted-foreground">{t("оценки нет")}</span>
           ) : (
             <EstimateFact estimate={task.estimate_min} actual={task.actual_min} flagOverrun />
           )}
         </Row>
-        <Row label="Возвраты">{task.returns}</Row>
+        <Row label={t("Возвраты")}>{task.returns}</Row>
         {human ? null : (
-          <Row label="Ветка">
-            <Copyable value={task.branch} what="имя ветки" />
+          <Row label={t("Ветка")}>
+            <Copyable value={task.branch} what={t("имя ветки")} />
           </Row>
         )}
-        {human ? null : <Row label="Влита">{task.merged ? <code className={MONO}>{task.merged}</code> : DASH}</Row>}
-        <Row label="Создана">{task.created}</Row>
-        <Row label="Обновлена">{task.updated}</Row>
+        {human ? null : <Row label={t("Влита")}>{task.merged ? <code className={MONO}>{task.merged}</code> : DASH}</Row>}
+        <Row label={t("Создана")}>{task.created}</Row>
+        <Row label={t("Обновлена")}>{task.updated}</Row>
         {human ? null : (
-          <Row label="Какие файлы можно менять">
+          <Row label={t("Какие файлы можно менять")}>
             {task.scope.length ? (
               <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
                 {task.scope.map((p) => (
@@ -177,7 +182,7 @@ export function TaskFields({ pid, task, tasks }: { pid: number; task: Task; task
             )}
           </Row>
         )}
-        <Row label="Ждёт задач">
+        <Row label={t("Ждёт задач")}>
           {task.depends_on.length ? (
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {task.depends_on.map((d) => {
@@ -188,7 +193,7 @@ export function TaskFields({ pid, task, tasks }: { pid: number; task: Task; task
                       {d}
                     </Link>
                     <span data-testid={`dep-${d}`} className="text-xs text-muted-foreground">
-                      {tasks === undefined ? "…" : dep ? <StatusBadge status={dep.status} /> : "нет на доске"}
+                      {tasks === undefined ? "…" : dep ? <StatusBadge status={dep.status} /> : t("нет на доске")}
                     </span>
                   </li>
                 );
@@ -202,14 +207,14 @@ export function TaskFields({ pid, task, tasks }: { pid: number; task: Task; task
       {/* команда проверки длинная: на всю ширину блока, свёрнута, прокручивается вбок и не рвётся по символу */}
       {human ? null : task.check ? (
         <details data-part="check" className="mt-1 border-t border-border pt-2">
-          <summary className="cursor-pointer text-xs text-muted-foreground">Проверка</summary>
+          <summary className="cursor-pointer text-xs text-muted-foreground">{t("Проверка")}</summary>
           <pre className="task-check m-0 mt-1.5 overflow-x-auto rounded-md border border-border bg-muted/40 px-2 py-1.5 font-mono text-xs whitespace-pre">
             {task.check}
           </pre>
         </details>
       ) : (
         <dl className="m-0 grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-x-3">
-          <Row label="Проверка">{DASH}</Row>
+          <Row label={t("Проверка")}>{DASH}</Row>
         </dl>
       )}
     </section>

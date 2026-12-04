@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { TaskDetail } from "@sheberhana/shared";
 import { InlineError, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { useState } from "react";
 import { qk, updateTask } from "../../api.ts";
 import { LinkedMarkdown } from "../../markdown/LinkedMarkdown.tsx";
@@ -22,7 +23,7 @@ export function TaskDescription({ pid, task }: { pid: number; task: TaskDetail }
     try {
       await updateTask(pid, task.id, { body: chooseVariant(task.body, i) });
       await qc.invalidateQueries({ queryKey: qk.task(pid, task.id) });
-      notifyOk("Выбор варианта сохранён");
+      notifyOk(t("Выбор варианта сохранён"));
     } catch (e) {
       setError(e);
     }
@@ -34,7 +35,7 @@ export function TaskDescription({ pid, task }: { pid: number; task: TaskDetail }
         {task.body.trim() ? (
           <LinkedMarkdown pid={pid} text={task.body} files={files.resolve} onChooseVariant={(i) => void choose(i)} />
         ) : (
-          <p className="m-0 text-ui text-muted-foreground">Описания нет.</p>
+          <p className="m-0 text-ui text-muted-foreground">{t("Описания нет.")}</p>
         )}
       </article>
       {error ? <InlineError error={error} /> : null}
