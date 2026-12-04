@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,14 +19,14 @@ const BTN = "h-auto min-h-11 sm:h-8 sm:min-h-8";
 
 /** Человекочитаемые подписи действий автопилота (`Map` защищает от имён из прототипа). */
 const ACTION_LABEL = new Map<string, string>([
-  ["answer_kb_question", "Ответ в базу знаний"],
-  ["approve_plan", "План утверждён"],
-  ["merge", "Влито"],
-  ["approve_merge", "Принято и влито"],
-  ["retry_strong", "Повтор на сильной модели"],
-  ["return_to_source", "Возврат источнику"],
-  ["retry_fallback", "Повтор на другом движке"],
-  ["switch_to_claude", "Перенос на claude"],
+  ["answer_kb_question", t("Ответ в базу знаний")],
+  ["approve_plan", t("План утверждён")],
+  ["merge", t("Влито")],
+  ["approve_merge", t("Принято и влито")],
+  ["retry_strong", t("Повтор на сильной модели")],
+  ["return_to_source", t("Возврат источнику")],
+  ["retry_fallback", t("Повтор на другом движке")],
+  ["switch_to_claude", t("Перенос на claude")],
 ]);
 
 function actionLabel(kind: string): string {
@@ -69,16 +70,16 @@ function DecisionRow({
         </Badge>
         {failed ? (
           <Badge variant="destructive" className="shrink-0">
-            Ошибка
+            {t("Ошибка")}
           </Badge>
         ) : null}
         {action.undone_at ? (
           <Badge
             variant="outline"
             className="shrink-0 text-muted-foreground"
-            title={`Отменил ${action.undone_by ?? "владелец"} · ${action.undone_at}`}
+            title={t("Отменил {who} · {time}", { who: action.undone_by ?? t("владелец"), time: action.undone_at })}
           >
-            Отменено
+            {t("Отменено")}
           </Badge>
         ) : null}
         <Link to={projectUrl(action.project_id)} className="min-w-0 truncate text-muted-foreground">
@@ -96,12 +97,12 @@ function DecisionRow({
         ) : null}
         {planHref && action.plan_id !== null ? (
           <Link to={planHref} className="min-w-0 truncate text-foreground">
-            План #{action.plan_id}
+            {t("План #{id}", { id: action.plan_id })}
           </Link>
         ) : null}
         {questionHref && action.question_id !== null ? (
           <Link to={questionHref} className="min-w-0 truncate text-foreground">
-            Вопрос #{action.question_id}
+            {t("Вопрос #{id}", { id: action.question_id })}
           </Link>
         ) : null}
         <span className="ml-auto shrink-0 whitespace-nowrap" title={action.created}>
@@ -117,7 +118,7 @@ function DecisionRow({
           ) : null}
           {action.undone_at ? (
             <p className="m-0 min-w-0 break-words text-xs text-muted-foreground">
-              Отменено {ago(action.undone_at)}
+              {t("Отменено {time}", { time: ago(action.undone_at) })}
               {action.undone_by ? ` (${action.undone_by})` : ""}
             </p>
           ) : null}
@@ -130,7 +131,7 @@ function DecisionRow({
             className={`${BTN} w-full shrink-0 sm:w-auto`}
             onClick={() => onUndo(action)}
           >
-            Отменить
+            {t("Отменить")}
           </Button>
         ) : null}
       </div>
@@ -176,7 +177,7 @@ export function AutopilotDecisions({ project, projects }: AutopilotDecisionsProp
         client.invalidateQueries({ queryKey: qk.autopilotActions(project) }),
         client.invalidateQueries({ queryKey: qk.dashboard() }),
       ]);
-      notifyOk("Решение автопилота отменено");
+      notifyOk(t("Решение автопилота отменено"));
     },
     onError: (err, id) => {
       notifyError(err);
@@ -199,9 +200,9 @@ export function AutopilotDecisions({ project, projects }: AutopilotDecisionsProp
     return (
       <section aria-labelledby={headingId} className="flex w-full min-w-0 flex-col gap-2">
         <h2 id={headingId} className="m-0 text-sm font-semibold">
-          Решил автопилот
+          {t("Решил автопилот")}
         </h2>
-        <LoadingState text="Загружаю решения автопилота…" rows={2} />
+        <LoadingState text={t("Загружаю решения автопилота…")} rows={2} />
       </section>
     );
   }
@@ -210,11 +211,11 @@ export function AutopilotDecisions({ project, projects }: AutopilotDecisionsProp
     return (
       <section aria-labelledby={headingId} className="flex w-full min-w-0 flex-col gap-2">
         <h2 id={headingId} className="m-0 text-sm font-semibold">
-          Решил автопилот
+          {t("Решил автопилот")}
         </h2>
         <ErrorState
           error={actions.error}
-          title="Не удалось загрузить решения автопилота"
+          title={t("Не удалось загрузить решения автопилота")}
           onRetry={() => void actions.refetch()}
         />
       </section>
@@ -225,7 +226,7 @@ export function AutopilotDecisions({ project, projects }: AutopilotDecisionsProp
   if (items.length === 0) {
     return (
       <p data-testid="autopilot-decisions-empty" className="m-0 min-w-0 break-words text-sm text-muted-foreground">
-        Автопилот пока ничего не решал
+        {t("Автопилот пока ничего не решал")}
       </p>
     );
   }
@@ -235,7 +236,7 @@ export function AutopilotDecisions({ project, projects }: AutopilotDecisionsProp
   return (
     <section aria-labelledby={headingId} data-testid="autopilot-decisions" className="flex w-full min-w-0 flex-col gap-2">
       <h2 id={headingId} className="m-0 flex items-center gap-2 text-sm font-semibold">
-        Решил автопилот
+        {t("Решил автопилот")}
         <span className="text-xs font-normal text-muted-foreground">{items.length}</span>
       </h2>
       <ul className="m-0 w-full min-w-0 list-none rounded-md border border-border p-0">
@@ -243,7 +244,7 @@ export function AutopilotDecisions({ project, projects }: AutopilotDecisionsProp
           <DecisionRow
             key={item.id}
             action={item}
-            projectName={projectNames.get(item.project_id) ?? `Проект #${item.project_id}`}
+            projectName={projectNames.get(item.project_id) ?? t("Проект #{id}", { id: item.project_id })}
             rowError={rowErrors.get(item.id)}
             onUndo={(a) => {
               setDialogError(null);
@@ -254,18 +255,18 @@ export function AutopilotDecisions({ project, projects }: AutopilotDecisionsProp
       </ul>
       {!showAll && items.length > LIMIT ? (
         <Button type="button" variant="ghost" size="sm" className={`${BTN} self-start`} onClick={() => setShowAll(true)}>
-          Показать все ({items.length})
+          {t("Показать все ({n})", { n: items.length })}
         </Button>
       ) : null}
       <ConfirmDialog
         open={confirming !== null}
-        title="Отменить решение автопилота?"
+        title={t("Отменить решение автопилота?")}
         text={
           confirming
-            ? `${confirming.text || actionLabel(confirming.action)}. Пункт вернётся в «Ждёт меня».`
+            ? t("{text}. Пункт вернётся в «Ждёт меня».", { text: confirming.text || actionLabel(confirming.action) })
             : ""
         }
-        confirmLabel="Отменить решение"
+        confirmLabel={t("Отменить решение")}
         busy={undo.isPending}
         error={dialogError}
         onConfirm={() => {
