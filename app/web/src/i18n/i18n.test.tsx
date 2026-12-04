@@ -63,6 +63,39 @@ describe("t, tNodes, plural", () => {
     expect(isValidElement(out[1])).toBe(true);
     expect(out[2]).toBe(" и войдите");
   });
+
+  it("контекст различает омонимы в t() и tNodes(), не меняя русский текст", async () => {
+    expect(t("Вид")).toBe("Вид");
+    expect(t("Вид", "topic")).toBe("Вид");
+    expect(t("Вид", undefined, "topic")).toBe("Вид");
+    expect(t("{n} мин назад", { n: 5 }, "other")).toBe("5 мин назад");
+
+    await setLanguageForTests("en");
+    expect(t("Вид")).toBe("View");
+    expect(t("Вид", "topic")).toBe("Type");
+    expect(t("Вид", undefined, "topic")).toBe("Type");
+    // без перевода для этого контекста возвращается русская строка, а не чужой перевод без контекста
+    expect(t("Вид", "unknown")).toBe("Вид");
+    expect(t("Вид", undefined, "unknown")).toBe("Вид");
+    expect(t("{n} мин назад", { n: 5 }, "unknown")).toBe("5 мин назад");
+    expect(t("toString")).toBe("toString");
+
+    const link = <a href="/x">ссылку</a>;
+    expect(tNodes("Часть задачи {link}", { link })[0]).toBe("Part of task ");
+    expect(tNodes("Часть задачи {link}", { link }, "unknown")[0]).toBe("Часть задачи ");
+
+    // подстановки и tNodes с переведённым контекстом
+    await setLanguageForTests("en", {
+      "{n} видов": "{n} views",
+      "{n} видов|topic": "{n} types",
+      "Откройте {link}": "Open {link}",
+      "Откройте {link}|modal": "Inspect {link}",
+    });
+    expect(t("{n} видов", { n: 3 })).toBe("3 views");
+    expect(t("{n} видов", { n: 3 }, "topic")).toBe("3 types");
+    expect(tNodes("Откройте {link}", { link })[0]).toBe("Open ");
+    expect(tNodes("Откройте {link}", { link }, "modal")[0]).toBe("Inspect ");
+  });
 });
 
 describe("format.ts по-английски", () => {
@@ -93,24 +126,33 @@ describe("английский словарь", () => {
     }
   });
 
-  it("формы слов: ключ — три русские формы через |, перевод — одна или две", () => {
+  it("ключи с |: либо контекст (строка|контекст), либо три русские формы слова → одна-две английские", () => {
     for (const [part, dict] of Object.entries(PARTS)) {
       for (const [ru, en] of Object.entries(dict)) {
         if (!ru.includes("|")) continue;
-        expect(ru.split("|"), `${part}: «${ru}»`).toHaveLength(3);
-        expect(en.split("|").length, `${part}: «${ru}» → «${en}»`).toBeLessThanOrEqual(2);
+        const forms = ru.split("|");
+        if (forms.length === 2) {
+          expect(forms[0]!.trim(), `${part}: «${ru}»`).not.toBe("");
+          expect(forms[1], `${part}: «${ru}»`).toMatch(/^[a-z][a-z0-9_-]*$/);
+          expect(en, `${part}: «${ru}» → «${en}»`).not.toContain("|");
+        } else {
+          expect(forms, `${part}: «${ru}»`).toHaveLength(3);
+          expect(en.split("|").length, `${part}: «${ru}» → «${en}»`).toBeLessThanOrEqual(2);
+        }
       }
     }
   });
 
   it("одна русская строка в разных файлах переводится одинаково", () => {
     const seen = new Map<string, { part: string; en: string }>();
+    const conflicts: string[] = [];
     for (const [part, dict] of Object.entries(PARTS)) {
       for (const [ru, en] of Object.entries(dict)) {
         const prev = seen.get(ru);
-        if (prev) expect(en, `«${ru}»: ${prev.part} → «${prev.en}», ${part} → «${en}»`).toBe(prev.en);
-        else seen.set(ru, { part, en });
+        if (prev && prev.en !== en) conflicts.push(`«${ru}»: ${prev.part} → «${prev.en}», ${part} → «${en}»`);
+        else if (!prev) seen.set(ru, { part, en });
       }
     }
+    expect(conflicts).toEqual([]);
   });
 });
