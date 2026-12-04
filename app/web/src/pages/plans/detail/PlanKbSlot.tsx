@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineError, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { acceptKbProposal, listPlanKbProposals, qk, rejectKbProposal } from "../../../api.ts";
 import { KbKindBadge, kbPageUrl } from "../../kb/labels.tsx";
 
@@ -59,7 +60,7 @@ function Line({ line }: { line: KbDiffLine }) {
 function Diff({ diff }: { diff: KbDiffLine[] }) {
   const [open, setOpen] = useState<Set<number>>(new Set());
   const items = fold(diff);
-  if (diff.length === 0) return <p className="m-0 text-sm text-muted-foreground">Текст не отличается</p>;
+  if (diff.length === 0) return <p className="m-0 text-sm text-muted-foreground">{t("Текст не отличается")}</p>;
   return (
     <div data-part="diff" className="overflow-x-auto rounded-md border font-mono text-xs">
       {items.map((it, i) => {
@@ -72,7 +73,7 @@ function Diff({ diff }: { diff: KbDiffLine[] }) {
             className="w-full cursor-pointer bg-muted px-2 py-1 text-left text-muted-foreground hover:underline"
             onClick={() => setOpen(new Set(open).add(i))}
           >
-            показать {it.lines.length} строк
+            {t("показать {n} строк", { n: it.lines.length })}
           </button>
         );
       })}
@@ -90,14 +91,14 @@ function Proposal({ pid, p }: { pid: number; p: KbProposalView }) {
   const accept = useMutation({
     mutationFn: () => acceptKbProposal(pid, p.id),
     onSuccess: () => {
-      notifyOk("Правка принята");
+      notifyOk(t("Правка принята"));
       done();
     },
   });
   const reject = useMutation({
     mutationFn: () => rejectKbProposal(pid, p.id),
     onSuccess: () => {
-      notifyOk("Правка отклонена");
+      notifyOk(t("Правка отклонена"));
       done();
     },
   });
@@ -109,28 +110,28 @@ function Proposal({ pid, p }: { pid: number; p: KbProposalView }) {
         <h3 className="m-0 text-sm font-semibold [overflow-wrap:anywhere]">{p.title}</h3>
         <KbKindBadge kind={p.kind} />
         {p.page_id === null ? (
-          <Badge variant="outline">новая страница</Badge>
+          <Badge variant="outline">{t("новая страница")}</Badge>
         ) : (
           <Link to={kbPageUrl(pid, p.page_id)} className="text-sm underline-offset-4 hover:underline">
-            Открыть страницу
+            {t("Открыть страницу")}
           </Link>
         )}
-        {p.status === "accepted" ? <Badge variant="secondary">принята</Badge> : null}
-        {p.status === "rejected" ? <Badge variant="secondary">отклонена</Badge> : null}
+        {p.status === "accepted" ? <Badge variant="secondary">{t("принята")}</Badge> : null}
+        {p.status === "rejected" ? <Badge variant="secondary">{t("отклонена")}</Badge> : null}
         {p.status === "pending" ? (
           <div className="ml-auto flex gap-2">
             <Button variant="outline" disabled={busy} onClick={() => reject.mutate()}>
-              Отклонить
+              {t("Отклонить")}
             </Button>
             <Button disabled={busy} onClick={() => accept.mutate()}>
-              Принять
+              {t("Принять")}
             </Button>
           </div>
         ) : null}
       </div>
       {p.stale ? (
         <Alert data-part="stale">
-          <AlertDescription>Страница изменилась после того, как lead её прочитал — проверьте разницу</AlertDescription>
+          <AlertDescription>{t("Страница изменилась после того, как lead её прочитал — проверьте разницу")}</AlertDescription>
         </Alert>
       ) : null}
       <Diff diff={p.diff} />
@@ -151,10 +152,10 @@ export function PlanKbSlot({ pid, detail }: { pid: number; detail: PlanDetail })
     return (
       <Card data-part="kb">
         <CardHeader>
-          <CardTitle>Предложенные правки базы знаний</CardTitle>
+          <CardTitle>{t("Предложенные правки базы знаний")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <InlineError error={q.error} title="Правки не загрузились" />
+          <InlineError error={q.error} title={t("Правки не загрузились")} />
         </CardContent>
       </Card>
     );
@@ -163,7 +164,7 @@ export function PlanKbSlot({ pid, detail }: { pid: number; detail: PlanDetail })
   return (
     <Card data-part="kb">
       <CardHeader>
-        <CardTitle>Предложенные правки базы знаний</CardTitle>
+        <CardTitle>{t("Предложенные правки базы знаний")}</CardTitle>
       </CardHeader>
       <CardContent>
         <ul className="m-0 flex list-none flex-col gap-3 p-0">

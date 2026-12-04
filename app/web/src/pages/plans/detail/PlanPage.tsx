@@ -17,6 +17,7 @@ import {
   notifyOk,
 } from "@/components/app";
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 import { ApiError, discardPlan, getPlan, qk, stopPlan } from "../../../api.ts";
 import { duration, money, parseTime, tokens } from "../../../format.ts";
 import { Markdown } from "../../../markdown/Markdown.tsx";
@@ -34,8 +35,8 @@ const ANCHOR = { run: "plan-run", reason: "plan-reason", tasks: "plan-tasks" } a
 
 /** Секунды идущего запуска от `started` до `now`. */
 function elapsed(run: Run, now: number): number {
-  const t = parseTime(run.started).getTime();
-  return Number.isNaN(t) ? run.seconds : Math.max(0, Math.floor((now - t) / 1000));
+  const at = parseTime(run.started).getTime();
+  return Number.isNaN(at) ? run.seconds : Math.max(0, Math.floor((now - at) / 1000));
 }
 
 /** Текущее время, обновляемое раз в секунду, пока `on`. */
@@ -44,8 +45,8 @@ function useNow(on: boolean): number {
   useEffect(() => {
     if (!on) return;
     setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, [on]);
   return now;
 }
@@ -99,7 +100,7 @@ function Goal({ text }: { text: string }) {
       <p className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
     );
   return (
-    <section data-part="goal" aria-label="Цель плана" className="flex flex-col gap-1">
+    <section data-part="goal" aria-label={t("Цель плана")} className="flex flex-col gap-1">
       <div id="plan-goal" className={cn("flex flex-col gap-2", long && !open && "line-clamp-3")}>
         {body}
       </div>
@@ -112,7 +113,7 @@ function Goal({ text }: { text: string }) {
           aria-controls="plan-goal"
           onClick={() => setOpen((o) => !o)}
         >
-          {open ? "Свернуть цель" : "Показать цель полностью"}
+          {open ? t("Свернуть цель") : t("Показать цель полностью")}
         </Button>
       ) : null}
     </section>
@@ -123,16 +124,16 @@ function Goal({ text }: { text: string }) {
 function nextAction(status: PlanStatus, pid: number): { label: string; href?: string; to?: string } {
   switch (status) {
     case "running":
-      return { label: "Смотреть ход", href: `#${ANCHOR.run}` };
+      return { label: t("Смотреть ход"), href: `#${ANCHOR.run}` };
     case "ready":
-      return { label: "Проверить и утвердить", href: `#${ANCHOR.tasks}` };
+      return { label: t("Проверить и утвердить"), href: `#${ANCHOR.tasks}` };
     case "approved":
-      return { label: "Открыть задачи на доске", to: `/p/${pid}` };
+      return { label: t("Открыть задачи на доске"), to: `/p/${pid}` };
     case "failed":
     case "stopped":
-      return { label: "Посмотреть причину", href: `#${ANCHOR.reason}` };
+      return { label: t("Посмотреть причину"), href: `#${ANCHOR.reason}` };
     default:
-      return { label: "К списку планов", to: plansUrl(pid) };
+      return { label: t("К списку планов"), to: plansUrl(pid) };
   }
 }
 
@@ -147,7 +148,7 @@ function NowBlock({ pid, status, done }: { pid: number; status: PlanStatus; done
     >
       <div className="flex min-w-0 flex-col gap-0.5">
         <h2 id="plan-now-title" className="m-0 text-sm font-semibold">
-          Что сейчас
+          {t("Что сейчас")}
         </h2>
         <p className="m-0 text-sm [overflow-wrap:anywhere]">{planHint({ status, done })}</p>
       </div>
@@ -166,23 +167,23 @@ function Meta({ detail }: { detail: PlanDetail }) {
   const parts: string[] = [];
   parts.push(detail.model ? `${detail.engine} / ${detail.model}` : detail.engine);
   if (run) parts.push(duration(live ? elapsed(run, now) : run.seconds));
-  parts.push(`ходов: ${usage ? usage.turns : "—"}`);
+  parts.push(t("ходов: {n}", { n: usage ? usage.turns : "—" }));
   if (usage) {
-    parts.push(`токенов: ${tokens(usage.input + usage.output + usage.cache_read + usage.cache_write)}`);
+    parts.push(t("токенов: {n}", { n: tokens(usage.input + usage.output + usage.cache_read + usage.cache_write) }));
     parts.push(money(usage.cost_usd));
   }
-  parts.push(`создан ${detail.created.slice(0, 16)}`);
+  parts.push(t("создан {date}", { date: detail.created.slice(0, 16) }));
   return (
     <div className="flex flex-col gap-0.5 text-xs text-muted-foreground" data-part="meta">
       <p className="m-0 tabular-nums">{parts.join(" · ")}</p>
       {detail.estimate_sum_min !== undefined || detail.actual_sum_min !== undefined ? (
         <p className="m-0" data-part="plan-time">
-          Время задач:{" "}
-          <EstimateFact estimate={detail.estimate_sum_min} actual={detail.actual_sum_min} actualTitle="Факт — по готовым задачам" />
-          {detail.actual_sum_min !== undefined ? " (по готовым задачам)" : null}
+          {t("Время задач:")}{" "}
+          <EstimateFact estimate={detail.estimate_sum_min} actual={detail.actual_sum_min} actualTitle={t("Факт — по готовым задачам")} />
+          {detail.actual_sum_min !== undefined ? ` ${t("(по готовым задачам)")}` : null}
         </p>
       ) : null}
-      {run?.model_reason ? <p className="m-0">Модель выбрана: {run.model_reason}</p> : null}
+      {run?.model_reason ? <p className="m-0">{t("Модель выбрана: {reason}", { reason: run.model_reason })}</p> : null}
     </div>
   );
 }
@@ -201,7 +202,7 @@ function FileErrors({ detail }: { detail: PlanDetail }) {
   return (
     <Card data-part="file-errors">
       <CardHeader>
-        <CardTitle>Файлы с ошибками</CardTitle>
+        <CardTitle>{t("Файлы с ошибками")}</CardTitle>
       </CardHeader>
       <CardContent>
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
@@ -225,7 +226,7 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
     mutationFn: () => stopPlan(pid, detail.id),
     onSuccess: () => {
       setDialog(null);
-      notifyOk("Планирование остановлено");
+      notifyOk(t("Планирование остановлено"));
       void qc.invalidateQueries({ queryKey: qk.plan(pid, detail.id) });
       void qc.invalidateQueries({ queryKey: qk.plans(pid) });
     },
@@ -234,7 +235,7 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
     mutationFn: () => discardPlan(pid, detail.id),
     onSuccess: () => {
       setDialog(null);
-      notifyOk("План убран");
+      notifyOk(t("План убран"));
       void qc.invalidateQueries({ queryKey: qk.plans(pid) });
       void navigate(plansUrl(pid));
     },
@@ -257,13 +258,13 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
   if (status === "running") {
     actions = (
       <Button variant="outline" onClick={() => setDialog("stop")}>
-        Остановить
+        {t("Остановить")}
       </Button>
     );
   } else if (failedLike) {
     actions = (
       <Button variant="outline" onClick={() => setDialog("discard")}>
-        Убрать план
+        {t("Убрать план")}
       </Button>
     );
   }
@@ -294,7 +295,7 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
         {status === "running" ? (
           <Card data-part="running" id={ANCHOR.run} className="scroll-mt-4">
             <CardHeader>
-              <CardTitle>{isQuick ? "Техлид переписывает задачу…" : "Идёт планирование"}</CardTitle>
+              <CardTitle>{isQuick ? t("Техлид переписывает задачу…") : t("Идёт планирование")}</CardTitle>
             </CardHeader>
             <CardContent>{run ? <Log pid={pid} run={run} /> : <LoadingState />}</CardContent>
           </Card>
@@ -303,13 +304,13 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
         {failedLike ? (
           <>
             <Alert variant="destructive" data-part="reason" id={ANCHOR.reason} className="scroll-mt-4">
-              <AlertTitle>{status === "failed" ? "Планирование не удалось" : "Планирование остановлено"}</AlertTitle>
-              <AlertDescription>{detail.error || "причина не указана"}</AlertDescription>
+              <AlertTitle>{status === "failed" ? t("Планирование не удалось") : t("Планирование остановлено")}</AlertTitle>
+              <AlertDescription>{detail.error || t("причина не указана")}</AlertDescription>
             </Alert>
             {run ? (
               <Card data-part="log">
                 <CardHeader>
-                  <CardTitle>Лог запуска</CardTitle>
+                  <CardTitle>{t("Лог запуска")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <Log pid={pid} run={run} />
@@ -326,13 +327,13 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
             <>
             <Card data-part="summary">
               <CardHeader>
-                <CardTitle>Итог lead</CardTitle>
+                <CardTitle>{t("Итог lead")}</CardTitle>
               </CardHeader>
               <CardContent>
                 {detail.summary.trim() ? (
                   <Markdown text={detail.summary} />
                 ) : (
-                  <p className="m-0 text-muted-foreground">lead не оставил итога</p>
+                  <p className="m-0 text-muted-foreground">{t("lead не оставил итога")}</p>
                 )}
               </CardContent>
             </Card>
@@ -340,7 +341,7 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
               <Card data-part="questions" className="border-primary/40 bg-primary/5">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    Вопросы владельцу <Badge variant="outline">нужен ответ</Badge>
+                    {t("Вопросы владельцу")} <Badge variant="outline">{t("нужен ответ")}</Badge>
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -350,7 +351,7 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
             ) : null}
             {detail.error.trim() ? (
               <Alert data-part="warning">
-                <AlertTitle>Предупреждение</AlertTitle>
+                <AlertTitle>{t("Предупреждение")}</AlertTitle>
                 <AlertDescription>{detail.error}</AlertDescription>
               </Alert>
             ) : null}
@@ -358,7 +359,7 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
             )}
             {quickReady && detail.error.trim() ? (
               <Alert data-part="warning">
-                <AlertTitle>Предупреждение</AlertTitle>
+                <AlertTitle>{t("Предупреждение")}</AlertTitle>
                 <AlertDescription>{detail.error}</AlertDescription>
               </Alert>
             ) : null}
@@ -366,7 +367,7 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
             <PlanKbSlot pid={pid} detail={detail} />
             {run ? (
               <details data-part="log" className="rounded-md border p-3">
-                <summary className="cursor-pointer text-sm font-medium">Лог запуска</summary>
+                <summary className="cursor-pointer text-sm font-medium">{t("Лог запуска")}</summary>
                 <div className="mt-2">
                   <Log pid={pid} run={run} />
                 </div>
@@ -380,9 +381,9 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
 
       <ConfirmDialog
         open={dialog === "stop"}
-        title="Остановить планирование?"
-        text="Запуск lead будет прерван, предложенные им задачи могут остаться неполными."
-        confirmLabel="Остановить"
+        title={t("Остановить планирование?")}
+        text={t("Запуск lead будет прерван, предложенные им задачи могут остаться неполными.")}
+        confirmLabel={t("Остановить")}
         danger
         busy={stop.isPending}
         error={stop.error}
@@ -391,9 +392,9 @@ function PlanBody({ pid, detail }: { pid: number; detail: PlanDetail }) {
       />
       <ConfirmDialog
         open={dialog === "discard"}
-        title="Убрать план?"
-        text="План и его черновики задач будут удалены."
-        confirmLabel="Убрать план"
+        title={t("Убрать план?")}
+        text={t("План и его черновики задач будут удалены.")}
+        confirmLabel={t("Убрать план")}
         danger
         busy={discard.isPending}
         error={discard.error}
@@ -413,13 +414,13 @@ export function PlanPage() {
 
   const back = (
     <Button asChild variant="outline">
-      <Link to={plansUrl(pid)}>К списку планов</Link>
+      <Link to={plansUrl(pid)}>{t("К списку планов")}</Link>
     </Button>
   );
   if (!(pid > 0 && id > 0) || (q.isError && q.error instanceof ApiError && q.error.status === 404)) {
     return (
-      <Page header={<PageHeader title="План не найден" />}>
-        <EmptyState title="План не найден" action={back} />
+      <Page header={<PageHeader title={t("План не найден")} />}>
+        <EmptyState title={t("План не найден")} action={back} />
       </Page>
     );
   }
@@ -433,7 +434,7 @@ export function PlanPage() {
   if (q.isError) {
     return (
       <Page header={<PageHeader />}>
-        <ErrorState error={q.error} title="План не загрузился" onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} title={t("План не загрузился")} onRetry={() => void q.refetch()} />
       </Page>
     );
   }
