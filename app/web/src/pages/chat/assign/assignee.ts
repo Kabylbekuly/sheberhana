@@ -1,4 +1,5 @@
 import type { MemberRole, RoomMemberView } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import type { SplitAssignee, SplitItem } from "../../../api/room-assign.ts";
 import { ROLE_LABEL } from "../labels.ts";
 
@@ -44,16 +45,16 @@ export function assigneeOptions(
   members: readonly RoomMemberView[],
   people: readonly { user_id: number; name: string }[],
 ): Option[] {
-  const roles = ROLES.map((r) => ({ value: `role:${r}`, label: `роль: ${ROLE_LABEL[r]} (сначала дежурный)` }));
+  const roles = ROLES.map((r) => ({ value: `role:${r}`, label: t("роль: {role} (сначала дежурный)", { role: ROLE_LABEL[r] }) }));
   if (kind === "ai") {
     const seen = new Set<number>();
     const agents: Option[] = [];
     for (const m of members) {
       if (m.kind !== "agent" || m.agent_id === null || seen.has(m.agent_id)) continue;
       seen.add(m.agent_id);
-      agents.push({ value: `agent:${m.agent_id}`, label: `${m.agent_name ?? `Агент ${m.agent_id}`} · ${ROLE_LABEL[m.role]}` });
+      agents.push({ value: `agent:${m.agent_id}`, label: `${m.agent_name ?? t("Агент {id}", { id: m.agent_id })} · ${ROLE_LABEL[m.role]}` });
     }
-    return [{ value: "", label: "агент по области задачи" }, ...agents, ...roles];
+    return [{ value: "", label: t("агент по области задачи") }, ...agents, ...roles];
   }
   const names = new Set(people.map((p) => p.name));
   const humans: Option[] = [];
@@ -63,7 +64,7 @@ export function assigneeOptions(
     humans.push({ value: `name:${m.name}`, label: `${m.name} · ${ROLE_LABEL[m.role]}` });
   }
   return [
-    { value: "", label: "не назначена" },
+    { value: "", label: t("не назначена") },
     ...people.map((p) => ({ value: `user:${p.user_id}`, label: p.name })),
     ...humans,
     ...roles,
@@ -73,9 +74,9 @@ export function assigneeOptions(
 /** Подпись значения, которого нет среди вариантов (предложил техлид, а участника уже нет). */
 export function strayLabel(v: string): string {
   const a = decodeAssignee(v);
-  if (a.agent_id !== undefined) return `Агент ${a.agent_id}`;
-  if (a.user_id !== undefined) return `человек №${a.user_id}`;
+  if (a.agent_id !== undefined) return t("Агент {id}", { id: a.agent_id });
+  if (a.user_id !== undefined) return t("человек №{id}", { id: a.user_id });
   if (a.name !== undefined) return a.name;
-  if (a.role !== undefined) return `роль: ${ROLE_LABEL[a.role] ?? a.role}`;
+  if (a.role !== undefined) return t("роль: {role}", { role: ROLE_LABEL[a.role] ?? a.role });
   return v;
 }

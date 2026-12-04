@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
 import type { MemberRole, RoomMemberView } from "@sheberhana/shared";
 
+import { t, tNodes } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { CheckboxField, InlineError, SelectField, TextField } from "@/components/app";
 import { addDutyShift, getDuty, removeDutyShift, roomAssignKeys } from "../../../api/room-assign.ts";
@@ -28,7 +29,7 @@ export const ROLE_ANSWER_HOURS: Record<MemberRole, number> = {
 /** Сколько недель очереди показывать вперёд. */
 const WEEKS_AHEAD = 4;
 
-const WHY_LABEL = { schedule: "по графику", duty: "постоянный дежурный", agent: "агент роли" } as const;
+const WHY_LABEL = { schedule: t("по графику"), duty: t("постоянный дежурный"), agent: t("агент роли") } as const;
 
 function parseTime(s: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(s);
@@ -91,7 +92,7 @@ export function DutySection({ pid, members }: { pid: number; members: readonly R
   const add = useMutation({
     mutationFn: () => {
       const start = dayStart(from);
-      if (!role || !chosen || !start) throw new Error("Выберите роль, участника и дату начала");
+      if (!role || !chosen || !start) throw new Error(t("Выберите роль, участника и дату начала"));
       const end = dayStart(to);
       return addDutyShift(pid, { role, member_id: Number(chosen), from: start, ...(end ? { to: end } : {}), weekly });
     },
@@ -101,44 +102,44 @@ export function DutySection({ pid, members }: { pid: number; members: readonly R
 
   const name = (id: number): string => {
     const view = members.find((x) => x.id === id);
-    if (view) return view.kind === "agent" ? (view.agent_name ?? `Агент ${view.agent_id}`) : view.name;
+    if (view) return view.kind === "agent" ? (view.agent_name ?? t("Агент {id}", { id: view.agent_id })) : view.name;
     const m = duty.data?.members.find((x) => x.id === id);
-    if (!m) return `участник ${id}`;
-    return m.kind === "agent" ? `Агент ${m.agent_id}` : m.name;
+    if (!m) return t("участник {id}", { id });
+    return m.kind === "agent" ? t("Агент {id}", { id: m.agent_id }) : m.name;
   };
 
   return (
-    <section aria-label="Дежурства" className="flex flex-col gap-2 border-t border-border pt-3">
-      <h3 className="m-0 text-sm font-semibold">Дежурства</h3>
-      {duty.isError ? <InlineError error={duty.error} title="График не загрузился" /> : null}
-      {roles.length === 0 ? <p className="m-0 text-sm text-muted-foreground">Ролей в чате нет — дежурить некому.</p> : null}
+    <section aria-label={t("Дежурства")} className="flex flex-col gap-2 border-t border-border pt-3">
+      <h3 className="m-0 text-sm font-semibold">{t("Дежурства")}</h3>
+      {duty.isError ? <InlineError error={duty.error} title={t("График не загрузился")} /> : null}
+      {roles.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{t("Ролей в чате нет — дежурить некому.")}</p> : null}
       {duty.data
         ? roles.map((r) => <RoleDuty key={r} role={r} view={duty.data} name={name} busy={remove.isPending} onRemove={(id) => remove.mutate(id)} />)
         : null}
-      <InlineError error={remove.error} title="Смена не убрана" />
+      <InlineError error={remove.error} title={t("Смена не убрана")} />
       {roles.length > 0 ? (
         <div className="flex flex-wrap items-end gap-2" data-part="duty-form">
           <SelectField
-            label="Роль"
+            label={t("Роль")}
             value={role}
             options={roles.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
             onChange={(e) => setRole(e.target.value as MemberRole)}
           />
           <SelectField
-            label="Кто дежурит"
+            label={t("Кто дежурит")}
             value={chosen}
             options={inRole.map((m) => ({ value: String(m.id), label: name(m.id) }))}
             onChange={(e) => setMemberId(e.target.value)}
           />
-          <TextField label="С" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          <TextField label="По" type="date" hint="пусто — без конца" value={to} onChange={(e) => setTo(e.target.value)} />
-          <CheckboxField label="в недельную очередь" checked={weekly} onCheckedChange={setWeekly} />
+          <TextField label={t("С")} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <TextField label={t("По")} type="date" hint={t("пусто — без конца")} value={to} onChange={(e) => setTo(e.target.value)} />
+          <CheckboxField label={t("в недельную очередь")} checked={weekly} onCheckedChange={setWeekly} />
           <Button variant="outline" disabled={add.isPending || !chosen} aria-busy={add.isPending || undefined} onClick={() => add.mutate()}>
-            Добавить смену
+            {t("Добавить смену")}
           </Button>
         </div>
       ) : null}
-      <InlineError error={add.error} title="Смена не сохранена" />
+      <InlineError error={add.error} title={t("Смена не сохранена")} />
     </section>
   );
 }
@@ -168,17 +169,20 @@ function RoleDuty({
         <span data-part="on-duty">
           {first && first.kind === "member" ? (
             <>
-              сейчас: {name(first.member_id)} <span className="text-xs text-muted-foreground">({WHY_LABEL[first.why]})</span>
+              {tNodes("сейчас: {name} {why}", {
+                name: name(first.member_id),
+                why: <span className="text-xs text-muted-foreground">({WHY_LABEL[first.why]})</span>,
+              })}
             </>
           ) : (
-            <span className="text-muted-foreground">дежурного нет — зовут владельца</span>
+            <span className="text-muted-foreground">{t("дежурного нет — зовут владельца")}</span>
           )}
         </span>
-        <span className="text-xs text-muted-foreground">срок ответа: {ROLE_ANSWER_HOURS[role]} раб. ч</span>
+        <span className="text-xs text-muted-foreground">{t("срок ответа: {hours} раб. ч", { hours: ROLE_ANSWER_HOURS[role] })}</span>
       </div>
       {queue.length > 0 ? (
         <p className="m-0 text-xs text-muted-foreground" data-part="queue">
-          очередь: {queue.map((q) => `с ${dm(q.week)} — ${name(q.member_id)}`).join("; ")}
+          {t("очередь: {list}", { list: queue.map((q) => t("с {date} — {name}", { date: dm(q.week), name: name(q.member_id) })).join("; ") })}
         </p>
       ) : null}
       {shifts.length > 0 ? (
@@ -186,10 +190,12 @@ function RoleDuty({
           {[...weeklyShifts, ...oneOff].map((s) => (
             <li key={s.id} data-part="shift" className="flex items-center gap-2 text-xs">
               <span className="min-w-0 flex-1 truncate">
-                {name(s.member_id)} · {s.weekly ? "очередь" : "смена"} с {s.from.slice(0, 10)}
-                {s.to ? ` по ${s.to.slice(0, 10)}` : ""}
+                {s.weekly
+                  ? t("{name} · очередь с {from}", { name: name(s.member_id), from: s.from.slice(0, 10) })
+                  : t("{name} · смена с {from}", { name: name(s.member_id), from: s.from.slice(0, 10) })}
+                {s.to ? ` ${t("по {to}", { to: s.to.slice(0, 10) })}` : ""}
               </span>
-              <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={`Убрать смену: ${name(s.member_id)}, ${ROLE_LABEL[role]}`} onClick={() => onRemove(s.id)}>
+              <Button size="icon-sm" variant="ghost" disabled={busy} aria-label={t("Убрать смену: {name}, {role}", { name: name(s.member_id), role: ROLE_LABEL[role] })} onClick={() => onRemove(s.id)}>
                 <XIcon aria-hidden="true" />
               </Button>
             </li>

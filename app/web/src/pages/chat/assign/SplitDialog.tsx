@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, XIcon } from "lucide-react";
 import type { RoomTopic } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CheckboxField, InlineError, SelectField, TextAreaField, TextField, notifyOk } from "@/components/app";
@@ -22,8 +23,8 @@ import { assigneeOptions, decodeAssignee, encodeAssignee, fitsKind, strayLabel }
 // разрешает распределять (`can_apply`: лид комнаты или владелец).
 
 const KIND_OPTIONS = [
-  { value: "ai", label: "ИИ" },
-  { value: "human", label: "человек" },
+  { value: "ai", label: t("ИИ") },
+  { value: "human", label: t("человек") },
 ];
 
 const emptyItem = (title = ""): SplitItem => ({ title, body: "", kind: "ai", scope: [], assignee: {} });
@@ -51,7 +52,7 @@ function SplitDialog({ pid, topic, split, onClose }: { pid: number; topic: RoomT
     onSuccess: (r) => {
       refreshRoom(client, pid);
       void client.invalidateQueries({ queryKey: qk.tasks(pid) });
-      notifyOk(`Распределено: задач ${r.tasks.length}`, r.tasks.map((t) => t.id).join(", "));
+      notifyOk(t("Распределено: задач {n}", { n: r.tasks.length }), r.tasks.map((task) => task.id).join(", "));
       onClose();
     },
   });
@@ -70,25 +71,25 @@ function SplitDialog({ pid, topic, split, onClose }: { pid: number; topic: RoomT
     <Dialog open onOpenChange={(next) => !next && !apply.isPending && onClose()}>
       <DialogContent aria-describedby={undefined} className={`${PHONE_SAFE_DIALOG} sm:max-w-4xl`}>
         <DialogHeader>
-          <DialogTitle>Распределить {topic.code}</DialogTitle>
+          <DialogTitle>{t("Распределить {code}", { code: topic.code })}</DialogTitle>
         </DialogHeader>
         {usable ? (
           <div className="flex flex-col gap-1 text-sm">
-            <p className="m-0 text-xs text-muted-foreground">Раскладка техлида ({usable.author}), можно править</p>
+            <p className="m-0 text-xs text-muted-foreground">{t("Раскладка техлида ({author}), можно править", { author: usable.author })}</p>
             {usable.analysis ? <p className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{usable.analysis}</p> : null}
           </div>
         ) : (
-          <p className="m-0 text-sm text-muted-foreground">Техлид раскладку не предложил — опишите задачи сами.</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("Техлид раскладку не предложил — опишите задачи сами.")}</p>
         )}
         <div className="overflow-x-auto">
-          <table aria-label="Пункты раскладки" className="w-full min-w-[640px] border-collapse text-sm">
+          <table aria-label={t("Пункты раскладки")} className="w-full min-w-[640px] border-collapse text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground">
-                <th className={`${CELL} font-normal`}>Пункт</th>
-                <th className={`${CELL} w-28 font-normal`}>Вид</th>
-                <th className={`${CELL} w-56 font-normal`}>Исполнитель</th>
+                <th className={`${CELL} font-normal`}>{t("Пункт")}</th>
+                <th className={`${CELL} w-28 font-normal`}>{t("Вид")}</th>
+                <th className={`${CELL} w-56 font-normal`}>{t("Исполнитель")}</th>
                 <th className={`${CELL} w-10`}>
-                  <span className="sr-only">Удалить</span>
+                  <span className="sr-only">{t("Удалить")}</span>
                 </th>
               </tr>
             </thead>
@@ -103,12 +104,12 @@ function SplitDialog({ pid, topic, split, onClose }: { pid: number; topic: RoomT
                     <td className={CELL}>
                       <div className="flex flex-col gap-1.5">
                         <TextField
-                          label={`Пункт ${n}: заголовок`}
+                          label={t("Пункт {n}: заголовок", { n })}
                           value={x.title}
-                          error={empty && !x.title.trim() ? "Укажите заголовок" : undefined}
+                          error={empty && !x.title.trim() ? t("Укажите заголовок") : undefined}
                           onChange={(e) => patch(i, { title: e.target.value })}
                         />
-                        <TextAreaField label={`Пункт ${n}: описание`} rows={2} value={x.body} onChange={(e) => patch(i, { body: e.target.value })} />
+                        <TextAreaField label={t("Пункт {n}: описание", { n })} rows={2} value={x.body} onChange={(e) => patch(i, { body: e.target.value })} />
                         {x.kind === "ai" && x.scope.length ? (
                           <p className="m-0 font-mono text-xs break-all text-muted-foreground">{x.scope.join(", ")}</p>
                         ) : null}
@@ -116,7 +117,7 @@ function SplitDialog({ pid, topic, split, onClose }: { pid: number; topic: RoomT
                     </td>
                     <td className={CELL}>
                       <SelectField
-                        label={`Пункт ${n}: вид`}
+                        label={t("Пункт {n}: вид", { n })}
                         value={x.kind}
                         options={KIND_OPTIONS}
                         onChange={(e) => {
@@ -127,7 +128,7 @@ function SplitDialog({ pid, topic, split, onClose }: { pid: number; topic: RoomT
                     </td>
                     <td className={CELL}>
                       <SelectField
-                        label={`Пункт ${n}: исполнитель`}
+                        label={t("Пункт {n}: исполнитель", { n })}
                         value={value}
                         options={options}
                         onChange={(e) => patch(i, { assignee: decodeAssignee(e.target.value) })}
@@ -137,7 +138,7 @@ function SplitDialog({ pid, topic, split, onClose }: { pid: number; topic: RoomT
                       <Button
                         size="icon-sm"
                         variant="ghost"
-                        aria-label={`Удалить пункт ${n}`}
+                        aria-label={t("Удалить пункт {n}", { n })}
                         disabled={items.length === 1}
                         onClick={() => setItems((old) => old.filter((_, j) => j !== i))}
                       >
@@ -152,21 +153,21 @@ function SplitDialog({ pid, topic, split, onClose }: { pid: number; topic: RoomT
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button variant="outline" size="sm" disabled={items.length >= 20} onClick={() => setItems((old) => [...old, emptyItem()])}>
-            <PlusIcon aria-hidden="true" /> Добавить пункт
+            <PlusIcon aria-hidden="true" /> {t("Добавить пункт")}
           </Button>
-          <CheckboxField label="ИИ-задачи сразу в работу" checked={publish} onCheckedChange={setPublish} />
+          <CheckboxField label={t("ИИ-задачи сразу в работу")} checked={publish} onCheckedChange={setPublish} />
         </div>
         <p className="m-0 text-xs text-muted-foreground">
-          {publish ? "ИИ-задачи сразу достанутся исполнителям." : "ИИ-задачи будут черновиками — их можно дописать на доске."} Задачи для
-          человека сразу назначены; обращение перейдёт в «исправляется».
+          {publish ? t("ИИ-задачи сразу достанутся исполнителям.") : t("ИИ-задачи будут черновиками — их можно дописать на доске.")}{" "}
+          {t("Задачи для человека сразу назначены; обращение перейдёт в «исправляется».")}
         </p>
-        <InlineError error={apply.error} title="Задачи не созданы" />
+        <InlineError error={apply.error} title={t("Задачи не созданы")} />
         <DialogFooter>
           <Button variant="outline" disabled={apply.isPending} onClick={onClose}>
-            Отмена
+            {t("Отмена")}
           </Button>
           <Button disabled={apply.isPending} aria-busy={apply.isPending || undefined} onClick={submit}>
-            Создать задачи
+            {t("Создать задачи")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -184,7 +185,7 @@ export function SplitButton({ pid, topic }: { pid: number; topic: RoomTopic }) {
   return (
     <>
       <Button size="sm" variant="outline" className="self-start" onClick={() => setOpen(true)}>
-        Распределить
+        {t("Распределить")}
       </Button>
       {open ? <SplitDialog pid={pid} topic={topic} split={view.data.split} onClose={() => setOpen(false)} /> : null}
     </>
