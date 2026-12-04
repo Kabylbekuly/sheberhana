@@ -17,7 +17,7 @@ import type { Escalation } from "../routing/escalate.ts";
 import { engineBusy, engineHold, waitEngineFree } from "./capacity.ts";
 import { fallbackConfigured } from "./fallback.ts";
 import type { EngineHold } from "./capacity.ts";
-import { engineInstalled, engineLoadShare, pickAgent, pickCandidates, pickHistory, pickLine } from "./pick-agent.ts";
+import { engineInstalled, engineLoadShare, pickAgent, pickCandidates, pickHistory, pickLine, rememberPick } from "./pick-agent.ts";
 import type { PickInput } from "./pick-agent.ts";
 import type { WorkerCtx } from "./worker-context.ts";
 import { agentEngine, choiceInput } from "./worker-engine.ts";
@@ -333,6 +333,8 @@ export async function pickFor(
     ruled: { engine: ruled.engine, ...(ruled.model ? { model: ruled.model } : {}), level, base: fresh.complexity ?? "normal" },
     history: pickHistory(db, kind),
   });
+  // сразу, до await: соседний выбор увидит его до записи запуска
+  if (r.agent) rememberPick(db, kind, { agent_id: r.agent.agent.id, complexity: fresh.complexity, project_id: pid, task_id: task.id });
   const loads = [...new Map(all.filter((c) => c.installed && (c.load ?? 0) > 0).map((c) => [c.agent.engine, c.load!])).entries()];
   const line =
     pickLine(r) +

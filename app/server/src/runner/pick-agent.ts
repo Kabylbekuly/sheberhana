@@ -277,20 +277,82 @@ export function pickCandidates(
   });
 }
 
+/** Сколько выбор агента живёт в памяти процесса, пока его запуск не записан в runs. */
+export const PICK_MEMORY_MS = 15 * 60_000;
+
+/** Выбор агента, сделанный этим процессом: запуск (строка runs) пишется позже, после подготовки рабочей копии. */
+export interface PickMemo {
+  agent_id: number;
+  /** Сложность задачи — как в истории: без сложности — normal. */
+  complexity: Complexity;
+  project_id: number;
+  task_id: string;
+  /** Время выбора в формате runs.started (nowSecond). */
+  at: string;
+  /** Время выбора, мс — для срока в памяти. */
+  ms: number;
+}
+
+type PickRole = "worker" | "reviewer";
+/** Память выборов — своя у каждой базы: тесты на разных базах не видят чужих выборов. */
+const pickMemory = new WeakMap<DatabaseSync, Record<PickRole, PickMemo[]>>();
+
+function memoOf(db: DatabaseSync): Record<PickRole, PickMemo[]> {
+  let m = pickMemory.get(db);
+  if (!m) {
+    m = { worker: [], reviewer: [] };
+    pickMemory.set(db, m);
+  }
+  return m;
+}
+
+/**
+ * Запомнить выбор агента сразу при выборе (синхронно, до любого await): соседний исполнитель, выбирающий в ту же
+ * секунду, увидит его в pickHistory ещё до записи запуска.
+ */
+export function rememberPick(
+  db: DatabaseSync,
+  role: PickRole,
+  pick: { agent_id: number; complexity?: Complexity | null; project_id: number; task_id: string },
+  now = new Date(),
+): void {
+  memoOf(db)[role].push({
+    agent_id: pick.agent_id,
+    complexity: pick.complexity ?? "normal",
+    project_id: pick.project_id,
+    task_id: pick.task_id,
+    at: nowSecond(now),
+    ms: now.getTime(),
+  });
+}
+
 /**
  * Запуски агентов роли запуска `role` за PICK_WINDOW_DAYS дней (по всем проектам), со сложностью задачи, в порядке
- * начала — по нему выбор видит, чья очередь.
+ * начала — по нему выбор видит, чья очередь. Вместе с ними — выборы из памяти (rememberPick), чей запуск ещё не
+ * записан: на месте времени выбора, внутри секунды — после запусков и в порядке выбора. Выбор, чей запуск уже есть
+ * (тот же агент, проект и задача, начат не раньше выбора), и выбор старше PICK_MEMORY_MS из памяти уходят.
  */
-export function pickHistory(db: DatabaseSync, role: "worker" | "reviewer", now = new Date()): PickInput["history"] {
+export function pickHistory(db: DatabaseSync, role: PickRole, now = new Date()): PickInput["history"] {
   const since = nowSecond(new Date(now.getTime() - PICK_WINDOW_DAYS * 86_400_000));
-  return db
+  const rows = db
     .prepare(
-      `SELECT r.agent_id AS agent_id, COALESCE(t.complexity, 'normal') AS complexity
+      `SELECT r.agent_id AS agent_id, COALESCE(t.complexity, 'normal') AS complexity,
+              r.project_id AS project_id, r.task_id AS task_id, r.started AS started
          FROM runs r JOIN tasks t ON t.project_id = r.project_id AND t.id = r.task_id
         WHERE r.agent_id IS NOT NULL AND r.role = ? AND r.started >= ?
         ORDER BY r.started, r.id`,
     )
-    .all(role, since) as PickInput["history"];
+    .all(role, since) as { agent_id: number; complexity: Complexity; project_id: number; task_id: string; started: string }[];
+  const mem = memoOf(db);
+  const launched = (m: PickMemo): boolean =>
+    rows.some((r) => r.agent_id === m.agent_id && r.project_id === m.project_id && r.task_id === m.task_id && r.started >= m.at);
+  const live = mem[role].filter((m) => now.getTime() - m.ms <= PICK_MEMORY_MS && !launched(m));
+  mem[role] = live;
+  const merged = [
+    ...rows.map((r, n) => ({ at: r.started, n, agent_id: r.agent_id, complexity: r.complexity })),
+    ...live.map((m, n) => ({ at: m.at, n: rows.length + n, agent_id: m.agent_id, complexity: m.complexity })),
+  ].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.n - b.n));
+  return merged.map((h) => ({ agent_id: h.agent_id, complexity: h.complexity }));
 }
 
 /**
