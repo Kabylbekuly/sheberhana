@@ -4,7 +4,10 @@ import type { Agent, Complexity, ModelTier, Project } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 import { listActiveAgents, listModels } from "../db/agents.ts";
 import { getReliabilitySettings } from "../db/fallback.ts";
+import { engineLimitShare } from "../db/quota.ts";
 import { listRoles } from "../db/roles.ts";
+import { getEngineConcurrency } from "../db/settings.ts";
+import { engineSessions } from "./capacity.ts";
 import { engineReliability, isUnreliable } from "../routing/reliability.ts";
 import type { EngineAdapter } from "../engines/types.ts";
 
@@ -62,6 +65,11 @@ export interface PickCandidate {
   limit_until?: string;
   /** Пара движок+модель агента помечена «ненадёжный» (routing/reliability.ts); нет — надёжная. */
   unreliable?: boolean;
+  /**
+   * Загрузка движка агента сейчас, 0..1 (engineLoadShare): доля занятых сессий или доля лимита — что больше.
+   * Нет — 0. Выбор берёт сначала наименее загруженный движок.
+   */
+  load?: number;
 }
 
 export interface PickInput {
@@ -75,7 +83,7 @@ export interface PickInput {
    * уровень после повышения и исходная сложность задачи.
    */
   ruled: { engine: string; model?: string; level: Complexity; base: Complexity };
-  /** Запуски агентов за окно (той же роли запуска): агент и сложность задачи. */
+  /** Запуски агентов за окно (той же роли запуска) в порядке начала: агент и сложность задачи. */
   history: { agent_id: number; complexity: Complexity }[];
 }
 
@@ -135,13 +143,20 @@ export function pickAgent(i: PickInput): PickResult {
   }
 
   const level = i.task.complexity ?? "normal";
-  const runs = new Map<number, number>();
-  for (const h of i.history) {
-    if (h.complexity === level) runs.set(h.agent_id, (runs.get(h.agent_id) ?? 0) + 1);
-  }
-  // меньше всего запусков по задачам этой сложности, при равенстве — меньший id
+  // последний запуск агента на задаче этой сложности — его номер в истории (она в порядке начала)
+  const last = new Map<number, number>();
+  i.history.forEach((h, n) => {
+    if (h.complexity === level) last.set(h.agent_id, n);
+  });
+  const load = (c: PickCandidate): number => Math.round((c.load ?? 0) * 100);
+  /**
+   * Очередь: сначала наименее загруженный движок, затем агент, дольше всех не бравший задачу этой сложности
+   * (не бравший ни разу — первым), при равенстве — меньший id.
+   */
   const fewest = (list: PickCandidate[]): PickCandidate =>
-    [...list].sort((a, b) => (runs.get(a.agent.id) ?? 0) - (runs.get(b.agent.id) ?? 0) || a.agent.id - b.agent.id)[0]!;
+    [...list].sort(
+      (a, b) => load(a) - load(b) || (last.get(a.agent.id) ?? -1) - (last.get(b.agent.id) ?? -1) || a.agent.id - b.agent.id,
+    )[0]!;
   /** Выбор из подходящих; сложная задача — ненадёжные пары пропускаются, пока среди подходящих есть надёжные. */
   const pick = (list: PickCandidate[], reason: string): PickResult => {
     const bad = level === "hard" ? list.filter((c) => c.unreliable) : [];
@@ -218,15 +233,24 @@ export function pickAgent(i: PickInput): PickResult {
 
 // --- загрузка из базы
 
-/** Кандидаты: все агенты с ролью и моделью по каталогу; установлен ли движок — через `installed`. */
+/**
+ * Кандидаты: все агенты с ролью и моделью по каталогу; установлен ли движок — через `installed`, загрузка движка —
+ * через `load` (по разу на движок).
+ */
 export function pickCandidates(
   db: DatabaseSync,
   installed: (engine: string) => boolean,
   limitUntil: (engine: string) => string | undefined = () => undefined,
+  load: (engine: string) => number = () => 0,
 ): PickCandidate[] {
   const roles = new Map(listRoles(db).map((r) => [r.id, r]));
   const models = listModels(db);
   const reliability = engineReliability(db, getReliabilitySettings(db));
+  const loads = new Map<string, number>();
+  const loadOf = (engine: string): number => {
+    if (!loads.has(engine)) loads.set(engine, load(engine));
+    return loads.get(engine)!;
+  };
   return listActiveAgents(db).map((agent) => {
     const role = agent.role_id !== undefined ? roles.get(agent.role_id) : undefined;
     // модель каталога: того же движка (или поставщика), иначе любая с этим id — как подписи рейтинга
@@ -239,6 +263,8 @@ export function pickCandidates(
     if (until) c.limit_until = until;
     // только true: у надёжных поля нет, как у прочих необязательных сведений
     if (isUnreliable(reliability, agent.engine, agent.model)) c.unreliable = true;
+    const share = loadOf(agent.engine);
+    if (share > 0) c.load = share;
     if (role) {
       c.role_key = role.key;
       c.role_title = role.title;
@@ -251,16 +277,31 @@ export function pickCandidates(
   });
 }
 
-/** Запуски агентов роли запуска `role` за PICK_WINDOW_DAYS дней (по всем проектам), со сложностью задачи. */
+/**
+ * Запуски агентов роли запуска `role` за PICK_WINDOW_DAYS дней (по всем проектам), со сложностью задачи, в порядке
+ * начала — по нему выбор видит, чья очередь.
+ */
 export function pickHistory(db: DatabaseSync, role: "worker" | "reviewer", now = new Date()): PickInput["history"] {
   const since = nowSecond(new Date(now.getTime() - PICK_WINDOW_DAYS * 86_400_000));
   return db
     .prepare(
       `SELECT r.agent_id AS agent_id, COALESCE(t.complexity, 'normal') AS complexity
          FROM runs r JOIN tasks t ON t.project_id = r.project_id AND t.id = r.task_id
-        WHERE r.agent_id IS NOT NULL AND r.role = ? AND r.started >= ?`,
+        WHERE r.agent_id IS NOT NULL AND r.role = ? AND r.started >= ?
+        ORDER BY r.started, r.id`,
     )
     .all(role, since) as PickInput["history"];
+}
+
+/**
+ * Загрузка движка для выбора агента, 0..1: занятые сессии из предела engine_concurrency (без `own` — сессий, уже
+ * занятых под эту задачу) или самая загруженная доля окна лимита по последнему снимку (ещё не сброшенного окна) —
+ * что больше. Нет предела и снимков — 0.
+ */
+export function engineLoadShare(db: DatabaseSync, engine: string, own = 0, now = nowSecond()): number {
+  const max = getEngineConcurrency(db, engine);
+  const sessions = max === undefined ? 0 : Math.max(0, engineSessions(engine) - own) / max;
+  return Math.min(1, Math.max(sessions, engineLimitShare(db, engine, now)));
 }
 
 /**

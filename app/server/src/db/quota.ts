@@ -121,6 +121,23 @@ export function latestWindowSnapshot(
 }
 
 /**
+ * Самая загруженная доля окон лимита движка, 0..1: по последнему снимку каждого окна, если окно ещё не сброшено
+ * (resets_at > now). Снимков нет (их шлёт только claude) — 0.
+ */
+export function engineLimitShare(db: DatabaseSync, engine: string, now: string): number {
+  const row = db
+    .prepare(
+      `SELECT MAX(s.utilization) AS u FROM limit_snapshots s
+        WHERE s.engine = ? AND s.resets_at > ?
+          AND s.id = (SELECT s2.id FROM limit_snapshots s2 WHERE s2.engine = s.engine AND s2.window = s.window
+                      ORDER BY s2.time DESC, s2.id DESC LIMIT 1)`,
+    )
+    .get(engine, now);
+  const u = row?.u;
+  return typeof u === "number" && Number.isFinite(u) ? Math.min(1, Math.max(0, u)) : 0;
+}
+
+/**
  * Недели движка по снимкам недельного окна: по одной на момент сброса, доля — последний снимок этой недели.
  * Нужны для процента запусков (quota/percent.ts) и для недель в прошлом.
  */

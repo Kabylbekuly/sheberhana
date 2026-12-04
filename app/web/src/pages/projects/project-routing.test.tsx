@@ -199,7 +199,7 @@ test("выбор агента: три режима с пояснением, та
   const off = (await within(block).findByRole("radio", { name: /Выключено/ })) as HTMLInputElement;
   expect(off.checked).toBe(true);
   expect(within(block).getByRole("radio", { name: /Агент по роли/ })).toBeTruthy();
-  expect(within(block).getByRole("radio", { name: /Чередование моделей.*меньше запусков/ })).toBeTruthy();
+  expect(within(block).getByRole("radio", { name: /Чередование моделей.*загруженный меньше/})).toBeTruthy();
   const table = within(block).getByRole("region", { name: "Область → роль" });
   const areas = within(table).getAllByLabelText("Область") as HTMLInputElement[];
   expect(areas.map((a) => a.value)).toEqual(["WEB", "SERVER", "DOCS"]);
