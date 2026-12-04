@@ -9,6 +9,7 @@ import { AutopilotDecisions } from "./autopilot/AutopilotDecisions.tsx";
 import { AutopilotToggle } from "./autopilot/AutopilotToggle.tsx";
 import { MyWaitingList } from "./my/MyWaitingList.tsx";
 import { isPerson, useViewer } from "../../auth/viewer.ts";
+import { t } from "@/i18n";
 
 /** Одна строка «кто работает»: исполнители и их задачи. */
 function WorkingLine({ project }: { project?: number }) {
@@ -17,22 +18,22 @@ function WorkingLine({ project }: { project?: number }) {
   if (home.isError) {
     return (
       <p data-testid="working-line" className={cls}>
-        Не удалось узнать, кто работает
+        {t("Не удалось узнать, кто работает")}
       </p>
     );
   }
   if (!home.data) {
     return (
       <p data-testid="working-line" className={cls}>
-        Загружаю, кто работает…
+        {t("Загружаю, кто работает…")}
       </p>
     );
   }
   const live = home.data.live;
   const text =
     live.length === 0
-      ? "Сейчас никто не работает"
-      : `Сейчас работают: ${live.map((l) => (l.task_id ? `${l.label} — ${l.task_id}` : l.label)).join(", ")}`;
+      ? t("Сейчас никто не работает")
+      : t("Сейчас работают: {list}", { list: live.map((l) => (l.task_id ? `${l.label} — ${l.task_id}` : l.label)).join(", ") });
   return (
     <p id={ANCHOR.agents} data-testid="working-line" className={`${cls} scroll-mt-4`}>
       {text}
@@ -50,7 +51,7 @@ export function DashboardPage() {
   const viewer = useViewer();
   if (isPerson(viewer)) {
     return (
-      <Page header={<PageHeader title="Ждёт меня" />} className="overflow-x-hidden max-sm:px-3">
+      <Page header={<PageHeader title={t("Ждёт меня")} />} className="overflow-x-hidden max-sm:px-3">
         <MyWaitingList />
       </Page>
     );
@@ -67,22 +68,22 @@ function OwnerDashboard({ viewerPending }: { viewerPending: boolean }) {
 
   let body;
   if (dashboard.isError && viewerPending) {
-    body = <LoadingState text="загружаю панель…" />;
+    body = <LoadingState text={t("загружаю панель…")} />;
   } else if (dashboard.isError) {
     body = (
-      <ErrorState error={dashboard.error} title="Не удалось загрузить панель" onRetry={() => void dashboard.refetch()} />
+      <ErrorState error={dashboard.error} title={t("Не удалось загрузить панель")} onRetry={() => void dashboard.refetch()} />
     );
   } else if (!dashboard.data) {
-    body = <LoadingState text="загружаю панель…" />;
+    body = <LoadingState text={t("загружаю панель…")} />;
   } else if (projects.length === 0) {
     body = (
       <EmptyState
-        title="Подключите первый проект"
-        description="Подключите папку с git-репозиторием — здесь появятся проекты, агенты и решения."
+        title={t("Подключите первый проект")}
+        description={t("Подключите папку с git-репозиторием — здесь появятся проекты, агенты и решения.")}
         action={
           <Button asChild>
             <Link to="/projects/new" className="text-primary-foreground! no-underline">
-              Подключить проект
+              {t("Подключить проект")}
             </Link>
           </Button>
         }
@@ -95,7 +96,7 @@ function OwnerDashboard({ viewerPending }: { viewerPending: boolean }) {
           <AttentionList
             empty={
               <p data-testid="nothing-waits" className="m-0 text-sm text-muted-foreground">
-                Всё решено
+                {t("Всё решено")}
               </p>
             }
           />
@@ -111,14 +112,14 @@ function OwnerDashboard({ viewerPending }: { viewerPending: boolean }) {
       {projects.length > 0 ? <AutopilotToggle project={project} projects={projects} /> : null}
       <Button asChild variant="outline" size="sm">
         <Link to="/board" className="text-foreground! no-underline">
-          Общая доска
+          {t("Общая доска")}
         </Link>
       </Button>
     </>
   );
 
   return (
-    <Page header={<PageHeader title="Ждёт меня" actions={actions} />} className="overflow-x-hidden max-sm:px-3">
+    <Page header={<PageHeader title={t("Ждёт меня")} actions={actions} />} className="overflow-x-hidden max-sm:px-3">
       {body}
     </Page>
   );
