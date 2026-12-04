@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
+import { t, tNodes } from "@/i18n";
 import { FolderPicker } from "./FolderPicker.tsx";
 import { WorkflowDraft } from "./WorkflowDraft.tsx";
 import { GitGuardPanel } from "./GitGuardPanel.tsx";
@@ -151,7 +152,7 @@ function EditProject({ pid }: { pid: number }) {
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: qk.projects() });
       await client.invalidateQueries({ queryKey: qk.project(pid) });
-      notifyOk("Сохранено");
+      notifyOk(t("Сохранено"));
       navigate("/projects");
     },
   });
@@ -204,7 +205,7 @@ function EditProject({ pid }: { pid: number }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" disabled={save.isPending}>
                   {save.isPending ? <Spinner /> : null}
-                  Сохранить
+                  {t("Сохранить")}
                 </Button>
               </div>
             </form>
@@ -221,7 +222,7 @@ function EditProject({ pid }: { pid: number }) {
             {section === "repo" ? (
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-ui">Доска kit</CardTitle>
+                  <CardTitle className="text-ui">{t("Доска kit")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <KitImportPanel pid={pid} />
@@ -231,7 +232,7 @@ function EditProject({ pid }: { pid: number }) {
             {section === "models" ? (
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-ui">Модель по сложности</CardTitle>
+                  <CardTitle className="text-ui">{t("Модель по сложности")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <ProjectRouting pid={pid} />
@@ -247,7 +248,7 @@ function EditProject({ pid }: { pid: number }) {
 
 /* ---------- шаги ---------- */
 
-const STEPS = ["Папка", "Что нашли"];
+const STEPS = [t("Папка"), t("Что нашли")];
 
 function Steps({ current }: { current: 1 | 2 }) {
   return (
@@ -274,7 +275,7 @@ function Steps({ current }: { current: 1 | 2 }) {
         })}
       </ol>
       <p className="m-0 text-xs text-muted-foreground">
-        Шаг {current} из 2 · {STEPS[current - 1]}
+        {t("Шаг {n} из {total} · {title}", { n: current, total: 2, title: STEPS[current - 1]! })}
       </p>
     </div>
   );
@@ -288,9 +289,9 @@ function wizardHeader() {
 
 /** Что мешает подключить осмотренную папку; пусто — можно идти дальше. */
 function blocker(i: ProjectInspection): string {
-  if (!i.exists) return `Папки ${i.path} нет`;
-  if (!i.is_dir) return `${i.path} — не папка`;
-  if (!i.is_git) return `${i.path} — не git-репозиторий`;
+  if (!i.exists) return t("Папки {path} нет", { path: i.path });
+  if (!i.is_dir) return t("{path} — не папка", { path: i.path });
+  if (!i.is_git) return t("{path} — не git-репозиторий", { path: i.path });
   return "";
 }
 
@@ -318,9 +319,9 @@ function formFromSuggest(i: ProjectInspection): FormState {
 function whyFromSuggest(i: ProjectInspection): FieldWhy {
   const s = i.suggest;
   return {
-    stack: i.stacks.length ? "по разбору репозитория" : undefined,
+    stack: i.stacks.length ? t("по разбору репозитория") : undefined,
     name: s.name.why,
-    path: "корень git-репозитория",
+    path: t("корень git-репозитория"),
     main_branch: s.main_branch.why,
     check: s.check.why,
     setup: s.setup.why,
@@ -330,9 +331,9 @@ function whyFromSuggest(i: ProjectInspection): FieldWhy {
 }
 
 function kitLabel(c: NonNullable<ProjectInspection["kit"]>["counts"]): string {
-  return (
-    `Перенести задачи из доски kit: новые ${c.new}, пауза ${c.hold}, готово ${c.done}, архив ${c.old}; ` +
-    `из work и review — как новые (${c.work + c.review})`
+  return t(
+    "Перенести задачи из доски kit: новые {new}, пауза {hold}, готово {done}, архив {old}; из work и review — как новые ({work})",
+    { new: c.new, hold: c.hold, done: c.done, old: c.old, work: c.work + c.review },
   );
 }
 
@@ -346,35 +347,41 @@ function Found({ i }: { i: ProjectInspection }) {
       <Card>
         <CardContent>
           <dl className="m-0 flex flex-col gap-3">
-            <Fact label="Корень">
+            <Fact label={t("Корень")}>
               <span className="font-mono text-xs break-all">{i.root ?? i.path}</span>
             </Fact>
-            <Fact label="Текущая ветка">
+            <Fact label={t("Текущая ветка")}>
               <span className="font-mono text-xs break-all">{i.current_branch ?? "—"}</span>
             </Fact>
-            <Fact label="Основная ветка">
+            <Fact label={t("Основная ветка")}>
               <span className="font-mono text-xs break-all">{i.suggest.main_branch.value || "main"}</span>
             </Fact>
-            <Fact label="Стек">
+            <Fact label={t("Стек")}>
               {i.stacks.length === 0 ? (
-                "не определён"
+                t("не определён")
               ) : (
                 <ul className="m-0 flex list-none flex-col gap-1 p-0">
                   {i.stacks.map((s) => (
                     <li key={`${s.dir}:${s.kind}`}>
-                      <span className="font-mono text-xs">{s.dir || "корень"}</span>: {s.kind}{" "}
+                      <span className="font-mono text-xs">{s.dir || t("корень")}</span>: {s.kind}{" "}
                       <span className="text-xs text-primary">— {s.why}</span>
                     </li>
                   ))}
                 </ul>
               )}
             </Fact>
-            <Fact label="Доска kit">
+            <Fact label={t("Доска kit")}>
               {i.kit ? (
                 <>
                   <span>
-                    новые {i.kit.counts.new}, в работе {i.kit.counts.work}, на проверке {i.kit.counts.review}, пауза{" "}
-                    {i.kit.counts.hold}, готово {i.kit.counts.done}, архив {i.kit.counts.old}
+                    {t("новые {new}, в работе {work}, на проверке {review}, пауза {hold}, готово {done}, архив {old}", {
+                      new: i.kit.counts.new,
+                      work: i.kit.counts.work,
+                      review: i.kit.counts.review,
+                      hold: i.kit.counts.hold,
+                      done: i.kit.counts.done,
+                      old: i.kit.counts.old,
+                    })}
                   </span>
                   {i.kit.notes.length ? (
                     <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0 text-xs text-muted-foreground">
@@ -385,7 +392,7 @@ function Found({ i }: { i: ProjectInspection }) {
                   ) : null}
                 </>
               ) : (
-                "нет"
+                t("нет")
               )}
             </Fact>
           </dl>
@@ -404,8 +411,15 @@ function Found({ i }: { i: ProjectInspection }) {
             ) : null}
             {dirty.length ? (
               <p>
-                Незакоммиченные ({i.dirty_count}): <span className="font-mono text-xs break-all">{dirty.join(", ")}</span>
-                {more > 0 ? ` и ещё ${more}` : ""}
+                {tNodes("Незакоммиченные ({n}): {files}", {
+                  n: i.dirty_count,
+                  files: (
+                    <span key="files" className="font-mono text-xs break-all">
+                      {dirty.join(", ")}
+                    </span>
+                  ),
+                })}
+                {more > 0 ? t(" и ещё {n}", { n: more }) : ""}
               </p>
             ) : null}
           </AlertDescription>
@@ -428,15 +442,15 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 function NextSteps(props: { project: Project; imported: KitImportResult | null; kitError: unknown }) {
   const { project: p, imported, kitError } = props;
   const steps = [
-    { label: "Заполнить базу знаний", to: `/p/${p.id}/kb`, why: "Агенты читают её перед работой: что строим и как принято." },
-    { label: "Запустить исполнителей", to: `/p/${p.id}/agents`, why: "Без исполнителей некому брать задачи проекта." },
-    { label: "Составить первый план", to: `/p/${p.id}/tasks/quick`, why: "Напишите обычным текстом, что нужно, — техлид разобьёт на задачи." },
-    { label: "Открыть доску", to: `/p/${p.id}`, why: "Сразу к задачам проекта." },
+    { label: t("Заполнить базу знаний"), to: `/p/${p.id}/kb`, why: t("Агенты читают её перед работой: что строим и как принято.") },
+    { label: t("Запустить исполнителей"), to: `/p/${p.id}/agents`, why: t("Без исполнителей некому брать задачи проекта.") },
+    { label: t("Составить первый план"), to: `/p/${p.id}/tasks/quick`, why: t("Напишите обычным текстом, что нужно, — техлид разобьёт на задачи.") },
+    { label: t("Открыть доску"), to: `/p/${p.id}`, why: t("Сразу к задачам проекта.") },
   ];
   return (
     <div className="flex max-w-2xl flex-col gap-3">
-      <h3 className="m-0 text-base font-semibold">Проект «{p.name}» подключён. Что дальше</h3>
-      {kitError ? <InlineError title="Проект подключён, но задачи kit не перенесены:" error={kitError} /> : null}
+      <h3 className="m-0 text-base font-semibold">{t("Проект «{name}» подключён. Что дальше", { name: p.name })}</h3>
+      {kitError ? <InlineError title={t("Проект подключён, но задачи kit не перенесены:")} error={kitError} /> : null}
       {imported ? <KitImportSummary result={imported} /> : null}
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {steps.map((s, i) => (
@@ -477,7 +491,7 @@ function NewProjectWizard() {
       const bad = blocker(i);
       if (bad) return setProblem(bad);
       if (!i.is_root && i.root) {
-        setProblem(`${i.path} — подпапка репозитория, подключите корень: ${i.root}`);
+        setProblem(t("{path} — подпапка репозитория, подключите корень: {root}", { path: i.path, root: i.root }));
         setSubRoot(i.root);
         return;
       }
@@ -533,14 +547,14 @@ function NewProjectWizard() {
         try {
           made = await updateProject(p.id, { auto_start: true });
         } catch (e) {
-          notifyError(e, "Проект подключён, но автозапуск исполнителя не включён — включите его в настройках проекта");
+          notifyError(e, t("Проект подключён, но автозапуск исполнителя не включён — включите его в настройках проекта"));
         }
       }
       if (form.push_after_merge) {
         try {
           made = await updateProject(p.id, { push_after_merge: true });
         } catch (e) {
-          notifyError(e, "Проект подключён, но синхронизация с origin не включена — включите её в настройках проекта");
+          notifyError(e, t("Проект подключён, но синхронизация с origin не включена — включите её в настройках проекта"));
         }
       }
       setCreated(made);
@@ -555,7 +569,7 @@ function NewProjectWizard() {
       }
     },
     onSuccess: (p) => {
-      notifyOk("Проект подключён");
+      notifyOk(t("Проект подключён"));
       if (found?.kit && withKit) kit.mutate(p.id);
     },
   });
@@ -564,7 +578,7 @@ function NewProjectWizard() {
     mutationFn: (id: number) => importKit(id),
     onSuccess: async (r, id) => {
       await client.invalidateQueries({ queryKey: qk.tasks(id) });
-      notifyOk(`Перенесено задач: ${r.imported.length}`);
+      notifyOk(t("Перенесено задач: {n}", { n: r.imported.length }));
       setImported(r);
     },
   });
@@ -588,14 +602,14 @@ function NewProjectWizard() {
     return (
       <Page header={wizardHeader()}>
         <Steps current={1} />
-        <p className="m-0 text-muted-foreground">Выберите корень git-репозитория — сервис осмотрит его и предложит настройки.</p>
+        <p className="m-0 text-muted-foreground">{t("Выберите корень git-репозитория — сервис осмотрит его и предложит настройки.")}</p>
         <FolderPicker value={pick} onChange={setPick} onPick={look} />
-        {inspect.isPending ? <LoadingState rows={0} text="осмотр папки…" /> : null}
+        {inspect.isPending ? <LoadingState rows={0} text={t("осмотр папки…")} /> : null}
         <InlineError className="max-w-2xl" error={problem || inspect.error} />
         {subRoot ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" onClick={() => look(subRoot)}>
-              Взять корень {subRoot}
+              {t("Взять корень {root}", { root: subRoot })}
             </Button>
           </div>
         ) : null}
@@ -624,11 +638,14 @@ function NewProjectWizard() {
           <CircleAlertIcon aria-hidden="true" />
           <AlertDescription>
             <p>
-              Папка уже подключена как проект{" "}
-              <Link className="underline" to={`/p/${found.connected.id}`}>
-                «{found.connected.name}»
-              </Link>
-              {found.connected.archived ? " (отключён — верните его в списке проектов)" : ""}
+              {tNodes("Папка уже подключена как проект {link}", {
+                link: (
+                  <Link key="link" className="underline" to={`/p/${found.connected.id}`}>
+                    «{found.connected.name}»
+                  </Link>
+                ),
+              })}
+              {found.connected.archived ? t(" (отключён — верните его в списке проектов)") : ""}
             </p>
           </AlertDescription>
         </Alert>
@@ -649,18 +666,18 @@ function NewProjectWizard() {
               label={kitLabel(found.kit.counts)}
               checked={withKit}
               disabled={created !== null}
-              hint="Файлы в папке sheberhana/ репозитория не меняются."
+              hint={t("Файлы в папке sheberhana/ репозитория не меняются.")}
               onCheckedChange={setWithKit}
             />
           ) : null}
           <InlineError error={mergeModeError(connect.error) ? null : connect.error} />
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={() => setFound(null)} disabled={busy}>
-              Назад
+              {t("Назад")}
             </Button>
             <Button type="submit" disabled={busy || found.connected !== null}>
               {busy ? <Spinner /> : null}
-              Подключить
+              {t("Подключить")}
             </Button>
           </div>
         </form>

@@ -5,6 +5,7 @@ import { InlineError } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { t } from "@/i18n";
 
 export function CheckTryPanel(props: { path: string; check: string }) {
   const { path, check } = props;
@@ -16,7 +17,7 @@ export function CheckTryPanel(props: { path: string; check: string }) {
     reset();
   }, [path, check, reset]);
 
-  const why = !check.trim() ? "Сначала впишите команду check" : !path.startsWith("/") ? "Нужен абсолютный путь к папке" : "";
+  const why = !check.trim() ? t("Сначала впишите команду check") : !path.startsWith("/") ? t("Нужен абсолютный путь к папке") : "";
   const r = run.data;
 
   return (
@@ -24,9 +25,9 @@ export function CheckTryPanel(props: { path: string; check: string }) {
       <div className="flex flex-wrap items-center gap-2.5">
         <Button type="button" variant="outline" disabled={why !== "" || run.isPending} title={why || undefined} onClick={() => run.mutate()}>
           {run.isPending ? <Spinner /> : null}
-          {run.isPending ? "идёт проверка…" : "Проверить команду check сейчас"}
+          {run.isPending ? t("идёт проверка…") : t("Проверить команду check сейчас")}
         </Button>
-        <span className="text-xs text-muted-foreground">ничего не меняет в проекте и базе</span>
+        <span className="text-xs text-muted-foreground">{t("ничего не меняет в проекте и базе")}</span>
       </div>
       {why ? <p className="m-0 text-xs text-muted-foreground">{why}</p> : null}
       <InlineError error={run.isError ? run.error : null} />
@@ -34,7 +35,11 @@ export function CheckTryPanel(props: { path: string; check: string }) {
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
           <div>
             <Badge variant={r.ok ? "secondary" : "destructive"}>
-              {r.timed_out ? "прервана по времени" : r.ok ? "прошла" : "упала"} · код {r.code ?? "—"} · {r.seconds} с
+              {t("{status} · код {code} · {seconds} с", {
+                status: r.timed_out ? t("прервана по времени") : r.ok ? t("прошла") : t("упала"),
+                code: r.code ?? "—",
+                seconds: r.seconds,
+              })}
             </Badge>
           </div>
           <pre className="m-0 max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs break-all whitespace-pre-wrap">{r.output}</pre>
