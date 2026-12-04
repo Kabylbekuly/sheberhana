@@ -1,0 +1,39 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. English or Russian is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the board of a project
+        2. Start an agent on a task
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `sheberhana status`, or the commit you run.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: macOS, Node.js and Claude Code versions
+      placeholder: macOS 26.1, Node 24.11, Claude Code 2.1.x
+  - type: textarea
+    id: log
+    attributes:
+      label: Service log
+      description: The relevant lines from `sheberhana logs`. Remove tokens, keys and anything private before pasting.
+      render: text

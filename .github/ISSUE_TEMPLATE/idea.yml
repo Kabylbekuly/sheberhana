@@ -1,0 +1,17 @@
+name: Idea or improvement
+description: Suggest a feature or a change to how something works.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard or missing today
+      description: Describe the situation and why it matters to you. English or Russian is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you suggest
+    validations:
+      required: false

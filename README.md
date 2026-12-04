@@ -2,117 +2,92 @@
 
 [![CI](https://github.com/Kabylbekuly/sheberhana/actions/workflows/ci.yml/badge.svg)](https://github.com/Kabylbekuly/sheberhana/actions/workflows/ci.yml)
 
-**[Live demo](https://kabylbekuly.github.io/sheberhana/demo/)** — the real site in your browser on a made-up project,
-nothing is saved · **[About](https://kabylbekuly.github.io/sheberhana/)**
+**[Try the live demo](https://kabylbekuly.github.io/sheberhana/demo/)** — the real interface in your browser, on a made-up
+project; nothing is saved · [About](https://kabylbekuly.github.io/sheberhana/) · [Русская версия](README.ru.md)
 
-*Шеберхана* — по-казахски «мастерская».
+Sheberhana is a task board that runs on your Mac and gets your projects built by Claude Code agents. You put tasks on
+the board; agents take them one by one, each in its own git branch, worktree and sandbox. Finished work is reviewed and
+merged into main through a queue. You answer the agents' questions and approve.
 
-**English.** Sheberhana is a local, single-user "AI factory": one task board for all your projects. You put tasks on the
-board; AI agents (Claude Code CLI today) pick them up, each working in its own git branch and worktree inside a sandbox;
-finished work is checked by review "lenses" and merged through a queue. Each project has a chat where you talk to a main
-model and get critique from roles on different models; agreed work becomes tasks on the board. Runs as a launchd service
-on macOS with SQLite, Node.js 24 and a React site on `http://127.0.0.1:4310`. The documentation and UI are in Russian.
+*Шеберхана* is Kazakh for "workshop".
 
-Status: personal project, used daily by its author; expect rough edges. Licensed under MIT (see [LICENSE](LICENSE)).
+![The board of the demo project: new tasks waiting for their dependencies, one in progress, one paused with a question, six done](site/img/board.jpg)
 
----
+> The interface and most of the documentation are in Russian for now. Issues and pull requests in English are welcome,
+> and translating the interface is one of the most useful ways to help — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Одна панель задач на все ваши проекты. Задачи ставятся на доске, агенты (сейчас — Claude через CLI) берут их,
-каждый работает в своей ветке и своей рабочей копии, готовое проверяется и вливается по очереди.
-Модель выбирается по сложности задачи, расход записывается по каждому запуску.
+## How it works
 
-## Требования
+1. **Describe the work.** Write a task yourself or talk it through in the project chat: the lead model splits it into
+   tasks, each with the files it may touch and a definition of done.
+2. **An agent takes it.** Each task gets its own worktree and branch `task/<ID>`, inside a macOS sandbox (Seatbelt) that
+   hides your keys and your other projects. The model is picked by the task's complexity.
+3. **It gets checked.** Review "lenses" read the diff. When an agent needs a decision, the task pauses and the question
+   shows up under "Waiting for me" (and in Telegram, if you connect it).
+4. **It lands on main.** A merge queue merges finished tasks one at a time, so parallel branches don't trip over each other.
 
-- Node.js 24 или новее;
+Along the way Sheberhana records tokens and dollars for every run, keeps a knowledge base of project pages and decisions
+that agents read before they start, and exposes the board to Claude and other assistants over MCP.
+
+## Requirements
+
+- macOS (the service runs under launchd and agents run in the Seatbelt sandbox);
+- Node.js 24 or newer (the service uses the built-in `node:sqlite`);
 - git;
-- Claude CLI (`claude`), в котором выполнен вход.
+- the Claude Code CLI (`claude`), signed in. Agents use your subscription; an Anthropic API key is optional.
 
-## Установка
+Linux is not supported yet: `install` only builds the site, the service has to be started by hand, and agents refuse to
+start without the macOS sandbox (`SHEBERHANA_ALLOW_UNSANDBOXED=1` overrides that, at your own risk). Help here is very
+welcome.
+
+## Install
 
 ```bash
-git clone <адрес репозитория> sheberhana
+git clone https://github.com/Kabylbekuly/sheberhana.git
 cd sheberhana/app
-npm link
+npm link              # puts the `sheberhana` command on your PATH; or call bin/sheberhana
 sheberhana install
 ```
 
-`npm link` кладёт команду `sheberhana` в PATH (без него вызывайте `bin/sheberhana install` из папки `app/`).
-`sheberhana install` сам проверяет Node, ставит зависимости, собирает сайт, регистрирует службу launchd (macOS),
-запускает её и открывает сайт. Команду можно повторять.
+`sheberhana install` checks Node, installs dependencies, builds the site, registers and starts the launchd service, and
+opens the board in your browser. It is safe to run again. The service listens on `http://127.0.0.1:4310` only, starts
+at login and restarts after a crash.
 
-Сайт и сервис — на одном адресе `http://127.0.0.1:4310`, только с этого компьютера. Служба поднимается сама
-при входе в систему и после падения: терминал держать открытым не нужно.
+## Everyday commands
 
-## Каждый день
-
-| Команда | Что делает |
+| Command | What it does |
 | --- | --- |
-| `sheberhana status` | работает ли сервис, версия, сколько исполнителей занято |
-| `sheberhana open` | открыть сайт в браузере |
-| `sheberhana update` | `git pull`, зависимости, сборка, перезапуск; база не теряется |
-| `sheberhana stop` / `start` / `restart` | остановить, запустить, перезапустить сервис |
-| `sheberhana logs` | последние строки лога (`-f` — следить) |
-| `sheberhana uninstall` | убрать службу; данные остаются |
+| `sheberhana status` | whether the service is up, its version, how many agents are busy |
+| `sheberhana open` | open the board in your browser, signed in |
+| `sheberhana update` | `git pull`, dependencies, build, restart; the database is kept |
+| `sheberhana stop` / `start` / `restart` | stop, start, restart the service |
+| `sheberhana logs [-f]` | the last lines of the service log |
+| `sheberhana uninstall` | remove the service; your data stays |
 
-`update`, `stop`, `restart` отказывают, если перезапуск оборвёт работу (есть живые исполнители или невлитые
-задачи), и называют их; `--force` — не проверять. Подробности — в [app/README.md](app/README.md).
+`update`, `stop` and `restart` refuse when a restart would cut off running work (live agents, unmerged tasks) and name
+it; `--force` skips the check.
 
-Для разработки: `cd app && npm ci && npm run dev` — сайт с горячей перезагрузкой на `http://127.0.0.1:4311`.
+## Your first project
 
-## Первый проект
+1. Connect a repository with the wizard on the site: it looks at the folder and suggests the check and setup commands.
+2. Create a task, or describe what you want in the project chat.
+3. Start an agent. It takes the task, does it in its own branch, and the result goes through review and the merge queue.
 
-1. Подключите репозиторий через мастер на сайте: он осмотрит папку и предложит проверку и команды подготовки.
-2. Создайте задачу.
-3. Запустите агента — он возьмёт задачу, сделает её в своей ветке, а результат пройдёт проверку и слияние.
+## Where your data lives
 
-## Уведомления в Telegram
+Everything is in `~/.sheberhana`: the SQLite database, settings, the local access token and the service log. Daily
+backups and a copy before every migration go to `~/.sheberhana/backups/`. `update` and `uninstall` never touch the
+database.
 
-1. Создайте бота у @BotFather и сохраните его токен: `PUT /api/notifications/telegram {"token": "…"}`.
-2. Получите код: `POST /api/notifications/telegram/pair` и отправьте боту `/start <код>` (или откройте ссылку из ответа).
-3. Проверьте: `POST /api/notifications/telegram/test` — придёт пробное сообщение.
+## Documentation
 
-Ответ (reply) на сообщение с вопросом агента уходит в журнал задачи и снимает её с паузы; `/status` — кто работает и что ждёт.
-Подробнее — в [docs/MCP.md](docs/MCP.md#уведомления-в-telegram).
+- [app/README.md](app/README.md) — commands, addresses, API, sandbox, data (in Russian);
+- [docs/MCP.md](docs/MCP.md) — connecting Claude and other assistants over MCP (in Russian);
+- [CONTRIBUTING.md](CONTRIBUTING.md) — how to set up a development copy and send a change;
+- [SECURITY.md](SECURITY.md) — how to report a vulnerability.
 
-## Оценка сложности моделью Jev
+Status: a personal project, used daily by its author; expect rough edges.
 
-Сложность новой задачи (лёгкая / обычная / сложная) сначала считается формулой по признакам, а если есть ключ
-[TypeSafe](https://console.typesafe.ai/keys) — её уточняет модель Jev (вопрос-выбор через `POST https://api.typesafe.ai/v1/systemone`).
+## License
 
-1. Положите ключ в файл: `printf '%s' '<ключ>' > ~/.sheberhana/typesafe-key && chmod 600 ~/.sheberhana/typesafe-key`.
-   Перезапуск не нужен: файл читается при каждой оценке.
-2. Jev меняет только сложность, которую никто не задал руками, и только пока задача в `draft`/`new`;
-   в журнал задачи пишется «сложность уточнена: …» или «сложность подтверждена: …».
-3. Нет файла, ошибка сети или уверенность ниже 50% — остаётся оценка формулой; ошибки — в `server.log`.
-
-Тот же ключ включает ещё четыре решения Jev. Без ключа или при неуверенном ответе всё работает как раньше.
-
-| Где | Что решает Jev | Порог |
-| --- | --- | --- |
-| Ответ текстом или голосом в Telegram на вопрос с вариантами | какой вариант выбран («давай второй») — записывается как нажатие кнопки | 70% |
-| Исполнитель вышел, не закрыв задачу | ждёт ответа владельца → пауза-вопрос; сбой окружения → пауза без повтора и без счёта в неудачи модели | 70% |
-| Находки линз строже minor | не дефект этого изменения → понижается до minor, задача не возвращается | 80% |
-| Тихие часы | срочно ли будить: вопрос, сбой или ожидание оркестра уходит в Telegram и браузер с пометкой «🔔 Срочно» | 70% |
-
-Каждое решение Jev видно в журнале задачи с пометкой «оценка Jev» и уверенностью.
-
-## Где лежат данные
-
-В `~/.sheberhana` (база, настройки, локальный токен, токен бота Telegram `telegram-token`, лог сервиса `server.log`).
-Копии базы — в `~/.sheberhana/backups/`: суточные и одна перед каждой миграцией; папку можно сменить переменной
-`SHEBERHANA_BACKUP_DIR`, например на путь вне компьютера. `sheberhana update` и `sheberhana uninstall` базу не трогают.
-Чтобы вернуть копию: `sheberhana stop`, убрать `sheberhana.db`, `sheberhana.db-wal` и `sheberhana.db-shm`, положить копию как `sheberhana.db`, `sheberhana start`.
-
-## Версии
-
-Номер версии один — `version` в `app/package.json` (его же читают `GET /api/health` и подвал меню; в пакетах `server`, `web`, `shared` он такой же, тест следит).
-## Документы
-
-- [app/README.md](app/README.md) — команды, адреса, API;
-- [docs/MCP.md](docs/MCP.md) — Sheberhana для Claude и других ИИ: MCP и API;
-- [docs/WORK-DOC.md](docs/WORK-DOC.md) — рабочий документ: абзацы связаны с задачами;
-- [docs/DESIGN.md](docs/DESIGN.md) и [docs/GLOSSARY.md](docs/GLOSSARY.md) — дизайн и словарь сайта.
-
-## Лицензия
-
-MIT — см. [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).
