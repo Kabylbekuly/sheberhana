@@ -65,7 +65,7 @@ export default {
   "Создан черновик задачи {id}": "Draft task {id} created",
   "Задача из {code}": "Task from {code}",
   "Название задачи": "Task title",
-  "Заполните поле": "Fill in the field",
+  "Заполните поле": "Fill in this field",
   Описание: "Description",
   "Что сделать; переписка обращения приложится сама": "What to do; the case thread is attached automatically",
   Отмена: "Cancel",

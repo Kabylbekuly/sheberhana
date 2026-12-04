@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { RoomTopic } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { InlineError, PromptDialog } from "@/components/app";
 import { cn } from "@/lib/utils";
@@ -31,14 +32,14 @@ export function Progress({ pid, topic, rounds }: { pid: number; topic: RoomTopic
   const canDrop = !isDiscussionClosed(topic) && canConcludeTopic(viewer, pid, topic);
 
   return (
-    <section aria-label="Ход обсуждения" data-part="discussion-progress" className="flex flex-col gap-1.5">
-      <h3 className="m-0 text-xs font-semibold text-muted-foreground">Ход</h3>
+    <section aria-label={t("Ход обсуждения")} data-part="discussion-progress" className="flex flex-col gap-1.5">
+      <h3 className="m-0 text-xs font-semibold text-muted-foreground">{t("Ход")}</h3>
       {topic.status === "dropped" ? (
         <p className="m-0 text-sm" data-part="dropped">
-          Отложено
+          {t("Отложено")}
         </p>
       ) : (
-        <ol className="m-0 flex list-none flex-wrap items-center gap-1 p-0 text-xs" aria-label="Шаги">
+        <ol className="m-0 flex list-none flex-wrap items-center gap-1 p-0 text-xs" aria-label={t("Шаги")}>
           {DISCUSSION_STEPS.map((s, i) => (
             <li
               key={s.id}
@@ -57,7 +58,7 @@ export function Progress({ pid, topic, rounds }: { pid: number; topic: RoomTopic
       )}
       {topic.status === "ideas" || topic.status === "open" ? (
         <p className="m-0 text-sm" data-part="round">
-          Раунд {rounds} из {MAX_ROUNDS}
+          {t("Раунд {rounds} из {max}", { rounds, max: MAX_ROUNDS })}
         </p>
       ) : null}
       {canDrop ? (
@@ -70,25 +71,25 @@ export function Progress({ pid, topic, rounds }: { pid: number; topic: RoomTopic
               setDropping(true);
             }}
           >
-            Отложить…
+            {t("Отложить…")}
           </Button>
         </div>
       ) : null}
       {dropping ? (
         <PromptDialog
           open
-          title={`Отложить ${topic.code}`}
-          label="Почему откладываем"
+          title={t("Отложить {code}", { code: topic.code })}
+          label={t("Почему откладываем")}
           required
           multiline
-          confirmLabel="Отложить"
+          confirmLabel={t("Отложить")}
           busy={drop.isPending}
           error={drop.error}
           onConfirm={(reason) => drop.mutate(reason)}
           onClose={() => setDropping(false)}
         />
       ) : (
-        <InlineError error={drop.error} title="Не отложено" />
+        <InlineError error={drop.error} title={t("Не отложено")} />
       )}
     </section>
   );
