@@ -3,6 +3,8 @@
  * пути не собирают, они передают только имя объекта из адреса (задача, страница базы знаний, агент).
  */
 
+import { t } from "../i18n/index.ts";
+
 export interface PathCrumb {
   label: string;
   /**
@@ -37,7 +39,10 @@ function text(segment: string): string {
   }
 }
 
-const NOT_FOUND: PagePath = { crumbs: [], title: "Нет такой страницы", pid: null };
+const NOT_FOUND: PagePath = { crumbs: [], title: t("Нет такой страницы"), pid: null };
+
+/** Запасное имя проекта, пока настоящее не загружено: «Проект N». */
+const projectLabel = (pid: number): string => t("Проект {pid}", { pid });
 
 /** Что страница знает о своём адресе, когда описывает путь шапки в `pages/<имя>/route.tsx`. */
 export interface PathContext {
@@ -95,29 +100,29 @@ export function declaredPath(pathname: string, names: PathNames, pages: readonly
   const title = typeof page.title === "function" ? page.title(c) : (page.title as string);
   const crumbs = page.crumbs?.(c) ?? [];
   if (pid !== null && page.path.startsWith("p/:pid")) {
-    return { crumbs: [{ label: names.project ?? `Проект ${pid}`, to: `/p/${pid}/overview` }, ...crumbs], title, pid };
+    return { crumbs: [{ label: names.project ?? projectLabel(pid), to: `/p/${pid}/overview` }, ...crumbs], title, pid };
   }
   return { crumbs, title, pid };
 }
 
 const GLOBAL_TITLES: Record<string, string> = {
-  board: "Общая доска",
-  roles: "Роли",
-  models: "Модели",
-  routing: "Модель по сложности",
-  limits: "Лимиты движков",
-  ratings: "Рейтинг",
-  engines: "Движки",
-  usage: "Расход",
-  backup: "Резервная копия",
-  ideas: "Идеи",
+  board: t("Общая доска"),
+  roles: t("Роли"),
+  models: t("Модели"),
+  routing: t("Модель по сложности"),
+  limits: t("Лимиты движков"),
+  ratings: t("Рейтинг"),
+  engines: t("Движки"),
+  usage: t("Расход"),
+  backup: t("Резервная копия"),
+  ideas: t("Идеи"),
 };
 
 /** Разделы проекта с одной страницей: `/p/:pid/<раздел>`. */
 const PROJECT_TITLES: Record<string, string> = {
   // перенаправляет на вкладку «История» страницы «Проект»; путь — на миг до перенаправления
-  history: "История",
-  agents: "Исполнители",
+  history: t("История"),
+  agents: t("Исполнители"),
 };
 
 const isId = (s: string | undefined): s is string => s !== undefined && /^\d+$/.test(s);
@@ -125,71 +130,71 @@ const isId = (s: string | undefined): s is string => s !== undefined && /^\d+$/.
 /** Страницы проекта: `rest` — сегменты после `/p/:pid`. */
 function projectPath(pid: number, rest: string[], names: PathNames): PagePath | null {
   const base = `/p/${pid}`;
-  const label = names.project ?? `Проект ${pid}`;
+  const label = names.project ?? projectLabel(pid);
   const project: PathCrumb = { label, to: `${base}/overview` };
   const page = (crumbs: PathCrumb[], title: string): PagePath => ({ crumbs: [project, ...crumbs], title, pid });
   const [section, a, b, ...extra] = rest;
   if (extra.length > 0) return null;
 
-  if (section === undefined) return page([], "Доска");
-  if (section === "overview") return a === undefined ? { crumbs: [{ label }], title: "Проект", pid } : null;
+  if (section === undefined) return page([], t("Доска"));
+  if (section === "overview") return a === undefined ? { crumbs: [{ label }], title: t("Проект"), pid } : null;
 
   if (section in PROJECT_TITLES) return a === undefined ? page([], PROJECT_TITLES[section] as string) : null;
 
   if (section === "tasks") {
-    const board: PathCrumb = { label: "Доска", to: base };
+    const board: PathCrumb = { label: t("Доска"), to: base };
     if (a === undefined) return null;
     if (b === undefined) {
-      if (a === "new" || a === "quick") return page([board], "Новая задача");
+      if (a === "new" || a === "quick") return page([board], t("Новая задача"));
       return page([board], names.object ?? text(a));
     }
-    if (b === "edit") return page([board, { label: text(a), to: `${base}/tasks/${a}` }], "Правка");
+    if (b === "edit") return page([board, { label: text(a), to: `${base}/tasks/${a}` }], t("Правка"));
     return null;
   }
 
   // «День» проекта перенаправляет в «Сегодня»; путь — на миг до перенаправления
   if (section === "day") {
-    if (a === undefined) return page([], "День");
-    if (b === undefined) return page([{ label: "День", to: `${base}/day` }], names.object ?? text(a));
+    if (a === undefined) return page([], t("День"));
+    if (b === undefined) return page([{ label: t("День"), to: `${base}/day` }], names.object ?? text(a));
     return null;
   }
 
   // чаты, оркестры и планы живут в общем разделе «Идеи»: список проекта — «Идеи» с фильтром по проекту
-  const ideas: PathCrumb = { label: "Идеи", to: `/ideas?project=${pid}` };
+  const ideas: PathCrumb = { label: t("Идеи"), to: `/ideas?project=${pid}` };
 
   if (section === "plans") {
-    if (a === undefined) return page([], "Идеи");
-    if (b === undefined) return page([ideas], names.object ?? `План №${text(a)}`);
+    if (a === undefined) return page([], t("Идеи"));
+    if (b === undefined) return page([ideas], names.object ?? t("План №{id}", { id: text(a) }));
     return null;
   }
 
   if (section === "orchestras") {
-    if (a === undefined) return page([], "Идеи");
-    const name = names.object ?? `Оркестр №${text(a)}`;
+    if (a === undefined) return page([], t("Идеи"));
+    const name = names.object ?? t("Оркестр №{id}", { id: text(a) });
     if (b === undefined) return page([ideas], name);
-    if (b === "summary") return page([ideas, { label: name, to: `${base}/orchestras/${a}` }], "Итог");
+    if (b === "summary") return page([ideas, { label: name, to: `${base}/orchestras/${a}` }], t("Итог"));
     return null;
   }
 
   if (section === "chats") {
-    if (a === undefined) return page([], "Идеи");
-    if (b === undefined) return page([ideas], names.object ?? `Чат №${text(a)}`);
+    if (a === undefined) return page([], t("Идеи"));
+    if (b === undefined) return page([ideas], names.object ?? t("Чат №{id}", { id: text(a) }));
     return null;
   }
 
   if (section === "kb") {
-    const kb: PathCrumb = { label: "База знаний", to: `${base}/kb` };
-    if (a === undefined) return page([], "База знаний");
+    const kb: PathCrumb = { label: t("База знаний"), to: `${base}/kb` };
+    if (a === undefined) return page([], t("База знаний"));
     if (b === undefined) {
-      if (a === "trash") return page([kb], "Корзина");
-      if (a === "questions") return page([kb], "Вопросы владельцу");
-      if (a === "graph") return page([kb], "Граф проекта");
-      if (a === "new") return page([kb], "Новая страница");
-      return page([kb], names.object ?? `Страница ${text(a)}`);
+      if (a === "trash") return page([kb], t("Корзина"));
+      if (a === "questions") return page([kb], t("Вопросы владельцу"));
+      if (a === "graph") return page([kb], t("Граф проекта"));
+      if (a === "new") return page([kb], t("Новая страница"));
+      return page([kb], names.object ?? t("Страница {id}", { id: text(a) }));
     }
-    const doc: PathCrumb = { label: names.object ?? `Страница ${text(a)}`, to: `${base}/kb/${a}` };
-    if (b === "edit") return page([kb, doc], "Правка");
-    if (b === "history") return page([kb, doc], "История");
+    const doc: PathCrumb = { label: names.object ?? t("Страница {id}", { id: text(a) }), to: `${base}/kb/${a}` };
+    if (b === "edit") return page([kb, doc], t("Правка"));
+    if (b === "history") return page([kb, doc], t("История"));
     return null;
   }
 
@@ -208,7 +213,7 @@ export function pagePath(pathname: string, names: PathNames = {}): PagePath {
   const [first, a, b, ...extra] = seg;
   const top = (title: string, crumbs: PathCrumb[] = []): PagePath => ({ crumbs, title, pid: null });
 
-  if (first === undefined) return top("Панель");
+  if (first === undefined) return top(t("Панель"));
 
   if (first === "p") {
     if (!isId(a)) return NOT_FOUND;
@@ -219,35 +224,35 @@ export function pagePath(pathname: string, names: PathNames = {}): PagePath {
 
   // страница идеи: `Идеи › название`; пока идея не загружена — «Идея»
   if (first === "ideas" && a !== undefined) {
-    return b === undefined ? top(names.object ?? "Идея", [{ label: "Идеи", to: "/ideas" }]) : NOT_FOUND;
+    return b === undefined ? top(names.object ?? t("Идея"), [{ label: t("Идеи"), to: "/ideas" }]) : NOT_FOUND;
   }
 
   if (first in GLOBAL_TITLES) return a === undefined ? top(GLOBAL_TITLES[first] as string) : NOT_FOUND;
 
   if (first === "notifications") {
-    if (a === undefined) return top("Уведомления");
-    if (a === "all" && b === undefined) return top("Все уведомления", [{ label: "Уведомления", to: "/notifications" }]);
+    if (a === undefined) return top(t("Уведомления"));
+    if (a === "all" && b === undefined) return top(t("Все уведомления"), [{ label: t("Уведомления"), to: "/notifications" }]);
     return NOT_FOUND;
   }
 
   // `/settings[/<вкладка>]` перенаправляет на вкладку «Настроек»; путь — на миг до перенаправления
-  if (first === "settings") return b === undefined ? top("Настройки") : NOT_FOUND;
+  if (first === "settings") return b === undefined ? top(t("Настройки")) : NOT_FOUND;
 
   if (first === "today") {
-    if (a === undefined) return top("Сегодня");
-    if (b === undefined) return top(names.object ?? text(a), [{ label: "Сегодня", to: "/today" }]);
+    if (a === undefined) return top(t("Сегодня"));
+    if (b === undefined) return top(names.object ?? text(a), [{ label: t("Сегодня"), to: "/today" }]);
     return NOT_FOUND;
   }
 
   if (first === "projects") {
-    const projects: PathCrumb = { label: "Проекты", to: "/projects" };
-    if (a === undefined) return top("Проекты");
-    if (a === "new" && b === undefined) return top("Подключить проект", [projects]);
+    const projects: PathCrumb = { label: t("Проекты"), to: "/projects" };
+    if (a === undefined) return top(t("Проекты"));
+    if (a === "new" && b === undefined) return top(t("Подключить проект"), [projects]);
     if (isId(a) && b === "edit") {
       const pid = Number(a);
       return {
-        crumbs: [projects, { label: names.project ?? `Проект ${pid}`, to: `/p/${pid}/overview` }],
-        title: "Настройки",
+        crumbs: [projects, { label: names.project ?? projectLabel(pid), to: `/p/${pid}/overview` }],
+        title: t("Настройки"),
         pid,
       };
     }
@@ -255,10 +260,10 @@ export function pagePath(pathname: string, names: PathNames = {}): PagePath {
   }
 
   if (first === "agents") {
-    const agents: PathCrumb = { label: "Агенты", to: "/agents" };
-    if (a === undefined) return top("Агенты");
-    if (b === undefined) return a === "new" ? top("Новый агент", [agents]) : top(names.object ?? "Агент", [agents]);
-    if (b === "edit") return top("Правка", [agents, { label: names.object ?? "Агент", to: `/agents/${a}` }]);
+    const agents: PathCrumb = { label: t("Агенты"), to: "/agents" };
+    if (a === undefined) return top(t("Агенты"));
+    if (b === undefined) return a === "new" ? top(t("Новый агент"), [agents]) : top(names.object ?? t("Агент"), [agents]);
+    if (b === "edit") return top(t("Правка"), [agents, { label: names.object ?? t("Агент"), to: `/agents/${a}` }]);
     return NOT_FOUND;
   }
 

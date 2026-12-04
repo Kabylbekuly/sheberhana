@@ -15,6 +15,7 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { isMac, notifyError } from "@/components/app";
+import { t } from "@/i18n";
 import { qk } from "../api.ts";
 import type { Me } from "../api.ts";
 import { getMyWaiting, logout, meKeys } from "../api/me.ts";
@@ -35,14 +36,14 @@ export function personNavGroups(groups: NavGroup[]): NavGroup[] {
 export function PersonProjectSwitcher({ pid, me }: { pid: number | null; me: Me }) {
   const navigate = useNavigate();
   const current = pid === null ? undefined : me.projects.find((p) => p.id === pid);
-  const title = pid === null ? "Выберите проект" : (current?.name ?? `проект ${pid}`);
-  const role = current ? PROJECT_ROLE_LABEL[current.role] : pid === null ? "проект не выбран" : "вы не участник";
+  const title = pid === null ? t("Выберите проект") : (current?.name ?? t("проект {pid}", { pid }));
+  const role = current ? PROJECT_ROLE_LABEL[current.role] : pid === null ? t("проект не выбран") : t("вы не участник");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton
           size="lg"
-          aria-label="Проект"
+          aria-label={t("Проект")}
           tooltip={`${title} · ${role}`}
           className="h-auto min-h-12 py-2 shadow-[inset_0_0_0_1px_var(--color-sidebar-border)] hover:shadow-[inset_0_0_0_1px_var(--color-input)]"
         >
@@ -62,8 +63,8 @@ export function PersonProjectSwitcher({ pid, me }: { pid: number | null; me: Me 
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="bottom" className="w-(--radix-dropdown-menu-trigger-width) min-w-60">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Ваши проекты</DropdownMenuLabel>
-        {me.projects.length === 0 ? <DropdownMenuItem disabled>вас пока не добавили в проекты</DropdownMenuItem> : null}
+        <DropdownMenuLabel className="text-xs text-muted-foreground">{t("Ваши проекты")}</DropdownMenuLabel>
+        {me.projects.length === 0 ? <DropdownMenuItem disabled>{t("вас пока не добавили в проекты")}</DropdownMenuItem> : null}
         {me.projects.map((p) => (
           <DropdownMenuItem key={p.id} onSelect={() => navigate(`/p/${p.id}`)} className="items-start">
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -96,12 +97,17 @@ export function WhoAmI({ pid, me }: { pid: number | null; me: Me }) {
       await client.resetQueries({ queryKey: qk.me(), exact: true });
       navigate("/", { replace: true });
     },
-    onError: (e) => notifyError(e, "Не удалось выйти"),
+    onError: (e) => notifyError(e, t("Не удалось выйти")),
   });
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" data-slot="who-am-i" aria-label={`Вы вошли: ${name}${roleText ? `, ${roleText}` : ""}`} className={cn(PILL, "cursor-pointer bg-transparent")}>
+        <button
+          type="button"
+          data-slot="who-am-i"
+          aria-label={roleText ? t("Вы вошли: {name}, {role}", { name, role: roleText }) : t("Вы вошли: {name}", { name })}
+          className={cn(PILL, "cursor-pointer bg-transparent")}
+        >
           <UserRoundIcon aria-hidden="true" className="size-3.5" />
           <span className="max-w-40 truncate text-foreground">{name}</span>
           {roleText ? <span className="max-md:hidden">· {roleText}</span> : null}
@@ -110,12 +116,12 @@ export function WhoAmI({ pid, me }: { pid: number | null; me: Me }) {
       <DropdownMenuContent align="end" className="min-w-52">
         <DropdownMenuLabel className="flex flex-col gap-0.5">
           <span className="truncate">{name}</span>
-          <span className="text-xs font-normal text-muted-foreground">{roleText ?? "вход по ссылке из Telegram"}</span>
+          <span className="text-xs font-normal text-muted-foreground">{roleText ?? t("вход по ссылке из Telegram")}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={out.isPending} onSelect={() => out.mutate()}>
           <LogOutIcon />
-          Выйти
+          {t("Выйти")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -133,9 +139,9 @@ export function PersonStatus({ pid, me, onSearch }: { pid: number | null; me: Me
         type="button"
         variant="outline"
         size="sm"
-        aria-label="Поиск"
+        aria-label={t("Поиск")}
         aria-keyshortcuts={mac ? "Meta+K" : "Control+K"}
-        title="Поиск и команды"
+        title={t("Поиск и команды")}
         onClick={onSearch}
         className="h-8 gap-2 border-border bg-card px-2 text-muted-foreground shadow-none"
       >
@@ -146,8 +152,8 @@ export function PersonStatus({ pid, me, onSearch }: { pid: number | null; me: Me
         to="/"
         data-slot="waiting-count"
         data-tone={count > 0 ? "attention" : undefined}
-        aria-label={`Ждёт меня: ${count}`}
-        title={`Ждёт меня: ${count}`}
+        aria-label={t("Ждёт меня: {n}", { n: count })}
+        title={t("Ждёт меня: {n}", { n: count })}
         className={cn(PILL, count > 0 && "bg-signal font-semibold text-signal-foreground! hover:bg-signal/88 hover:text-signal-foreground!")}
       >
         <InboxIcon aria-hidden="true" className="size-3.5" />

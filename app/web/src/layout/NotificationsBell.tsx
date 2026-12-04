@@ -6,6 +6,7 @@ import { BellIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ErrorState, LoadingState } from "@/components/app";
+import { t } from "@/i18n";
 import { listNotifications, qk, unreadCount } from "../api.ts";
 import { RECENT_LIMIT } from "../events.ts";
 import { NotificationRow, useNotificationActions, useProjectName } from "../pages/notifications/items.tsx";
@@ -25,7 +26,7 @@ export function NotificationsBell({ className, align = "end" }: { className?: st
   const projectName = useProjectName();
   const actions = useNotificationActions();
   const n = count.data?.count ?? 0;
-  const label = count.data ? `Уведомления: ${n} непрочитанных` : "Уведомления";
+  const label = count.data ? t("Уведомления: {n} непрочитанных", { n }) : t("Уведомления");
   const items = recent.data?.items ?? [];
 
   return (
@@ -49,9 +50,9 @@ export function NotificationsBell({ className, align = "end" }: { className?: st
           ) : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent align={align} className="flex w-96 max-w-[calc(100vw-1rem)] flex-col gap-2 p-2" aria-label="Уведомления">
+      <PopoverContent align={align} className="flex w-96 max-w-[calc(100vw-1rem)] flex-col gap-2 p-2" aria-label={t("Уведомления")}>
         <div className="flex items-center justify-between gap-2 px-2 pt-1">
-          <strong className="text-sm">Уведомления</strong>
+          <strong className="text-sm">{t("Уведомления")}</strong>
           <Button
             type="button"
             variant="ghost"
@@ -59,7 +60,7 @@ export function NotificationsBell({ className, align = "end" }: { className?: st
             disabled={n === 0 || actions.readAllPending}
             onClick={actions.readAll}
           >
-            Прочитать все
+            {t("Прочитать все")}
           </Button>
         </div>
         <div className="max-h-[60vh] overflow-auto">
@@ -68,9 +69,9 @@ export function NotificationsBell({ className, align = "end" }: { className?: st
           ) : !recent.data ? (
             <LoadingState rows={3} className="px-2" />
           ) : items.length === 0 ? (
-            <p className="m-0 px-2 py-6 text-center text-muted-foreground">Уведомлений пока нет</p>
+            <p className="m-0 px-2 py-6 text-center text-muted-foreground">{t("Уведомлений пока нет")}</p>
           ) : (
-            <ul aria-label="Последние уведомления" className="m-0 flex list-none flex-col p-0">
+            <ul aria-label={t("Последние уведомления")} className="m-0 flex list-none flex-col p-0">
               {items.map((item) => (
                 <li key={item.id}>
                   <NotificationRow
@@ -89,10 +90,10 @@ export function NotificationsBell({ className, align = "end" }: { className?: st
         </div>
         <div className="flex justify-between gap-2 border-t border-border px-2 pt-2 text-xs">
           <Link to="/notifications/all" onClick={() => setOpen(false)}>
-            Все уведомления
+            {t("Все уведомления")}
           </Link>
           <Link to="/notifications" onClick={() => setOpen(false)}>
-            Настройки
+            {t("Настройки")}
           </Link>
         </div>
       </PopoverContent>

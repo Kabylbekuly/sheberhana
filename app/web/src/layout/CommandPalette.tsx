@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/command";
 import { useSidebar } from "@/components/ui/sidebar";
 import { TaskId, useHotkey } from "@/components/app";
+import { t } from "@/i18n";
 import { listProjects, listTasks, qk } from "../api.ts";
 import { personPath } from "../auth/viewer.ts";
 import { kbNewUrl } from "../pages/kb/labels.tsx";
@@ -80,24 +81,24 @@ export function CommandPalette({ open, onOpenChange, pid, person = false }: Comm
   const typedId = search.trim().toUpperCase();
   const taskList = pid !== null ? (tasks.data ?? []) : [];
   const openById =
-    pid !== null && TaskIdSchema.safeParse(typedId).success && !taskList.some((t) => t.id === typedId) ? typedId : null;
-  const toggleLabel = state === "collapsed" ? "Развернуть" : "Свернуть";
+    pid !== null && TaskIdSchema.safeParse(typedId).success && !taskList.some((task) => task.id === typedId) ? typedId : null;
+  const toggleLabel = state === "collapsed" ? t("Развернуть меню") : t("Свернуть меню");
   const visibleProjects =(projects.data ?? []).filter((p) => !p.archived);
 
   return (
-    <CommandDialog open={open} onOpenChange={setOpen} title="Поиск и команды" description="Раздел, проект, задача или действие">
-      <CommandInput placeholder="Раздел, проект, задача или команда…" value={search} onValueChange={setSearch} />
+    <CommandDialog open={open} onOpenChange={setOpen} title={t("Поиск и команды")} description={t("Раздел, проект, задача или действие")}>
+      <CommandInput placeholder={t("Раздел, проект, задача или команда…")} value={search} onValueChange={setSearch} />
       <CommandList>
-        {openById ? null : <CommandEmpty>Ничего не найдено.</CommandEmpty>}
+        {openById ? null : <CommandEmpty>{t("Ничего не найдено.")}</CommandEmpty>}
         {openById ? (
-          <CommandGroup heading="Задача" forceMount>
+          <CommandGroup heading={t("Задача")} forceMount>
             <CommandItem value={`open ${openById}`} forceMount onSelect={go(`/p/${pid}/tasks/${openById}`)}>
               <FileTextIcon />
-              <span>Открыть задачу {openById}</span>
+              <span>{t("Открыть задачу {id}", { id: openById })}</span>
             </CommandItem>
           </CommandGroup>
         ) : null}
-        <CommandGroup heading="Перейти">
+        <CommandGroup heading={t("Перейти")}>
           {navItems(pid, undefined, owner && !person)
             .filter((item) => !person || personPath(item.to))
             .map((item) => (
@@ -108,7 +109,7 @@ export function CommandPalette({ open, onOpenChange, pid, person = false }: Comm
             ))}
         </CommandGroup>
         {visibleProjects.length ? (
-          <CommandGroup heading="Проекты">
+          <CommandGroup heading={t("Проекты")}>
             {visibleProjects.map((p) => (
               <CommandItem key={p.id} value={`project ${p.id} ${p.name}`} onSelect={go(`/p/${p.id}`)}>
                 <FolderIcon />
@@ -118,53 +119,54 @@ export function CommandPalette({ open, onOpenChange, pid, person = false }: Comm
           </CommandGroup>
         ) : null}
         {taskList.length ? (
-          <CommandGroup heading="Задачи">
-            {taskList.map((t) => (
-              <CommandItem key={t.id} value={`task ${t.id} ${t.title}`} onSelect={go(`/p/${pid}/tasks/${t.id}`)}>
-                <TaskId id={t.id} />
-                <span className="truncate">{t.title}</span>
+          <CommandGroup heading={t("Задачи")}>
+            {taskList.map((task) => (
+              <CommandItem key={task.id} value={`task ${task.id} ${task.title}`} onSelect={go(`/p/${pid}/tasks/${task.id}`)}>
+                <TaskId id={task.id} />
+                <span className="truncate">{task.title}</span>
               </CommandItem>
             ))}
           </CommandGroup>
         ) : null}
         <CommandSeparator />
-        <CommandGroup heading="Действия">
+        <CommandGroup heading={t("Действия")}>
           {pid !== null && !person ? (
-            <CommandItem value="action Новая задача" onSelect={go(`/p/${pid}/tasks/quick`)}>
+            <CommandItem value={`action ${t("Новая задача")}`} onSelect={go(`/p/${pid}/tasks/quick`)}>
               <PlusIcon />
-              <span>Новая задача</span>
+              <span>{t("Новая задача")}</span>
             </CommandItem>
           ) : null}
           {pid !== null && !person ? (
-            <CommandItem value="action Новая задача — подробно" onSelect={go(`/p/${pid}/tasks/new`)}>
+            <CommandItem value={`action ${t("Новая задача — подробно")}`} onSelect={go(`/p/${pid}/tasks/new`)}>
               <PlusIcon />
-              <span>Новая задача — подробно</span>
+              <span>{t("Новая задача — подробно")}</span>
             </CommandItem>
           ) : null}
           {pid !== null && !person ? (
-            <CommandItem value="action Новая страница базы знаний" onSelect={go(kbNewUrl(pid))}>
+            <CommandItem value={`action ${t("Новая страница базы знаний")}`} onSelect={go(kbNewUrl(pid))}>
               <BookPlusIcon />
-              <span>Новая страница базы знаний</span>
+              <span>{t("Новая страница базы знаний")}</span>
             </CommandItem>
           ) : null}
           {person ? null : (
-            <CommandItem value="action Подключить проект" onSelect={go("/projects/new")}>
+            <CommandItem value={`action ${t("Подключить проект")}`} onSelect={go("/projects/new")}>
               <FolderPlusIcon />
-              <span>Подключить проект</span>
+              <span>{t("Подключить проект")}</span>
             </CommandItem>
           )}
           {THEME_ORDER.map((c) => {
             const Icon = THEME_ICON[c];
+            const label = t("Тема: {name}", { name: THEME_LABEL[c] });
             return (
-              <CommandItem key={c} value={`action Тема: ${THEME_LABEL[c]}`} onSelect={run(() => setChoice(c))}>
+              <CommandItem key={c} value={`action ${label}`} onSelect={run(() => setChoice(c))}>
                 <Icon />
-                <span>Тема: {THEME_LABEL[c]}</span>
+                <span>{label}</span>
               </CommandItem>
             );
           })}
-          <CommandItem value={`action ${toggleLabel} меню`} onSelect={run(toggleSidebar)}>
+          <CommandItem value={`action ${toggleLabel}`} onSelect={run(toggleSidebar)}>
             <PanelLeftIcon />
-            <span>{toggleLabel} меню</span>
+            <span>{toggleLabel}</span>
           </CommandItem>
         </CommandGroup>
       </CommandList>
