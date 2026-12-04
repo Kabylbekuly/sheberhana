@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { t, tNodes } from "@/i18n";
 import { TELEGRAM_BLOCK_ID, TelegramBlock, goToTelegramBlock } from "./telegram.tsx";
 import { PERMISSION_LABEL, openUrl, showBrowserNotification, useBrowserPermission } from "./browser.ts";
 import { PhoneBlock } from "../../pwa/PhoneBlock.tsx";
@@ -52,22 +53,22 @@ function Permission() {
   const { permission, request } = useBrowserPermission();
   const navigate = useNavigate();
   return (
-    <Card role="region" aria-label="Уведомления браузера" className="max-w-3xl">
+    <Card role="region" aria-label={t("Уведомления браузера")} className="max-w-3xl">
       <CardHeader>
-        <CardTitle>Уведомления браузера</CardTitle>
+        <CardTitle>{t("Уведомления браузера")}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p className="m-0 text-muted-foreground">
-          Приходят, только когда вкладка SHEBERHANA свёрнута или скрыта, и только для событий с отмеченным столбцом «Браузер».
+          {t("Приходят, только когда вкладка SHEBERHANA свёрнута или скрыта, и только для событий с отмеченным столбцом «Браузер».")}
         </p>
         <p className="m-0" data-slot="browser-permission" data-permission={permission}>
-          Сейчас в этом браузере: <strong>{PERMISSION_LABEL[permission]}</strong>
-          {permission === "denied" ? " — разрешить можно в настройках сайта в браузере." : null}
+          {tNodes("Сейчас в этом браузере: {state}", { state: <strong>{PERMISSION_LABEL[permission]}</strong> })}
+          {permission === "denied" ? t(" — разрешить можно в настройках сайта в браузере.") : null}
         </p>
         <div className="flex flex-wrap gap-2">
           {permission === "default" ? (
             <Button type="button" onClick={() => void request()}>
-              Разрешить уведомления браузера
+              {t("Разрешить уведомления браузера")}
             </Button>
           ) : null}
           <Button
@@ -76,13 +77,13 @@ function Permission() {
             disabled={permission !== "granted"}
             onClick={() => {
               const shown = showBrowserNotification(
-                { kind: "ready_to_accept", title: "SHEBERHANA: проверка уведомлений", text: "Так будет выглядеть уведомление", url: "/notifications/all" },
+                { kind: "ready_to_accept", title: t("SHEBERHANA: проверка уведомлений"), text: t("Так будет выглядеть уведомление"), url: "/notifications/all" },
                 (url) => openUrl(url, (to) => void navigate(to)),
               );
-              if (shown) notifyInfo("Тестовое уведомление отправлено");
+              if (shown) notifyInfo(t("Тестовое уведомление отправлено"));
             }}
           >
-            Проверить
+            {t("Проверить")}
           </Button>
         </div>
       </CardContent>
@@ -103,31 +104,34 @@ function RulesTable({
   onChange: (kind: NotificationKind, channel: "browser" | "telegram", on: boolean) => void;
 }) {
   return (
-    <Card role="region" aria-label="Куда слать" className="max-w-3xl">
+    <Card role="region" aria-label={t("Куда слать")} className="max-w-3xl">
       <CardHeader>
-        <CardTitle>Куда слать</CardTitle>
+        <CardTitle>{t("Куда слать")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <Table aria-label="Виды событий и каналы">
+        <Table aria-label={t("Виды событий и каналы")}>
           <TableHeader>
             <TableRow>
-              <TableHead>Событие</TableHead>
-              <TableHead>В приложении</TableHead>
-              <TableHead>Браузер</TableHead>
+              <TableHead>{t("Событие")}</TableHead>
+              <TableHead>{t("В приложении")}</TableHead>
+              <TableHead>{t("Браузер")}</TableHead>
               <TableHead>
                 Telegram
                 {telegramReady ? null : (
                   <span className="block text-xs font-normal text-muted-foreground" data-slot="telegram-hint">
-                    чат не привязан —{" "}
-                    <a
-                      href={`#${TELEGRAM_BLOCK_ID}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        goToTelegramBlock();
-                      }}
-                    >
-                      подключить
-                    </a>
+                    {tNodes("чат не привязан — {link}", {
+                      link: (
+                        <a
+                          href={`#${TELEGRAM_BLOCK_ID}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            goToTelegramBlock();
+                          }}
+                        >
+                          {t("подключить")}
+                        </a>
+                      ),
+                    })}
                   </span>
                 )}
               </TableHead>
@@ -135,18 +139,18 @@ function RulesTable({
           </TableHeader>
           <TableBody>
             {NOTIFICATION_KINDS.map((kind) => {
-              const label = NOTIFICATION_KIND_LABEL[kind];
+              const label = t(NOTIFICATION_KIND_LABEL[kind]);
               return (
                 <TableRow key={kind}>
                   <TableCell>{label}</TableCell>
                   <TableCell>
-                    <Checkbox checked disabled aria-label={`${label}: в приложении (всегда)`} />
+                    <Checkbox checked disabled aria-label={t("{label}: в приложении (всегда)", { label })} />
                   </TableCell>
                   <TableCell>
                     <Checkbox
                       checked={rules[kind].browser}
                       disabled={disabled}
-                      aria-label={`${label}: браузер`}
+                      aria-label={t("{label}: браузер", { label })}
                       onCheckedChange={(v) => onChange(kind, "browser", v === true)}
                     />
                   </TableCell>
@@ -154,7 +158,7 @@ function RulesTable({
                     <Checkbox
                       checked={rules[kind].telegram}
                       disabled={disabled || !telegramReady}
-                      aria-label={`${label}: Telegram`}
+                      aria-label={t("{label}: Telegram", { label })}
                       onCheckedChange={(v) => onChange(kind, "telegram", v === true)}
                     />
                   </TableCell>
@@ -164,10 +168,10 @@ function RulesTable({
           </TableBody>
         </Table>
         <p className="m-0 mt-2 text-xs text-muted-foreground">
-          Лента в приложении получает все события.
+          {t("Лента в приложении получает все события.")}
           {telegramReady
-            ? " В Telegram уходят события с отмеченным столбцом."
-            : " Столбец «Telegram» откроется, когда в блоке «Telegram» выше будет привязан чат."}
+            ? t(" В Telegram уходят события с отмеченным столбцом.")
+            : t(" Столбец «Telegram» откроется, когда в блоке «Telegram» выше будет привязан чат.")}
         </p>
       </CardContent>
     </Card>
@@ -193,7 +197,7 @@ function Form({
     onSuccess: (saved) => {
       client.setQueryData(qk.notificationSettings(), saved);
       setDraft(toDraft(saved));
-      notifyOk("Сохранено");
+      notifyOk(t("Сохранено"));
     },
   });
   const busy = save.isPending;
@@ -202,8 +206,8 @@ function Form({
     e.preventDefault();
     const errs: Errors = {};
     if (draft.quiet) {
-      if (!TIME.test(draft.from.trim())) errs.from = "Время в виде ЧЧ:ММ";
-      if (!TIME.test(draft.to.trim())) errs.to = "Время в виде ЧЧ:ММ";
+      if (!TIME.test(draft.from.trim())) errs.from = t("Время в виде ЧЧ:ММ");
+      if (!TIME.test(draft.to.trim())) errs.to = t("Время в виде ЧЧ:ММ");
     }
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
@@ -227,30 +231,30 @@ function Form({
           setDraft((d) => ({ ...d, rules: { ...d.rules, [kind]: { ...d.rules[kind], [channel]: on } } }))
         }
       />
-      <Card role="region" aria-label="Тихие часы" className="max-w-3xl">
+      <Card role="region" aria-label={t("Тихие часы")} className="max-w-3xl">
         <CardHeader>
-          <CardTitle>Тихие часы</CardTitle>
+          <CardTitle>{t("Тихие часы")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <SwitchField
-            label="Молчать в тихие часы"
-            hint="Браузер и Telegram молчат; лента в приложении пополняется как обычно. Можно через полночь: 23:00–08:00."
+            label={t("Молчать в тихие часы")}
+            hint={t("Браузер и Telegram молчат; лента в приложении пополняется как обычно. Можно через полночь: 23:00–08:00.")}
             checked={draft.quiet}
             disabled={busy}
             onCheckedChange={(quiet) => setDraft((d) => ({ ...d, quiet }))}
           />
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-[repeat(2,160px)]">
             <TextField
-              label="С"
-              placeholder="ЧЧ:ММ"
+              label={t("С")}
+              placeholder={t("ЧЧ:ММ")}
               value={draft.from}
               error={errors.from}
               disabled={busy || !draft.quiet}
               onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))}
             />
             <TextField
-              label="До"
-              placeholder="ЧЧ:ММ"
+              label={t("До")}
+              placeholder={t("ЧЧ:ММ")}
               value={draft.to}
               error={errors.to}
               disabled={busy || !draft.quiet}
@@ -259,22 +263,22 @@ function Form({
           </div>
         </CardContent>
       </Card>
-      <Card role="region" aria-label="Проекты" className="max-w-3xl">
+      <Card role="region" aria-label={t("Проекты")} className="max-w-3xl">
         <CardHeader>
-          <CardTitle>Проекты</CardTitle>
+          <CardTitle>{t("Проекты")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           <p className="m-0 text-muted-foreground">
             {draft.projects.length === 0
-              ? "Уведомления приходят по всем проектам. Отметьте проекты, чтобы получать только по ним."
-              : "Уведомления приходят только по отмеченным проектам."}
+              ? t("Уведомления приходят по всем проектам. Отметьте проекты, чтобы получать только по ним.")
+              : t("Уведомления приходят только по отмеченным проектам.")}
           </p>
           {projects === null ? (
-            <p className="m-0 text-destructive">Не удалось загрузить список проектов.</p>
+            <p className="m-0 text-destructive">{t("Не удалось загрузить список проектов.")}</p>
           ) : projects === undefined ? (
             <LoadingState rows={2} />
           ) : projects.length === 0 ? (
-            <p className="m-0 text-muted-foreground">Проектов пока нет.</p>
+            <p className="m-0 text-muted-foreground">{t("Проектов пока нет.")}</p>
           ) : (
             projects.map((p) => (
               <CheckboxField
@@ -289,7 +293,7 @@ function Form({
           {draft.projects.length > 0 ? (
             <div>
               <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setDraft((d) => ({ ...d, projects: [] }))}>
-                Все проекты
+                {t("Все проекты")}
               </Button>
             </div>
           ) : null}
@@ -299,7 +303,7 @@ function Form({
       <div>
         <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
           {busy ? <Spinner aria-hidden="true" /> : null}
-          Сохранить
+          {t("Сохранить")}
         </Button>
       </div>
     </form>
@@ -313,8 +317,9 @@ export function NotificationSettingsPage() {
   return (
     <Page header={<PageHeader />}>
       <p className="m-0 max-w-3xl text-muted-foreground">
-        Какие события куда слать и когда молчать. Все уведомления — в колокольчике в шапке и на странице{" "}
-        <Link to="/notifications/all">«Все уведомления»</Link>.
+        {tNodes("Какие события куда слать и когда молчать. Все уведомления — в колокольчике в шапке и на странице {link}.", {
+          link: <Link to="/notifications/all">{t("«Все уведомления»")}</Link>,
+        })}
       </p>
       <Permission />
       {settings.data ? (

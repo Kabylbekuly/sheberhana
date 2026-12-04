@@ -4,6 +4,7 @@ import { NOTIFICATION_KIND_LABEL } from "@sheberhana/shared";
 import type { Notification, NotificationPage, NotificationUnreadCount } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
 import { notifyError } from "@/components/app";
+import { t } from "@/i18n";
 import { listProjects, markAllRead, markRead, qk } from "../../api.ts";
 import { ago } from "../../format.ts";
 import { openUrl } from "./browser.ts";
@@ -11,7 +12,7 @@ import { openUrl } from "./browser.ts";
 /** Имя проекта по id из общего списка проектов (тот же запрос, что у каркаса). */
 export function useProjectName(): (id: number) => string {
   const projects = useQuery({ queryKey: qk.projects(), queryFn: () => listProjects() });
-  return (id) => projects.data?.find((p) => p.id === id)?.name ?? `Проект ${id}`;
+  return (id) => projects.data?.find((p) => p.id === id)?.name ?? t("Проект {id}", { id });
 }
 
 function markInPage(page: NotificationPage | undefined, id: number | null): NotificationPage | undefined {
@@ -51,7 +52,7 @@ export function useNotificationActions() {
       client.setQueryData<NotificationPage>(qk.notificationsRecent(), (old) => markInPage(old, null));
       client.setQueryData<NotificationUnreadCount>(qk.notificationsUnread(), (old) => (old ? { count: 0 } : old));
     },
-    onError: (e) => notifyError(e, "Не удалось отметить прочитанными"),
+    onError: (e) => notifyError(e, t("Не удалось отметить прочитанными")),
     onSettled: refresh,
   });
 
@@ -95,14 +96,14 @@ export function NotificationRow({
       />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
-          <span>{NOTIFICATION_KIND_LABEL[n.kind]}</span>
+          <span>{t(NOTIFICATION_KIND_LABEL[n.kind])}</span>
           <span>· {projectName}</span>
           <span className="ml-auto whitespace-nowrap" title={n.time}>
             {ago(n.time)}
           </span>
         </span>
         <span className={cn("break-words", !n.read && "font-semibold")}>
-          {n.read ? null : <span className="sr-only">Не прочитано: </span>}
+          {n.read ? null : <span className="sr-only">{t("Не прочитано: ")}</span>}
           {n.title}
         </span>
         {n.text ? (
