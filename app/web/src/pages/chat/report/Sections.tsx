@@ -1,3 +1,4 @@
+import { t, tNodes } from "@/i18n";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { Compare, PersonMetrics, RoomMetrics, RoomTopic, TopicStatus } from "@sheberhana/shared";
@@ -43,12 +44,11 @@ function Stat({ slot, label, c, fmt, better, extra }: { slot: string; label: str
       </b>
       <span data-slot="delta" className={cn("text-xs tabular-nums", d ? TONE_TEXT[d.tone] : "text-muted-foreground")}>
         {d ? (
-          <>
-            <span aria-hidden="true">{d.arrow}</span> {d.text}
-            <span className="text-muted-foreground"> к прошлому</span>
-          </>
+          <span className="text-muted-foreground">
+            {tNodes("{change} к прошлому", { change: <span className={TONE_TEXT[d.tone]}><span aria-hidden="true">{d.arrow}</span> {d.text}</span> })}
+          </span>
         ) : (
-          "не с чем сравнить"
+          t("не с чем сравнить")
         )}
       </span>
     </div>
@@ -62,13 +62,13 @@ export function Headline({ m }: { m: RoomMetrics }) {
   const h = m.headline;
   return (
     <div data-part="headline" className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-      <Stat slot="opened" label="Обращений открыто" c={h.cases_opened} fmt={count} better="none" />
-      <Stat slot="closed" label="Закрыто" c={h.cases_closed} fmt={count} better="up" />
-      <Stat slot="median" label="Медиана «сигнал → закрыто»" c={h.close_median_s} fmt={span} better="down" />
-      <Stat slot="returns" label="Возвраты" c={h.returns} fmt={count} better="down" extra={m.cases.returns_share === null ? undefined : share(m.cases.returns_share)} />
-      <Stat slot="escalations" label="Эскалации" c={h.escalations} fmt={count} better="down" />
-      <Stat slot="accepted" label="Принятые выводы" c={h.discussions_accepted} fmt={count} better="up" />
-      {h.cost ? <Stat slot="cost" label="Расход" c={h.cost} fmt={money} better="down" /> : null}
+      <Stat slot="opened" label={t("Обращений открыто")} c={h.cases_opened} fmt={count} better="none" />
+      <Stat slot="closed" label={t("Закрыто")} c={h.cases_closed} fmt={count} better="up" />
+      <Stat slot="median" label={t("Медиана «сигнал → закрыто»")} c={h.close_median_s} fmt={span} better="down" />
+      <Stat slot="returns" label={t("Возвраты")} c={h.returns} fmt={count} better="down" extra={m.cases.returns_share === null ? undefined : share(m.cases.returns_share)} />
+      <Stat slot="escalations" label={t("Эскалации")} c={h.escalations} fmt={count} better="down" />
+      <Stat slot="accepted" label={t("Принятые выводы")} c={h.discussions_accepted} fmt={count} better="up" />
+      {h.cost ? <Stat slot="cost" label={t("Расход")} c={h.cost} fmt={money} better="down" /> : null}
     </div>
   );
 }
@@ -89,15 +89,15 @@ export function Stuck({ m, pid }: { m: RoomMetrics; pid: number }) {
     return { key: status, label: STATUS_LABEL[status], tone, value: row && row.topics > 0 ? row.total_s / row.topics : 0 };
   }).filter((p) => p.value > 0);
   return (
-    <Section id="stuck" title="Где застревает">
+    <Section id="stuck" title={t("Где застревает")}>
       <div className="flex min-w-0 flex-col gap-1">
-        <span className="text-xs text-muted-foreground">Обращение в среднем по статусам</span>
-        {parts.length ? <ShareBar parts={parts} formatValue={span} /> : <p className="m-0 text-sm text-muted-foreground">За период обращения не двигались</p>}
+        <span className="text-xs text-muted-foreground">{t("Обращение в среднем по статусам")}</span>
+        {parts.length ? <ShareBar parts={parts} formatValue={span} /> : <p className="m-0 text-sm text-muted-foreground">{t("За период обращения не двигались")}</p>}
       </div>
       <div className="flex min-w-0 flex-col gap-1">
-        <span className="text-xs text-muted-foreground">Дольше всего ждут</span>
+        <span className="text-xs text-muted-foreground">{t("Дольше всего ждут")}</span>
         {m.stuck.waiting.length === 0 ? (
-          <p className="m-0 text-sm text-muted-foreground">Никто не ждёт</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("Никто не ждёт")}</p>
         ) : (
           <ul data-part="waiting" className="m-0 flex list-none flex-col divide-y divide-border rounded-md border border-border p-0">
             {m.stuck.waiting.map((w) => (
@@ -106,7 +106,7 @@ export function Stuck({ m, pid }: { m: RoomMetrics; pid: number }) {
                   <span className="font-mono text-xs text-muted-foreground">{w.code}</span> {w.title}
                 </Link>
                 <span className="text-xs text-muted-foreground">{STATUS_LABEL[w.status]}</span>
-                <span className="text-xs text-muted-foreground">ждут: {w.waiting_for.name}</span>
+                <span className="text-xs text-muted-foreground">{t("ждут: {name}", { name: w.waiting_for.name })}</span>
                 <span className="ml-auto font-medium tabular-nums">{span(w.waiting_s)}</span>
               </li>
             ))}
@@ -122,36 +122,36 @@ export function Costs({ m, pid }: { m: RoomMetrics; pid: number }) {
   const c = m.cost;
   if (!c) return null;
   return (
-    <Section id="cost" title="Цена тем" aside={`всего ${money(c.total)}`}>
+    <Section id="cost" title={t("Цена тем")} aside={t("всего {total}", { total: money(c.total) })}>
       <ShareBar
         parts={[
-          { key: "chat", label: "ходы агентов в чате", value: c.chat, tone: "primary" },
-          { key: "tasks", label: "задачи тем", value: c.tasks, tone: "info" },
+          { key: "chat", label: t("ходы агентов в чате"), value: c.chat, tone: "primary" },
+          { key: "tasks", label: t("задачи тем"), value: c.tasks, tone: "info" },
         ]}
         formatValue={money}
       />
       {c.top.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">Расхода по темам нет</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Расхода по темам нет")}</p>
       ) : (
         <Table data-part="cost-top">
           <TableHeader>
             <TableRow>
-              <TableHead>Тема</TableHead>
-              <TableHead className="hidden sm:table-cell">Вид</TableHead>
-              <TableHead className="text-right">Итог</TableHead>
+              <TableHead>{t("Тема")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("Вид")}</TableHead>
+              <TableHead className="text-right">{t("Итог")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {c.top.map((t) => {
-              const num = numOfCode(t.code);
+            {c.top.map((topic) => {
+              const num = numOfCode(topic.code);
               return (
-                <TableRow key={t.topic_id}>
+                <TableRow key={topic.topic_id}>
                   <TableCell className="max-w-0 truncate whitespace-nowrap">
-                    <span className="font-mono text-xs text-muted-foreground">{t.code}</span>{" "}
-                    {num !== null ? <Link to={roomTopicUrl(pid, num)}>{t.title}</Link> : t.title}
+                    <span className="font-mono text-xs text-muted-foreground">{topic.code}</span>{" "}
+                    {num !== null ? <Link to={roomTopicUrl(pid, num)}>{topic.title}</Link> : topic.title}
                   </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">{KIND_LABEL[t.kind]}</TableCell>
-                  <TableCell className="text-right tabular-nums">{money(t.cost)}</TableCell>
+                  <TableCell className="hidden text-muted-foreground sm:table-cell">{KIND_LABEL[topic.kind]}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(topic.cost)}</TableCell>
                 </TableRow>
               );
             })}
@@ -166,17 +166,17 @@ export function Costs({ m, pid }: { m: RoomMetrics; pid: number }) {
 export function Discussions({ m, pid, topics }: { m: RoomMetrics; pid: number; topics: RoomTopic[] | undefined }) {
   const d = m.discussions;
   const recent = (topics ?? [])
-    .filter((t) => (t.kind === "discussion" || t.kind === "decision") && t.status === "accepted")
+    .filter((topic) => (topic.kind === "discussion" || topic.kind === "decision") && topic.status === "accepted")
     .sort((a, b) => (a.updated < b.updated ? 1 : -1))
     .slice(0, 5);
   return (
-    <Section id="discussions" title="Обсуждения">
+    <Section id="discussions" title={t("Обсуждения")}>
       <dl className="m-0 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         {[
-          ["opened", "открыто", String(d.opened)],
-          ["accepted", "принято", String(d.accepted)],
-          ["dropped", "отложено", String(d.dropped)],
-          ["to-conclusion", "время до вывода", span(d.to_conclusion.median_s)],
+          ["opened", t("открыто"), String(d.opened)],
+          ["accepted", t("принято"), String(d.accepted)],
+          ["dropped", t("отложено"), String(d.dropped)],
+          ["to-conclusion", t("время до вывода"), span(d.to_conclusion.median_s)],
         ].map(([slot, label, value]) => (
           <div key={slot} className="flex flex-col">
             <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -188,24 +188,24 @@ export function Discussions({ m, pid, topics }: { m: RoomMetrics; pid: number; t
       </dl>
       {recent.length ? (
         <ul data-part="conclusions" className="m-0 flex list-none flex-col gap-1.5 p-0">
-          {recent.map((t) => (
-            <li key={t.id} className="flex min-w-0 flex-col gap-0.5 text-sm">
+          {recent.map((topic) => (
+            <li key={topic.id} className="flex min-w-0 flex-col gap-0.5 text-sm">
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                <Link to={roomTopicUrl(pid, t.num)} className="min-w-0 truncate">
-                  {t.title}
+                <Link to={roomTopicUrl(pid, topic.num)} className="min-w-0 truncate">
+                  {topic.title}
                 </Link>
-                {acceptedLinks(pid, t).map((l) => (
+                {acceptedLinks(pid, topic).map((l) => (
                   <Link key={l.key} to={l.to} className="text-xs">
                     {l.label}
                   </Link>
                 ))}
               </span>
-              {t.conclusion ? <span className="line-clamp-2 text-xs text-muted-foreground">{t.conclusion}</span> : null}
+              {topic.conclusion ? <span className="line-clamp-2 text-xs text-muted-foreground">{topic.conclusion}</span> : null}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="m-0 text-sm text-muted-foreground">Принятых выводов пока нет</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Принятых выводов пока нет")}</p>
       )}
     </Section>
   );
@@ -215,15 +215,15 @@ function PeopleTable({ title, rows, withCost }: { title: string; rows: PersonMet
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className="text-xs text-muted-foreground">{title}</span>
-      <Table data-part={`people-${title === "Люди" ? "humans" : "agents"}`}>
+      <Table data-part={`people-${title === t("Люди") ? "humans" : "agents"}`}>
         <TableHeader>
           <TableRow>
-            <TableHead>Участник</TableHead>
-            <TableHead className="text-right">Разборы</TableHead>
-            <TableHead className="text-right">Перепроверки ✓/✗</TableHead>
-            <TableHead className="hidden text-right sm:table-cell">Реакция</TableHead>
-            <TableHead className="hidden text-right sm:table-cell">Задачи</TableHead>
-            {withCost ? <TableHead className="text-right">Расход</TableHead> : null}
+            <TableHead>{t("Участник")}</TableHead>
+            <TableHead className="text-right">{t("Разборы")}</TableHead>
+            <TableHead className="text-right">{t("Перепроверки ✓/✗")}</TableHead>
+            <TableHead className="hidden text-right sm:table-cell">{t("Реакция")}</TableHead>
+            <TableHead className="hidden text-right sm:table-cell">{t("Задачи")}</TableHead>
+            {withCost ? <TableHead className="text-right">{t("Расход")}</TableHead> : null}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -254,10 +254,10 @@ export function People({ m }: { m: RoomMetrics }) {
   const agents = m.people.filter((p) => p.kind === "agent");
   const withCost = m.cost !== null;
   return (
-    <Section id="people" title="Люди и агенты">
-      {m.people.length === 0 ? <p className="m-0 text-sm text-muted-foreground">За период никто не участвовал</p> : null}
-      {humans.length ? <PeopleTable title="Люди" rows={humans} withCost={false} /> : null}
-      {agents.length ? <PeopleTable title="Агенты" rows={agents} withCost={withCost} /> : null}
+    <Section id="people" title={t("Люди и агенты")}>
+      {m.people.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{t("За период никто не участвовал")}</p> : null}
+      {humans.length ? <PeopleTable title={t("Люди")} rows={humans} withCost={false} /> : null}
+      {agents.length ? <PeopleTable title={t("Агенты")} rows={agents} withCost={withCost} /> : null}
     </Section>
   );
 }
