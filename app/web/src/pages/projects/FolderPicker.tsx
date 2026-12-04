@@ -6,6 +6,7 @@ import { listDirs, qk } from "../../api.ts";
 import { IconButton, InlineError, LoadingState, TextField } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 
 export function FolderPicker(props: { value: string; onChange(path: string): void; onPick(path: string): void }) {
   const { value, onChange, onPick } = props;
@@ -33,7 +34,7 @@ export function FolderPicker(props: { value: string; onChange(path: string): voi
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-64 flex-1">
           <TextField
-            label="Путь к папке"
+            label={t("Путь к папке")}
             className="font-mono text-xs"
             value={value}
             onChange={(e) => onChange(e.target.value)}
@@ -46,13 +47,13 @@ export function FolderPicker(props: { value: string; onChange(path: string): voi
           />
         </div>
         <Button type="button" variant="outline" onClick={open} disabled={!value.trim()}>
-          Открыть
+          {t("Открыть")}
         </Button>
         <Button type="button" variant="outline" onClick={() => (shown ? go(shown.home) : setTarget(undefined))}>
-          Домой
+          {t("Домой")}
         </Button>
         <IconButton
-          label="Вверх"
+          label={t("Вверх")}
           variant="outline"
           icon={<ArrowUpIcon />}
           onClick={() => shown?.parent && go(shown.parent)}
@@ -67,11 +68,11 @@ export function FolderPicker(props: { value: string; onChange(path: string): voi
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-xs break-all text-muted-foreground">{shown.path}</span>
             <Button type="button" size="sm" onClick={() => onPick(shown.path)}>
-              Выбрать эту папку
+              {t("Выбрать эту папку")}
             </Button>
           </div>
           {shown.entries.length === 0 ? (
-            <p className="m-0 text-muted-foreground">подпапок нет</p>
+            <p className="m-0 text-muted-foreground">{t("подпапок нет")}</p>
           ) : (
             <ul className="m-0 max-h-80 list-none overflow-auto rounded-lg border border-border bg-card p-0">
               {shown.entries.map((e) => (
@@ -90,15 +91,15 @@ export function FolderPicker(props: { value: string; onChange(path: string): voi
                   </button>
                   {e.git ? <Badge variant="outline">git</Badge> : null}
                   {e.git ? (
-                    <Button type="button" variant="outline" size="sm" aria-label={`Выбрать ${e.name}`} onClick={() => onPick(e.path)}>
-                      Выбрать
+                    <Button type="button" variant="outline" size="sm" aria-label={t("Выбрать {name}", { name: e.name })} onClick={() => onPick(e.path)}>
+                      {t("Выбрать")}
                     </Button>
                   ) : null}
                 </li>
               ))}
             </ul>
           )}
-          {shown.truncated ? <p className="m-0 text-muted-foreground">показаны первые {shown.entries.length} папок</p> : null}
+          {shown.truncated ? <p className="m-0 text-muted-foreground">{t("показаны первые {n} папок", { n: shown.entries.length })}</p> : null}
         </>
       )}
     </div>

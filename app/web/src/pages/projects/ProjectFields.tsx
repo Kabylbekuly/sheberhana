@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { t, tNodes } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { CheckTryPanel } from "./CheckTryPanel.tsx";
 
@@ -40,21 +41,21 @@ export function samePreview(a: ProjectPreview | null | undefined, b: ProjectPrev
 }
 
 const LENS_OPTIONS: { key: LensKey; label: string }[] = [
-  { key: "security", label: "Безопасность" },
-  { key: "errors", label: "Ошибки" },
-  { key: "tests", label: "Тесты" },
+  { key: "security", label: t("Безопасность") },
+  { key: "errors", label: t("Ошибки") },
+  { key: "tests", label: t("Тесты") },
 ];
 
 const LENS_FROM_OPTIONS: { value: Complexity; label: string }[] = [
-  { value: "normal", label: COMPLEXITY_LABEL.normal },
-  { value: "hard", label: COMPLEXITY_LABEL.hard },
+  { value: "normal", label: t(COMPLEXITY_LABEL.normal) },
+  { value: "hard", label: t(COMPLEXITY_LABEL.hard) },
 ];
 
 export type MergeMode = NonNullable<Project["merge_mode"]>;
 
 const MERGE_MODE_OPTIONS: { value: MergeMode; label: string }[] = [
-  { value: "local", label: "локально" },
-  { value: "pr", label: "через PR на GitHub" },
+  { value: "local", label: t("локально") },
+  { value: "pr", label: t("через PR на GitHub") },
 ];
 
 export interface LinkRow {
@@ -193,17 +194,17 @@ export function sameLinks(a: ProjectLink[], b: ProjectLink[]): boolean {
 
 /** Число исполнителей, если в поле целое 1–8; иначе null. */
 export function parseRunners(s: string): number | null {
-  const t = s.trim();
-  if (!/^\d+$/.test(t)) return null;
-  const n = Number(t);
+  const text = s.trim();
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
   return n >= MAX_RUNNERS_MIN && n <= MAX_RUNNERS_MAX ? n : null;
 }
 
 /** Потолок запуска: undefined — пусто, null — неверное значение. */
 export function parseBudget(s: string): number | null | undefined {
-  const t = s.trim().replace(",", ".");
-  if (t === "") return undefined;
-  const n = Number(t);
+  const text = s.trim().replace(",", ".");
+  if (text === "") return undefined;
+  const n = Number(text);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
@@ -212,12 +213,12 @@ export function parseBudget(s: string): number | null | undefined {
 export type SectionId = "about" | "repo" | "check" | "rules" | "work" | "models";
 
 export const SECTIONS: { id: SectionId; title: string }[] = [
-  { id: "about", title: "О проекте" },
-  { id: "repo", title: "Репозиторий" },
-  { id: "check", title: "Проверка и команды" },
-  { id: "rules", title: "Правила для агентов" },
-  { id: "work", title: "Как работать" },
-  { id: "models", title: "Модели" },
+  { id: "about", title: t("О проекте") },
+  { id: "repo", title: t("Репозиторий") },
+  { id: "check", title: t("Проверка и команды") },
+  { id: "rules", title: t("Правила для агентов") },
+  { id: "work", title: t("Как работать") },
+  { id: "models", title: t("Модели") },
 ];
 
 export function isSection(s: string | null): s is SectionId {
@@ -247,35 +248,35 @@ export type FieldWhy = Partial<Record<keyof FormState, string>>;
 /** Проверка перед отправкой. */
 export function validate(form: FormState): FieldErrors {
   const next: FieldErrors = {};
-  if (!form.name.trim()) next.name = "Укажите имя проекта";
-  if (!form.path.trim().startsWith("/")) next.path = "Путь должен быть абсолютным — начинаться с «/»";
-  if (form.check.trim().includes("\n")) next.check = "Команда проверки — одна строка";
-  if (form.check_fast.trim().includes("\n")) next.check_fast = "Команда проверки — одна строка";
-  if (form.merge_check.trim().includes("\n")) next.merge_check = "Команда проверки — одна строка";
+  if (!form.name.trim()) next.name = t("Укажите имя проекта");
+  if (!form.path.trim().startsWith("/")) next.path = t("Путь должен быть абсолютным — начинаться с «/»");
+  if (form.check.trim().includes("\n")) next.check = t("Команда проверки — одна строка");
+  if (form.check_fast.trim().includes("\n")) next.check_fast = t("Команда проверки — одна строка");
+  if (form.merge_check.trim().includes("\n")) next.merge_check = t("Команда проверки — одна строка");
   const badClone = lines(form.clone_paths).find((p) => !ClonePathsSchema.safeParse([p]).success);
-  if (badClone) next.clone_paths = `«${badClone}» — нужен относительный путь внутри репозитория`;
+  if (badClone) next.clone_paths = t("«{path}» — нужен относительный путь внутри репозитория", { path: badClone });
   const appendOnly = lines(form.append_only);
   const badAppend = appendOnly.find((p) => !AppendOnlySchema.safeParse([p]).success);
-  if (badAppend) next.append_only = `«${badAppend}» — нужен относительный путь внутри репозитория`;
-  else if (!AppendOnlySchema.safeParse(appendOnly).success) next.append_only = "Слишком много путей — сократите список";
+  if (badAppend) next.append_only = t("«{path}» — нужен относительный путь внутри репозитория", { path: badAppend });
+  else if (!AppendOnlySchema.safeParse(appendOnly).success) next.append_only = t("Слишком много путей — сократите список");
   if (form.preview_url_path.trim() && !PAGE_PATH.test(form.preview_url_path.trim())) {
-    next.preview_url_path = "Путь страницы начинается с «/», например /projects";
+    next.preview_url_path = t("Путь страницы начинается с «/», например /projects");
   }
   const badPage = lines(form.preview_pages).find((p) => !PAGE_PATH.test(p));
-  if (badPage) next.preview_pages = `«${badPage}» — путь страницы должен начинаться с «/»`;
+  if (badPage) next.preview_pages = t("«{path}» — путь страницы должен начинаться с «/»", { path: badPage });
   const links: NonNullable<FieldErrors["links"]> = {};
   form.links.forEach((r, i) => {
     const label = r.label.trim();
     const url = r.url.trim();
     if (!label && !url) return;
-    if (!label) links[i] = { label: "Укажите подпись" };
-    else if (!/^https?:\/\/\S+$/i.test(url)) links[i] = { url: "Адрес должен начинаться с http:// или https://" };
+    if (!label) links[i] = { label: t("Укажите подпись") };
+    else if (!/^https?:\/\/\S+$/i.test(url)) links[i] = { url: t("Адрес должен начинаться с http:// или https://") };
   });
   if (Object.keys(links).length) next.links = links;
   if (parseRunners(form.max_runners) === null) {
-    next.max_runners = `Число исполнителей — целое от ${MAX_RUNNERS_MIN} до ${MAX_RUNNERS_MAX}`;
+    next.max_runners = t("Число исполнителей — целое от {min} до {max}", { min: MAX_RUNNERS_MIN, max: MAX_RUNNERS_MAX });
   }
-  if (parseBudget(form.budget) === null) next.budget = "Потолок — число больше нуля, например 5";
+  if (parseBudget(form.budget) === null) next.budget = t("Потолок — число больше нуля, например 5");
   return next;
 }
 
@@ -327,7 +328,7 @@ export function sectionMark(id: SectionId, form: FormState, errors: FieldErrors)
   return filled[id] ? "ok" : "empty";
 }
 
-const MARK_TEXT: Record<Mark, string> = { ok: "заполнен", empty: "пусто", error: "есть ошибка" };
+const MARK_TEXT: Record<Mark, string> = { ok: t("заполнен"), empty: t("пусто"), error: t("есть ошибка") };
 
 /** Навигация по разделам: слева столбцом, на узком экране — полоса вкладок сверху. */
 export function SectionNav(props: {
@@ -339,7 +340,7 @@ export function SectionNav(props: {
 }) {
   const { sections, current, onSelect, form, errors } = props;
   return (
-    <nav aria-label="Разделы настроек" className="shrink-0 md:w-56">
+    <nav aria-label={t("Разделы настроек")} className="shrink-0 md:w-56">
       <ul className="m-0 flex list-none gap-1 overflow-x-auto p-0 md:flex-col md:overflow-visible">
         {SECTIONS.filter((s) => sections.includes(s.id)).map((s) => {
           const mark = sectionMark(s.id, form, errors);
@@ -384,10 +385,16 @@ function hint(text: string, why: string | undefined, example?: string): ReactNod
       {example ? (
         <>
           {" "}
-          Например: <span className="font-mono">{example}</span>.
+          {tNodes("Например: {example}.", {
+            example: (
+              <span key="example" className="font-mono">
+                {example}
+              </span>
+            ),
+          })}
         </>
       ) : null}
-      {why ? <span className="text-primary"> Предложено: {why}</span> : null}
+      {why ? <span className="text-primary"> {t("Предложено: {why}", { why })}</span> : null}
     </>
   );
 }
@@ -397,18 +404,18 @@ function StackInput(props: { value: string[]; onChange(v: string[]): void; hint:
   const { value, onChange } = props;
   const [draft, setDraft] = useState("");
   const add = () => {
-    const t = draft.trim();
-    if (!t) return;
-    if (!value.includes(t) && value.length < PROJECT_STACK_MAX) onChange([...value, t]);
+    const item = draft.trim();
+    if (!item) return;
+    if (!value.includes(item) && value.length < PROJECT_STACK_MAX) onChange([...value, item]);
     setDraft("");
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor="pf-stack">Стек</Label>
+      <Label htmlFor="pf-stack">{t("Стек")}</Label>
       <Input
         id="pf-stack"
         value={draft}
-        placeholder="Например, TypeScript, и Enter"
+        placeholder={t("Например, TypeScript, и Enter")}
         aria-describedby="pf-stack-hint"
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
@@ -426,7 +433,7 @@ function StackInput(props: { value: string[]; onChange(v: string[]): void; hint:
                 {s}
                 <button
                   type="button"
-                  aria-label={`Убрать «${s}» из стека`}
+                  aria-label={t("Убрать «{item}» из стека", { item: s })}
                   className="rounded-sm outline-none hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => onChange(value.filter((x) => x !== s))}
                 >
@@ -453,20 +460,20 @@ function LinksEditor(props: {
   const patch = (i: number, p: Partial<LinkRow>) => onChange(value.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-      <legend className="p-0 text-ui font-medium">Ссылки</legend>
+      <legend className="p-0 text-ui font-medium">{t("Ссылки")}</legend>
       {value.map((r, i) => (
         <div key={i} className="grid grid-cols-[1fr_2fr_auto] items-start gap-2">
           <TextField
             id={`pf-link-${i}-label`}
-            label={<span className="sr-only">Подпись ссылки {i + 1}</span>}
-            placeholder="Подпись"
+            label={<span className="sr-only">{t("Подпись ссылки {n}", { n: i + 1 })}</span>}
+            placeholder={t("Подпись")}
             value={r.label}
             error={errors[i]?.label}
             onChange={(e) => patch(i, { label: e.target.value })}
           />
           <TextField
             id={`pf-link-${i}-url`}
-            label={<span className="sr-only">Адрес ссылки {i + 1}</span>}
+            label={<span className="sr-only">{t("Адрес ссылки {n}", { n: i + 1 })}</span>}
             placeholder="https://…"
             className="font-mono text-xs"
             value={r.url}
@@ -475,7 +482,7 @@ function LinksEditor(props: {
           />
           <IconButton
             type="button"
-            label={`Удалить ссылку ${i + 1}`}
+            label={t("Удалить ссылку {n}", { n: i + 1 })}
             icon={<XIcon />}
             className="mt-6"
             onClick={() => onChange(value.filter((_, j) => j !== i))}
@@ -483,7 +490,7 @@ function LinksEditor(props: {
         </div>
       ))}
       <p className="m-0 text-xs text-muted-foreground">
-        Где живёт проект: репозиторий, макеты, документация. Агент увидит их в справке о проекте. Пусто — агент ссылок не знает.
+        {t("Где живёт проект: репозиторий, макеты, документация. Агент увидит их в справке о проекте. Пусто — агент ссылок не знает.")}
       </p>
       <div>
         <Button
@@ -494,7 +501,7 @@ function LinksEditor(props: {
           onClick={() => onChange([...value, { label: "", url: "" }])}
         >
           <PlusIcon aria-hidden="true" />
-          Добавить ссылку
+          {t("Добавить ссылку")}
         </Button>
       </div>
     </fieldset>
@@ -527,144 +534,152 @@ export function ProjectFields(props: {
   };
   const lensFromOptions =
     form.review_lenses_from === "easy"
-      ? [{ value: "easy", label: COMPLEXITY_LABEL.easy }, ...LENS_FROM_OPTIONS]
+      ? [{ value: "easy", label: t(COMPLEXITY_LABEL.easy) }, ...LENS_FROM_OPTIONS]
       : LENS_FROM_OPTIONS;
   return (
     <div className="flex flex-col gap-4">
-      <Panel id="about" current={section} title="О проекте">
+      <Panel id="about" current={section} title={t("О проекте")}>
         <TextField
           id="pf-name"
-          label="Название"
+          label={t("Название")}
           required
           value={form.name}
           error={errors.name}
-          hint={hint("Как проект называется на сайте. Пусто нельзя.", why.name)}
+          hint={hint(t("Как проект называется на сайте. Пусто нельзя."), why.name)}
           onChange={(e) => set("name", e.target.value)}
         />
         <TextAreaField
           id="pf-description"
-          label="Описание"
+          label={t("Описание")}
           rows={3}
           value={form.description}
-          hint={hint("Что это за проект и для кого. Пусто — агент узнает о проекте только из кода и задачи.", why.description)}
+          hint={hint(t("Что это за проект и для кого. Пусто — агент узнает о проекте только из кода и задачи."), why.description)}
           onChange={(e) => set("description", e.target.value)}
         />
         <StackInput
           value={form.stack}
           onChange={(v) => set("stack", v)}
-          hint={hint("Языки и фреймворки. Пусто — агент определит стек сам по файлам.", why.stack)}
+          hint={hint(t("Языки и фреймворки. Пусто — агент определит стек сам по файлам."), why.stack)}
         />
         <TextField
           id="pf-goal"
-          label="Текущая цель"
+          label={t("Текущая цель")}
           value={form.goal}
-          hint={hint("К чему идёт проект сейчас. Пусто — агент не знает, что важнее в этом спринте.", why.goal)}
+          hint={hint(t("К чему идёт проект сейчас. Пусто — агент не знает, что важнее в этом спринте."), why.goal)}
           onChange={(e) => set("goal", e.target.value)}
         />
         <LinksEditor value={form.links} onChange={(v) => set("links", v)} errors={errors.links} />
       </Panel>
 
-      <Panel id="repo" current={section} title="Репозиторий">
+      <Panel id="repo" current={section} title={t("Репозиторий")}>
         <TextField
           id="pf-path"
-          label="Папка"
+          label={t("Папка")}
           required
           className="font-mono text-xs"
           value={form.path}
           error={errors.path}
-          hint={hint("Абсолютный путь к корню git-репозитория. Без неё проект не работает.", why.path)}
+          hint={hint(t("Абсолютный путь к корню git-репозитория. Без неё проект не работает."), why.path)}
           onChange={(e) => set("path", e.target.value)}
         />
         <TextField
           id="pf-main_branch"
-          label="Основная ветка"
+          label={t("Основная ветка")}
           className="font-mono text-xs"
           value={form.main_branch}
-          hint={hint("Ветка, в которую вливаются задачи. Пусто — main.", why.main_branch)}
+          hint={hint(t("Ветка, в которую вливаются задачи. Пусто — main."), why.main_branch)}
           onChange={(e) => set("main_branch", e.target.value)}
         />
       </Panel>
 
-      <Panel id="check" current={section} title="Проверка и команды">
+      <Panel id="check" current={section} title={t("Проверка и команды")}>
         <TextAreaField
           id="pf-check"
-          label="Проверка (check)"
+          label={t("Проверка (check)")}
           mono
           rows={2}
           value={form.check}
           error={errors.check}
-          hint={hint("Команда, по которой задача считается рабочей. Пусто — задачи закрываются без проверки.", why.check, "npm test")}
+          hint={hint(t("Команда, по которой задача считается рабочей. Пусто — задачи закрываются без проверки."), why.check, "npm test")}
           onChange={(e) => set("check", e.target.value)}
         />
         <TextAreaField
           id="pf-check_fast"
-          label="Быстрая проверка (у исполнителя)"
+          label={t("Быстрая проверка (у исполнителя)")}
           mono
           rows={2}
           value={form.check_fast}
           error={errors.check_fast}
-          hint="Пусто — исполнитель гоняет полную проверку."
+          hint={t("Пусто — исполнитель гоняет полную проверку.")}
           onChange={(e) => set("check_fast", e.target.value)}
         />
         <TextAreaField
           id="pf-merge_check"
-          label="Тесты при слиянии"
+          label={t("Тесты при слиянии")}
           mono
           rows={2}
           value={form.merge_check}
           error={errors.merge_check}
-          hint="Команда идёт один раз на слитом дереве перед вливанием. Пусто — тесты при слиянии не идут. Пример: `cd app && npm test`"
+          hint={t("Команда идёт один раз на слитом дереве перед вливанием. Пусто — тесты при слиянии не идут. Пример: {example}", {
+            example: "`cd app && npm test`",
+          })}
           onChange={(e) => set("merge_check", e.target.value)}
         />
         <TextAreaField
           id="pf-setup"
-          label="Подготовка (setup)"
+          label={t("Подготовка (setup)")}
           mono
           rows={2}
           value={form.setup}
-          hint={hint("Что выполнить в свежей рабочей копии перед работой. Пусто — копия берётся как есть.", why.setup, "npm ci")}
+          hint={hint(t("Что выполнить в свежей рабочей копии перед работой. Пусто — копия берётся как есть."), why.setup, "npm ci")}
           onChange={(e) => set("setup", e.target.value)}
         />
         <TextAreaField
           id="pf-clone_paths"
-          label="Клонировать в рабочую копию"
+          label={t("Клонировать в рабочую копию")}
           mono
           value={form.clone_paths}
           error={errors.clone_paths}
-          hint="Папки зависимостей, например node_modules; на macOS копия мгновенная. По одному пути в строке; пусто — ничего не клонировать."
+          hint={t(
+            "Папки зависимостей, например node_modules; на macOS копия мгновенная. По одному пути в строке; пусто — ничего не клонировать.",
+          )}
           onChange={(e) => set("clone_paths", e.target.value)}
         />
         <TextField
           id="pf-preview_command"
-          label="Предпросмотр: команда dev-сервера"
+          label={t("Предпросмотр: команда dev-сервера")}
           value={form.preview_command}
-          hint="Как запустить сайт задачи в её рабочей копии; {port} заменяется выделенным портом, например npm run dev -- --port {port}. Пусто — вкладки «Предпросмотр» у задач нет."
+          hint={t(
+            "Как запустить сайт задачи в её рабочей копии; {port} заменяется выделенным портом, например npm run dev -- --port {port}. Пусто — вкладки «Предпросмотр» у задач нет.",
+          )}
           onChange={(e) => set("preview_command", e.target.value)}
         />
         <TextField
           id="pf-preview_url_path"
-          label="Предпросмотр: путь страницы"
+          label={t("Предпросмотр: путь страницы")}
           value={form.preview_url_path}
           error={errors.preview_url_path}
-          hint="Какую страницу открывать после адреса, например /projects. Пусто — корень."
+          hint={t("Какую страницу открывать после адреса, например /projects. Пусто — корень.")}
           onChange={(e) => set("preview_url_path", e.target.value)}
         />
         <TextAreaField
           id="pf-preview_pages"
-          label="Предпросмотр: страницы для снимков"
+          label={t("Предпросмотр: страницы для снимков")}
           mono
           value={form.preview_pages}
           error={errors.preview_pages}
-          hint="Пути страниц, которые снимаются до и после у задач сайта, по одному в строке. Пусто — снимается путь страницы или корень."
+          hint={t(
+            "Пути страниц, которые снимаются до и после у задач сайта, по одному в строке. Пусто — снимается путь страницы или корень.",
+          )}
           onChange={(e) => set("preview_pages", e.target.value)}
         />
         <TextAreaField
           id="pf-commands"
-          label="Команды для модели"
+          label={t("Команды для модели")}
           mono
           value={form.commands}
           hint={hint(
-            "Префиксы команд, которые модели можно запускать, по одному в строке. Пусто — только команды движка по умолчанию.",
+            t("Префиксы команд, которые модели можно запускать, по одному в строке. Пусто — только команды движка по умолчанию."),
             why.commands,
             "npm run build",
           )}
@@ -673,22 +688,22 @@ export function ProjectFields(props: {
         <CheckTryPanel path={form.path.trim()} check={form.check} />
       </Panel>
 
-      <Panel id="rules" current={section} title="Правила для агентов">
+      <Panel id="rules" current={section} title={t("Правила для агентов")}>
         <TextAreaField
           id="pf-rules"
-          label="Правила"
+          label={t("Правила")}
           rows={6}
           value={form.rules}
-          hint={hint("Как принято работать: стиль, запреты, что не трогать. Пусто — агент следует только задаче.", why.rules)}
+          hint={hint(t("Как принято работать: стиль, запреты, что не трогать. Пусто — агент следует только задаче."), why.rules)}
           onChange={(e) => set("rules", e.target.value)}
         />
         <TextAreaField
           id="pf-conflict_zones"
-          label="Зоны конфликтов"
+          label={t("Зоны конфликтов")}
           mono
           value={form.conflict_zones}
           hint={hint(
-            "Файлы и папки, которые правят многие задачи, по одной в строке. Пусто — задачи могут идти параллельно везде.",
+            t("Файлы и папки, которые правят многие задачи, по одной в строке. Пусто — задачи могут идти параллельно везде."),
             why.conflict_zones,
             "package-lock.json",
           )}
@@ -696,19 +711,21 @@ export function ProjectFields(props: {
         />
       </Panel>
 
-      <Panel id="work" current={section} title="Как работать">
+      <Panel id="work" current={section} title={t("Как работать")}>
         <SwitchField
-          label="Проверка второй моделью"
+          label={t("Проверка второй моделью")}
           checked={form.review}
-          hint="Когда исполнитель закрывает задачу, она сначала идёт на проверку второй моделью. Выключено — сразу на ваше решение."
+          hint={t(
+            "Когда исполнитель закрывает задачу, она сначала идёт на проверку второй моделью. Выключено — сразу на ваше решение.",
+          )}
           onCheckedChange={(v) => set("review", v)}
         />
         <fieldset className="m-0 flex min-w-0 flex-col gap-2.5 rounded-md border border-border p-3">
-          <legend className="px-1 text-ui font-medium">Линзы проверки</legend>
+          <legend className="px-1 text-ui font-medium">{t("Линзы проверки")}</legend>
           <p className="m-0 text-xs text-muted-foreground">
             {form.review_lenses.length === 0
-              ? "Все флажки сняты — линзы проверки выключены."
-              : "Узкие проверяющие только на чтение перед проверкой или слиянием. Снимите все флажки, чтобы выключить."}
+              ? t("Все флажки сняты — линзы проверки выключены.")
+              : t("Узкие проверяющие только на чтение перед проверкой или слиянием. Снимите все флажки, чтобы выключить.")}
           </p>
           <div className="flex flex-col gap-2">
             {LENS_OPTIONS.map((l) => (
@@ -723,71 +740,82 @@ export function ProjectFields(props: {
           </div>
           <SelectField
             id="pf-review_lenses_from"
-            label="С какой сложности"
+            label={t("С какой сложности")}
             value={form.review_lenses_from}
             options={lensFromOptions}
-            hint="На задачах этой сложности и выше запускаются выбранные линзы."
+            hint={t("На задачах этой сложности и выше запускаются выбранные линзы.")}
             onChange={(e) => set("review_lenses_from", e.target.value as Complexity)}
           />
         </fieldset>
         <SelectField
           id="pf-merge_mode"
-          label="Слияние"
+          label={t("Слияние")}
           value={form.merge_mode}
           options={MERGE_MODE_OPTIONS}
           error={errors.merge_mode}
           hint={
             form.merge_mode === "pr"
-              ? "Ветка отправляется на GitHub, сервис открывает PR и ждёт зелёного CI и одобрения. Нужен установленный и авторизованный gh."
-              : "Ветка задачи вливается в основную локально в папке репозитория."
+              ? t(
+                  "Ветка отправляется на GitHub, сервис открывает PR и ждёт зелёного CI и одобрения. Нужен установленный и авторизованный gh.",
+                )
+              : t("Ветка задачи вливается в основную локально в папке репозитория.")
           }
           onChange={(e) => set("merge_mode", e.target.value as MergeMode)}
         />
         <SwitchField
-          label="Вливать без владельца"
+          label={t("Вливать без владельца")}
           checked={form.auto_merge}
-          hint="Вливать в основную ветку сразу после «готово». Выключено — каждое слияние подтверждаете вы."
+          hint={t("Вливать в основную ветку сразу после «готово». Выключено — каждое слияние подтверждаете вы.")}
           onCheckedChange={(v) => set("auto_merge", v)}
         />
         <SwitchField
-          label="Синхронизировать с GitHub (origin)"
+          label={t("Синхронизировать с GitHub (origin)")}
           checked={form.push_after_merge}
-          hint="Перед каждым слиянием сервис подтягивает свежую основную ветку из origin, после — сразу отправляет её туда. Так все видят влитые задачи без ручного git push. Нужен удалённый репозиторий origin и доступ к нему без пароля."
+          hint={t(
+            "Перед каждым слиянием сервис подтягивает свежую основную ветку из origin, после — сразу отправляет её туда. Так все видят влитые задачи без ручного git push. Нужен удалённый репозиторий origin и доступ к нему без пароля.",
+          )}
           onCheckedChange={(v) => set("push_after_merge", v)}
         />
         <SwitchField
-          label="Автоплей — проект сам делает задачи из очереди"
+          label={t("Автоплей — проект сам делает задачи из очереди")}
           checked={form.auto_start}
-          hint="Включено — сервис сам запускает исполнителей на задачи из «Новых», в пределах «Исполнителей одновременно», пока очередь не кончится. Задача без списка файлов не запускается. Выключено — исполнителей запускаете вы. Включить можно и кнопкой «Автоплей» на доске."
+          hint={t(
+            "Включено — сервис сам запускает исполнителей на задачи из «Новых», в пределах «Исполнителей одновременно», пока очередь не кончится. Задача без списка файлов не запускается. Выключено — исполнителей запускаете вы. Включить можно и кнопкой «Автоплей» на доске.",
+          )}
           onCheckedChange={(v) => set("auto_start", v)}
         />
         <TextField
           id="pf-max_runners"
-          label="Исполнителей одновременно"
+          label={t("Исполнителей одновременно")}
           type="number"
           min={MAX_RUNNERS_MIN}
           max={MAX_RUNNERS_MAX}
           value={form.max_runners}
           error={errors.max_runners}
-          hint={`Сколько исполнителей работает в проекте разом, от ${MAX_RUNNERS_MIN} до ${MAX_RUNNERS_MAX}. Больше — быстрее, но чаще конфликты слияния.`}
+          hint={t("Сколько исполнителей работает в проекте разом, от {min} до {max}. Больше — быстрее, но чаще конфликты слияния.", {
+            min: MAX_RUNNERS_MIN,
+            max: MAX_RUNNERS_MAX,
+          })}
           onChange={(e) => set("max_runners", e.target.value)}
         />
         <TextAreaField
           id="pf-append_only"
-          label="Файлы «только дописывать»"
+          label={t("Файлы «только дописывать»")}
           mono
           value={form.append_only}
           error={errors.append_only}
-          hint="Общие файлы, куда задачи только добавляют строки: список экспортов, журнал, оглавление. Пересечение по ним не мешает брать задачи одновременно — git сводит такие правки сам. По одному пути в строке; пусто — таких файлов нет."
+          hint={t(
+            "Общие файлы, куда задачи только добавляют строки: список экспортов, журнал, оглавление. Пересечение по ним не мешает брать задачи одновременно — git сводит такие правки сам. По одному пути в строке; пусто — таких файлов нет.",
+          )}
           onChange={(e) => set("append_only", e.target.value)}
         />
         <TextField
           id="pf-budget"
-          label="Потолок запуска по умолчанию, $"
+          label={t("Потолок запуска по умолчанию, $")}
           inputMode="decimal"
           value={form.budget}
           error={errors.budget}
-          hint="Сколько можно потратить на один запуск. Пусто — без потолка."
+          hint={t("Сколько можно потратить на один запуск. Пусто — без потолка.")}
           onChange={(e) => set("budget", e.target.value)}
         />
       </Panel>

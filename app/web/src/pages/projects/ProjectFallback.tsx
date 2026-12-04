@@ -12,6 +12,7 @@ import { getProjectFallback, listEngines, listModels, qk, updateProjectFallback 
 import { ErrorState, InlineError, LoadingState, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { t, tNodes } from "@/i18n";
 import {
   DEFAULT_MODEL_LABEL,
   DEFAULT_ORDER,
@@ -22,13 +23,13 @@ import {
 const MODES: { value: FallbackSource; label: string; help: string }[] = [
   {
     value: "global",
-    label: "Как в общих настройках",
-    help: "использовать общую запасную цепочку сервиса",
+    label: t("Как в общих настройках"),
+    help: t("использовать общую запасную цепочку сервиса"),
   },
   {
     value: "project",
-    label: "Своя цепочка",
-    help: "задать отдельный порядок движков и число попыток для этого проекта",
+    label: t("Своя цепочка"),
+    help: t("задать отдельный порядок движков и число попыток для этого проекта"),
   },
 ];
 
@@ -37,11 +38,11 @@ function formatLink(link: FallbackLink): string {
 }
 
 function retriesText(n: number): string {
-  return n === 1 ? "1 попытка на звено" : `${n} попытки на звено`;
+  return n === 1 ? t("1 попытка на звено") : t("{n} попытки на звено", { n });
 }
 
 function sourceLabel(from: FallbackSource): string {
-  return from === "project" ? "своя цепочка проекта" : "из общих настроек";
+  return from === "project" ? t("своя цепочка проекта") : t("из общих настроек");
 }
 
 function Form({
@@ -67,7 +68,7 @@ function Form({
       setMode(saved.from);
       setLinks(saved.effective.links);
       setRetries(saved.effective.retries);
-      notifyOk("Цепочка сохранена");
+      notifyOk(t("Цепочка сохранена"));
     },
   });
 
@@ -84,14 +85,21 @@ function Form({
   return (
     <form className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
       <p data-slot="fallback-source" className="m-0 text-xs text-muted-foreground">
-        Сейчас действует: <strong className="text-foreground">{sourceLabel(view.from)}</strong> —{" "}
-        {view.effective.links.length === 0
-          ? `порядок по умолчанию, ${retriesText(view.effective.retries)}`
-          : `${view.effective.links.map(formatLink).join(" → ")}; ${retriesText(view.effective.retries)}`}
+        {tNodes("Сейчас действует: {source} — {chain}", {
+          source: (
+            <strong key="source" className="text-foreground">
+              {sourceLabel(view.from)}
+            </strong>
+          ),
+          chain:
+            view.effective.links.length === 0
+              ? t("порядок по умолчанию, {retries}", { retries: retriesText(view.effective.retries) })
+              : `${view.effective.links.map(formatLink).join(" → ")}; ${retriesText(view.effective.retries)}`,
+        })}
       </p>
 
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0" disabled={busy}>
-        <legend className="mb-1 text-ui font-medium">Источник цепочки</legend>
+        <legend className="mb-1 text-ui font-medium">{t("Источник цепочки")}</legend>
         {MODES.map((m) => (
           <label key={m.value} className="flex cursor-pointer items-start gap-2 text-ui">
             <input
@@ -117,13 +125,13 @@ function Form({
           data-slot="fallback-inherited"
           className="flex flex-col gap-2 rounded-md border bg-muted/30 p-3 text-sm"
         >
-          <span className="text-xs font-medium text-muted-foreground">Действующие звенья (из общих настроек)</span>
+          <span className="text-xs font-medium text-muted-foreground">{t("Действующие звенья (из общих настроек)")}</span>
           {view.global.links.length === 0 ? (
             <p data-slot="fallback-default" className="m-0 text-muted-foreground">
-              Звеньев нет — порядок {DEFAULT_ORDER}.
+              {t("Звеньев нет — порядок {order}.", { order: DEFAULT_ORDER })}
             </p>
           ) : (
-            <ol aria-label="Звенья из общих настроек" className="m-0 flex list-none flex-col gap-1 p-0">
+            <ol aria-label={t("Звенья из общих настроек")} className="m-0 flex list-none flex-col gap-1 p-0">
               {view.global.links.map((link, i) => (
                 <li key={`${link.engine}/${link.model ?? ""}`} className="flex items-baseline gap-2">
                   <span className="tabular-nums text-muted-foreground">{i + 1}.</span>
@@ -133,7 +141,13 @@ function Form({
             </ol>
           )}
           <p className="m-0 text-xs text-muted-foreground">
-            Попыток на звено: <strong className="text-foreground">{view.global.retries}</strong>
+            {tNodes("Попыток на звено: {n}", {
+              n: (
+                <strong key="n" className="text-foreground">
+                  {view.global.retries}
+                </strong>
+              ),
+            })}
           </p>
         </div>
       ) : (
@@ -154,15 +168,15 @@ function Form({
         />
       )}
 
-      <InlineError error={save.error} title="Цепочка не сохранена" />
+      <InlineError error={save.error} title={t("Цепочка не сохранена")} />
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={busy || hasDupes} aria-busy={busy || undefined}>
           {busy ? <Spinner aria-hidden="true" /> : null}
-          Сохранить цепочку
+          {t("Сохранить цепочку")}
         </Button>
         <Link className="text-xs underline" to="/routing">
-          Общая цепочка
+          {t("Общая цепочка")}
         </Link>
       </div>
     </form>
@@ -177,10 +191,10 @@ export function ProjectFallback({ pid }: { pid: number }) {
   const failed = view.error ?? engines.error ?? models.error;
 
   return (
-    <section aria-label="Запасная цепочка" className="flex flex-col gap-3 border-t pt-4">
-      <h3 className="m-0 text-ui font-medium">Запасная цепочка</h3>
+    <section aria-label={t("Запасная цепочка")} className="flex flex-col gap-3 border-t pt-4">
+      <h3 className="m-0 text-ui font-medium">{t("Запасная цепочка")}</h3>
       <p className="m-0 text-xs text-muted-foreground">
-        Куда уходит задача, если движок упал, вышел, не закрыв задачу, или упёрся в лимит: звенья пробуются сверху вниз.
+        {t("Куда уходит задача, если движок упал, вышел, не закрыв задачу, или упёрся в лимит: звенья пробуются сверху вниз.")}
       </p>
       {failed ? (
         <ErrorState
@@ -192,7 +206,7 @@ export function ProjectFallback({ pid }: { pid: number }) {
           }}
         />
       ) : !view.data || !engines.data || !models.data ? (
-        <LoadingState rows={2} text="загрузка цепочки…" />
+        <LoadingState rows={2} text={t("загрузка цепочки…")} />
       ) : (
         <Form
           key={pid}
