@@ -2,6 +2,7 @@ import * as React from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { XIcon } from "lucide-react";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -59,7 +60,7 @@ function DialogContent({
             className="absolute top-4 right-4 cursor-pointer rounded-xs border-0 bg-transparent p-0 text-foreground opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
-            <span className="sr-only">Закрыть</span>
+            <span className="sr-only">{t("Закрыть")}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

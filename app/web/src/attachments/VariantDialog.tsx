@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { PaperclipIcon } from "lucide-react";
 import { isImageName, isVideoName } from "@sheberhana/shared";
 
+import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -59,9 +60,9 @@ export function VariantDialog({ open, onClose, files, onAdd }: VariantDialogProp
     >
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Добавить вариант</DialogTitle>
+          <DialogTitle>{t("Добавить вариант")}</DialogTitle>
           <DialogDescription>
-            Варианты встают рядом в разделе «Варианты». Исполнитель делает тот, что отмечен «✓ выбран».
+            {t("Варианты встают рядом в разделе «Варианты». Исполнитель делает тот, что отмечен «✓ выбран».")}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
@@ -70,21 +71,21 @@ export function VariantDialog({ open, onClose, files, onAdd }: VariantDialogProp
             variant="outline"
             value={kind}
             onValueChange={(v) => v && setKind(v as VariantKind)}
-            aria-label="Вид варианта"
+            aria-label={t("Вид варианта")}
           >
             {KINDS.map((k) => (
               <ToggleGroupItem key={k} value={k} className="px-3">
-                {VARIANT_KIND_LABEL[k]}
+                {t(VARIANT_KIND_LABEL[k])}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <TextField label="Название" hint="пусто — «Вариант A», «Вариант B»…" value={title} onChange={(e) => setTitle(e.target.value)} />
+          <TextField label={t("Название")} hint={t("пусто — «Вариант A», «Вариант B»…")} value={title} onChange={(e) => setTitle(e.target.value)} />
           {kind === "media" ? (
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">Фото и видео</span>
+                <span className="text-sm font-medium">{t("Фото и видео")}</span>
                 <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => input.current?.click()}>
-                  <PaperclipIcon aria-hidden="true" /> Загрузить
+                  <PaperclipIcon aria-hidden="true" /> {t("Загрузить")}
                 </Button>
                 <input
                   ref={input}
@@ -92,7 +93,7 @@ export function VariantDialog({ open, onClose, files, onAdd }: VariantDialogProp
                   multiple
                   hidden
                   accept="image/*,video/*"
-                  aria-label="Загрузить фото или видео"
+                  aria-label={t("Загрузить фото или видео")}
                   onChange={(e) => {
                     const names = files.add(filesOf(e.target.files));
                     setPicked((p) => [...p, ...names]);
@@ -124,28 +125,28 @@ export function VariantDialog({ open, onClose, files, onAdd }: VariantDialogProp
                   })}
                 </ul>
               ) : (
-                <p className="m-0 text-xs text-muted-foreground">Загрузите скриншот, фото или видео — или вставьте его ⌘V в текст задачи.</p>
+                <p className="m-0 text-xs text-muted-foreground">{t("Загрузите скриншот, фото или видео — или вставьте его ⌘V в текст задачи.")}</p>
               )}
             </div>
           ) : kind === "code" ? (
             <>
-              <TextField label="Язык" hint="tsx, css, sql… — для подсветки" value={lang} onChange={(e) => setLang(e.target.value)} />
-              <TextAreaField label="Код" mono rows={10} value={content} onChange={(e) => setContent(e.target.value)} />
+              <TextField label={t("Язык")} hint={t("tsx, css, sql… — для подсветки")} value={lang} onChange={(e) => setLang(e.target.value)} />
+              <TextAreaField label={t("Код")} mono rows={10} value={content} onChange={(e) => setContent(e.target.value)} />
             </>
           ) : kind === "text" ? (
-            <TextAreaField label="Текст" rows={6} value={content} onChange={(e) => setContent(e.target.value)} />
+            <TextAreaField label={t("Текст")} rows={6} value={content} onChange={(e) => setContent(e.target.value)} />
           ) : (
-            <TextField label="Ссылка" type="url" placeholder="https://…" value={content} onChange={(e) => setContent(e.target.value)} />
+            <TextField label={t("Ссылка")} type="url" placeholder="https://…" value={content} onChange={(e) => setContent(e.target.value)} />
           )}
-          <TextField label="Пояснение" hint="коротко: чем этот вариант отличается" value={note} onChange={(e) => setNote(e.target.value)} />
-          <CheckboxField label="Этот вариант выбран — исполнитель делает его" checked={chosen} onCheckedChange={(c) => setChosen(c === true)} />
+          <TextField label={t("Пояснение")} hint={t("коротко: чем этот вариант отличается")} value={note} onChange={(e) => setNote(e.target.value)} />
+          <CheckboxField label={t("Этот вариант выбран — исполнитель делает его")} checked={chosen} onCheckedChange={(c) => setChosen(c === true)} />
         </div>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={onClose}>
-            Отмена
+            {t("Отмена")}
           </Button>
           <Button type="button" disabled={!ready} onClick={submit}>
-            Добавить вариант
+            {t("Добавить вариант")}
           </Button>
         </DialogFooter>
       </DialogContent>

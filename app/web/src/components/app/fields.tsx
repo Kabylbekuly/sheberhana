@@ -1,5 +1,6 @@
 import { useId, type ComponentProps, type ReactNode } from "react";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -57,7 +58,7 @@ function Label({ ids, label, required }: { ids: Ids; label: ReactNode; required?
           >
             *
           </span>
-          <span className="sr-only">обязательное поле</span>
+          <span className="sr-only">{t("обязательное поле")}</span>
         </>
       ) : null}
     </FieldLabel>

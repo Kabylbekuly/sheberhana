@@ -2,6 +2,7 @@ import { useMemo, type MouseEvent } from "react";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { ATTACHMENT_SCHEME, isVideoName } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { applyLinks, type LinkResolver } from "./links.ts";
 import { VARIANTS_TITLE, isChosenTitle } from "./variants.ts";
 
@@ -99,7 +100,7 @@ function variantCards(root: HTMLElement, choosable: boolean): void {
         btn.className = chosen
           ? "shrink-0 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent"
           : "shrink-0 rounded-md bg-primary px-2 py-0.5 text-xs text-primary-foreground hover:bg-primary/90";
-        btn.textContent = chosen ? "Снять выбор" : "Выбрать";
+        btn.textContent = chosen ? t("Снять выбор") : t("Выбрать");
         top.append(btn);
       }
       card.append(top);

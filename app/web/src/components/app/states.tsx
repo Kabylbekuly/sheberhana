@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { CircleAlertIcon } from "lucide-react";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ export interface LoadingStateProps {
 }
 
 /** Загрузка: строки-заглушки и мелкий текст; `role="status"`. */
-export function LoadingState({ text = "загрузка…", rows = 3, className }: LoadingStateProps) {
+export function LoadingState({ text = t("загрузка…"), rows = 3, className }: LoadingStateProps) {
   return (
     <div role="status" aria-live="polite" className={cn("flex flex-col gap-2 py-2", className)}>
       {Array.from({ length: rows }, (_, i) => (
@@ -55,8 +56,8 @@ export interface ErrorStateProps {
 }
 
 /** Ошибка загрузки страницы или блока; кнопка «Повторить» при `onRetry`. */
-export function ErrorState({ error, title = "Не удалось загрузить", onRetry, className }: ErrorStateProps) {
-  const text = errorText(error) ?? "неизвестная ошибка";
+export function ErrorState({ error, title = t("Не удалось загрузить"), onRetry, className }: ErrorStateProps) {
+  const text = errorText(error) ?? t("неизвестная ошибка");
   return (
     <div className={cn("flex flex-col items-start gap-3 py-2", className)}>
       <Alert variant="destructive">
@@ -66,7 +67,7 @@ export function ErrorState({ error, title = "Не удалось загрузи�
       </Alert>
       {onRetry ? (
         <Button variant="outline" size="sm" onClick={onRetry}>
-          Повторить
+          {t("Повторить")}
         </Button>
       ) : null}
     </div>

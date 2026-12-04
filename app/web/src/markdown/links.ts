@@ -1,5 +1,6 @@
 import { kbAgentName, kbTitleKey, parseKbLinks } from "@sheberhana/shared";
 import type { KbLinkRef, TaskStatus } from "@sheberhana/shared";
+import { t } from "@/i18n";
 
 /** Известные цели ссылок проекта: страницы, задачи, агенты. */
 export interface LinkTargets {
@@ -86,8 +87,8 @@ export function applyLinks(text: string, resolve: LinkResolver): string {
       : "";
     const title = r.missing
       ? ref.kind === "page"
-        ? "Страницы пока нет — нажмите, чтобы создать"
-        : "Не найдено"
+        ? esc(t("Страницы пока нет — нажмите, чтобы создать"))
+        : esc(t("Не найдено"))
       : "";
     const attrs = `class="${cls}" data-kind="${ref.kind}"${r.missing ? ' data-missing="1"' : ""}${title ? ` title="${title}"` : ""}`;
     out += r.href

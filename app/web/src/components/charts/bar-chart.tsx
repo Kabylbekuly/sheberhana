@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export type BarChartDatum = { key: string; label: string; value: number; hint?: string };
@@ -19,7 +20,7 @@ const SLOT = 20;
 const BAR = 14;
 const AXIS = 18;
 
-export function BarChart({ data, height = 120, selectedKey, onSelect, empty = "Нет данных", className }: BarChartProps) {
+export function BarChart({ data, height = 120, selectedKey, onSelect, empty = t("Нет данных"), className }: BarChartProps) {
   const [active, setActive] = useState<string | null>(null);
   const area = Math.max(height - AXIS, 8);
   const empties = data.length === 0 || data.every((d) => d.value <= 0);
@@ -40,7 +41,7 @@ export function BarChart({ data, height = 120, selectedKey, onSelect, empty = "�
         height={area}
         className="block max-w-full overflow-visible"
         role="group"
-        aria-label="Столбцы по дням"
+        aria-label={t("Столбцы по дням")}
       >
         <line x1={0} x2={width} y1={area - 0.5} y2={area - 0.5} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
         {data.map((d, i) => {

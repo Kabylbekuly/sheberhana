@@ -3,6 +3,7 @@ import { COMPLEXITY_LABEL, isFreeScope, type Complexity, type Priority, type Tas
 
 import { Link } from "react-router";
 
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -117,11 +118,11 @@ export function ComplexityBadge({ level, auto, className }: { level: Complexity;
     <Badge
       variant="outline"
       data-complexity={level}
-      title={auto ? "предложено автоматически" : undefined}
+      title={auto ? t("предложено автоматически") : undefined}
       className={cn("px-1.5", COMPLEXITY_TONE[level], className)}
     >
-      {auto ? <span className="font-normal text-muted-foreground">авто</span> : null}
-      {COMPLEXITY_LABEL[level]}
+      {auto ? <span className="font-normal text-muted-foreground">{t("авто")}</span> : null}
+      {t(COMPLEXITY_LABEL[level])}
     </Badge>
   );
 }
@@ -139,8 +140,8 @@ export function incompleteInfo(scope: string[], reason: string | null | undefine
 /** Подсказка к метке «Не заполнена». */
 export function incompleteText(info: { reason: string; blocking: boolean }): string {
   return info.blocking
-    ? `Исполнитель не возьмёт: ${info.reason}`
-    : `Карточка не заполнена: ${info.reason} — исполнитель возьмёт, но может понять задачу не так`;
+    ? t("Исполнитель не возьмёт: {reason}", { reason: info.reason })
+    : t("Карточка не заполнена: {reason} — исполнитель возьмёт, но может понять задачу не так", { reason: info.reason });
 }
 
 /** Метка «Не заполнена»; причина — в подсказке. Исполнитель не возьмёт — тон предупреждения, иначе приглушённый. */
@@ -152,16 +153,16 @@ export function IncompleteBadge({ info, className }: { info: { reason: string; b
       title={incompleteText(info)}
       className={cn("px-1.5 font-normal", info.blocking ? "border-warning/60 text-warning" : "text-muted-foreground", className)}
     >
-      Не заполнена
+      {t("Не заполнена")}
     </Badge>
   );
 }
 
 /** Уровни сложности для `SelectField`. */
 export const COMPLEXITY_OPTIONS: SelectOption[] = [
-  { value: "easy", label: "Лёгкая" },
-  { value: "normal", label: "Обычная" },
-  { value: "hard", label: "Сложная" },
+  { value: "easy", label: t("Лёгкая") },
+  { value: "normal", label: t("Обычная") },
+  { value: "hard", label: t("Сложная") },
 ];
 
 /** Исполнитель; `live` — сейчас работает (зелёная точка, `data-live="true"`). */
