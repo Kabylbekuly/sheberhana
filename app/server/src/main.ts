@@ -14,6 +14,7 @@ import { createAntigravityAdapter } from "./engines/antigravity.ts";
 import { createClaudeApiAdapter } from "./engines/claude-api.ts";
 import { createClaudeAdapter } from "./engines/claude.ts";
 import { createCodexAdapter } from "./engines/codex.ts";
+import { createQwenAdapter } from "./engines/qwen.ts";
 import type { EngineAdapter } from "./engines/types.ts";
 import { ensureHome, sheberhanaHome } from "./home.ts";
 import { osProbe } from "./runner/capacity.ts";
@@ -63,6 +64,7 @@ export function createEngines(home: string, { env = process.env, sandboxExec, us
     "claude-api": createClaudeApiAdapter({ env: e, keyFile: path.join(home, "anthropic-key"), sandboxExec }),
     codex: createCodexAdapter({ env: e, home: userHome }),
     antigravity: createAntigravityAdapter({ env: e, sandboxExec }),
+    qwen: createQwenAdapter({ env: e, sandboxExec }),
   };
 }
 

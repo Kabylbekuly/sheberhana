@@ -1021,6 +1021,7 @@ test("createEngines: SHEBERHANA_HOME движков — home сервиса, а 
   fs.mkdirSync(binDir);
   fs.symlinkSync(p.bin, path.join(binDir, "claude"));
   fs.symlinkSync(p.bin, path.join(binDir, "agy"));
+  fs.symlinkSync(p.bin, path.join(binDir, "qwen"));
   fs.writeFileSync(path.join(binDir, "codex"), FAKE_CODEX, { mode: 0o755 });
   const codexArgv = path.join(p.root, "codex-argv");
   const userHome = path.join(p.root, "user");
@@ -1028,11 +1029,11 @@ test("createEngines: SHEBERHANA_HOME движков — home сервиса, а 
   fs.writeFileSync(path.join(userHome, ".codex", "auth.json"), "{}"); // вход codex — иначе «войдите в Codex»
   const env = { ...p.env, SHEBERHANA_HOME: other, PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}`, CODEX_ARGV: codexArgv };
   const engines = createEngines(p.link, { env, sandboxExec: sbx.exec, userHome });
-  assert.deepEqual(Object.keys(engines).sort(), ["antigravity", "claude", "claude-api", "codex"]);
+  assert.deepEqual(Object.keys(engines).sort(), ["antigravity", "claude", "claude-api", "codex", "qwen"]);
 
   const want = sandboxProfile(deniedPaths(p.link));
   assert.notEqual(want, sandboxProfile(deniedPaths(other)));
-  for (const name of ["claude", "claude-api", "antigravity"]) {
+  for (const name of ["claude", "claude-api", "antigravity", "qwen"]) {
     fs.rmSync(sbx.argvFile, { force: true });
     const evs = await drain(engines[name]!, p.job);
     assert.equal(evs.at(-1)!.type, "end", name);

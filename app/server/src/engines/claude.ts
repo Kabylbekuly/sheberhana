@@ -11,7 +11,7 @@ import { allowUnsandboxed, CommandNotFound, sandboxed } from "./sandbox.ts";
 import { currentSandboxMode, type StrictRun } from "./sandbox-strict.ts";
 import { permissionRule } from "../core/permission-request.ts";
 import type { EngineAdapter, EngineJob } from "./types.ts";
-import { type Json, parseLine, parseResult } from "./claude-stream.ts";
+import { type Json, type MessageUsage, parseLine, parseResult, withMessageUsage } from "./claude-stream.ts";
 
 export { boardScript };
 export { parseLimitWindows, parseLine, parseResult } from "./claude-stream.ts";
@@ -38,6 +38,10 @@ export interface ClaudeAdapterOptions {
    * состояния в обоих случаях своя (`<SHEBERHANA_HOME>/claude-home`). В legacy и ходе чата не действует.
    */
   login?: ClaudeLogin;
+  /** Имя движка в сервисе и в текстах ошибок: обёртки над тем же потоком (qwen.ts) задают своё. */
+  name?: string;
+  /** Аргументы CLI задания; по умолчанию claudeArgs (qwen.ts переводит их в ключи Qwen Code). */
+  argsFor?: (job: EngineJob) => string[];
 }
 
 /**
@@ -222,9 +226,11 @@ export function claudeProcessEnv(base: NodeJS.ProcessEnv, extra: Record<string, 
 }
 const processEnv = claudeProcessEnv;
 
-export function createClaudeAdapter({ bin = "claude", env = process.env, sandboxExec, sandboxMode = currentSandboxMode, login = "subscription" }: ClaudeAdapterOptions = {}): EngineAdapter {
+export function createClaudeAdapter({
+  bin = "claude", env = process.env, sandboxExec, sandboxMode = currentSandboxMode, login = "subscription", name = "claude", argsFor = claudeArgs,
+}: ClaudeAdapterOptions = {}): EngineAdapter {
   return {
-    name: "claude",
+    name,
     resume: true,
     // профиль песочницы хода чата и noShell (--tools без Bash) применяются ниже
     chatIsolation: true,
@@ -235,7 +241,7 @@ export function createClaudeAdapter({ bin = "claude", env = process.env, sandbox
       return new Promise((resolve) => {
         execFile(bin, ["--version"], { env: processEnv(env, {}), timeout: 10_000 }, (err, stdout) => {
           if (err && (err as NodeJS.ErrnoException).code === "ENOENT") {
-            resolve({ installed: false, message: "команда claude не установлена" });
+            resolve({ installed: false, message: `команда ${name} не установлена` });
             return;
           }
           const version = String(stdout).trim().split("\n")[0] ?? "";
@@ -281,7 +287,7 @@ export function createClaudeAdapter({ bin = "claude", env = process.env, sandbox
           await installBoardScript(boardScript(job));
           board = await startBoard(job, token);
         } catch (e) {
-          yield { type: "end", exit_code: 1, error: `доска для claude не готова: ${e instanceof Error ? e.message : String(e)}` };
+          yield { type: "end", exit_code: 1, error: `доска для ${name} не готова: ${e instanceof Error ? e.message : String(e)}` };
           return;
         }
       }
@@ -296,7 +302,7 @@ export function createClaudeAdapter({ bin = "claude", env = process.env, sandbox
       // ключ claude-api и токен владельца процессу агента не читаются (sandbox.ts)
       let cmd: ReturnType<typeof sandboxed>;
       try {
-        cmd = sandboxed(bin, claudeArgs(job), {
+        cmd = sandboxed(bin, argsFor(job), {
           home: sheberhanaHome(env),
           env: childEnv,
           cwd: job.cwd,
@@ -315,7 +321,7 @@ export function createClaudeAdapter({ bin = "claude", env = process.env, sandbox
       } catch (e) {
         // нет sandbox-exec (без SHEBERHANA_ALLOW_UNSANDBOXED=1) или команда не нашлась: агента без песочницы не запускаем
         board?.close();
-        if (e instanceof CommandNotFound) yield { type: "end", exit_code: 127, error: `claude не запустился: ${e.message}` };
+        if (e instanceof CommandNotFound) yield { type: "end", exit_code: 127, error: `${name} не запустился: ${e.message}` };
         else yield { type: "end", exit_code: 1, error: e instanceof Error ? e.message : String(e) };
         return;
       }
@@ -336,6 +342,8 @@ export function createClaudeAdapter({ bin = "claude", env = process.env, sandbox
       job.signal.addEventListener("abort", onAbort, { once: true });
 
       let result: Json | null = null;
+      // расход по сообщениям: нужен, когда строка result пришла с нулями (qwen.ts)
+      const messages = new Map<string, MessageUsage>();
       let sessionId = "";
       let stderr = "";
       // строгий запуск по долгому токену: CLI ответил 401 «OAuth access token is invalid» — токен не принят
@@ -355,12 +363,13 @@ export function createClaudeAdapter({ bin = "claude", env = process.env, sandbox
           sessionId = r.sessionId;
           job.onSession?.(sessionId);
         }
+        if (r.message) messages.set(r.message.id, r.message.usage);
         if (r.result) result = r.result;
       });
       const linesDone = new Promise<void>((r) => rl.once("close", () => r()));
 
       child.once("error", (e) => {
-        send({ type: "end", exit_code: 127, error: `claude не запустился: ${e.message}` });
+        send({ type: "end", exit_code: 127, error: `${name} не запустился: ${e.message}` });
       });
       child.once("close", (code, sig) => {
         clearTimeout(killTimer);
@@ -377,17 +386,17 @@ export function createClaudeAdapter({ bin = "claude", env = process.env, sandbox
                 send({ type: "text", text: `[sheberhana] отказы движка не переданы исполнителю: ${e instanceof Error ? e.message : String(e)}` });
               }
             }
-            send(usage);
+            send(withMessageUsage(usage, messages));
           }
           const end: Extract<EngineEvent, { type: "end" }> = { type: "end", exit_code: code ?? 1 };
-          if (sig) end.error = `claude убит сигналом ${sig}`;
+          if (sig) end.error = `${name} убит сигналом ${sig}`;
           else {
             const r = result as Json | null;
             const msg = r && r.is_error === true && typeof r.result === "string" && r.result.trim() !== "" ? scrub(r.result).slice(0, 500) : "";
             const tail = code !== 0 ? scrub(stderr.trim().split("\n").slice(-5).join("\n")) : "";
             if (msg) end.error = tail ? `${msg}\n${tail}` : msg;
-            else if (code !== 0) end.error = tail || `claude завершился с кодом ${code}`;
-            else if (!result) end.error = "claude не вернул строку result";
+            else if (code !== 0) end.error = tail || `${name} завершился с кодом ${code}`;
+            else if (!result) end.error = `${name} не вернул строку result`;
             if (rejected) end.error = end.error ? `${TOKEN_REJECTED_ERROR}\n${end.error}` : TOKEN_REJECTED_ERROR;
           }
           send(end);

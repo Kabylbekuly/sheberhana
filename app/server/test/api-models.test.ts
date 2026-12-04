@@ -18,7 +18,7 @@ function assertApiError(body: string, error: string): void {
   assert.equal(e.error, error);
 }
 
-test("список свежей базы — четыре модели Claude, GPT-6 Astra и пять моделей Antigravity по id", async () => {
+test("список свежей базы — четыре модели Claude, GPT-6 Astra, пять моделей Antigravity и три Qwen по id", async () => {
   const app = mkApp();
   const res = await app.inject({ method: "GET", url: "/api/models" });
   assert.equal(res.statusCode, 200);
@@ -28,10 +28,11 @@ test("список свежей базы — четыре модели Claude, G
     [
       "claude-fable-5-2", "claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5",
       "gemini-3.8-flash-medium", "gemini-4-argon-high", "gemini-4-carbon-high", "gemini-4-hydrogen-high",
-      "gemini-4-neon-high", "gpt-6-astra",
+      "gemini-4-neon-high", "gpt-6-astra", "qwen3.8-flash", "qwen3.8-max", "qwen4-max",
     ],
   );
-  const provider = (id: string) => (id === "gpt-6-astra" ? "openai" : id.startsWith("gemini-") ? "google" : "anthropic");
+  const provider = (id: string) =>
+    id === "gpt-6-astra" ? "openai" : id.startsWith("gemini-") ? "google" : id.startsWith("qwen") ? "qwen" : "anthropic";
   assert.ok(list.every((m: { provider: string; model_id: string }) => m.provider === provider(m.model_id)));
   const agy = list.filter((m: { engine?: string }) => m.engine === "antigravity");
   assert.deepEqual(
@@ -42,6 +43,16 @@ test("список свежей базы — четыре модели Claude, G
       ["Gemini 4 Argon", null],
       ["Gemini 4 Hydrogen", null],
       ["Gemini 3.8 Flash", "cheap"],
+    ],
+  );
+  // движок qwen (миграция 20261211-spr-67-engines-qwen): подписка Qwen, цен нет
+  const qwen = list.filter((m: { engine?: string }) => m.engine === "qwen");
+  assert.deepEqual(
+    qwen.map((m: { name?: string; tier?: string | null; price_input: number; price_output: number }) => [m.name, m.tier ?? null, m.price_input, m.price_output]),
+    [
+      ["Qwen4 Max", "strong", 0, 0],
+      ["Qwen3.8 Max", "mid", 0, 0],
+      ["Qwen3.8 Flash", "cheap", 0, 0],
     ],
   );
   const ids = list.map((m: { id: number }) => m.id);

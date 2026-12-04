@@ -29,6 +29,13 @@ const PATTERNS: Record<string, RegExp[]> = {
     /quota exceeded|exceeded your (?:current )?quota/i,
     /resource[_ ]exhausted[\s\S]*quota/i,
   ],
+  // живого текста ещё не видели (04.12.2026): общие слова исчерпанной квоты, без временных 429
+  qwen: [
+    /usage limit/i,
+    /quota exceeded|exceeded your (?:current )?quota/i,
+    /insufficient[_ ]quota/i,
+    /free allocated quota exceeded/i,
+  ],
 };
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
