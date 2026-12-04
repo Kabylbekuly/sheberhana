@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ComplexityBadge, EmptyState, ErrorState, LoadingState, PersonBadge } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { listRuns, qk } from "../../../api.ts";
 import type { RunWithUsage } from "../../../api.ts";
 import { duration, money, parseTime, pct, tokens } from "../../../format.ts";
@@ -25,13 +26,18 @@ function usageTokens(u: Usage | null): number {
 }
 
 function tokensTitle(u: Usage): string {
-  return `вход ${u.input}, выход ${u.output}, чтение кэша ${u.cache_read}, запись кэша ${u.cache_write}`;
+  return t("вход {input}, выход {output}, чтение кэша {cacheRead}, запись кэша {cacheWrite}", {
+    input: u.input,
+    output: u.output,
+    cacheRead: u.cache_read,
+    cacheWrite: u.cache_write,
+  });
 }
 
 /** Секунды идущего запуска от `started` до `now`. */
 function elapsed(run: Run, now: number): number {
-  const t = parseTime(run.started).getTime();
-  return Number.isNaN(t) ? run.seconds : Math.max(0, Math.floor((now - t) / 1000));
+  const startedAt = parseTime(run.started).getTime();
+  return Number.isNaN(startedAt) ? run.seconds : Math.max(0, Math.floor((now - startedAt) / 1000));
 }
 
 /** Текущее время, обновляемое раз в секунду, пока `on`. */
@@ -40,8 +46,8 @@ function useNow(on: boolean): number {
   useEffect(() => {
     if (!on) return;
     setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
   }, [on]);
   return now;
 }
@@ -54,7 +60,7 @@ function Outcome({ run }: { run: Run }) {
           aria-hidden="true"
           className="size-1.5 shrink-0 animate-pulse rounded-full bg-success motion-reduce:animate-none"
         />
-        идёт
+        {t("идёт")}
       </Badge>
     );
   }
@@ -65,7 +71,7 @@ function Outcome({ run }: { run: Run }) {
       data-outcome={bad ? "bad" : "ok"}
       className={bad ? "border-destructive/40 text-destructive" : "border-success/40 text-success"}
     >
-      {run.status}, код {run.exit_code ?? "—"}
+      {t("{status}, код {code}", { status: run.status, code: run.exit_code ?? "—" })}
     </Badge>
   );
 }
@@ -78,7 +84,7 @@ function RunDetails({ pid, run }: { pid: number; run: Run }) {
   const [view, setView] = useState<DetailsView>("feed");
   return (
     <div className="flex flex-col gap-2">
-      <div role="group" aria-label={`Вид запуска ${run.id}`} className="inline-flex gap-1 self-start">
+      <div role="group" aria-label={t("Вид запуска {id}", { id: run.id })} className="inline-flex gap-1 self-start">
         {(["feed", "log"] as const).map((v) => (
           <Button
             key={v}
@@ -88,7 +94,7 @@ function RunDetails({ pid, run }: { pid: number; run: Run }) {
             aria-pressed={view === v}
             onClick={() => setView(v)}
           >
-            {VIEW_LABEL[v]}
+            {t(VIEW_LABEL[v])}
           </Button>
         ))}
       </div>
@@ -114,8 +120,8 @@ export function RunsPanel({ pid, taskId }: { pid: number; taskId: string }) {
   let body;
   if (q.isPending) body = <LoadingState />;
   else if (q.isError)
-    body = <ErrorState error={q.error} title="Запуски не загрузились" onRetry={() => void q.refetch()} />;
-  else if (items.length === 0) body = <EmptyState title="запусков не было" />;
+    body = <ErrorState error={q.error} title={t("Запуски не загрузились")} onRetry={() => void q.refetch()} />;
+  else if (items.length === 0) body = <EmptyState title={t("запусков не было")} />;
   else {
     const totalTokens = items.reduce((s, x) => s + usageTokens(x.usage), 0);
     const totalCost = items.reduce((s, x) => s + (x.usage?.cost_usd ?? 0), 0);
@@ -129,22 +135,54 @@ export function RunsPanel({ pid, taskId }: { pid: number; taskId: string }) {
     body = (
       <>
         <p className="m-0 mb-2 text-xs text-muted-foreground tabular-nums">
-          Всего: запусков <b className={stat}>{items.length}</b> · токенов <b className={stat}>{tokens(totalTokens)}</b>
-          {byPct ? " · % недели " : " · цена "}
-          <b className={stat}>{byPct ? `${totalEstimate ? "≈" : ""}${pct(totalPct)}` : money(totalCost)}</b>
+          {byPct
+            ? tNodes("Всего: запусков {runs} · токенов {tokens} · % недели {total}", {
+                runs: (
+                  <b key="runs" className={stat}>
+                    {items.length}
+                  </b>
+                ),
+                tokens: (
+                  <b key="tokens" className={stat}>
+                    {tokens(totalTokens)}
+                  </b>
+                ),
+                total: (
+                  <b key="total" className={stat}>
+                    {`${totalEstimate ? "≈" : ""}${pct(totalPct)}`}
+                  </b>
+                ),
+              })
+            : tNodes("Всего: запусков {runs} · токенов {tokens} · цена {total}", {
+                runs: (
+                  <b key="runs" className={stat}>
+                    {items.length}
+                  </b>
+                ),
+                tokens: (
+                  <b key="tokens" className={stat}>
+                    {tokens(totalTokens)}
+                  </b>
+                ),
+                total: (
+                  <b key="total" className={stat}>
+                    {money(totalCost)}
+                  </b>
+                ),
+              })}
         </p>
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className={HEAD}>№</TableHead>
-              <TableHead className={HEAD}>Исполнитель</TableHead>
-              <TableHead className={HEAD}>Движок</TableHead>
-              <TableHead className={HEAD}>Начало</TableHead>
-              <TableHead className={cn(HEAD, NUM)}>Длительность</TableHead>
-              <TableHead className={HEAD}>Итог</TableHead>
-              <TableHead className={cn(HEAD, NUM)}>Шаги</TableHead>
-              <TableHead className={cn(HEAD, NUM)}>Токены</TableHead>
-              <TableHead className={cn(HEAD, NUM)}>{byPct ? "% недели" : "Цена"}</TableHead>
+              <TableHead className={HEAD}>{t("№")}</TableHead>
+              <TableHead className={HEAD}>{t("Исполнитель")}</TableHead>
+              <TableHead className={HEAD}>{t("Движок")}</TableHead>
+              <TableHead className={HEAD}>{t("Начало")}</TableHead>
+              <TableHead className={cn(HEAD, NUM)}>{t("Длительность")}</TableHead>
+              <TableHead className={HEAD}>{t("Итог")}</TableHead>
+              <TableHead className={cn(HEAD, NUM)}>{t("Шаги")}</TableHead>
+              <TableHead className={cn(HEAD, NUM)}>{t("Токены")}</TableHead>
+              <TableHead className={cn(HEAD, NUM)}>{byPct ? t("% недели") : t("Цена")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -168,7 +206,7 @@ export function RunsPanel({ pid, taskId }: { pid: number; taskId: string }) {
                     }}
                     className="h-8 cursor-pointer outline-none focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                   >
-                    <TableCell className={cn(CELL, "tabular-nums")} title={`запуск ${run.id}`}>
+                    <TableCell className={cn(CELL, "tabular-nums")} title={t("запуск {id}", { id: run.id })}>
                       <span className="inline-flex items-center gap-1">
                         <ChevronRightIcon
                           aria-hidden="true"
@@ -183,12 +221,12 @@ export function RunsPanel({ pid, taskId }: { pid: number; taskId: string }) {
                     <TableCell className={CELL}>
                       <span className="inline-flex items-center gap-1.5">
                         <PersonBadge name={run.agent} live={running} />
-                        <span className="text-xs text-muted-foreground">{ROLE_LABEL[run.role]}</span>
+                        <span className="text-xs text-muted-foreground">{t(ROLE_LABEL[run.role])}</span>
                       </span>
                     </TableCell>
                     <TableCell
                       className={CELL}
-                      title={run.model_source ? MODEL_SOURCE_LABEL[run.model_source] : undefined}
+                      title={run.model_source ? t(MODEL_SOURCE_LABEL[run.model_source]) : undefined}
                     >
                       {run.engine}
                       {run.model ? <span className="text-muted-foreground"> / {run.model}</span> : null}
@@ -234,7 +272,7 @@ export function RunsPanel({ pid, taskId }: { pid: number; taskId: string }) {
 
   return (
     <section className="flex flex-col text-ui" data-pid={pid} data-task={taskId}>
-      <h2 className="sr-only">Запуски</h2>
+      <h2 className="sr-only">{t("Запуски")}</h2>
       {body}
     </section>
   );

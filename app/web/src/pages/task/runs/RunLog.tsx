@@ -4,6 +4,7 @@ import type { Run } from "@sheberhana/shared";
 
 import { cn } from "@/lib/utils";
 import { IconButton, InlineError, LoadingState } from "@/components/app";
+import { t } from "@/i18n";
 import { getRunLog } from "../../../api.ts";
 import { subscribeEvents } from "../../../events.ts";
 import { appendLive, eventLine, parseLog, splitStep } from "./log.ts";
@@ -148,16 +149,16 @@ export function RunLog({ pid, run }: { pid: number; run: Run }) {
     setAway(false);
   }
 
-  if (error) return <InlineError error={error} title="Лог не открылся" />;
-  if (lines === null) return <LoadingState text="лог загружается…" rows={2} />;
-  if (lines.length === 0 && live.length === 0) return <p className="m-0 py-1 text-xs text-muted-foreground">лога нет</p>;
+  if (error) return <InlineError error={error} title={t("Лог не открылся")} />;
+  if (lines === null) return <LoadingState text={t("лог загружается…")} rows={2} />;
+  if (lines.length === 0 && live.length === 0) return <p className="m-0 py-1 text-xs text-muted-foreground">{t("лога нет")}</p>;
   return (
     <div className="relative">
       <div
         ref={box}
         onScroll={onScroll}
         role="log"
-        aria-label={`Лог запуска ${runId}`}
+        aria-label={t("Лог запуска {id}", { id: runId })}
         className="max-h-[60vh] overflow-auto rounded-md border bg-background py-1.5 font-mono text-xs leading-[18px]"
       >
         {lines.map((l, i) => (
@@ -169,7 +170,7 @@ export function RunLog({ pid, run }: { pid: number; run: Run }) {
       </div>
       {following && away ? (
         <IconButton
-          label="К концу"
+          label={t("К концу")}
           icon={<ArrowDownToLineIcon />}
           variant="secondary"
           className="absolute right-3 bottom-2 shadow-sm"
