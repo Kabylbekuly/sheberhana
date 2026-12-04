@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ComplexityBadge, ConfirmDialog, StatusBadge, TaskId, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { approvePlan, discardPlan, getProjectRouting, qk } from "../../../api.ts";
 import { plansListUrl as plansUrl } from "./listUrl.ts";
 
@@ -23,18 +24,18 @@ function ModelCell({ task, routing }: { task: Task; routing: ProjectRoutingView 
     return (
       <span>
         <span className="font-mono text-xs">{task.model}</span>
-        <span className="block text-xs text-muted-foreground">задана в задаче</span>
+        <span className="block text-xs text-muted-foreground">{t("задана в задаче")}</span>
       </span>
     );
   }
   if (!routing) return <span className="text-muted-foreground">—</span>;
   const level = task.complexity && COMPLEXITY_ORDER.includes(task.complexity) ? task.complexity : "normal";
   const eff = routing.effective.rules[level];
-  if (!eff.rule) return <span className="text-muted-foreground">по умолчанию</span>;
+  if (!eff.rule) return <span className="text-muted-foreground">{t("по умолчанию")}</span>;
   return (
     <span>
       <span className="font-mono text-xs">{eff.rule.model}</span>
-      <span className="block text-xs text-muted-foreground">по правилу</span>
+      <span className="block text-xs text-muted-foreground">{t("по правилу")}</span>
     </span>
   );
 }
@@ -46,7 +47,7 @@ function ScopeCell({ scope }: { scope: string[] }) {
   return (
     <span className="font-mono text-xs [overflow-wrap:anywhere]" title={scope.join("\n")}>
       {shown.join(", ")}
-      {rest > 0 ? <span className="text-muted-foreground"> и ещё {rest}</span> : null}
+      {rest > 0 ? <span className="text-muted-foreground"> {t("и ещё {n}", { n: rest })}</span> : null}
     </span>
   );
 }
@@ -73,11 +74,11 @@ function IssueGroup({ title, issues, part }: { title: string; issues: PlanIssue[
 function ApproveResult({ pid, result, approved }: { pid: number; result: PlanApproveResult; approved: boolean }) {
   return (
     <Alert data-part="approve-result">
-      <AlertTitle>Опубликовано {result.published.length}</AlertTitle>
+      <AlertTitle>{t("Опубликовано {n}", { n: result.published.length })}</AlertTitle>
       <AlertDescription>
         {result.left.length > 0 ? (
           <div className="flex flex-col gap-1">
-            <p className="m-0">Остались черновиками: {result.left.length}</p>
+            <p className="m-0">{t("Остались черновиками: {n}", { n: result.left.length })}</p>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {result.left.map((l) => (
                 <li key={l.id}>
@@ -89,7 +90,7 @@ function ApproveResult({ pid, result, approved }: { pid: number; result: PlanApp
         ) : null}
         {approved ? (
           <Button asChild variant="outline" className="mt-2">
-            <Link to={`/p/${pid}`}>Открыть доску</Link>
+            <Link to={`/p/${pid}`}>{t("Открыть доску")}</Link>
           </Button>
         ) : null}
       </AlertDescription>
@@ -110,7 +111,7 @@ export function PlanReviewSlot({ pid, detail }: { pid: number; detail: PlanDetai
     onSuccess: (r) => {
       setDialog(null);
       setResult(r);
-      notifyOk(`Опубликовано задач: ${r.published.length}`);
+      notifyOk(t("Опубликовано задач: {n}", { n: r.published.length }));
       void qc.invalidateQueries({ queryKey: qk.plan(pid, detail.id) });
       void qc.invalidateQueries({ queryKey: qk.plans(pid) });
     },
@@ -119,7 +120,7 @@ export function PlanReviewSlot({ pid, detail }: { pid: number; detail: PlanDetai
     mutationFn: () => discardPlan(pid, detail.id),
     onSuccess: () => {
       setDialog(null);
-      notifyOk("План отклонён");
+      notifyOk(t("План отклонён"));
       void qc.invalidateQueries({ queryKey: qk.plans(pid) });
       void navigate(plansUrl(pid));
     },
@@ -138,8 +139,8 @@ export function PlanReviewSlot({ pid, detail }: { pid: number; detail: PlanDetai
   const errors = detail.issues.filter((i) => i.level === "error");
   const warnings = detail.issues.filter((i) => i.level === "warning");
 
-  const drafts = detail.tasks.filter((t) => t.status === "draft");
-  const blocked = drafts.filter((t) => errorsBy.has(t.id)).length;
+  const drafts = detail.tasks.filter((task) => task.status === "draft");
+  const blocked = drafts.filter((task) => errorsBy.has(task.id)).length;
   const ok = drafts.length - blocked;
 
   const status = detail.status;
@@ -152,79 +153,79 @@ export function PlanReviewSlot({ pid, detail }: { pid: number; detail: PlanDetai
 
       <Card data-part="tasks" id="plan-tasks" className="scroll-mt-4">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-          <CardTitle>Предложенные задачи</CardTitle>
+          <CardTitle>{t("Предложенные задачи")}</CardTitle>
           <div className="flex flex-wrap items-center gap-2">
             {status === "approved" ? (
               <Button asChild variant="outline">
-                <Link to={board}>Открыть доску</Link>
+                <Link to={board}>{t("Открыть доску")}</Link>
               </Button>
             ) : null}
             {ready ? (
               <>
                 <Button variant="outline" onClick={() => setDialog("discard")}>
-                  Отклонить план
+                  {t("Отклонить план")}
                 </Button>
-                <Button onClick={() => setDialog("approve")}>Утвердить всё</Button>
+                <Button onClick={() => setDialog("approve")}>{t("Утвердить всё")}</Button>
               </>
             ) : null}
           </div>
         </CardHeader>
         <CardContent>
           {detail.tasks.length === 0 ? (
-            <p className="m-0 text-muted-foreground">В плане нет задач</p>
+            <p className="m-0 text-muted-foreground">{t("В плане нет задач")}</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>ID</TableHead>
-                  <TableHead>Заголовок</TableHead>
-                  <TableHead>Приоритет</TableHead>
-                  <TableHead>Сложность</TableHead>
-                  <TableHead>Модель</TableHead>
-                  <TableHead>Зависит от</TableHead>
+                  <TableHead>{t("Заголовок")}</TableHead>
+                  <TableHead>{t("Приоритет")}</TableHead>
+                  <TableHead>{t("Сложность")}</TableHead>
+                  <TableHead>{t("Модель")}</TableHead>
+                  <TableHead>{t("Зависит от")}</TableHead>
                   <TableHead>Scope</TableHead>
-                  <TableHead>Состояние</TableHead>
-                  <TableHead>Действие</TableHead>
+                  <TableHead>{t("Состояние")}</TableHead>
+                  <TableHead>{t("Действие")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {detail.tasks.map((t) => {
-                  const errs = errorsBy.get(t.id);
+                {detail.tasks.map((task) => {
+                  const errs = errorsBy.get(task.id);
                   return (
-                    <TableRow key={t.id} data-task={t.id} data-error={errs ? "true" : undefined}>
+                    <TableRow key={task.id} data-task={task.id} data-error={errs ? "true" : undefined}>
                       <TableCell>
-                        <Link to={taskUrl(pid, t.id)} className="hover:underline">
-                          <TaskId id={t.id} />
+                        <Link to={taskUrl(pid, task.id)} className="hover:underline">
+                          <TaskId id={task.id} />
                         </Link>
                       </TableCell>
                       <TableCell className="max-w-64 whitespace-normal [overflow-wrap:anywhere]">
-                        {t.title}
+                        {task.title}
                         {errs ? (
                           <Badge variant="destructive" className="mt-1 flex w-fit" title={errs.join("\n")}>
-                            ошибка проверки
+                            {t("ошибка проверки")}
                           </Badge>
                         ) : null}
                       </TableCell>
-                      <TableCell>{t.priority}</TableCell>
+                      <TableCell>{task.priority}</TableCell>
                       <TableCell>
-                        <ComplexityBadge level={t.complexity ?? "normal"} auto={t.complexity_auto} />
+                        <ComplexityBadge level={task.complexity ?? "normal"} auto={task.complexity_auto} />
                       </TableCell>
                       <TableCell>
-                        <ModelCell task={t} routing={routingQ.data} />
+                        <ModelCell task={task} routing={routingQ.data} />
                       </TableCell>
                       <TableCell className="font-mono text-xs whitespace-normal [overflow-wrap:anywhere]">
-                        {t.depends_on.length > 0 ? t.depends_on.join(", ") : "—"}
+                        {task.depends_on.length > 0 ? task.depends_on.join(", ") : "—"}
                       </TableCell>
                       <TableCell className="max-w-64 whitespace-normal">
-                        <ScopeCell scope={t.scope} />
+                        <ScopeCell scope={task.scope} />
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={t.status} />
+                        <StatusBadge status={task.status} />
                       </TableCell>
                       <TableCell>
-                        {t.status === "draft" ? (
-                          <Link to={`${taskUrl(pid, t.id)}/edit`} className="text-sm underline-offset-4 hover:underline">
-                            Править
+                        {task.status === "draft" ? (
+                          <Link to={`${taskUrl(pid, task.id)}/edit`} className="text-sm underline-offset-4 hover:underline">
+                            {t("Править")}
                           </Link>
                         ) : null}
                       </TableCell>
@@ -239,20 +240,20 @@ export function PlanReviewSlot({ pid, detail }: { pid: number; detail: PlanDetai
 
       <Card data-part="issues">
         <CardHeader>
-          <CardTitle>Проверки плана</CardTitle>
+          <CardTitle>{t("Проверки плана")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {detail.issues.length === 0 ? <p className="m-0 text-muted-foreground">замечаний нет</p> : null}
-          <IssueGroup title="Ошибки" issues={errors} part="issues-error" />
-          <IssueGroup title="Предупреждения" issues={warnings} part="issues-warning" />
+          {detail.issues.length === 0 ? <p className="m-0 text-muted-foreground">{t("замечаний нет")}</p> : null}
+          <IssueGroup title={t("Ошибки")} issues={errors} part="issues-error" />
+          <IssueGroup title={t("Предупреждения")} issues={warnings} part="issues-warning" />
         </CardContent>
       </Card>
 
       <ConfirmDialog
         open={dialog === "approve"}
-        title="Утвердить весь план?"
-        text={`Доступно исполнителям станет задач: ${ok}. Останется черновиками из-за ошибок: ${blocked}.`}
-        confirmLabel="Утвердить всё"
+        title={t("Утвердить весь план?")}
+        text={t("Доступно исполнителям станет задач: {ok}. Останется черновиками из-за ошибок: {blocked}.", { ok, blocked })}
+        confirmLabel={t("Утвердить всё")}
         busy={approve.isPending}
         error={approve.error}
         onConfirm={() => approve.mutate()}
@@ -260,9 +261,9 @@ export function PlanReviewSlot({ pid, detail }: { pid: number; detail: PlanDetai
       />
       <ConfirmDialog
         open={dialog === "discard"}
-        title="Отклонить план?"
-        text="Черновики задач этого плана будут удалены."
-        confirmLabel="Отклонить план"
+        title={t("Отклонить план?")}
+        text={t("Черновики задач этого плана будут удалены.")}
+        confirmLabel={t("Отклонить план")}
         danger
         busy={discard.isPending}
         error={discard.error}

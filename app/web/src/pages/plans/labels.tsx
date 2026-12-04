@@ -1,6 +1,7 @@
 import { PLAN_STATUS_LABEL } from "@sheberhana/shared";
 import type { PlanDetail, PlanStatus } from "@sheberhana/shared";
 import { Badge } from "@/components/ui/badge";
+import { plural, t } from "@/i18n";
 
 /** Адрес списка планов проекта. */
 export function plansUrl(pid: number): string {
@@ -20,7 +21,7 @@ export function planTitle(p: { id: number; title?: string; goal: string }): stri
   const own = p.title?.trim();
   if (own) return own;
   const first = (p.goal.split("\n").find((l) => l.trim()) ?? "").trim();
-  if (!first) return `План №${p.id}`;
+  if (!first) return t("План №{id}", { id: p.id });
   return first.length > PLAN_TITLE_MAX ? `${first.slice(0, PLAN_TITLE_MAX - 1).trimEnd()}…` : first;
 }
 
@@ -28,21 +29,17 @@ export function planTitle(p: { id: number; title?: string; goal: string }): stri
 export function planProgress(tasks: { plan_id?: number; status: string }[], planId: number): { done: number; total: number } {
   let done = 0;
   let total = 0;
-  for (const t of tasks) {
-    if (t.plan_id !== planId || t.status === "draft" || t.status === "old") continue;
+  for (const task of tasks) {
+    if (task.plan_id !== planId || task.status === "draft" || task.status === "old") continue;
     total += 1;
-    if (t.status === "done") done += 1;
+    if (task.status === "done") done += 1;
   }
   return { done, total };
 }
 
 /** «задача / задачи / задач» по числу. */
 export function tasksWord(n: number): string {
-  const d = n % 10;
-  const h = n % 100;
-  if (d === 1 && h !== 11) return "задача";
-  if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return "задачи";
-  return "задач";
+  return plural(n, "задача", "задачи", "задач");
 }
 
 const VARIANT: Record<PlanStatus, "default" | "secondary" | "destructive" | "outline"> = {
@@ -59,7 +56,7 @@ export function PlanStatusBadge({ status }: { status: PlanStatus }) {
   const muted = VARIANT[status] === "secondary" ? "text-muted-foreground" : undefined;
   return (
     <Badge variant={VARIANT[status]} data-status={status} className={muted}>
-      {PLAN_STATUS_LABEL[status]}
+      {t(PLAN_STATUS_LABEL[status])}
     </Badge>
   );
 }
@@ -69,7 +66,7 @@ export const OVERRUN_RATIO = 1.5;
 
 /** `5` → «5 мин». */
 export function minutes(n: number): string {
-  return `${n} мин`;
+  return t("{n} мин", { n });
 }
 
 /** Факт заметно больше оценки (в полтора раза и более). */
@@ -97,16 +94,16 @@ export function EstimateFact({
   const over = flagOverrun && isOverrun(estimate, actual);
   return (
     <span data-part="time" className="tabular-nums">
-      {estimate !== undefined ? <span data-part="estimate">оценка {minutes(estimate)}</span> : null}
+      {estimate !== undefined ? <span data-part="estimate">{t("оценка {time}", { time: minutes(estimate) })}</span> : null}
       {estimate !== undefined && actual !== undefined ? " · " : null}
       {actual !== undefined ? (
         <span
           data-part="actual"
           data-over={over || undefined}
-          title={over ? "Факт больше оценки в полтора раза и более" : actualTitle}
+          title={over ? t("Факт больше оценки в полтора раза и более") : actualTitle}
           className={over ? "font-medium text-destructive" : undefined}
         >
-          факт {minutes(actual)}
+          {t("факт {time}", { time: minutes(actual) })}
         </span>
       ) : null}
     </span>
@@ -115,10 +112,10 @@ export function EstimateFact({
 
 /** Четыре шага плана: от цели до задач на доске. */
 export const PLAN_STEPS = [
-  { title: "Вы пишете цель", text: "Что должно измениться и зачем" },
-  { title: "Lead предлагает задачи", text: "Читает репозиторий и базу знаний" },
-  { title: "Вы проверяете и утверждаете", text: "Правите черновики, потом утверждаете" },
-  { title: "Задачи уходят на доску", text: "Появляются в «Новых», их берут исполнители" },
+  { title: t("Вы пишете цель"), text: t("Что должно измениться и зачем") },
+  { title: t("Lead предлагает задачи"), text: t("Читает репозиторий и базу знаний") },
+  { title: t("Вы проверяете и утверждаете"), text: t("Правите черновики, потом утверждаете") },
+  { title: t("Задачи уходят на доску"), text: t("Появляются в «Новых», их берут исполнители") },
 ] as const;
 
 /** Номер текущего шага (1–4) или null, если план отклонён. */
@@ -139,33 +136,33 @@ export function planStep(status: PlanStatus): number | null {
 
 /** Что происходит с планом и что нужно от владельца — простыми словами. */
 export const PLAN_STATUS_HINT: Record<PlanStatus, string> = {
-  running: "Lead читает проект и пишет задачи. От вас ничего не нужно.",
-  ready: "Черновики задач готовы. Проверьте их и утвердите — тогда они попадут на доску.",
-  approved: "Задачи уже на доске в «Новых». От вас ничего не нужно.",
-  discarded: "План отклонён, его задачи не попали на доску.",
-  failed: "Планирование не удалось. Посмотрите причину и запустите новый план.",
-  stopped: "Планирование остановлено. Посмотрите причину и при необходимости запустите новый план.",
+  running: t("Lead читает проект и пишет задачи. От вас ничего не нужно."),
+  ready: t("Черновики задач готовы. Проверьте их и утвердите — тогда они попадут на доску."),
+  approved: t("Задачи уже на доске в «Новых». От вас ничего не нужно."),
+  discarded: t("План отклонён, его задачи не попали на доску."),
+  failed: t("Планирование не удалось. Посмотрите причину и запустите новый план."),
+  stopped: t("Планирование остановлено. Посмотрите причину и при необходимости запустите новый план."),
 };
 
 /** Единственное следующее действие по состоянию плана. */
 export function planNext(status: PlanStatus, pid: number, id: number): { label: string; to: string } | null {
   switch (status) {
     case "running":
-      return { label: "Смотреть ход", to: planUrl(pid, id) };
+      return { label: t("Смотреть ход"), to: planUrl(pid, id) };
     case "ready":
-      return { label: "Проверить и утвердить", to: planUrl(pid, id) };
+      return { label: t("Проверить и утвердить"), to: planUrl(pid, id) };
     case "approved":
-      return { label: "Открыть задачи на доске", to: `/p/${pid}` };
+      return { label: t("Открыть задачи на доске"), to: `/p/${pid}` };
     case "failed":
     case "stopped":
-      return { label: "Посмотреть причину", to: planUrl(pid, id) };
+      return { label: t("Посмотреть причину"), to: planUrl(pid, id) };
     default:
       return null;
   }
 }
 
 /** Полоса шагов; `current` — номер текущего шага (подсвечен и помечен для скринридера). */
-export function PlanSteps({ current, label = "Шаги плана" }: { current: number | null; label?: string }) {
+export function PlanSteps({ current, label = t("Шаги плана") }: { current: number | null; label?: string }) {
   return (
     <ol className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 lg:grid-cols-4" aria-label={label}>
       {PLAN_STEPS.map((s, i) => {
@@ -215,13 +212,13 @@ export function PlanWidth({
         <p
           className="m-0 tabular-nums"
           data-part="plan-width-text"
-          title="Сколько задач плана можно вести одновременно: по зависимостям и без пересечения файлов"
+          title={t("Сколько задач плана можно вести одновременно: по зависимостям и без пересечения файлов")}
         >
           {detail.parallelism.text}
         </p>
       ) : null}
       {overlaps.length > 0 ? (
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-warning" aria-label="Пересечения файлов">
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-warning" aria-label={t("Пересечения файлов")}>
           {overlaps.map((it, i) => (
             <li key={i} data-part="plan-width-overlap" className="[overflow-wrap:anywhere]">
               {it.text} <span className="font-mono text-muted-foreground">{it.task_ids.join(", ")}</span>

@@ -5,6 +5,7 @@ import { PencilIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IconButton, InlineError, TextField, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { qk, renamePlan } from "../../../api.ts";
 import { PLAN_TITLE_MAX } from "../labels.tsx";
 
@@ -19,7 +20,7 @@ export function PlanRename({ pid, id, title }: { pid: number; id: number; title:
     mutationFn: (next: string) => renamePlan(pid, id, next),
     onSuccess: () => {
       setOpen(false);
-      notifyOk("План переименован");
+      notifyOk(t("План переименован"));
       void qc.invalidateQueries({ queryKey: qk.plans(pid) });
     },
   });
@@ -39,11 +40,11 @@ export function PlanRename({ pid, id, title }: { pid: number; id: number; title:
     if (busy) return;
     const next = text.trim();
     if (!next) {
-      setFieldError("Напишите название");
+      setFieldError(t("Напишите название"));
       return;
     }
     if (next.length > PLAN_TITLE_MAX) {
-      setFieldError(`Не длиннее ${PLAN_TITLE_MAX} символов`);
+      setFieldError(t("Не длиннее {n} символов", { n: PLAN_TITLE_MAX }));
       return;
     }
     if (next === title) {
@@ -56,7 +57,7 @@ export function PlanRename({ pid, id, title }: { pid: number; id: number; title:
 
   return (
     <>
-      <IconButton label="Переименовать план" icon={<PencilIcon aria-hidden="true" />} onClick={() => setOpen(true)} />
+      <IconButton label={t("Переименовать план")} icon={<PencilIcon aria-hidden="true" />} onClick={() => setOpen(true)} />
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -74,14 +75,14 @@ export function PlanRename({ pid, id, title }: { pid: number; id: number; title:
           }}
         >
           <DialogHeader>
-            <DialogTitle>Название плана</DialogTitle>
+            <DialogTitle>{t("Название плана")}</DialogTitle>
           </DialogHeader>
           <form className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
             <TextField
-              label="Название"
+              label={t("Название")}
               required
               maxLength={PLAN_TITLE_MAX}
-              hint={`Коротко, до ${PLAN_TITLE_MAX} символов: так план виден в списке`}
+              hint={t("Коротко, до {n} символов: так план виден в списке", { n: PLAN_TITLE_MAX })}
               error={fieldError}
               value={text}
               disabled={busy}
@@ -90,10 +91,10 @@ export function PlanRename({ pid, id, title }: { pid: number; id: number; title:
             <InlineError error={rename.error} />
             <DialogFooter>
               <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>
-                Отмена
+                {t("Отмена")}
               </Button>
               <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
-                {busy ? "Сохранить …" : "Сохранить"}
+                {busy ? t("Сохранить …") : t("Сохранить")}
               </Button>
             </DialogFooter>
           </form>
