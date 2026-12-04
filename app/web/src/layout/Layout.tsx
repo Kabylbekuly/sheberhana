@@ -11,6 +11,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
@@ -51,6 +52,8 @@ import { isPerson, personPath, useViewer } from "../auth/viewer.ts";
 import type { Viewer } from "../auth/viewer.ts";
 import { THEME_LABEL, THEME_ORDER, applyTheme, loadTheme, useTheme } from "./theme.ts";
 import type { ThemeChoice } from "./theme.ts";
+import { LANGUAGES, language, setLanguage, t } from "../i18n/index.ts";
+import type { Lang } from "../i18n/index.ts";
 
 const THEME_ICON: Record<ThemeChoice, typeof SunIcon> = { dark: MoonIcon, light: SunIcon, system: MonitorIcon };
 
@@ -113,17 +116,17 @@ function useDashboard(enabled = true) {
   return useQuery({ queryKey: qk.dashboard(), queryFn: getDashboard, enabled });
 }
 
-/** Тема — кнопка-значок в шапке меню рядом с логотипом, а не пункт меню. */
+/** Тема и язык — кнопка-значок в шапке меню рядом с логотипом, а не пункт меню. */
 function ThemeMenu() {
   const { choice, setChoice } = useTheme();
   const Icon = THEME_ICON[choice];
-  const label = `Тема: ${THEME_LABEL[choice]}`;
+  const label = t("Тема: {name}", { name: THEME_LABEL[choice] });
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="Тема"
+          aria-label={t("Тема")}
           title={label}
           data-slot="theme-button"
           className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none group-data-[collapsible=icon]:hidden [&_svg]:size-4"
@@ -133,11 +136,21 @@ function ThemeMenu() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="bottom" align="end" className="min-w-48">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Тема</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs text-muted-foreground">{t("Тема")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={choice} onValueChange={(v) => setChoice(v as ThemeChoice)}>
           {THEME_ORDER.map((c) => (
             <DropdownMenuRadioItem key={c} value={c}>
               {THEME_LABEL[c]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        {/* название языка — всегда на нём самом: так его найдёт тот, кто не читает текущий */}
+        <DropdownMenuLabel className="text-xs text-muted-foreground">{t("Язык")}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={language()} onValueChange={(v) => setLanguage(v as Lang)}>
+          {LANGUAGES.map((l) => (
+            <DropdownMenuRadioItem key={l.id} value={l.id} lang={l.id}>
+              {l.name}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { t } from "../i18n/index.ts";
 
 export type ThemeChoice = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
@@ -6,9 +7,9 @@ export type ResolvedTheme = "light" | "dark";
 export const THEME_KEY = "sheberhana.theme";
 
 export const THEME_LABEL: Record<ThemeChoice, string> = {
-  system: "как в системе",
-  light: "светлая",
-  dark: "тёмная",
+  system: t("как в системе"),
+  light: t("светлая"),
+  dark: t("тёмная"),
 };
 
 /** Порядок пунктов в меню темы и в палитре. */

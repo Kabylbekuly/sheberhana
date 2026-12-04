@@ -7,8 +7,8 @@ are the easiest to review and merge. Issues and pull requests are welcome in Eng
 
 - **Issues labelled [`good first issue`](https://github.com/Kabylbekuly/sheberhana/labels/good%20first%20issue)**:
   small, self-contained, with the files to look at named in the issue.
-- **Translation.** The interface and most docs are in Russian. Translating a document, or moving a page's strings
-  towards an English interface, helps every new user.
+- **Translation.** The interface and most docs are in Russian. Translating a screen of the interface (one screen is
+  one small pull request, see [docs/TRANSLATING.md](docs/TRANSLATING.md)) or a document helps every new user.
 - **Linux support.** The service runs under launchd and agents run in the macOS Seatbelt sandbox. A systemd unit and a
   Linux sandbox (bubblewrap, landlock or similar) would open the project to many more people.
 - **Bugs you hit.** If something breaks on your machine, an issue with the steps and the service log

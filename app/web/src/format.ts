@@ -1,4 +1,5 @@
 import type { TaskStatus } from "@sheberhana/shared";
+import { language, t } from "./i18n/index.ts";
 
 /** Цвета областей — как `AREA_HUES` в `kit/board.py`. */
 export const AREA_HUES: Record<string, number> = {
@@ -23,13 +24,13 @@ export function areaHue(area: string): number {
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
-  draft: "Черновики",
-  new: "Новые",
-  work: "В работе",
-  review: "На проверке",
-  hold: "На паузе",
-  done: "Готово",
-  old: "Архив",
+  draft: t("Черновики"),
+  new: t("Новые"),
+  work: t("В работе"),
+  review: t("На проверке"),
+  hold: t("На паузе"),
+  done: t("Готово"),
+  old: t("Архив"),
 };
 
 /** `0.274` → `$0.27`. */
@@ -39,9 +40,10 @@ export function money(usd: number): string {
 
 /** Процент недельного лимита: `0.42` → `0,4%`, `3.46` → `3,5%`, `12.3` → `12%`; ноль — `0%`, крохи — `<0,1%`. */
 export function pct(p: number): string {
+  const comma = language() === "en" ? "." : ",";
   if (!(p > 0)) return "0%";
-  if (p < 0.05) return "<0,1%";
-  if (p < 10) return `${p.toFixed(1).replace(".", ",")}%`;
+  if (p < 0.05) return `<0${comma}1%`;
+  if (p < 10) return `${p.toFixed(1).replace(".", comma)}%`;
   return `${Math.round(p)}%`;
 }
 
@@ -61,8 +63,8 @@ function pyFixed(x: number, d: 0 | 1): string {
 /** Токены как `tok` в `board.py`: `1.2 млн`, `35 тыс.`, `812`. */
 export function tokens(n: number): string {
   n = Math.trunc(n || 0);
-  if (n >= 1e6) return `${pyFixed(n / 1e6, 1)} млн`;
-  if (n >= 1000) return `${pyFixed(n / 1e3, 0)} тыс.`;
+  if (n >= 1e6) return t("{n} млн", { n: pyFixed(n / 1e6, 1) });
+  if (n >= 1000) return t("{n} тыс.", { n: pyFixed(n / 1e3, 0) });
   return String(n);
 }
 
@@ -75,20 +77,20 @@ export function parseTime(s: string): Date {
 
 /** «назад» как `ago` в `board.py`. */
 export function ago(time: string, now: Date = new Date()): string {
-  const t = parseTime(time).getTime();
-  if (Number.isNaN(t)) return time;
-  const s = Math.max(0, Math.floor((now.getTime() - t) / 1000));
-  if (s < 90) return "только что";
-  if (s < 3600) return `${Math.floor(s / 60)} мин назад`;
-  if (s < 86400) return `${Math.floor(s / 3600)} ч назад`;
-  return `${Math.floor(s / 86400)} дн назад`;
+  const at = parseTime(time).getTime();
+  if (Number.isNaN(at)) return time;
+  const s = Math.max(0, Math.floor((now.getTime() - at) / 1000));
+  if (s < 90) return t("только что");
+  if (s < 3600) return t("{n} мин назад", { n: Math.floor(s / 60) });
+  if (s < 86400) return t("{n} ч назад", { n: Math.floor(s / 3600) });
+  return t("{n} дн назад", { n: Math.floor(s / 86400) });
 }
 
 /** Длительность: `45 с`, `3 мин 05 с`, `1 ч 02 мин`. */
 export function duration(sec: number): string {
   sec = Math.max(0, Math.round(sec || 0));
-  if (sec < 60) return `${sec} с`;
+  if (sec < 60) return t("{s} с", { s: sec });
   const m = Math.floor(sec / 60);
-  if (m < 60) return `${m} мин ${String(sec % 60).padStart(2, "0")} с`;
-  return `${Math.floor(m / 60)} ч ${String(m % 60).padStart(2, "0")} мин`;
+  if (m < 60) return t("{m} мин {s} с", { m, s: String(sec % 60).padStart(2, "0") });
+  return t("{h} ч {m} мин", { h: Math.floor(m / 60), m: String(m % 60).padStart(2, "0") });
 }

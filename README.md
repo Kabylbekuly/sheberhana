@@ -84,6 +84,7 @@ database.
 - [app/README.md](app/README.md) — commands, addresses, API, sandbox, data (in Russian);
 - [docs/MCP.md](docs/MCP.md) — connecting Claude and other assistants over MCP (in Russian);
 - [CONTRIBUTING.md](CONTRIBUTING.md) — how to set up a development copy and send a change;
+- [docs/TRANSLATING.md](docs/TRANSLATING.md) — how to translate a screen of the interface;
 - [SECURITY.md](SECURITY.md) — how to report a vulnerability.
 
 Status: a personal project, used daily by its author; expect rough edges.

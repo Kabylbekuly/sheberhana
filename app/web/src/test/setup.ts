@@ -6,11 +6,15 @@
  *   любую из них своей через vi.stubGlobal);
  * - общий asyncUtilTimeout (5 с вместо 1 с по умолчанию), чтобы findBy* и waitFor
  *   не падали по таймауту при параллельных прогонах под нагрузкой.
+ * - язык сайта — русский, какой бы ни был язык у jsdom: тесты ищут русские подписи
+ *   (английский включают в своём тесте через setLanguageForTests("en")).
  * Здесь нет afterEach: cleanup() тесты вызывают сами.
  */
 import { configure } from "@testing-library/react";
+import { setLanguageForTests } from "../i18n/index.ts";
 
 configure({ asyncUtilTimeout: 5000 });
+await setLanguageForTests("ru");
 
 if (typeof window.matchMedia !== "function") {
   window.matchMedia = (query: string): MediaQueryList => {
