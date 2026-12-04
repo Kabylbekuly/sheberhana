@@ -6,13 +6,14 @@ import type { Agent, MemberRole, RoomMemberView, RoomMessagePage, RoomMessageVie
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineError, isMac } from "@/components/app";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { ago } from "../../format.ts";
 import { Markdown } from "../../markdown/Markdown.tsx";
 import { listRoomMessages, postRoomMessage, roomsKeys } from "../../api/rooms.ts";
 import { CaseActions, useCaseAction } from "./CaseActions.tsx";
 import { CapActions } from "./CapActions.tsx";
-import { ROLE_LABEL, authorInfo, keyName, mentionAt, messageText, parseVerdict, suggestRoles } from "./labels.ts";
+import { authorInfo, keyName, mentionAt, messageText, parseVerdict, roleMention, suggestRoles } from "./labels.ts";
 import { allowedCaseActions } from "./permissions.ts";
 import type { TopicSeed } from "./TopicList.tsx";
 import { appendMessage } from "./use-room.ts";
@@ -23,11 +24,11 @@ import { MessageAttachments, SourceBadge } from "./message/MessageAttachments.ts
 const STICK_PX = 48;
 
 const KIND_STYLE = {
-  summary: { label: "Итог", box: "border-success/60 bg-success/10", tag: "bg-success text-success-foreground" },
-  question: { label: "Вопрос", box: "border-warning/60 bg-warning/10", tag: "bg-warning text-warning-foreground" },
-  proposal: { label: "Предложение", box: "border-info/60 bg-info/10", tag: "bg-info text-info-foreground" },
-  action: { label: "Действие", box: "border-border bg-muted/40", tag: "bg-muted text-foreground" },
-} as const;
+  summary: { label: t("Итог"), box: "border-success/60 bg-success/10", tag: "bg-success text-success-foreground" },
+  question: { label: t("Вопрос"), box: "border-warning/60 bg-warning/10", tag: "bg-warning text-warning-foreground" },
+  proposal: { label: t("Предложение"), box: "border-info/60 bg-info/10", tag: "bg-info text-info-foreground" },
+  action: { label: t("Действие"), box: "border-border bg-muted/40", tag: "bg-muted text-foreground" },
+};
 
 /** «Согласен» / «Нет» под предложением агента «дубликат / не баг», пока обращение в разборе. */
 function VerdictButtons({ pid, topic, message }: { pid: number; topic: RoomTopic; message: RoomMessageView }) {
@@ -35,12 +36,12 @@ function VerdictButtons({ pid, topic, message }: { pid: number; topic: RoomTopic
   const v = parseVerdict(message)!;
   const agree = useCaseAction(pid, topic);
   const refuse = useMutation({
-    mutationFn: () => postRoomMessage(pid, { text: "Нет, не согласен с предложением.", topic: topic.num, reply_to: message.id }),
+    mutationFn: () => postRoomMessage(pid, { text: t("Нет, не согласен с предложением."), topic: topic.num, reply_to: message.id }),
     onSuccess: (m) => appendMessage(client, pid, topic.num, m),
   });
   const busy = agree.isPending || refuse.isPending;
   return (
-    <div role="group" aria-label="Ответ на предложение" className="flex flex-wrap items-center gap-1.5">
+    <div role="group" aria-label={t("Ответ на предложение")} className="flex flex-wrap items-center gap-1.5">
       <Button
         size="sm"
         disabled={busy}
@@ -48,10 +49,10 @@ function VerdictButtons({ pid, topic, message }: { pid: number; topic: RoomTopic
           agree.mutate(v.verdict === "duplicate" ? { action: "duplicate", of: v.of } : { action: "not_a_bug", reason: v.reason })
         }
       >
-        Согласен
+        {t("Согласен")}
       </Button>
       <Button size="sm" variant="outline" disabled={busy} onClick={() => refuse.mutate()}>
-        Нет
+        {t("Нет")}
       </Button>
       <InlineError error={agree.error ?? refuse.error} className="basis-full" />
     </div>
@@ -101,7 +102,7 @@ export function RoomMessage({ pid, message: m, members, agents, topic, withActio
       className={cn("group flex flex-col gap-0.5 rounded-md border border-transparent px-2 py-1.5", style?.box)}
     >
       <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs">
-        {who.agent ? <BotIcon aria-label="агент" className="size-3.5 self-center text-muted-foreground" /> : null}
+        {who.agent ? <BotIcon aria-label={t("агент")} className="size-3.5 self-center text-muted-foreground" /> : null}
         <span className="font-semibold text-foreground" data-part="author">
           {who.name}
         </span>
@@ -133,7 +134,7 @@ export function RoomMessage({ pid, message: m, members, agents, topic, withActio
             className="h-6 px-2 text-xs"
             onClick={() => onMakeTopic({ from_message: m.id, title: m.text.split("\n")[0]!.slice(0, 120) })}
           >
-            Сделать темой
+            {t("Сделать темой")}
           </Button>
         </div>
       ) : null}
@@ -172,7 +173,7 @@ function MessageInput({ pid, num, members, onSent }: { pid: number; num: number 
   };
   const pick = (role: MemberRole) => {
     if (!mention) return;
-    const insert = `@${ROLE_LABEL[role]} `;
+    const insert = `@${roleMention(role)} `;
     const next = text.slice(0, mention.start) + insert + text.slice(caret);
     const pos = mention.start + insert.length;
     setText(next);
@@ -214,14 +215,14 @@ function MessageInput({ pid, num, members, onSent }: { pid: number; num: number 
     <div data-part="message-input" className="flex flex-col gap-2">
       <div className="relative">
         <label htmlFor={fieldId} className="sr-only">
-          Сообщение
+          {t("Сообщение")}
         </label>
         <Textarea
           id={fieldId}
           ref={ref}
           value={text}
           rows={3}
-          placeholder="Написать… @роль — позвать участника"
+          placeholder={t("Написать… @роль — позвать участника")}
           role="combobox"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
@@ -239,7 +240,7 @@ function MessageInput({ pid, num, members, onSent }: { pid: number; num: number 
           <ul
             id={listId}
             role="listbox"
-            aria-label="Роли"
+            aria-label={t("Роли")}
             className="absolute bottom-full left-0 z-10 mb-1 max-h-56 w-full list-none overflow-auto rounded-md border border-border bg-popover p-1 shadow-md"
           >
             {options.map((r, i) => (
@@ -254,17 +255,17 @@ function MessageInput({ pid, num, members, onSent }: { pid: number; num: number 
                   pick(r);
                 }}
               >
-                @{ROLE_LABEL[r]}
+                @{roleMention(r)}
               </li>
             ))}
           </ul>
         ) : null}
       </div>
-      <InlineError error={send.error} title="Сообщение не отправлено" />
+      <InlineError error={send.error} title={t("Сообщение не отправлено")} />
       <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
         <span className="hidden sm:inline">{isMac() ? "⌘+Enter" : "Ctrl+Enter"}</span>
         <Button size="sm" disabled={!text.trim() || send.isPending} aria-busy={send.isPending || undefined} onClick={submit}>
-          Отправить
+          {t("Отправить")}
         </Button>
       </div>
     </div>
@@ -322,21 +323,21 @@ export function Thread({
   }, [last, names.length]);
 
   return (
-    <section data-part="thread-column" aria-label={topic ? `Тред ${topic.code}` : "Общий чат"} className="flex min-h-0 min-w-0 flex-col gap-2">
+    <section data-part="thread-column" aria-label={topic ? t("Тред {code}", { code: topic.code }) : t("Общий чат")} className="flex min-h-0 min-w-0 flex-col gap-2">
       {page.next_before !== null ? (
         <Button size="sm" variant="ghost" className="self-center" disabled={earlier.isPending} onClick={() => earlier.mutate()}>
-          Показать раньше
+          {t("Показать раньше")}
         </Button>
       ) : null}
       {messages.length === 0 ? (
         <p data-part="thread-empty" className="m-0 rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-          {topic ? "В теме пока нет сообщений." : canWrite ? "В общем чате пока тихо — напишите первым." : "В общем чате пока тихо."}
+          {topic ? t("В теме пока нет сообщений.") : canWrite ? t("В общем чате пока тихо — напишите первым.") : t("В общем чате пока тихо.")}
         </p>
       ) : (
         <ol
           ref={feed}
           role="log"
-          aria-label="Сообщения"
+          aria-label={t("Сообщения")}
           aria-live="polite"
           data-part="feed"
           className="m-0 flex max-h-[70vh] min-h-40 list-none flex-col gap-1.5 overflow-y-auto p-0 pr-1"
@@ -363,7 +364,7 @@ export function Thread({
       <InlineError error={earlier.error} />
       {names.length > 0 ? (
         <p data-part="writing" className="m-0 text-xs text-muted-foreground" aria-live="polite">
-          Пишет: {names.join(", ")}…
+          {t("Пишет: {names}…", { names: names.join(", ") })}
         </p>
       ) : null}
       {canWrite ? (
@@ -377,7 +378,7 @@ export function Thread({
         />
       ) : (
         <p data-part="read-only" className="m-0 text-xs text-muted-foreground">
-          Вы наблюдатель: читаете чат, писать могут участники.
+          {t("Вы наблюдатель: читаете чат, писать могут участники.")}
         </p>
       )}
     </section>

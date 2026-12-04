@@ -1,5 +1,6 @@
 import { OWNER_USER_ID } from "@sheberhana/shared";
 import type { MemberRole, ProposalView, RoomMemberView, RoomTopic } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { canWriteIn, isPerson, type Viewer } from "../../auth/viewer.ts";
 import type { CaseActionKind } from "../../api/rooms.ts";
 import { caseActions } from "./labels.ts";
@@ -87,7 +88,7 @@ export function viewerVote(p: ProposalView, v: Viewer): 1 | -1 | null {
 
 /** Имя ключа автора/ведущего в карточке темы и возражениях: `owner` → «владелец», свой `user:<id>` → имя вошедшего. */
 export function displayActor(key: string, v: Viewer): string {
-  if (key === "owner") return "владелец";
+  if (key === "owner") return t("владелец");
   if (isPerson(v)) {
     const uid = v.me.actor.user_id ?? v.me.user?.id;
     if (uid !== undefined && key === `user:${uid}`) return v.me.user?.name || v.me.actor.name;

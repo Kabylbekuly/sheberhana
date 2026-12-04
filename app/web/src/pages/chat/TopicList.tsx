@@ -7,6 +7,7 @@ import type { RoomTopic, TopicKind } from "@sheberhana/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InlineError, SelectField, SwitchField, TextAreaField, TextField } from "@/components/app";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { createRoomTopic } from "../../api/rooms.ts";
 import { useCanWrite } from "../../auth/viewer.ts";
@@ -58,37 +59,37 @@ export function NewTopicDialog({ pid, seed, onClose }: { pid: number; seed: Topi
     <Dialog open onOpenChange={(next) => !next && !create.isPending && onClose()}>
       <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{seed ? "Сделать темой" : "Новая тема"}</DialogTitle>
+          <DialogTitle>{seed ? t("Сделать темой") : t("Новая тема")}</DialogTitle>
         </DialogHeader>
         <form className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
           <SelectField
-            label="Вид"
+            label={t("Вид")}
             value={kind}
             options={NEW_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
             onChange={(e) => setKind(e.target.value as TopicKind)}
           />
           <TextField
-            label="Заголовок"
+            label={t("Заголовок")}
             required
             value={title}
-            error={empty && !title.trim() ? "Заполните поле" : undefined}
+            error={empty && !title.trim() ? t("Заполните поле") : undefined}
             onChange={(e) => setTitle(e.target.value)}
           />
           <TextAreaField
-            label="Что хотим получить"
-            hint={kind === "case" ? "Что не работает и как должно быть" : "Какой вывод или ответ нужен"}
+            label={t("Что хотим получить")}
+            hint={kind === "case" ? t("Что не работает и как должно быть") : t("Какой вывод или ответ нужен")}
             rows={3}
             value={brief}
             onChange={(e) => setBrief(e.target.value)}
           />
-          <TextField label="Срок" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-          <InlineError error={create.error} title="Тема не создана" />
+          <TextField label={t("Срок")} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+          <InlineError error={create.error} title={t("Тема не создана")} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={create.isPending} onClick={onClose}>
-              Отмена
+              {t("Отмена")}
             </Button>
             <Button type="submit" disabled={create.isPending} aria-busy={create.isPending || undefined}>
-              Открыть тему
+              {t("Открыть тему")}
             </Button>
           </DialogFooter>
         </form>
@@ -136,29 +137,29 @@ function TopicItem({ pid, topic, current }: { pid: number; topic: RoomTopic; cur
 function TopicGroup({ pid, title, topics, current }: { pid: number; title: string; topics: RoomTopic[]; current: number | null }) {
   const sorted = sortTopics(topics);
   const byStatus: { status: RoomTopic["status"]; items: RoomTopic[] }[] = [];
-  for (const t of sorted) {
+  for (const topic of sorted) {
     const last = byStatus.at(-1);
-    if (last && last.status === t.status) last.items.push(t);
-    else byStatus.push({ status: t.status, items: [t] });
+    if (last && last.status === topic.status) last.items.push(topic);
+    else byStatus.push({ status: topic.status, items: [topic] });
   }
-  const open = topics.filter((t) => statusTone(t.status) !== "done").length;
+  const open = topics.filter((topic) => statusTone(topic.status) !== "done").length;
   return (
     <section aria-label={title} data-part="topic-group" className="flex flex-col gap-1">
       <h3 className="m-0 flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
         {title}
-        <span data-part="group-count" className="tabular-nums font-normal normal-case" title="Открытых тем">
+        <span data-part="group-count" className="tabular-nums font-normal normal-case" title={t("Открытых тем")}>
           {open}
         </span>
       </h3>
-      {byStatus.length === 0 ? <p className="m-0 px-2 text-xs text-muted-foreground">нет</p> : null}
+      {byStatus.length === 0 ? <p className="m-0 px-2 text-xs text-muted-foreground">{t("нет")}</p> : null}
       {byStatus.map((g) => (
         <div key={g.status} data-part="status-group" data-status={g.status}>
           <div className="px-2 pt-1 text-[11px] text-muted-foreground">
             {STATUS_LABEL[g.status]} · <span className="tabular-nums">{g.items.length}</span>
           </div>
           <ul className="m-0 flex list-none flex-col p-0">
-            {g.items.map((t) => (
-              <TopicItem key={t.id} pid={pid} topic={t} current={t.num === current} />
+            {g.items.map((topic) => (
+              <TopicItem key={topic.id} pid={pid} topic={topic} current={topic.num === current} />
             ))}
           </ul>
         </div>
@@ -189,7 +190,7 @@ export function TopicList({
   const canWrite = useCanWrite(pid);
   const none = topics.length === 0 && !mine;
   return (
-    <nav aria-label="Темы чата" data-part="topics-column" className="flex min-w-0 flex-col gap-3">
+    <nav aria-label={t("Темы чата")} data-part="topics-column" className="flex min-w-0 flex-col gap-3">
       <Link
         to={chatPageUrl(pid)}
         aria-current={current === null ? "page" : undefined}
@@ -199,17 +200,17 @@ export function TopicList({
         )}
       >
         <MessagesSquareIcon aria-hidden="true" className="size-4" />
-        Общий чат
+        {t("Общий чат")}
       </Link>
       {none ? (
         <div data-part="topics-empty" className="flex flex-col items-start gap-2 rounded-md border border-dashed border-border p-3 text-sm">
           <span className="text-muted-foreground">
-            {canWrite ? "Тем пока нет: баг, обсуждение или вопрос — откройте первую." : "Тем пока нет."}
+            {canWrite ? t("Тем пока нет: баг, обсуждение или вопрос — откройте первую.") : t("Тем пока нет.")}
           </span>
           {canWrite ? (
             <Button size="sm" onClick={onNew}>
               <PlusIcon aria-hidden="true" />
-              Новая тема
+              {t("Новая тема")}
             </Button>
           ) : null}
         </div>
@@ -219,13 +220,13 @@ export function TopicList({
             {canWrite ? (
               <Button size="sm" onClick={onNew}>
                 <PlusIcon aria-hidden="true" />
-                Новая тема
+                {t("Новая тема")}
               </Button>
             ) : null}
-            <SwitchField label="Мои" checked={mine} onCheckedChange={onMine} />
+            <SwitchField label={t("Мои")} checked={mine} onCheckedChange={onMine} />
           </div>
           {TOPIC_GROUPS.map((g) => (
-            <TopicGroup key={g.id} pid={pid} title={g.title} topics={topics.filter((t) => g.kinds.includes(t.kind))} current={current} />
+            <TopicGroup key={g.id} pid={pid} title={g.title} topics={topics.filter((topic) => g.kinds.includes(topic.kind))} current={current} />
           ))}
         </>
       )}

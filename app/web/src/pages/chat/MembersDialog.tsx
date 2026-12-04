@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InlineError, SelectField } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { setRoomMembers } from "../../api/rooms.ts";
 import { useViewer } from "../../auth/viewer.ts";
 import { ROLE_LABEL } from "./labels.ts";
@@ -52,19 +53,19 @@ export function MembersDialog({
       onClose();
     },
   });
-  const name = (id: number) => agents.find((a) => a.id === id)?.name ?? members.find((m) => m.agent_id === id)?.agent_name ?? `Агент ${id}`;
+  const name = (id: number) => agents.find((a) => a.id === id)?.name ?? members.find((m) => m.agent_id === id)?.agent_name ?? t("Агент {id}", { id });
   const taken = rows.some((r) => String(r.agent_id) === agentId && r.role === role);
 
   return (
     <Dialog open onOpenChange={(next) => !next && !save.isPending && onClose()}>
       <DialogContent aria-describedby={undefined} className={PHONE_SAFE_DIALOG}>
         <DialogHeader>
-          <DialogTitle>Участники</DialogTitle>
+          <DialogTitle>{t("Участники")}</DialogTitle>
         </DialogHeader>
         {rows.length === 0 ? (
-          <p className="m-0 text-sm text-muted-foreground">Агентов в чате нет — без них на сообщения никто не ответит.</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("Агентов в чате нет — без них на сообщения никто не ответит.")}</p>
         ) : (
-          <ul aria-label="Агенты чата" className="m-0 flex list-none flex-col gap-1 p-0">
+          <ul aria-label={t("Агенты чата")} className="m-0 flex list-none flex-col gap-1 p-0">
             {rows.map((r, i) => (
               <li key={`${r.agent_id}:${r.role}`} data-part="member" className="flex items-center gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate font-medium">{name(r.agent_id)}</span>
@@ -74,22 +75,22 @@ export function MembersDialog({
                     <label className="flex items-center gap-1 text-xs">
                       <Checkbox
                         checked={r.on_duty}
-                        aria-label={`Дежурный: ${name(r.agent_id)}, ${ROLE_LABEL[r.role]}`}
+                        aria-label={t("Дежурный: {name}, {role}", { name: name(r.agent_id), role: ROLE_LABEL[r.role] })}
                         onCheckedChange={(v) => setRows((old) => old.map((x, j) => (j === i ? { ...x, on_duty: v === true } : x)))}
                       />
-                      дежурный
+                      {t("дежурный")}
                     </label>
                     <Button
                       size="icon-sm"
                       variant="ghost"
-                      aria-label={`Убрать ${name(r.agent_id)}, ${ROLE_LABEL[r.role]}`}
+                      aria-label={t("Убрать {name}, {role}", { name: name(r.agent_id), role: ROLE_LABEL[r.role] })}
                       onClick={() => setRows((old) => old.filter((_, j) => j !== i))}
                     >
                       <XIcon aria-hidden="true" />
                     </Button>
                   </>
                 ) : r.on_duty ? (
-                  <span className="text-xs text-muted-foreground">дежурный</span>
+                  <span className="text-xs text-muted-foreground">{t("дежурный")}</span>
                 ) : null}
               </li>
             ))}
@@ -97,18 +98,18 @@ export function MembersDialog({
         )}
         {!owner ? null : active.length === 0 ? (
           <p className="m-0 text-sm">
-            Агентов ещё нет — <Link to="/agents/new">создайте агента</Link>.
+            {tNodes("Агентов ещё нет — {link}.", { link: <Link key="link" to="/agents/new">{t("создайте агента")}</Link> })}
           </p>
         ) : (
           <div className="flex flex-wrap items-end gap-2">
             <SelectField
-              label="Агент"
+              label={t("Агент")}
               value={agentId}
               options={active.map((a) => ({ value: String(a.id), label: a.model ? `${a.name} · ${a.model}` : a.name }))}
               onChange={(e) => setAgentId(e.target.value)}
             />
             <SelectField
-              label="Роль"
+              label={t("Роль")}
               value={role}
               options={AGENT_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
               onChange={(e) => setRole(e.target.value as Row["role"])}
@@ -118,26 +119,26 @@ export function MembersDialog({
               disabled={!agentId || taken}
               onClick={() => setRows((old) => [...old, { agent_id: Number(agentId), role, on_duty: !old.some((x) => x.role === role) }])}
             >
-              Добавить
+              {t("Добавить")}
             </Button>
           </div>
         )}
         {owner ? <PeopleSection pid={pid} /> : null}
         <DutySection pid={pid} members={members} />
-        <InlineError error={save.error} title="Участники не сохранены" />
+        <InlineError error={save.error} title={t("Участники не сохранены")} />
         <DialogFooter>
           {owner ? (
             <>
               <Button variant="outline" disabled={save.isPending} onClick={onClose}>
-                Отмена
+                {t("Отмена")}
               </Button>
               <Button disabled={save.isPending} aria-busy={save.isPending || undefined} onClick={() => save.mutate()}>
-                Сохранить
+                {t("Сохранить")}
               </Button>
             </>
           ) : (
             <Button variant="outline" onClick={onClose}>
-              Закрыть
+              {t("Закрыть")}
             </Button>
           )}
         </DialogFooter>
