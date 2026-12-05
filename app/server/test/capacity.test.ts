@@ -19,7 +19,19 @@ import { createMergeQueue } from "../src/runner/merge-queue.ts";
 import { createPool } from "../src/runner/pool.ts";
 import { createFakeAdapter } from "../src/engines/fake.ts";
 import type { EngineAdapter, EngineJob } from "../src/engines/types.ts";
-import { AGENT_MB, FULL_CHECK_MB, admitBlocker, admitNow, osProbe } from "../src/runner/capacity.ts";
+import {
+  AGENT_MB,
+  FULL_CHECK_MB,
+  admitBlocker,
+  admitCheck,
+  admitNow,
+  machineOverload,
+  machineState,
+  osProbe,
+  overload,
+  parsePressure,
+  parseSwap,
+} from "../src/runner/capacity.ts";
 import { acquireCheckSlot, waitingFullChecks } from "../src/runner/check-slots.ts";
 import type { AdmitInput, MachineProbe } from "../src/runner/capacity.ts";
 
@@ -100,11 +112,119 @@ test("допуск: мало памяти — нельзя, причина «ж�
   assert.equal(admitBlocker({ ...base, availableBytes: (2048 + AGENT_MB) * 2 ** 20, pendingAgents: -3 }), null);
 });
 
-test("допуск: загрузка процессора старт не держит — load1 20 на 12 ядрах пускает, нехватка памяти по-прежнему держит", () => {
+test("допуск: обычная загрузка процессора старт не держит — load1 20 на 12 ядрах пускает, нехватка памяти по-прежнему держит", () => {
   assert.equal(admitBlocker({ ...base, load1: 20 }), null);
   assert.equal(admitBlocker({ ...base, cores: 4, load1: 3.6 }), null);
   const why = admitBlocker({ ...base, load1: 20, availableBytes: 1.4 * GB });
   assert.ok(why?.startsWith("ждёт памяти: свободно 1.4 ГБ"), String(why));
+});
+
+// ---------- перегрузка машины ----------
+
+test("parsePressure и parseSwap: показания sysctl macOS", () => {
+  assert.equal(parsePressure("1"), "normal");
+  assert.equal(parsePressure("2"), "warn");
+  assert.equal(parsePressure("4"), "critical");
+  for (const bad of [undefined, "", "0", "abc", "-1"]) assert.equal(parsePressure(bad), undefined, String(bad));
+  assert.deepEqual(parseSwap("total = 5120.00M  used = 3562.94M  free = 1557.06M  (encrypted)"), {
+    totalBytes: 5120 * 2 ** 20,
+    usedBytes: Math.round(3562.94 * 2 ** 20),
+  });
+  assert.deepEqual(parseSwap("total = 2.00G  used = 512.00K  free = 2.00G"), { totalBytes: 2 * GB, usedBytes: 512 * 1024 });
+  assert.deepEqual(parseSwap("total = 0.00M  used = 0.00M  free = 0.00M"), { totalBytes: 0, usedBytes: 0 });
+  for (const bad of [undefined, "", "нет подкачки"]) assert.equal(parseSwap(bad), undefined, String(bad));
+});
+
+test("перегрузка: давление памяти высокое или нагрузка не меньше 2 на ядро; 0 на ядро — нагрузка не в счёт", () => {
+  assert.equal(overload({ load1: 3, cores: 12 }), null);
+  assert.equal(overload({ load1: 23.9, cores: 12, pressure: "normal" }), null);
+  assert.deepEqual(overload({ load1: 3, cores: 12, pressure: "warn" }), {
+    kind: "memory",
+    what: "давление памяти высокое — система выгружает память в подкачку",
+  });
+  assert.match(overload({ load1: 3, cores: 12, pressure: "critical" })!.what, /^давление памяти критическое/);
+  assert.deepEqual(overload({ load1: 43.04, cores: 12 }), { kind: "cpu", what: "нагрузка 43 на 12 ядер, порог 24" });
+  assert.deepEqual(overload({ load1: 24, cores: 12 }), { kind: "cpu", what: "нагрузка 24 на 12 ядер, порог 24" });
+  assert.equal(overload({ load1: 9, cores: 4, loadPerCore: 2.5 }), null);
+  assert.equal(overload({ load1: 10, cores: 4, loadPerCore: 2.5 })?.kind, "cpu");
+  assert.equal(overload({ load1: 500, cores: 12, loadPerCore: 0 }), null);
+});
+
+test("допуск: перегруженная машина — ждёт разгрузки; нехватка памяти называется первой", () => {
+  assert.deepEqual(admitCheck({ ...base, pressure: "warn" }).blocker, {
+    kind: "memory",
+    text: "ждёт разгрузки машины: давление памяти высокое — система выгружает память в подкачку",
+  });
+  assert.deepEqual(admitCheck({ ...base, load1: 30 }).blocker, { kind: "cpu", text: "ждёт разгрузки машины: нагрузка 30 на 12 ядер, порог 24" });
+  assert.equal(admitBlocker({ ...base, load1: 30, loadPerCore: 0 }), null);
+  assert.ok(admitBlocker({ ...base, pressure: "critical", availableBytes: 1.4 * GB })?.startsWith("ждёт памяти: свободно 1.4 ГБ"));
+  assert.equal(admitBlocker({ ...base, pressure: "normal" }), null);
+});
+
+test("admitNow и machineOverload: порог overload_load_per_core из настроек, мусор — 2; давление из показаний", () => {
+  const db = openDb(":memory:");
+  let pressure: "normal" | "warn" | undefined;
+  let load = 20;
+  const probe: MachineProbe = { availableBytes: () => 8 * GB, load1: () => load, cores: () => 12, pressure: () => pressure };
+  const counts = { pendingAgents: 0, waitingFullChecks: 0 };
+  assert.equal(admitNow(db, probe, counts), null);
+  setSetting(db, "overload_load_per_core", "1.5");
+  assert.equal(admitNow(db, probe, counts), "ждёт разгрузки машины: нагрузка 20 на 12 ядер, порог 18");
+  assert.equal(machineOverload(db, probe)?.kind, "cpu");
+  setSetting(db, "overload_load_per_core", "0");
+  assert.equal(admitNow(db, probe, counts), null);
+  setSetting(db, "overload_load_per_core", "abc");
+  load = 24;
+  assert.equal(admitNow(db, probe, counts), "ждёт разгрузки машины: нагрузка 24 на 12 ядер, порог 24");
+  load = 1;
+  pressure = "warn";
+  assert.match(admitNow(db, probe, counts) ?? "", /^ждёт разгрузки машины: давление памяти высокое/);
+  pressure = "normal";
+  assert.equal(machineOverload(db, probe), null);
+  assert.deepEqual(machineState(db, { ...probe, swap: () => ({ usedBytes: 3 * GB, totalBytes: 5 * GB }) }), {
+    load1: 1,
+    cores: 12,
+    load_limit: 24,
+    pressure: "normal",
+    swap_used_bytes: 3 * GB,
+    swap_total_bytes: 5 * GB,
+    overloaded: null,
+  });
+  // показаний давления и подкачки нет (не macOS) — их нет и в ответе
+  assert.deepEqual(machineState(db, { availableBytes: () => GB, load1: () => 30, cores: () => 12 }), {
+    load1: 30,
+    cores: 12,
+    load_limit: 24,
+    pressure: null,
+    overloaded: "нагрузка 30 на 12 ядер, порог 24",
+  });
+});
+
+test("osProbe: давление памяти и подкачка из sysctl на macOS, кеш 5 с; не macOS — нет показаний", (t) => {
+  let now = Date.now() + 1e9;
+  const out: Record<string, string> = { "kern.memorystatus_vm_pressure_level": "2", "vm.swapusage": "total = 1024.00M  used = 512.00M  free = 512.00M" };
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(os, "platform", () => "darwin");
+  const exec = t.mock.method(childProcess, "execFileSync", (command: string, args: string[]) => {
+    assert.equal(command, "sysctl");
+    return `${out[args[1]!] ?? ""}\n`;
+  });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  assert.equal(osProbe.pressure!(), "warn");
+  assert.deepEqual(osProbe.swap!(), { usedBytes: 512 * 2 ** 20, totalBytes: GB });
+  out["kern.memorystatus_vm_pressure_level"] = "1";
+  now += 4999;
+  assert.equal(osProbe.pressure!(), "warn", "кеш 5 с");
+  now += 1;
+  assert.equal(osProbe.pressure!(), "normal");
+  const calls = exec.mock.callCount();
+  t.mock.method(os, "platform", () => "linux");
+  syncBuiltinESMExports();
+  now += 5000;
+  assert.equal(osProbe.pressure!(), undefined);
+  assert.equal(osProbe.swap!(), undefined);
+  assert.equal(exec.mock.callCount(), calls, "не macOS — sysctl не вызывается");
 });
 
 test("admitNow: запас min_free_mb из настроек, по умолчанию на 16 ГБ — 2048; неверное значение — умолчание", () => {
@@ -142,7 +262,14 @@ test("пул: мало памяти — исполнитель не старту
   const pid = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: await mkRepo(root), review: false }), "2026-11-29 10:00").id;
   let avail = 1.4 * GB;
   let load = 0;
-  const machine: MachineProbe = { availableBytes: () => avail, load1: () => load, cores: () => 12, totalBytes: () => 16 * GB };
+  let pressure: "normal" | "warn" = "normal";
+  const machine: MachineProbe = {
+    availableBytes: () => avail,
+    load1: () => load,
+    cores: () => 12,
+    totalBytes: () => 16 * GB,
+    pressure: () => pressure,
+  };
   const fake = createFakeAdapter({ delayMs: 10 });
   const app = buildApp({ db, token: TOKEN, version: "1.0.0", engines: { fake, claude: fake }, pollMs: 20, machine });
   t.after(async () => {
@@ -182,6 +309,14 @@ test("пул: мало памяти — исполнитель не старту
   assert.equal(ok.json().started.length, 1);
   assert.equal((await runners()).headers["x-sheberhana-waiting"], undefined, "допуск прошёл — причина снята");
   assert.equal((await startAgent()).statusCode, 201);
+
+  // машина перегружена: память есть, но система уже выгружает её в подкачку — следующий ждёт
+  pressure = "warn";
+  const busy = await start();
+  assert.equal(busy.statusCode, 409);
+  assert.match(busy.json().message, /Исполнитель не запущен: ждёт разгрузки машины: давление памяти высокое/);
+  const why2 = decodeURIComponent(String((await runners()).headers["x-sheberhana-waiting"]));
+  assert.ok(why2.startsWith("ждёт разгрузки машины"), why2);
 });
 
 test("пул учитывает полную проверку в очереди; причина отказа истекает через две минуты", async (t) => {

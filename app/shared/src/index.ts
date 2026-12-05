@@ -496,8 +496,29 @@ export {
   MIN_FREE_MB_MAX,
   MemorySettingsSchema,
   UpdateMemorySettingsSchema,
+  MemoryPressureSchema,
+  DEFAULT_RUN_SILENT_MIN,
+  DEFAULT_RUN_MAX_MIN,
+  RUN_SILENT_MIN_MAX,
+  RUN_MAX_MIN_MAX,
+  MachineStateSchema,
+  RunLimitsSchema,
+  UpdateRunLimitsSchema,
 } from "./waiting.ts";
-export type { WaitKind, TaskWaiting, EngineLoad, MemoryLoad, ProjectLoad, ProjectWaiting, MemorySettings, UpdateMemorySettings } from "./waiting.ts";
+export type {
+  WaitKind,
+  TaskWaiting,
+  EngineLoad,
+  MemoryLoad,
+  ProjectLoad,
+  ProjectWaiting,
+  MemorySettings,
+  UpdateMemorySettings,
+  MemoryPressure,
+  MachineState,
+  RunLimits,
+  UpdateRunLimits,
+} from "./waiting.ts";
 // ── ./dashboard.ts
 export {
   ProjectStateSchema,

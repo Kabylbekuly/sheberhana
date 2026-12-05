@@ -7,13 +7,14 @@ import { CreateProjectSchema, CreateTaskSchema } from "@sheberhana/shared";
 import type { EngineEvent } from "@sheberhana/shared";
 import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
-import { getTask } from "../src/db/tasks.ts";
+import { getTask, listEvents } from "../src/db/tasks.ts";
 import { getRunMaxMin, getRunSilentLimitMin, setSetting } from "../src/db/settings.ts";
 import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
 import { gitOk } from "../src/git/exec.ts";
 import type { EngineAdapter, EngineJob } from "../src/engines/types.ts";
 import { createRunWatchdog, watchdogEnv } from "../src/runner/run-watchdog.ts";
+import type { WatchdogSignal } from "../src/runner/run-watchdog.ts";
 import { runWorker } from "../src/runner/worker.ts";
 
 const MIN = 60_000;
@@ -37,6 +38,7 @@ async function runOne(
   t: { after: (fn: () => void) => void },
   settings: Record<string, string>,
   run: (job: EngineJob) => AsyncIterable<EngineEvent>,
+  overload?: () => string | null,
 ) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sheber-wd-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -61,6 +63,7 @@ async function runOne(
     db, board, bus, projectId: p.id, name: "w1", engine: "fake", engines: { fake: adapter },
     review: false, budget: {}, runStart: "2000-01-01 00:00:00", pollMs: 20, signal: outer.signal,
     peers: () => [], setIdle: () => {}, log: () => {},
+    ...(overload ? { overload } : {}),
   });
   return { db, pid: p.id, r, outer, task: getTask(db, p.id, "SPR-1-A-ONE")! };
 }
@@ -173,4 +176,119 @@ test("запуск: обычный быстрый запуск сторож не
     yield { type: "end", exit_code: 0 };
   });
   assert.doesNotMatch(s.task.hold_reason ?? "", /молчал|шёл дольше/);
+});
+
+// ---------- перегрузка машины: время перегрузки не в счёт, но не больше чем вдвое ----------
+
+test("сторож: тишина при перегрузке — отсрочка с записью один раз, пауза после 25 мин тишины без перегрузки", (t) => {
+  const c = fakeClock(t);
+  let busy: string | null = null;
+  const trips: string[] = [];
+  const defers: WatchdogSignal[] = [];
+  const w = createRunWatchdog({ maxMin: 0, silentMin: 25 }, (s) => trips.push(s.reason), {
+    overloaded: () => busy,
+    onDefer: (s) => defers.push(s),
+  });
+  t.after(() => w.stop());
+  c.at += 15 * MIN;
+  assert.equal(w.check(), null);
+  busy = "нагрузка 31 на 12 ядер, порог 24";
+  c.at += 10 * MIN; // 25 мин тишины, из них 10 — перегрузка
+  assert.equal(w.check(), null);
+  assert.equal(defers.length, 1);
+  assert.equal(defers[0]!.kind, "silent");
+  assert.match(defers[0]!.reason, /^молчит 25 мин, но машина перегружена \(нагрузка 31 на 12 ядер, порог 24\): время перегрузки не в счёт, предел продлевается не дальше 50 мин$/);
+  busy = null;
+  c.at += 5 * MIN;
+  assert.equal(w.check(), null, "без перегрузки 20 мин — ещё рано");
+  assert.equal(defers.length, 1, "отсрочка пишется один раз");
+  c.at += 5 * MIN;
+  assert.equal(w.check()?.reason, "молчал 25 мин, не считая 10 мин перегрузки машины");
+  assert.deepEqual(trips, ["молчал 25 мин, не считая 10 мин перегрузки машины"]);
+});
+
+test("сторож: перегрузка всё время — пауза не дальше двойного предела", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 0, silentMin: 25 }, () => {}, { overloaded: () => "давление памяти высокое" });
+  t.after(() => w.stop());
+  for (let i = 0; i < 49; i++) {
+    c.at += MIN;
+    assert.equal(w.check(), null, `минута ${i + 1}`);
+  }
+  c.at += MIN;
+  assert.equal(w.check()?.reason, "молчал 50 мин, из них 50 мин машина была перегружена");
+});
+
+test("сторож: событие обнуляет и тишину, и счёт перегрузки в ней; новая отсрочка снова пишется", (t) => {
+  const c = fakeClock(t);
+  let busy: string | null = "давление памяти высокое";
+  const defers: string[] = [];
+  const w = createRunWatchdog({ maxMin: 0, silentMin: 25 }, () => {}, { overloaded: () => busy, onDefer: (s) => defers.push(s.kind) });
+  t.after(() => w.stop());
+  c.at += 30 * MIN;
+  assert.equal(w.check(), null);
+  w.touch();
+  busy = null;
+  c.at += 24 * MIN;
+  assert.equal(w.check(), null);
+  c.at += 1 * MIN;
+  assert.equal(w.check()?.reason, "молчал 25 мин", "перегрузка прошлой тишины не переносится");
+  assert.deepEqual(defers, ["silent"]);
+});
+
+test("сторож: предел всего запуска при перегрузке тоже продлевается, но не дальше двойного", (t) => {
+  const c = fakeClock(t);
+  let busy: string | null = null;
+  const defers: WatchdogSignal[] = [];
+  const w = createRunWatchdog({ maxMin: 120, silentMin: 0 }, () => {}, { overloaded: () => busy, onDefer: (s) => defers.push(s) });
+  t.after(() => w.stop());
+  c.at += 100 * MIN;
+  w.check();
+  busy = "нагрузка 40 на 12 ядер, порог 24";
+  c.at += 30 * MIN;
+  assert.equal(w.check(), null);
+  assert.equal(defers[0]?.kind, "max");
+  assert.match(defers[0]!.reason, /^идёт дольше 120 мин, но машина перегружена/);
+  busy = null;
+  c.at += 19 * MIN;
+  assert.equal(w.check(), null);
+  c.at += 1 * MIN;
+  assert.equal(w.check()?.reason, "шёл дольше 120 мин, не считая 30 мин перегрузки машины");
+
+  const c2 = createRunWatchdog({ maxMin: 120, silentMin: 0 }, () => {}, { overloaded: () => "давление памяти высокое" });
+  t.after(() => c2.stop());
+  c.at += 239 * MIN;
+  assert.equal(c2.check(), null);
+  c.at += 1 * MIN;
+  assert.equal(c2.check()?.reason, "шёл дольше 240 мин, из них 240 мин машина была перегружена");
+});
+
+test("сторож: без признака перегрузки — как прежде, отсрочек нет", (t) => {
+  const c = fakeClock(t);
+  const defers: string[] = [];
+  const w = createRunWatchdog({ maxMin: 0, silentMin: 25 }, () => {}, { onDefer: (s) => defers.push(s.reason) });
+  t.after(() => w.stop());
+  c.at += 25 * MIN;
+  assert.equal(w.check()?.reason, "молчал 25 мин");
+  assert.deepEqual(defers, []);
+});
+
+test("запуск: машина перегружена — 25 мин тишины не ставят на паузу, в журнале задачи отсрочка", async (t) => {
+  const c = fakeClock(t);
+  const s = await runOne(
+    t,
+    {},
+    async function* () {
+      yield { type: "step", tool: "Bash", text: "npm test" };
+      c.at += 30 * MIN;
+      await new Promise((r) => setTimeout(r, 40));
+      yield { type: "end", exit_code: 0 };
+    },
+    () => "давление памяти высокое — система выгружает память в подкачку",
+  );
+  assert.doesNotMatch(s.task.hold_reason ?? "", /молчал|шёл дольше/);
+  const notes = listEvents(s.db, s.pid, "SPR-1-A-ONE").filter((e) => e.text.startsWith("молчит 25 мин"));
+  assert.equal(notes.length, 1, "отсрочка записана один раз");
+  assert.equal(notes[0]!.who, "sheber");
+  assert.match(notes[0]!.text, /машина перегружена \(давление памяти высокое/);
 });

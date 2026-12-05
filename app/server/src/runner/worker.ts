@@ -85,6 +85,8 @@ export interface WorkerOptions extends WorkerJev {
   lenses?: LensRunner;
   /** Снимки до/после у задач сайта (runner/screenshots.ts): подмена для тестов; false — выключены. */
   screenshots?: ScreenshotDeps | false;
+  /** Что сейчас перегружает машину (runner/capacity.ts) или null; нет — сторож запуска перегрузку не учитывает. */
+  overload?(): string | null;
 }
 
 /** Причина выхода исполнителя с `only`, когда из набора брать нечего. */

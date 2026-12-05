@@ -1,15 +1,19 @@
 import { execFileSync } from "node:child_process";
 import { SMALL_MACHINE_GB } from "@sheberhana/shared";
+import type { MachineState, MemoryPressure } from "@sheberhana/shared";
 import os from "node:os";
 import type { DatabaseSync } from "node:sqlite";
-import { getEngineConcurrency, getMinFreeMb } from "../db/settings.ts";
+import { DEFAULT_OVERLOAD_LOAD_PER_CORE, getEngineConcurrency, getMinFreeMb, getOverloadLoadPerCore } from "../db/settings.ts";
 import { machineCores } from "./check-slots.ts";
 
 // Допуск нового исполнителя по ресурсам машины.
 // Память: доступная сейчас минус оценка того, что вот-вот займут — новый агент (~0.5 ГБ на CLI) и уже
 // запущенные исполнители, чей агент ещё не поднят; плюс полные проверки, ждущие слот (~1.5 ГБ на прогон).
-// Остаток должен быть не меньше запаса min_free_mb. Процессор старт не держит: агент почти всё время ждёт ответа
-// модели, а загрузку дают прогоны тестов — их держат слоты проверок (check-slots.ts).
+// Остаток должен быть не меньше запаса min_free_mb.
+// Перегрузка машины тоже держит старт: давление памяти высокое (macOS сама говорит, что сжимает и выгружает память)
+// или нагрузка за минуту не меньше overload_load_per_core на ядро (по умолчанию 2: на 12 ядрах — 24). Обычная загрузка
+// старт не держит: агент почти всё время ждёт ответа модели, а прогоны тестов держат слоты проверок (check-slots.ts).
+// Заполненность подкачки не держит: после тяжёлой работы macOS часами не возвращает выгруженное, хотя машина уже в норме.
 
 /** Оценка памяти живого CLI-агента, МБ. */
 export const AGENT_MB = 512;
@@ -25,6 +29,10 @@ export interface MachineProbe {
   cores(): number;
   /** Вся память машины, байт; нет — запас по умолчанию от памяти этой машины (os.totalmem). */
   totalBytes?(): number;
+  /** Давление памяти по оценке системы; не знаем (не macOS, ошибка) — undefined. */
+  pressure?(): MemoryPressure | undefined;
+  /** Подкачка, байт; не знаем — undefined. */
+  swap?(): { usedBytes: number; totalBytes: number } | undefined;
 }
 
 // macOS: os.freemem() — только совсем свободные страницы (кеш файлов считается занятым), на 16 ГБ это
@@ -39,6 +47,45 @@ function darwinAvailable(): number | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Значение sysctl на macOS; ошибка или другая система — undefined. */
+function sysctl(name: string): string | undefined {
+  if (os.platform() !== "darwin") return undefined;
+  try {
+    return execFileSync("sysctl", ["-n", name], { encoding: "utf8", timeout: 2000 }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/** kern.memorystatus_vm_pressure_level: 1 — норма, 2 — высокое, 4 — критическое. */
+export function parsePressure(raw: string | undefined): MemoryPressure | undefined {
+  const n = Number(raw);
+  if (!raw || !Number.isInteger(n) || n < 1) return undefined;
+  return n >= 4 ? "critical" : n >= 2 ? "warn" : "normal";
+}
+
+/** vm.swapusage: «total = 5120.00M  used = 3562.94M  free = 1557.06M  (encrypted)». */
+export function parseSwap(raw: string | undefined): { usedBytes: number; totalBytes: number } | undefined {
+  const size = (label: string) => {
+    const m = new RegExp(`${label} = ([\\d.]+)([KMG])`).exec(raw ?? "");
+    return m ? Math.round(Number(m[1]) * 1024 ** (" KMG".indexOf(m[2]!))) : undefined;
+  };
+  const total = size("total");
+  const used = size("used");
+  return total !== undefined && used !== undefined ? { usedBytes: used, totalBytes: total } : undefined;
+}
+
+/** Значение с кешем на 5 с: показания снимаются при каждом допуске и каждом шаге сторожа. */
+function cached5s<T>(read: () => T): () => T {
+  let last: { at: number; value: T } | undefined;
+  return () => {
+    const now = Date.now();
+    if (last && now - last.at < 5000) return last.value;
+    last = { at: now, value: read() };
+    return last.value;
+  };
 }
 
 let cached: { at: number; bytes: number } | undefined;
@@ -56,6 +103,8 @@ export const osProbe: MachineProbe = {
   load1: () => os.loadavg()[0] ?? 0,
   cores: machineCores,
   totalBytes: () => os.totalmem(),
+  pressure: cached5s(() => parsePressure(sysctl("kern.memorystatus_vm_pressure_level"))),
+  swap: cached5s(() => parseSwap(sysctl("vm.swapusage"))),
 };
 
 export interface AdmitInput {
@@ -70,6 +119,30 @@ export interface AdmitInput {
   pendingAgents: number;
   /** Полные проверки, ждущие слот. */
   waitingFullChecks: number;
+  /** Давление памяти; нет — не учитывается. */
+  pressure?: MemoryPressure;
+  /** Порог перегрузки: нагрузка за минуту на ядро; нет — по умолчанию (2), 0 — нагрузка не учитывается. */
+  loadPerCore?: number;
+}
+
+/** Что держит машину перегруженной: память (давление) или процессор (нагрузка). */
+export interface Overload {
+  kind: "memory" | "cpu";
+  /** «давление памяти высокое — система выгружает память» или «нагрузка 31.0 на 12 ядер, порог 24». */
+  what: string;
+}
+
+const round1 = (n: number) => String(Math.round(n * 10) / 10);
+
+/** Перегружена ли машина: давление памяти высокое или критическое, или нагрузка за минуту не меньше порога; нет — null. */
+export function overload(m: { load1: number; cores: number; pressure?: MemoryPressure | undefined; loadPerCore?: number | undefined }): Overload | null {
+  if (m.pressure === "warn" || m.pressure === "critical") {
+    const level = m.pressure === "critical" ? "критическое" : "высокое";
+    return { kind: "memory", what: `давление памяти ${level} — система выгружает память в подкачку` };
+  }
+  const limit = (m.loadPerCore ?? DEFAULT_OVERLOAD_LOAD_PER_CORE) * m.cores;
+  if (limit > 0 && m.load1 >= limit) return { kind: "cpu", what: `нагрузка ${round1(m.load1)} на ${m.cores} ядер, порог ${round1(limit)}` };
+  return null;
 }
 
 const gb = (mb: number) => `${(mb / 1024).toFixed(1)} ГБ`;
@@ -95,7 +168,7 @@ export interface AdmitCheck {
   blocker: { kind: "memory" | "cpu"; text: string } | null;
 }
 
-/** Допуск по показаниям: нужная память и причина отказа. Загрузка процессора (load1) старт не держит. */
+/** Допуск по показаниям: нужная память и причина отказа. Сначала память, потом перегрузка машины. */
 export function admitCheck(i: AdmitInput): AdmitCheck {
   const freeMb = i.availableBytes / 2 ** 20;
   const needMb = i.minFreeMb + AGENT_MB * (Math.max(0, i.pendingAgents) + 1) + FULL_CHECK_MB * Math.max(0, i.waitingFullChecks);
@@ -104,6 +177,8 @@ export function admitCheck(i: AdmitInput): AdmitCheck {
     const text = `ждёт памяти: свободно ${gb(freeMb)}, нужно ${gb(needMb)} (запас ${gb(i.minFreeMb)})`;
     return { needBytes, blocker: { kind: "memory", text: i.totalBytes ? `${text}; ${memoryHint(i.totalBytes)}` : text } };
   }
+  const busy = overload(i);
+  if (busy) return { needBytes, blocker: { kind: busy.kind, text: `ждёт разгрузки машины: ${busy.what}` } };
   return { needBytes, blocker: null };
 }
 
@@ -119,6 +194,7 @@ export function admitInput(
   counts: { pendingAgents: number; waitingFullChecks: number },
 ): AdmitInput {
   const total = probe.totalBytes?.();
+  const pressure = probe.pressure?.();
   return {
     availableBytes: probe.availableBytes(),
     load1: probe.load1(),
@@ -126,6 +202,30 @@ export function admitInput(
     minFreeMb: getMinFreeMb(db, total),
     ...(total ? { totalBytes: total } : {}),
     ...counts,
+    ...(pressure ? { pressure } : {}),
+    loadPerCore: getOverloadLoadPerCore(db),
+  };
+}
+
+/** Перегрузка машины сейчас по показаниям и порогу из настроек; в норме — null. */
+export function machineOverload(db: DatabaseSync, probe: MachineProbe): Overload | null {
+  return overload({ load1: probe.load1(), cores: probe.cores(), pressure: probe.pressure?.(), loadPerCore: getOverloadLoadPerCore(db) });
+}
+
+/** Состояние машины для сайта: нагрузка и порог, давление памяти, подкачка, перегрузка. */
+export function machineState(db: DatabaseSync, probe: MachineProbe): MachineState {
+  const load1 = Math.max(0, probe.load1());
+  const cores = Math.max(1, probe.cores());
+  const pressure = probe.pressure?.();
+  const swap = probe.swap?.();
+  const busy = overload({ load1, cores, pressure, loadPerCore: getOverloadLoadPerCore(db) });
+  return {
+    load1,
+    cores,
+    load_limit: getOverloadLoadPerCore(db) * cores,
+    pressure: pressure ?? null,
+    ...(swap ? { swap_used_bytes: swap.usedBytes, swap_total_bytes: swap.totalBytes } : {}),
+    overloaded: busy ? busy.what : null,
   };
 }
 

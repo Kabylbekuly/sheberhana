@@ -20,6 +20,17 @@ const memory = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const limits = (over: Record<string, unknown> = {}, machine: Record<string, unknown> = {}) => ({
+  run_silent_min: 25,
+  run_max_min: 120,
+  default_silent_min: 25,
+  default_max_min: 120,
+  custom_silent: false,
+  custom_max: false,
+  machine: { load1: 3.58, cores: 12, load_limit: 24, pressure: "normal", swap_used_bytes: 3.5 * GB, swap_total_bytes: 5 * GB, overloaded: null, ...machine },
+  ...over,
+});
+
 beforeEach(() => {
   localStorage.clear();
   FakeSocket.reset();
@@ -39,6 +50,7 @@ function api(over: Record<string, unknown> = {}) {
     "GET /api/models": [model(), model({ id: 2, model_id: "gpt-x", provider: "openai" })],
     "GET /api/engines/reliability": { settings: SETTINGS, items: [] },
     "GET /api/engines/memory": memory(),
+    "GET /api/engines/run-limits": limits(),
     ...over,
   });
 }
@@ -331,4 +343,84 @@ test("запас вне пределов или не число: подсказ�
     expect(await screen.findByText("введите число от 0.5 до 16 ГБ")).toBeTruthy();
   }
   expect(sent(calls, "PUT", "/api/engines/memory")).toHaveLength(0);
+});
+
+test("сторож запуска: машина в норме, нагрузка и порог, давление памяти, подкачка, пределы сейчас", async () => {
+  api();
+  renderAt("/engines");
+  const section = await screen.findByRole("region", { name: "Сторож запуска" });
+  const box = within(section);
+  expect(await box.findByText("в норме")).toBeTruthy();
+  expect(box.getByText("3.6")).toBeTruthy();
+  expect(box.getByText("перегрузка с 24 (ядер: 12)")).toBeTruthy();
+  expect(box.getByText("нормальное")).toBeTruthy();
+  expect(box.getByText("3.5 ГБ из 5.0 ГБ")).toBeTruthy();
+  expect(box.getByText("Сейчас: тишина — 25 мин, запуск — 120 мин.")).toBeTruthy();
+  expect(box.queryByText("Машина перегружена")).toBeNull();
+  expect(box.queryByRole("button", { name: /Вернуть по умолчанию/ })).toBeNull();
+});
+
+test("сторож запуска: перегруженная машина — предупреждение с причиной; без давления и подкачки — «система не сообщает»", async () => {
+  api({
+    "GET /api/engines/run-limits": limits(
+      { run_max_min: 0, custom_max: true },
+      { load1: 31, pressure: null, swap_used_bytes: undefined, swap_total_bytes: undefined, overloaded: "нагрузка 31 на 12 ядер, порог 24" },
+    ),
+  });
+  renderAt("/engines");
+  const section = await screen.findByRole("region", { name: "Сторож запуска" });
+  const box = within(section);
+  expect(await box.findByText("Машина перегружена")).toBeTruthy();
+  expect(box.getByText("нагрузка 31 на 12 ядер, порог 24. Новые исполнители ждут, запущенным пределы продлеваются.")).toBeTruthy();
+  expect(box.getByText("перегружена")).toBeTruthy();
+  expect(box.getByText("система не сообщает")).toBeTruthy();
+  expect(box.queryByText("Подкачка")).toBeNull();
+  expect(box.getByText("Сейчас: тишина — 25 мин, запуск — выключен.")).toBeTruthy();
+  expect(box.getByRole("button", { name: "Вернуть по умолчанию (25 и 120 мин)" })).toBeTruthy();
+});
+
+test("сторож запуска: свои пределы уходят PUT целыми минутами; «Вернуть по умолчанию» шлёт null", async () => {
+  const saved = limits({ run_silent_min: 45, run_max_min: 180, custom_silent: true, custom_max: true });
+  const { calls } = api({
+    "PUT /api/engines/run-limits": async (req: Request) =>
+      json(((await req.json()) as { run_silent_min: number | null }).run_silent_min === null ? limits() : saved),
+  });
+  renderAt("/engines");
+  const user = userEvent.setup();
+  const silent = await screen.findByLabelText("Предел тишины, мин");
+  const max = screen.getByLabelText("Предел запуска, мин");
+  expect((silent as HTMLInputElement).value).toBe("25");
+  await user.clear(silent);
+  await user.type(silent, "45");
+  await user.clear(max);
+  await user.type(max, "180");
+  await user.click(screen.getByRole("button", { name: "Сохранить пределы" }));
+  await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/run-limits")).toHaveLength(1));
+  expect(sent(calls, "PUT", "/api/engines/run-limits")[0]?.body).toEqual({ run_silent_min: 45, run_max_min: 180 });
+  const section = screen.getByRole("region", { name: "Сторож запуска" });
+  expect(await within(section).findByText("Сейчас: тишина — 45 мин, запуск — 180 мин.")).toBeTruthy();
+  await user.click(within(section).getByRole("button", { name: "Вернуть по умолчанию (25 и 120 мин)" }));
+  await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/run-limits")).toHaveLength(2));
+  expect(sent(calls, "PUT", "/api/engines/run-limits")[1]?.body).toEqual({ run_silent_min: null, run_max_min: null });
+  expect(await within(section).findByText("Сейчас: тишина — 25 мин, запуск — 120 мин.")).toBeTruthy();
+});
+
+test("сторож запуска: дробь, отрицательное и больше предела — подсказка у поля, PUT не уходит; правка убирает подсказку", async () => {
+  const { calls } = api();
+  renderAt("/engines");
+  const user = userEvent.setup();
+  const silent = await screen.findByLabelText("Предел тишины, мин");
+  const max = screen.getByLabelText("Предел запуска, мин");
+  for (const [s, m] of [["2.5", "120"], ["-1", "120"], ["241", "1441"], ["", "много"]] as const) {
+    await user.clear(silent);
+    if (s) await user.type(silent, s);
+    await user.clear(max);
+    await user.type(max, m);
+    await user.click(screen.getByRole("button", { name: "Сохранить пределы" }));
+  }
+  expect(await screen.findByText("введите целое число минут от 0 до 240")).toBeTruthy();
+  expect(screen.getByText("введите целое число минут от 0 до 1440")).toBeTruthy();
+  expect(sent(calls, "PUT", "/api/engines/run-limits")).toHaveLength(0);
+  await user.type(silent, "3");
+  expect(screen.queryByText("введите целое число минут от 0 до 240")).toBeNull();
 });

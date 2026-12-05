@@ -93,10 +93,23 @@ export async function launch(
     opts.log(`${id}: ${s.reason}`);
     stuckAbort.abort();
   };
-  // сторож запуска: предел времени и тишины (run-watchdog.ts), срабатывает тем же путём, что детектор
+  // сторож запуска: предел времени и тишины (run-watchdog.ts), срабатывает тем же путём, что детектор;
+  // пока машина перегружена, пределы продлеваются — отсрочка видна в журнале задачи
   const watchdog = detector
-    ? createRunWatchdog({ maxMin: getRunMaxMin(db), silentMin: getRunSilentLimitMin(db) }, (s) =>
-        onStuck({ kind: "watchdog", count: 0, what: s.kind, reason: s.reason }),
+    ? createRunWatchdog(
+        { maxMin: getRunMaxMin(db), silentMin: getRunSilentLimitMin(db) },
+        (s) => onStuck({ kind: "watchdog", count: 0, what: s.kind, reason: s.reason }),
+        {
+          ...(opts.overload ? { overloaded: opts.overload } : {}),
+          onDefer: (s) => {
+            opts.log(`${id}: ${s.reason}`);
+            try {
+              board.note(pid, id, "sheber", s.reason);
+            } catch {
+              /* журнал — справка: запуск из-за записи не роняем */
+            }
+          },
+        },
       )
     : null;
   if (detector) {

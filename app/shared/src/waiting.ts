@@ -10,8 +10,8 @@ import { CheckSlotStatsSchema } from "./events.ts";
  * scope — пересекается по scope с задачей (blocker_id) или scope пуст / карточка не заполнена (без blocker_id);
  * no_runner — исполнителей max_runners или нет свободного исполнителя, а автозапуск выключен;
  * engine — заняты все сессии движка (engine_concurrency);
- * memory — мало свободной памяти для нового исполнителя;
- * cpu — процессор загружен выше предела.
+ * memory — мало свободной памяти для нового исполнителя или давление памяти высокое (машина перегружена);
+ * cpu — нагрузка за минуту выше порога (машина перегружена).
  */
 export const WaitKindSchema = z.enum(["dep", "scope", "no_runner", "engine", "memory", "cpu"]);
 export type WaitKind = z.infer<typeof WaitKindSchema>;
@@ -112,3 +112,55 @@ export const UpdateMemorySettingsSchema = z
   .object({ min_free_mb: z.number().int().min(MIN_FREE_MB_MIN).max(MIN_FREE_MB_MAX).nullable() })
   .strict();
 export type UpdateMemorySettings = z.infer<typeof UpdateMemorySettingsSchema>;
+
+/** Давление памяти по оценке системы (macOS): норма, высокое (система сжимает и выгружает память), критическое. */
+export const MemoryPressureSchema = z.enum(["normal", "warn", "critical"]);
+export type MemoryPressure = z.infer<typeof MemoryPressureSchema>;
+
+/** Пределы сторожа запуска исполнителя по умолчанию и наибольшие, мин; 0 — предел выключен. */
+export const DEFAULT_RUN_SILENT_MIN = 25;
+export const DEFAULT_RUN_MAX_MIN = 120;
+export const RUN_SILENT_MIN_MAX = 240;
+export const RUN_MAX_MIN_MAX = 1440;
+
+/** Состояние машины для сторожа запуска и допуска: нагрузка, давление памяти, подкачка, перегрузка. */
+export const MachineStateSchema = z.object({
+  /** Средняя загрузка за минуту. */
+  load1: z.number().nonnegative(),
+  cores: z.number().int().positive(),
+  /** Нагрузка за минуту, с которой машина перегружена (порог на ядро × ядра); 0 — нагрузка не учитывается. */
+  load_limit: z.number().nonnegative(),
+  /** Давление памяти; null — система не сообщает (не macOS). */
+  pressure: MemoryPressureSchema.nullable(),
+  /** Подкачка, байт; нет — система не сообщает. */
+  swap_used_bytes: z.number().int().nonnegative().optional(),
+  swap_total_bytes: z.number().int().nonnegative().optional(),
+  /** Почему машина сейчас перегружена; null — в норме. */
+  overloaded: z.string().nullable(),
+});
+export type MachineState = z.infer<typeof MachineStateSchema>;
+
+/**
+ * Сторож запуска исполнителя (`GET` и `PUT /api/engines/run-limits`): пределы тишины и всего запуска, мин (0 — выключен).
+ * Время, пока машина перегружена, в пределы не идёт, но продлить предел оно может не больше чем вдвое.
+ */
+export const RunLimitsSchema = z.object({
+  run_silent_min: z.number().int().nonnegative(),
+  run_max_min: z.number().int().nonnegative(),
+  default_silent_min: z.number().int().nonnegative(),
+  default_max_min: z.number().int().nonnegative(),
+  /** true — предел задал владелец, false — действует по умолчанию. */
+  custom_silent: z.boolean(),
+  custom_max: z.boolean(),
+  machine: MachineStateSchema,
+});
+export type RunLimits = z.infer<typeof RunLimitsSchema>;
+
+/** Новые пределы, мин; null — вернуть по умолчанию; поля нет — не менять. */
+export const UpdateRunLimitsSchema = z
+  .object({
+    run_silent_min: z.number().int().min(0).max(RUN_SILENT_MIN_MAX).nullable().optional(),
+    run_max_min: z.number().int().min(0).max(RUN_MAX_MIN_MAX).nullable().optional(),
+  })
+  .strict();
+export type UpdateRunLimits = z.infer<typeof UpdateRunLimitsSchema>;
