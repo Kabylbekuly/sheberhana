@@ -216,7 +216,7 @@ export async function installBoardScript(file: string, source: URL | string = BO
  * события по порядку и завершается сразу после `end`.
  */
 export class Channel {
-  private items: EngineEvent[] = [];
+  private items: (EngineEvent | (() => void))[] = [];
   private waiting: (() => void) | null = null;
   closed = false;
   push(e: EngineEvent): void {
@@ -226,9 +226,27 @@ export class Channel {
     this.waiting?.();
     this.waiting = null;
   }
+  /**
+   * Действие в очереди событий: выполнится, когда получатель разберёт всё, что пришло раньше (for await тянет
+   * следующее событие только после обработки прежнего). Так ответ инструмента не обгоняет шаг своего вызова.
+   */
+  defer(fn: () => void): void {
+    if (this.closed) return;
+    this.items.push(fn);
+    this.waiting?.();
+    this.waiting = null;
+  }
   async *drain(): AsyncGenerator<EngineEvent> {
     for (;;) {
       const e = this.items.shift();
+      if (typeof e === "function") {
+        try {
+          e();
+        } catch {
+          /* получатель ответа — справка: поток событий важнее */
+        }
+        continue;
+      }
       if (e) {
         yield e;
         if (e.type === "end") return;

@@ -722,3 +722,51 @@ printf '{"type":"result","subtype":"success","is_error":false,"num_turns":1}\\n'
   assert.equal(servers, 0, "сервер доски не поднимался");
   assert.equal(fs.existsSync(boardScript(job)), false, "скрипт доски не записывался");
 });
+
+test("ответы инструментов: onToolResult с подписью своего шага, после этого шага и до следующих событий", async () => {
+  const e = setup();
+  const result = STREAM.split("\n").find((l) => l.includes('"type":"result"'))!;
+  const tool = (id: string, name: string, input: Record<string, unknown>) =>
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+  const answer = (id: string, content: unknown, is_error?: boolean) =>
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content, ...(is_error ? { is_error } : {}) }] } });
+  fs.writeFileSync(
+    e.file("stream"),
+    [
+      tool("t1", "Bash", { command: "npm test" }),
+      answer("t1", "Error: Exit code 1\nfail", true),
+      tool("t2", "Read", { file_path: "/t/a.md", offset: 5 }),
+      answer("t2", [{ type: "text", text: "строка 5" }, { type: "text", text: "строка 6" }]),
+      answer("t9", "ответ на чужой вызов"),
+      JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "дальше" }] } }),
+      result,
+    ].join("\n"),
+  );
+  const order: string[] = [];
+  const answers: unknown[] = [];
+  e.job.onToolResult = (a) => {
+    order.push(`ответ ${a.tool}`);
+    answers.push(a);
+  };
+  await collect(createClaudeAdapter({ bin: e.bin, env: stubEnv(e, "stream", { STUB_STREAM: e.file("stream") }) }).run(e.job), (ev) => {
+    if (ev.type === "step" || ev.type === "text") order.push(`${ev.type} ${ev.type === "step" ? ev.tool : ev.text}`);
+  });
+  assert.deepEqual(order.slice(0, 5), ["step Bash", "ответ Bash", "step Read", "ответ Read", "text дальше"]);
+  assert.deepEqual(answers, [
+    { tool: "Bash", key: "npm test", error: true, text: "Error: Exit code 1\nfail" },
+    { tool: "Read", key: "/t/a.md offset=5", error: false, text: "строка 5\nстрока 6" },
+  ]);
+});
+
+test("parseLine: строка user с tool_result — ответы; вызовы — с id и подписью шага", () => {
+  const r = parseLine(
+    JSON.stringify({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id: "a", name: "Read", input: { file_path: "/x.ts", limit: 10 } }, { type: "tool_use", name: "Bash", input: { command: "ls" } }] },
+    }),
+  );
+  assert.deepEqual(r.calls, [{ id: "a", tool: "Read", sig: "/x.ts limit=10" }]);
+  const u = parseLine(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a", content: "x" }, { type: "text", text: "не ответ" }] } }));
+  assert.deepEqual(u, { events: [], answers: [{ id: "a", error: false, text: "x" }] });
+  assert.deepEqual(parseLine(JSON.stringify({ type: "user", message: { content: "просто текст" } })), { events: [] });
+});

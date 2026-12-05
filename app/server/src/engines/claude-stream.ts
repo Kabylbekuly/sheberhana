@@ -13,6 +13,7 @@ function num(x: unknown): number {
 }
 
 export const obj = (x: unknown): Json => (x && typeof x === "object" && !Array.isArray(x) ? (x as Json) : {});
+const str = (x: unknown): string => (typeof x === "string" ? x : "");
 
 /** Строка `result` → расход по правилам parse.py, текст об отказах в правах (если были) и сами отказы структурно. */
 export function parseResult(d: Json): { usage: Usage; denials: string | null; denied: EngineDenial[] } {
@@ -124,6 +125,10 @@ export function parseLine(line: string): {
   limits?: LimitWindow[];
   sessionId?: string;
   message?: { id: string; usage: MessageUsage };
+  /** Вызовы инструментов строки: id вызова → инструмент и подпись шага (key ?? text), для сопоставления ответов. */
+  calls?: { id: string; tool: string; sig: string }[];
+  /** Ответы инструментов (строка user с tool_result): id вызова, ошибка, текст. */
+  answers?: { id: string; error: boolean; text: string }[];
 } {
   if (line.trim() === "") return { events: [] };
   let d: unknown;
@@ -139,9 +144,14 @@ export function parseLine(line: string): {
     const limits = parseLimitWindows(o);
     return limits.length > 0 ? { events: [], limits } : { events: [] };
   }
+  if (o.type === "user") {
+    const answers = toolAnswers(obj(o.message).content);
+    return answers.length > 0 ? { events: [], answers } : { events: [] };
+  }
   if (o.type !== "assistant") return { events: [] };
   const content = obj(o.message).content;
   const events: EngineEvent[] = [];
+  const calls: { id: string; tool: string; sig: string }[] = [];
   for (const item of Array.isArray(content) ? content : []) {
     const c = obj(item);
     if (c.type === "text" && typeof c.text === "string" && c.text !== "") {
@@ -152,6 +162,7 @@ export function parseLine(line: string): {
       const text = String(input.command ?? input.file_path ?? input.pattern ?? "").slice(0, 200);
       const key = stepKey(tool, input, text);
       events.push(key !== undefined ? { type: "step", tool, text, key } : { type: "step", tool, text });
+      if (typeof c.id === "string" && c.id !== "") calls.push({ id: c.id, tool, sig: key ?? text });
     }
   }
   const msg = obj(o.message);
@@ -163,6 +174,19 @@ export function parseLine(line: string): {
     cache_write: num(us.cache_creation_input_tokens),
   };
   const id = typeof msg.id === "string" ? msg.id : "";
-  if (id !== "" && usage.input + usage.output + usage.cache_read + usage.cache_write > 0) return { events, message: { id, usage } };
-  return { events };
+  const withCalls = calls.length > 0 ? { calls } : {};
+  if (id !== "" && usage.input + usage.output + usage.cache_read + usage.cache_write > 0) return { events, message: { id, usage }, ...withCalls };
+  return { events, ...withCalls };
+}
+
+/** Ответы tool_result из строки user: текст (строка или куски text), признак ошибки. */
+function toolAnswers(content: unknown): { id: string; error: boolean; text: string }[] {
+  const out: { id: string; error: boolean; text: string }[] = [];
+  for (const item of Array.isArray(content) ? content : []) {
+    const c = obj(item);
+    if (c.type !== "tool_result" || typeof c.tool_use_id !== "string") continue;
+    const parts = Array.isArray(c.content) ? c.content.map((p) => str(obj(p).text)) : [str(c.content)];
+    out.push({ id: c.tool_use_id, error: c.is_error === true, text: parts.join("\n") });
+  }
+  return out;
 }

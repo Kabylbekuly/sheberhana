@@ -114,6 +114,8 @@ export async function launch(
     : null;
   if (detector) {
     job.signal = AbortSignal.any([signal, stuckAbort.signal]);
+    // ответы инструментов (claude, qwen): повтор — тот же вызов с тем же ответом, ожидание фона — не повтор
+    job.onToolResult = (a) => onStuck(detector.onToolResult(a));
     // провал проверки в sheber done — единственный итог команды, который виден сервису (в потоке EngineEvent кодов выхода нет)
     const base = job.session;
     job.session = {

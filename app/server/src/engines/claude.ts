@@ -354,10 +354,20 @@ export function createClaudeAdapter({
         if (oauth !== "" && isTokenRejected(stderr)) rejected = true;
       });
       const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+      // вызовы инструментов по id: ответ (tool_result) уходит детектору зацикливания с подписью своего шага
+      const calls = new Map<string, { tool: string; sig: string }>();
       rl.on("line", (line) => {
         if (oauth !== "" && isTokenRejected(line)) rejected = true;
         const r = parseLine(line);
         for (const e of r.events) send(e);
+        for (const c of r.calls ?? []) if (job.onToolResult) calls.set(c.id, { tool: c.tool, sig: scrub(c.sig) });
+        for (const a of r.answers ?? []) {
+          const c = calls.get(a.id);
+          if (!c || !job.onToolResult) continue;
+          calls.delete(a.id);
+          const answer = { tool: c.tool, key: c.sig, error: a.error, text: a.text };
+          ch.defer(() => job.onToolResult?.(answer));
+        }
         if (r.limits) job.onLimit?.(r.limits);
         if (r.sessionId && r.sessionId !== sessionId) {
           sessionId = r.sessionId;

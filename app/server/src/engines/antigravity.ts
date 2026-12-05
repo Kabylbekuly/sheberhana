@@ -7,7 +7,7 @@ import readline from "node:readline";
 import type { EngineEvent } from "@sheberhana/shared";
 import { boardScript, Channel, installBoardScript, killGroup, startBoard } from "./board-server.ts";
 import { allowUnsandboxed, CommandNotFound, sandboxed } from "./sandbox.ts";
-import { toolText } from "./tool-text.ts";
+import { toolKey, toolText } from "./tool-text.ts";
 import { sheberhanaHome } from "../home.ts";
 import { starsHelp } from "../ratings/stars.ts";
 import type { EngineAdapter, EngineJob } from "./types.ts";
@@ -252,7 +252,8 @@ export class AgyStream {
         if (tool && !this.shown.has(key) && (info !== "" || STEP_END.has(state))) {
           this.shown.add(key);
           this.steps++;
-          out.push({ type: "step", tool, text: info });
+          const sig = toolKey(s.tool_info, info);
+          out.push(sig !== undefined ? { type: "step", tool, text: info, key: sig } : { type: "step", tool, text: info });
         }
         if (!tool && type !== "user_input" && state === "DONE") this.say(out, this.textOf(s));
         break;
@@ -385,6 +386,7 @@ export function createAntigravityAdapter(
       const ch = new Channel();
       const send = (e: EngineEvent) => {
         if (e.type === "text" || e.type === "step") e.text = scrub(e.text);
+        if (e.type === "step" && e.key !== undefined) e.key = scrub(e.key);
         if (e.type === "end" && e.error) e.error = scrub(e.error);
         ch.push(e);
       };

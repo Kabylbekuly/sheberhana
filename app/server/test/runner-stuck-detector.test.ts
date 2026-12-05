@@ -14,7 +14,8 @@ import { createBoard } from "../src/core/board.ts";
 import { gitOk } from "../src/git/exec.ts";
 import type { EngineAdapter, EngineJob } from "../src/engines/types.ts";
 import { parseLine } from "../src/engines/claude.ts";
-import { createStuckDetector, normalizeOutput } from "../src/runner/stuck-detector.ts";
+import { Channel } from "../src/engines/board-server.ts";
+import { SUCCESS_LIMIT, WAIT_LIMIT, createStuckDetector, isWaitCall, normalizeOutput } from "../src/runner/stuck-detector.ts";
 import { runWorker } from "../src/runner/worker.ts";
 
 /** Ждёт отмены и заканчивает поток, как настоящий движок: end {null, "остановлен"}. */
@@ -224,4 +225,161 @@ test("шаг без key (другие движки) сравнивается п�
   assert.equal(sig.kind, "tool");
   assert.equal(sig.count, 3);
   assert.equal(sig.what, "read_file: src/a.ts");
+});
+
+// ---------- ожидание — не цикл (журнал помех № 9) ----------
+
+const BG = "/private/tmp/claude-501/-Users-admin-qjira-wt-SPR-40/a8e6/tasks/b8bysvxuy.output";
+
+test("isWaitCall: опрос вывода фоновой команды, логи во временной папке, sleep, BashOutput — ожидание; работа — нет", () => {
+  for (const [tool, sig] of [
+    ["Read", BG],
+    ["Read", `${BG} offset=10`],
+    ["Bash", `tail -n 50 ${BG}`],
+    ["Bash", `grep -n -A30 "✖ релиз" ${BG} | sed -n '1,45p'`],
+    ["Bash", "tail -20 /tmp/test-run.log"],
+    ["Bash", "cat app/server/test-output.log"],
+    ["Bash", "sleep 30"],
+    ["Bash", "ps aux | grep vitest"],
+    ["BashOutput", "b8bysvxuy"],
+    ["TaskOutput", "b1"],
+    ["Monitor", "tests done"],
+  ] as const) {
+    assert.equal(isWaitCall(tool, sig), true, `${tool}: ${sig}`);
+  }
+  for (const [tool, sig] of [
+    ["Read", "/Users/admin/qjira-wt/SPR-1/app/server/test/roadmap.test.ts"],
+    ["Bash", "sed -n '1,40p' server/src/git/exec.ts"],
+    ["Bash", "npm test"],
+    ["Bash", "node --test test/a.test.ts"],
+    ["Bash", "cat package.json"],
+    ["Grep", "pattern"],
+    ["read_file", "src/a.ts"],
+  ] as const) {
+    assert.equal(isWaitCall(tool, sig), false, `${tool}: ${sig}`);
+  }
+});
+
+test("опрос вывода фоновой команды подряд (run 899: три Read за 4 с) — не цикл; бесконечный опрос — цикл на WAIT_LIMIT", () => {
+  const d = createStuckDetector();
+  const poll: EngineEvent = { type: "step", tool: "Read", text: BG };
+  for (let i = 1; i < WAIT_LIMIT; i++) assert.equal(d.onEvent(poll), null, `опрос ${i}`);
+  const s = d.onEvent(poll);
+  assert.ok(s);
+  assert.equal(s.count, WAIT_LIMIT);
+  assert.match(s.reason, new RegExp(`зацикливание: ${WAIT_LIMIT} раза подряд один и тот же вызов без правок файлов`));
+});
+
+test("с ответами инструментов: тот же вызов с другим ответом — не повтор; с тем же ответом три раза — цикл", () => {
+  const d = createStuckDetector();
+  const step: EngineEvent = { type: "step", tool: "Bash", text: "node --test test/a.test.ts" };
+  const answer = (text: string, error = true) => ({ tool: "Bash", key: "node --test test/a.test.ts", error, text });
+  // тесты под нагрузкой падают по-разному — агент вправе перезапустить
+  for (const out of ["✖ a (12ms)\nfail 1", "✖ b (40ms)\nfail 1", "✔ все (3s)\npass 9"]) {
+    assert.equal(d.onEvent(step), null);
+    assert.equal(d.onToolResult(answer(out)), null);
+  }
+  assert.equal(d.signal, null, "третий вызов без ответа больше не судится по одному вызову");
+  // тот же провал три раза подряд (длительности и время не в счёт) — цикл
+  for (const ms of [10, 11]) {
+    d.onEvent(step);
+    assert.equal(d.onToolResult(answer(`✖ a (${ms}ms) в 2026-12-05 21:0${ms % 10}:00\nfail 1`)), null);
+  }
+  d.onEvent(step);
+  const s = d.onToolResult(answer("✖ a (99ms) в 2026-12-05 21:05:00\nfail 1"));
+  assert.ok(s);
+  assert.equal(s.kind, "tool");
+  assert.equal(s.count, 3);
+  assert.equal(s.what, "Bash: node --test test/a.test.ts");
+  assert.match(s.reason, /^зацикливание: 3 раза подряд один и тот же вызов с тем же ответом без правок файлов \(Bash: node --test/);
+});
+
+test("с ответами: команда ушла в фон или превысила время — перезапуск не в счёт (повтор долгих тестов после обрыва)", () => {
+  const d = createStuckDetector();
+  const step: EngineEvent = { type: "step", tool: "Bash", text: "npm test" };
+  const answer = (text: string) => ({ tool: "Bash", key: "npm test", error: false, text });
+  for (const text of [
+    "Command was moved to the background (ID: b1) after running for 120s. Output is being written to: /private/tmp/x/tasks/b1.output",
+    "Command running in background with ID: b2. Output is being written to: /private/tmp/x/tasks/b2.output",
+    "Command timed out after 2m 0.0s",
+    "Command was moved to the background (ID: b3) after running for 120s. Output is being written to: /private/tmp/x/tasks/b3.output",
+  ]) {
+    assert.equal(d.onEvent(step), null);
+    assert.equal(d.onToolResult(answer(text)), null);
+  }
+  assert.equal(d.signal, null);
+});
+
+test("с ответами: тот же успешный ответ — цикл только с SUCCESS_LIMIT-го раза (ловля нестабильного теста — работа)", () => {
+  const d = createStuckDetector();
+  const step: EngineEvent = { type: "step", tool: "Bash", text: "node --test test/scenarios-review.test.ts | grep DBG" };
+  const ok = { tool: "Bash", key: "node --test test/scenarios-review.test.ts | grep DBG", error: false, text: "DBG [2026-11-27 02:43] fake-1 запущен" };
+  for (let i = 1; i < SUCCESS_LIMIT; i++) {
+    d.onEvent(step);
+    assert.equal(d.onToolResult(ok), null, `прогон ${i}`);
+  }
+  d.onEvent(step);
+  const s = d.onToolResult(ok);
+  assert.equal(s?.count, SUCCESS_LIMIT);
+  assert.match(s?.reason ?? "", /с тем же ответом/);
+});
+
+test("с ответами: ответ на другой вызов не считается; правка обнуляет серию", () => {
+  const d = createStuckDetector();
+  const read: EngineEvent = { type: "step", tool: "Read", text: "/w/a.ts" };
+  const same = { tool: "Read", key: "/w/a.ts", error: true, text: "File does not exist." };
+  d.onEvent(read);
+  d.onToolResult(same);
+  d.onEvent(read);
+  assert.equal(d.onToolResult({ ...same, key: "/w/b.ts" }), null, "ответ чужому вызову");
+  d.onToolResult(same);
+  d.onEvent({ type: "step", tool: "Edit", text: "/w/a.ts" });
+  d.onEvent(read);
+  assert.equal(d.onToolResult(same), null);
+  d.onEvent(read);
+  assert.equal(d.onToolResult(same), null);
+  d.onEvent(read);
+  assert.ok(d.onToolResult(same), "после правки — три одинаковых ответа подряд");
+});
+
+test("Channel.defer: действие выполняется после обработки прежних событий и до следующих; сбой действия не рвёт поток", async () => {
+  const ch = new Channel();
+  const order: string[] = [];
+  ch.push({ type: "step", tool: "Bash", text: "npm test" });
+  ch.defer(() => order.push("ответ"));
+  ch.defer(() => {
+    throw new Error("сбой получателя");
+  });
+  ch.push({ type: "text", text: "дальше" });
+  ch.push({ type: "end", exit_code: 0 });
+  ch.defer(() => order.push("после end"));
+  for await (const e of ch.drain()) {
+    await new Promise((r) => setTimeout(r, 5));
+    order.push(e.type === "step" ? `шаг ${e.text}` : e.type);
+  }
+  assert.deepEqual(order, ["шаг npm test", "ответ", "text", "end"]);
+});
+
+/** Шаги Bash и ответы на них — как их передаёт адаптер claude (ответ после обработки шага). */
+async function* bashRuns(job: EngineJob, outputs: string[]): AsyncGenerator<EngineEvent> {
+  for (const out of outputs) {
+    yield { type: "step", tool: "Bash", text: "node --test test/a.test.ts" };
+    job.onToolResult?.({ tool: "Bash", key: "node --test test/a.test.ts", error: true, text: out });
+  }
+}
+
+test("запуск: три перезапуска тестов с разным выводом — без паузы; с одинаковым — пауза «с тем же ответом»", async (t) => {
+  const flaky = await runOne(t, async function* (job) {
+    yield* bashRuns(job, ["✖ a\nfail 1", "✖ b\nfail 1", "✔ pass 9"]);
+    yield { type: "end", exit_code: 0 };
+  });
+  assert.doesNotMatch(getTask(flaky.db, flaky.pid, "SPR-1-A-ONE")!.hold_reason ?? "", /зацикливание/);
+
+  const stuck = await runOne(t, async function* (job) {
+    yield* bashRuns(job, ["✖ a (3ms)\nfail 1", "✖ a (5ms)\nfail 1", "✖ a (8ms)\nfail 1"]);
+    yield* untilAborted(job);
+  });
+  const task = getTask(stuck.db, stuck.pid, "SPR-1-A-ONE")!;
+  assert.equal(task.status, "hold");
+  assert.match(task.hold_reason ?? "", /зацикливание: 3 раза подряд один и тот же вызов с тем же ответом без правок файлов \(Bash: node --test test\/a\.test\.ts\)/);
 });

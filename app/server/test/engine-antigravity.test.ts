@@ -17,6 +17,7 @@ import {
   parseAgyUsage,
   toolText,
 } from "../src/engines/antigravity.ts";
+import { toolKey } from "../src/engines/tool-text.ts";
 import type { EngineJob, EngineRole, EngineSession } from "../src/engines/types.ts";
 import { start } from "../src/main.ts";
 import { makeScenario } from "./helpers/scenario.ts";
@@ -563,4 +564,32 @@ test("сервис стартует с движком antigravity", async () => 
   } finally {
     await app.close();
   }
+});
+
+test("toolKey: все аргументы по алфавиту — чтение одного файла разными строками не повтор; длинные — хеш", () => {
+  const a = toolKey({ path: "/w/pool.ts", start_line: 1, end_line: 100 }, "/w/pool.ts");
+  const b = toolKey({ path: "/w/pool.ts", start_line: 101, end_line: 200 }, "/w/pool.ts");
+  assert.ok(a && b && a !== b);
+  assert.equal(toolKey({ end_line: 100, start_line: 1, path: "/w/pool.ts" }, "/w/pool.ts"), a, "порядок ключей не важен");
+  assert.equal(toolKey(JSON.stringify({ path: "/w/pool.ts", start_line: 1, end_line: 100 }), "/w/pool.ts"), a, "JSON-строкой — так же");
+  assert.equal(a, '/w/pool.ts {"end_line":100,"start_line":1}');
+  assert.equal(toolKey({ command: "ls" }, "ls"), undefined, "кроме текста шага ничего — сравнение по тексту, как раньше");
+  const long = toolKey({ path: "/w/a.ts", content: "x".repeat(1000) }, "/w/a.ts")!;
+  assert.match(long, /^\/w\/a\.ts #[0-9a-f]{12}$/);
+  assert.notEqual(long, toolKey({ path: "/w/a.ts", content: "y".repeat(1000) }, "/w/a.ts"));
+  assert.equal(toolKey("просто текст", "просто текст"), undefined);
+  assert.equal(toolKey(undefined, ""), undefined);
+});
+
+test("шаг agy: подпись key со всеми аргументами — разные строки одного файла дают разные key", () => {
+  const s = new AgyStream();
+  const step = (idx: number, info: Record<string, unknown>) =>
+    s.line(JSON.stringify({ event: "step_update", step_update: { step_index: idx, state: "DONE", tool_name: "read_file", tool_info: info } }));
+  const [one] = step(1, { path: "/w/pool.ts", start_line: 1, end_line: 50 });
+  const [two] = step(2, { path: "/w/pool.ts", start_line: 51, end_line: 100 });
+  assert.equal(one?.type, "step");
+  assert.equal(two?.type, "step");
+  if (one?.type !== "step" || two?.type !== "step") return;
+  assert.equal(one.text, "/w/pool.ts");
+  assert.notEqual(one.key, two.key);
 });
