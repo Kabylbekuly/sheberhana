@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { failTail } from "../core/board.ts";
 import { getSetting, setSetting } from "../db/settings.ts";
 import { git } from "../git/exec.ts";
+import type { CheckResult } from "./check.ts";
 
 // Память проверенных деревьев, состояние полного прогона и тексты заметок очереди слияния.
 // Вынесено из merge-queue.ts; публичное реэкспортируется оттуда.
@@ -42,6 +43,63 @@ export const FULL_CHECK_COMMAND =
   "test ! -f app/package.json || (cd app && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent; } && npm test && npm run typecheck)";
 const TREES_KEEP = 50;
 export const SINCE_KEEP = 200;
+
+// Полный прогон по частям: все тесты разом рядом с агентами съедают память машины (05.12.2026 ночью упал без
+// памяти). Поэтому N частей (full_check_parts, по умолчанию 10) идут по одной, с паузой full_check_pause_min
+// (по умолчанию 10 мин) между ними; часть — `npm run test:part -- k/N` (app/scripts/test-part.ts): своя доля
+// тестов в 2 потока. Прогон растягивается на полтора-два часа, зато лёгкий. 1 часть — прежний прогон целиком.
+export const DEFAULT_FULL_CHECK_PARTS = 10;
+export const MAX_FULL_CHECK_PARTS = 50;
+export const DEFAULT_FULL_CHECK_PAUSE_MIN = 10;
+export const MAX_FULL_CHECK_PAUSE_MIN = 240;
+
+/** На сколько частей делится полный прогон: full_check_parts, целое от 1 до MAX_FULL_CHECK_PARTS. */
+export function getFullCheckParts(db: DatabaseSync): number {
+  const n = Number(getSetting(db, "full_check_parts"));
+  return Number.isInteger(n) && n >= 1 && n <= MAX_FULL_CHECK_PARTS ? n : DEFAULT_FULL_CHECK_PARTS;
+}
+
+/** Пауза между частями, мс: full_check_pause_min — минуты от 0 до MAX_FULL_CHECK_PAUSE_MIN. */
+export function getFullCheckPauseMs(db: DatabaseSync): number {
+  const raw = getSetting(db, "full_check_pause_min");
+  const n = raw === undefined || raw.trim() === "" ? NaN : Number(raw);
+  const min = Number.isFinite(n) && n >= 0 && n <= MAX_FULL_CHECK_PAUSE_MIN ? n : DEFAULT_FULL_CHECK_PAUSE_MIN;
+  return Math.round(min * 60_000);
+}
+
+/** Команда части k из parts; одна часть — прежний FULL_CHECK_COMMAND. */
+export function fullCheckPartCommand(part: number, parts: number): string {
+  if (parts <= 1) return FULL_CHECK_COMMAND;
+  return `test ! -f app/package.json || (cd app && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent; } && npm run test:part -- ${part}/${parts})`;
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Полный прогон по частям: части идут по одной, между ними пауза. Упавшая часть не останавливает остальные —
+ * задача на починку получает все упавшие тесты сразу. В выводе — какая часть упала и как её повторить.
+ */
+export async function runFullCheckParts(o: {
+  parts: number;
+  pauseMs: number;
+  runPart: (part: number) => Promise<CheckResult>;
+  sleep?: (ms: number) => Promise<void>;
+}): Promise<CheckResult> {
+  const sleep = o.sleep ?? wait;
+  const failed: string[] = [];
+  const outputs: string[] = [];
+  let ran = false;
+  for (let k = 1; k <= o.parts; k++) {
+    if (k > 1 && o.pauseMs > 0) await sleep(o.pauseMs);
+    const r = await o.runPart(k);
+    if (!r.skipped) ran = true;
+    if (r.ok) continue;
+    failed.push(...(r.failed ?? []));
+    outputs.push(o.parts > 1 ? `часть ${k}/${o.parts} (повторить: cd app && npm run test:part -- ${k}/${o.parts}):\n${r.output}` : r.output);
+  }
+  const ok = outputs.length === 0;
+  return { ok, skipped: ok && !ran, output: outputs.join("\n\n"), ...(failed.length ? { failed } : {}) };
+}
 
 /** Раз в сколько слияний идёт полный прогон: full_check_every, целое от 1. */
 export function getFullCheckEvery(db: DatabaseSync): number {
@@ -109,7 +167,7 @@ export function fixTaskBody(failed: string[], output: string, since: string[]): 
   const list = failed.length > 0 ? failed.map((f) => `- ${f}`).join("\n") : "- имена упавших тестов не выделены, см. вывод ниже";
   return [
     "## Цель",
-    "Полный прогон `npm test && npm run typecheck` на основной ветке упал. Найти причину и починить; если сбой случайный (таймаут, нагрузка) — стабилизировать тест.",
+    "Полный прогон тестов на основной ветке упал. Найти причину и починить; если сбой случайный (таймаут, нагрузка) — стабилизировать тест. Прогон идёт частями: упавшая часть и команда её повтора — в выводе ниже.",
     "",
     "Упавшие тесты:",
     list,

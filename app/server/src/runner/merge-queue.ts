@@ -24,13 +24,16 @@ import { keepAwake as sharedKeepAwake } from "./keep-awake.ts";
 import type { KeepAwake } from "./keep-awake.ts";
 import { createPrProcessor } from "./pr-loop.ts";
 import {
-  FULL_CHECK_COMMAND,
   SINCE_KEEP,
   failureSignature,
   fixTaskBody,
   flakyNote,
   folderNote,
+  fullCheckPartCommand,
   getFullCheckEvery,
+  getFullCheckParts,
+  getFullCheckPauseMs,
+  runFullCheckParts,
   isTreeChecked,
   mergeCheckNote,
   readJson,
@@ -48,8 +51,11 @@ export {
   folderNote,
   mergeCheckNote,
   DEFAULT_FULL_CHECK_EVERY,
+  DEFAULT_FULL_CHECK_PARTS,
   FULL_CHECK_COMMAND,
   getFullCheckEvery,
+  getFullCheckParts,
+  getFullCheckPauseMs,
   treeOf,
   rememberCheckedTree,
   isTreeChecked,
@@ -64,7 +70,7 @@ export function createMergeQueue(deps: {
   /** Авторазрешение конфликтов: нет — конфликт сразу возвращает задачу, как раньше. */
   resolver?: ConflictResolver;
   github?: Github;
-  /** Полный прогон на основной ветке проекта (в тестах — подмена); по умолчанию — отдельная рабочая копия и FULL_CHECK_COMMAND. */
+  /** Полный прогон на основной ветке проекта (в тестах — подмена); по умолчанию — отдельная рабочая копия, по частям. */
   fullCheck?: (project: Project) => Promise<CheckResult>;
   /** Проверка слитого дерева (в тестах — подмена); по умолчанию runCheck. */
   check?: typeof runCheck;
@@ -103,8 +109,14 @@ export function createMergeQueue(deps: {
       if (a.code !== 0) return { ok: false, skipped: false, output: "не удалось создать копию для полного прогона" };
       if (project.setup.trim() !== "") await sh(dir, project.setup);
     }
-    // слот полной проверки: полный прогон ждёт своей очереди наравне с остальными полными проверками
-    return runCheck(dir, FULL_CHECK_COMMAND, { kind: "full", lines: 60, limit: () => getCheckSlots(db, "full") });
+    // по частям с паузами (merge-checked.ts); каждая часть ждёт слот полной проверки наравне с остальными.
+    // Копия стоит на одном коммите все части. Без app/scripts/test-part.ts (чужой проект, старый main) — целиком.
+    const parts = fs.existsSync(path.join(dir, "app", "scripts", "test-part.ts")) ? getFullCheckParts(db) : 1;
+    return runFullCheckParts({
+      parts,
+      pauseMs: getFullCheckPauseMs(db),
+      runPart: (k) => runCheck(dir, fullCheckPartCommand(k, parts), { kind: "full", lines: 60, limit: () => getCheckSlots(db, "full") }),
+    });
   }
 
   // Слияние состоялось: счётчик проекта; на каждом N-м — полный прогон в фоне.
