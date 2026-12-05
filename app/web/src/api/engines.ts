@@ -1,4 +1,11 @@
-import { EngineInfoSchema, EnginePingResultSchema, EngineReliabilitySchema, MemorySettingsSchema, ReliabilitySettingsSchema } from "@sheberhana/shared";
+import {
+  EngineInfoSchema,
+  EnginePingResultSchema,
+  EngineReliabilitySchema,
+  MemorySettingsSchema,
+  ReliabilitySettingsSchema,
+  RunLimitsSchema,
+} from "@sheberhana/shared";
 import type {
   EngineInfo,
   EnginePing,
@@ -6,7 +13,9 @@ import type {
   EngineReliability,
   MemorySettings,
   ReliabilitySettings,
+  RunLimits,
   UpdateMemorySettings,
+  UpdateRunLimits,
 } from "@sheberhana/shared";
 import { enc, list, obj, request } from "./client.ts";
 
@@ -41,8 +50,15 @@ export const getMemorySettings = (): Promise<MemorySettings> => request(MemorySe
 export const updateMemorySettings = (body: UpdateMemorySettings): Promise<MemorySettings> =>
   request(MemorySettingsSchema, "PUT", "/api/engines/memory", body);
 
+// --- сторож запуска исполнителя: пределы тишины и всего запуска, состояние машины
+
+export const getRunLimits = (): Promise<RunLimits> => request(RunLimitsSchema, "GET", "/api/engines/run-limits");
+/** Поле null — вернуть предел по умолчанию; поля нет — не менять. */
+export const updateRunLimits = (body: UpdateRunLimits): Promise<RunLimits> => request(RunLimitsSchema, "PUT", "/api/engines/run-limits", body);
+
 export const enginesKeys = {
   engines: () => ["engines"] as const,
   reliability: () => ["engines", "reliability"] as const,
   memory: () => ["engines", "memory"] as const,
+  runLimits: () => ["engines", "run-limits"] as const,
 };

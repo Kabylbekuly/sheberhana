@@ -1,5 +1,8 @@
 // Сторож запуска исполнителя: предел всего запуска (run_max_min) и предел тишины (run_silent_min).
 // Тишина — ни одного события движка; время ожидания слота проверки в sheber done тишиной не считается.
+// Время, пока машина перегружена (runner/capacity.ts, overload), в оба предела не идёт: под нагрузкой агент молчит
+// не потому, что завис. Но продлить предел перегрузка может не больше чем вдвое — иначе настоящее зависание
+// на постоянно перегруженной машине не остановилось бы никогда.
 
 export interface WatchdogLimits {
   /** Предел всего запуска, мин; 0 — выключен. */
@@ -12,6 +15,16 @@ export interface WatchdogSignal {
   kind: "max" | "silent";
   reason: string;
 }
+
+export interface WatchdogHooks {
+  /** Перегружена ли машина сейчас: что её держит или null. Нет — перегрузка не учитывается. */
+  overloaded?: () => string | null;
+  /** Предел наступил бы, но время перегрузки не в счёт: раз на каждый отрезок тишины и раз на весь запуск. */
+  onDefer?: (s: WatchdogSignal) => void;
+}
+
+/** Во сколько раз перегрузка машины может продлить предел. */
+export const OVERLOAD_STRETCH = 2;
 
 /** Часы и шаг проверки; тесты подменяют. */
 export const watchdogEnv = { now: (): number => Date.now(), tickMs: 30_000 };
@@ -28,42 +41,94 @@ export interface RunWatchdog {
   stop(): void;
 }
 
+const MIN = 60_000;
+const mins = (ms: number) => Math.round(ms / MIN);
+
+/**
+ * Предел с учётом перегрузки: сработал ли он и с какой причиной; отсрочен — defer.
+ * elapsed — сколько прошло, excused — из них машина была перегружена.
+ */
+function limitState(limitMin: number, elapsed: number, excused: number, what: { trip: string; now: string }, busy: string) {
+  const limit = limitMin * MIN;
+  if (elapsed < limit) return null;
+  if (elapsed >= limit * OVERLOAD_STRETCH) {
+    return { trip: excused > 0 ? `${what.trip} ${mins(elapsed)} мин, из них ${mins(excused)} мин машина была перегружена` : `${what.trip} ${limitMin} мин` };
+  }
+  if (elapsed - excused >= limit) {
+    return { trip: excused > 0 ? `${what.trip} ${limitMin} мин, не считая ${mins(excused)} мин перегрузки машины` : `${what.trip} ${limitMin} мин` };
+  }
+  return {
+    defer:
+      `${what.now} ${limitMin} мин, но машина перегружена (${busy}): время перегрузки не в счёт, ` +
+      `предел продлевается не дальше ${limitMin * OVERLOAD_STRETCH} мин`,
+  };
+}
+
 /** Сторож запуска; onTrip вызывается один раз. Оба предела 0 — таймер не заводится. */
-export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSignal) => void): RunWatchdog {
+export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSignal) => void, hooks: WatchdogHooks = {}): RunWatchdog {
   const started = watchdogEnv.now();
   let lastEvent = started;
+  let lastCheck = started;
   let paused = 0;
   let tripped = false;
+  // сколько из запуска и из нынешней тишины машина была перегружена; последняя причина перегрузки
+  let excusedRun = 0;
+  let excusedSilent = 0;
+  let lastBusy = "";
+  let deferredMax = false;
+  let deferredSilent = false;
   let timer: ReturnType<typeof setInterval> | null = null;
+  const restartSilence = () => {
+    lastEvent = watchdogEnv.now();
+    excusedSilent = 0;
+    deferredSilent = false;
+  };
   const check = (): WatchdogSignal | null => {
     if (tripped) return null;
     const now = watchdogEnv.now();
-    let s: WatchdogSignal | null = null;
-    if (limits.maxMin > 0 && now - started >= limits.maxMin * 60_000) {
-      s = { kind: "max", reason: `шёл дольше ${limits.maxMin} мин` };
-    } else if (limits.silentMin > 0 && paused === 0 && now - lastEvent >= limits.silentMin * 60_000) {
-      s = { kind: "silent", reason: `молчал ${limits.silentMin} мин` };
+    const dt = Math.max(0, now - lastCheck);
+    lastCheck = now;
+    const busy = hooks.overloaded?.() ?? null;
+    if (busy) {
+      lastBusy = busy;
+      excusedRun += dt;
+      if (paused === 0) excusedSilent += dt;
     }
+    let s: WatchdogSignal | null = null;
+    const max = limits.maxMin > 0 ? limitState(limits.maxMin, now - started, excusedRun, { trip: "шёл дольше", now: "идёт дольше" }, lastBusy) : null;
+    const silent =
+      limits.silentMin > 0 && paused === 0
+        ? limitState(limits.silentMin, now - lastEvent, excusedSilent, { trip: "молчал", now: "молчит" }, lastBusy)
+        : null;
+    if (max?.trip) s = { kind: "max", reason: max.trip };
+    else if (silent?.trip) s = { kind: "silent", reason: silent.trip };
     if (s) {
       tripped = true;
       onTrip(s);
+      return s;
     }
-    return s;
+    if (max?.defer && !deferredMax) {
+      deferredMax = true;
+      hooks.onDefer?.({ kind: "max", reason: max.defer });
+    }
+    if (silent?.defer && !deferredSilent) {
+      deferredSilent = true;
+      hooks.onDefer?.({ kind: "silent", reason: silent.defer });
+    }
+    return null;
   };
   if (limits.maxMin > 0 || limits.silentMin > 0) {
     timer = setInterval(check, watchdogEnv.tickMs);
     timer.unref();
   }
   return {
-    touch: () => {
-      lastEvent = watchdogEnv.now();
-    },
+    touch: restartSilence,
     pause: () => {
       paused++;
     },
     resume: () => {
       if (paused > 0) paused--;
-      lastEvent = watchdogEnv.now();
+      restartSilence();
     },
     check,
     stop: () => {

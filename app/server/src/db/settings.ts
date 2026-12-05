@@ -5,6 +5,8 @@ import {
   SandboxModeSchema,
   type SandboxMode,
   DEFAULT_RUN_SILENT_MINUTES,
+  DEFAULT_RUN_MAX_MIN,
+  DEFAULT_RUN_SILENT_MIN,
   RUN_SILENT_MINUTES_MAX,
   RUN_SILENT_MINUTES_MIN,
   WatchSettingsSchema,
@@ -102,20 +104,45 @@ export function setRunSilentMinutes(db: DatabaseSync, n: number): number {
   return run_silent_minutes;
 }
 
-function nonNegativeInt(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw.trim() === "") return fallback;
+/** Пределы сторожа запуска исполнителя (runner/run-watchdog.ts) в настройках, мин. */
+export type RunLimitKey = "run_silent_min" | "run_max_min";
+
+/** Предел сторожа, заданный владельцем; нет или неверный — undefined. */
+export function getRunLimitSetting(db: DatabaseSync, key: RunLimitKey): number | undefined {
+  const raw = getSetting(db, key);
+  if (raw === undefined || raw.trim() === "") return undefined;
   const n = Number(raw);
-  return Number.isInteger(n) && n >= 0 ? n : fallback;
+  return Number.isInteger(n) && n >= 0 ? n : undefined;
+}
+
+/** Сохраняет предел сторожа, мин (0 — выключен); null — убрать настройку, действует предел по умолчанию. */
+export function setRunLimit(db: DatabaseSync, key: RunLimitKey, min: number | null): void {
+  if (min === null) db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+  else setSetting(db, key, String(min));
 }
 
 /** Предел всего запуска исполнителя, мин: настройка run_max_min, по умолчанию 120; 0 — выключен. */
 export function getRunMaxMin(db: DatabaseSync): number {
-  return nonNegativeInt(getSetting(db, "run_max_min"), 120);
+  return getRunLimitSetting(db, "run_max_min") ?? DEFAULT_RUN_MAX_MIN;
 }
 
 /** Предел тишины запуска исполнителя (ни одного события движка), мин: настройка run_silent_min, по умолчанию 25; 0 — выключен. Не путать с run_silent_minutes (показ в «Ждёт меня»). */
 export function getRunSilentLimitMin(db: DatabaseSync): number {
-  return nonNegativeInt(getSetting(db, "run_silent_min"), 25);
+  return getRunLimitSetting(db, "run_silent_min") ?? DEFAULT_RUN_SILENT_MIN;
+}
+
+/** Порог перегрузки по умолчанию: нагрузка за минуту на ядро. */
+export const DEFAULT_OVERLOAD_LOAD_PER_CORE = 2;
+
+/**
+ * Нагрузка за минуту на ядро, с которой машина перегружена (runner/capacity.ts): настройка overload_load_per_core,
+ * по умолчанию 2 (на 12 ядрах — 24); 0 — нагрузка перегрузкой не считается; мусор — по умолчанию.
+ */
+export function getOverloadLoadPerCore(db: DatabaseSync): number {
+  const raw = getSetting(db, "overload_load_per_core");
+  if (raw === undefined || raw.trim() === "") return DEFAULT_OVERLOAD_LOAD_PER_CORE;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_OVERLOAD_LOAD_PER_CORE;
 }
 
 export const SANDBOX_MODE_KEY = "sandbox_mode";

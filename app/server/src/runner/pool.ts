@@ -8,7 +8,7 @@ import type { JevClient } from "../routing/jev.ts";
 import { getProject } from "../db/projects.ts";
 import { insertRunnerExit } from "../db/runner-exits.ts";
 import type { EngineAdapter } from "../engines/types.ts";
-import { admitInput, admitNow } from "./capacity.ts";
+import { admitInput, admitNow, machineOverload } from "./capacity.ts";
 import type { AdmitInput } from "./capacity.ts";
 import type { MachineProbe } from "./capacity.ts";
 import { waitingFullChecks } from "./check-slots.ts";
@@ -297,6 +297,7 @@ export function createPool(deps: PoolDeps) {
       ...(s.only ? { only: s.only } : {}),
       ...(deps.clock ? { clock: deps.clock } : {}),
       lenses,
+      ...(machine ? { overload: () => machineOverload(db, machine)?.what ?? null } : {}),
       jev: deps.jev,
     }).then(
       (r) => {
