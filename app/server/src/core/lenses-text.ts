@@ -8,6 +8,9 @@ import {
 import type { LensFinding, LensKey, Project, ReturnComment, Task } from "@sheberhana/shared";
 import { chainComplexity, chainMiddle } from "./rules.ts";
 
+/** Сколько текста раздела «Известные пределы» идёт в задание линзы. */
+const LIMITS_PROMPT_MAX = 3000;
+
 // Чистые функции линз (без раннера): задание линзы, разбор находок, якоря диффа и тексты замечаний.
 
 /** Короткие инструкции линз. */
@@ -51,8 +54,52 @@ export function chainLensesFor(project: Pick<Project, "review_lenses" | "review_
   return lensesFor(project, { complexity: chainComplexity(task, all) });
 }
 
-/** Задание линзы. */
-export function lensPrompt(o: { lens: LensKey; taskId: string; taskFile: string; cwd: string; mainBranch: string }): string {
+/** Память линзы для повторного круга (core/lens-memory.ts). */
+export interface LensPromptMemory {
+  /** Какой это круг для линзы: 2, 3, … */
+  round: number;
+  /** Коммит, который смотрел прошлый круг этой линзы. */
+  head: string;
+  /** Прежние замечания этой линзы за все круги, как были записаны. */
+  earlier: LensFinding[];
+}
+
+/** Строки задания о прошлых кругах и «Известных пределах»; первого круга без пределов — ничего. */
+function memoryLines(br: string, memory: LensPromptMemory | null | undefined, limits: string | null | undefined): string[] {
+  const out: string[] = [];
+  if (memory) {
+    out.push(
+      `Это ${memory.round}-й круг линз по задаче. Прошлый круг смотрел коммит ${memory.head.slice(0, 12)}; что изменилось с тех пор: git diff ${memory.head}..${br}.`,
+      `Код, который прошлый круг уже видел, заново не разбирай: новые находки пиши только на строках, изменённых с прошлого круга. ` +
+        `Находки строже minor на нетронутых строках понижаются до minor, если не повторяют прежнее неисправленное замечание.`,
+    );
+    if (memory.earlier.length > 0) {
+      out.push(
+        "Прежние замечания этой линзы (замечания строже minor исполнитель должен был исправить или объяснить в «Известных пределах»):",
+        ...findingLines(memory.earlier),
+        "Исправленное не повторяй. Не исправленное и не объяснённое — повтори той же строкой и с той же важностью. Прежние мелкие (minor) замечания не повторяй.",
+      );
+    } else {
+      out.push("Прошлый круг замечаний этой линзы не дал.");
+    }
+  }
+  if (limits) {
+    const text = limits.length > LIMITS_PROMPT_MAX ? `${limits.slice(0, LIMITS_PROMPT_MAX)}…` : limits;
+    out.push("Раздел «Известные пределы» файла задачи — пределы, которые исполнитель оставил сознательно; названное там не пиши:", text);
+  }
+  return out;
+}
+
+/** Задание линзы; memory — прошлый круг этой линзы, limits — раздел «Известные пределы» файла задачи. */
+export function lensPrompt(o: {
+  lens: LensKey;
+  taskId: string;
+  taskFile: string;
+  cwd: string;
+  mainBranch: string;
+  memory?: LensPromptMemory | null;
+  limits?: string | null;
+}): string {
   const br = `task/${o.taskId}`;
   return [
     `Ты линза «${o.lens}» в системе SHEBERHANA: узкий проверяющий только на чтение. Задача ${o.taskId}, ветка ${br}.`,
@@ -60,6 +107,7 @@ export function lensPrompt(o: { lens: LensKey; taskId: string; taskFile: string;
     `Ты в рабочей копии задачи ${o.cwd}. Ничего не меняй, не коммить, команд доски не вызывай — только читай.`,
     `Изменения задачи: git diff ${o.mainBranch}...${br} (можно git show и git log).`,
     LENS_INSTRUCTIONS[o.lens],
+    ...memoryLines(br, o.memory, o.limits),
     `Смотри только в свою линзу. Пиши только то, что можешь доказать конкретной строкой диффа: ` +
       `path — путь файла от корня репозитория, line — номер строки в НОВОЙ версии файла, и эта строка входит в изменённый кусок диффа. ` +
       `Догадки, общие советы, стиль и всё, что не привязано к строке диффа, не пиши — такие находки отбрасываются.`,
@@ -168,7 +216,8 @@ export function findingLines(findings: LensFinding[]): string[] {
 export function lensReturnSection(n: number, findings: LensFinding[]): string {
   return [
     `## Замечания линз — возврат ${n}`,
-    "Линзы нашли ошибки, привязанные к строкам диффа. Исправь каждое замечание, затем заново отметь критерии и обнови «Итог»",
+    "Линзы нашли ошибки, привязанные к строкам диффа. Исправь каждое замечание, затем заново отметь критерии и обнови «Итог».",
+    "Замечание, которое сознательно не исправляешь (вне цели задачи, ложная тревога, предел решения), запиши в раздел «## Известные пределы» файла задачи строкой «- путь:строка — почему»: следующий круг линз его не повторит.",
     "",
     ...findingLines(findings),
   ].join("\n");
