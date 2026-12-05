@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 // Короткий текст шага для ленты запуска: команда или путь из данных инструмента.
 // Чистые функции, общие для адаптеров codex и antigravity (вынесены из них ради потолка 500 строк).
 
@@ -38,4 +40,36 @@ export function toolText(info: unknown): string {
   }
   for (const v of Object.values(o)) if (typeof v === "string" && v.trim() !== "") return short(v);
   return "";
+}
+
+/** Все аргументы с ключами по алфавиту: одинаковые вызовы дают одинаковую строку. */
+function stable(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(stable).join(",")}]`;
+  if (x && typeof x === "object") {
+    const o = x as Json;
+    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${stable(o[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(x) ?? "null";
+}
+
+/**
+ * Подпись вызова для детектора зацикливания: текст шага и все прочие аргументы `tool_info` по алфавиту — чтение
+ * одного файла разными строками (start_line/end_line) не повтор. Кроме текста ничего нет — undefined (сравнение по
+ * тексту, как раньше); длинные аргументы — хешем.
+ */
+export function toolKey(info: unknown, text: string): string | undefined {
+  let v = info;
+  if (typeof v === "string") {
+    try {
+      if (!v.trim().startsWith("{")) return undefined;
+      v = JSON.parse(v);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const rest = Object.fromEntries(Object.entries(v as Json).filter(([, x]) => x !== text));
+  if (Object.keys(rest).length === 0) return undefined;
+  const all = stable(rest);
+  return all.length <= 400 ? `${text} ${all}` : `${text} #${createHash("sha1").update(all).digest("hex").slice(0, 12)}`;
 }
