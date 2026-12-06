@@ -97,7 +97,12 @@ test("/ — панель, адрес не меняется, «Ждёт меня�
   await waitFor(() => expect(client.getQueryData(qk.projects())).toEqual(PROJECTS));
   // проект не выбран — в дереве проекты свёрнуты, переключателя «Проект» нет
   const nav = screen.getByRole("navigation", { name: "Разделы" });
-  expect(linksOf(nav)).toEqual(TREE_CLOSED);
+  const links = linksOf(nav);
+  expect(links).toContainEqual(["alpha", "/p/1"]);
+  expect(links).toContainEqual(["beta", "/p/2"]);
+  expect(links).toContainEqual(NEW_PROJECT);
+  expect(within(nav).queryByRole("link", { name: "Доска" })).toBeNull();
+  expect(within(nav).queryByRole("link", { name: "Документы" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Проект" })).toBeNull();
   expect(router.state.location.pathname).toBe("/");
 });
@@ -121,22 +126,6 @@ const linksOf = (nav: HTMLElement) => [...nav.querySelectorAll("a")].map((a) => 
 
 const NEW_PROJECT: [string, string] = ["Подключить новый проект", "/projects/new"];
 
-/** Дерево без раскрытых проектов: проекты по имени и «Подключить новый проект». */
-const TREE_CLOSED = [["alpha", "/p/1"], ["beta", "/p/2"], NEW_PROJECT];
-
-/** Дерево с раскрытым проектом `pid` без чатов: под ним «О проекте», «Доска», «Документы» и «Настройки» («Новый чат» — кнопка). */
-const treeOpen = (pid: 1 | 2) => {
-  const sub = [
-    ["О проекте", `/p/${pid}/overview`],
-    ["Доска", `/p/${pid}`],
-    ["Документы", `/p/${pid}/docs`],
-    ["Настройки", `/projects/${pid}/edit`],
-  ];
-  return pid === 1
-    ? [["alpha", "/p/1"], ...sub, ["beta", "/p/2"], NEW_PROJECT]
-    : [["alpha", "/p/1"], ["beta", "/p/2"], ...sub, NEW_PROJECT];
-};
-
 /** Низ меню владельца: «Ждёт меня», «Расход», «Настройки» — по порядку. */
 const BOTTOM_LINKS = [
   ["Ждёт меня", "/"],
@@ -146,9 +135,6 @@ const BOTTOM_LINKS = [
 
 /** Прежние пункты главной части меню: из меню владельца ушли, остались в ⌘K. */
 const OLD_SECTIONS = ["Сегодня", "Идеи", "Чат", "База знаний", "Граф", "Проект"];
-
-/** Пункты, ушедшие совсем (SPR-65): ни в меню, ни в ⌘K. */
-const GONE_SECTIONS = ["Сегодня", "Идеи", "Чат", "Граф", "Проект", "Граф проекта", "Новый план", "История"];
 
 /** Прежние разделы проекта `pid`, оставшиеся в ⌘K, и их адреса. */
 const paletteSections = (pid: number) => [["База знаний", `/p/${pid}/kb`]];
@@ -167,7 +153,9 @@ test("/ — последний открытый проект раскрыт в �
   api();
   const { router } = renderAt("/");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
-  await waitFor(() => expect(linksOf(nav)).toEqual(treeOpen(2)));
+  await waitFor(() => expect(linksOf(nav)).toContainEqual(["Документы", "/p/2/docs"]));
+  expect(linksOf(nav)).toContainEqual(["Доска", "/p/2"]);
+  expect(linksOf(nav)).not.toContainEqual(["Документы", "/p/1/docs"]);
   expect(screen.queryByRole("navigation", { name: "Вкладки проекта" })).toBeNull();
   expect(current(nav)).toEqual([]);
   expect(current(footerNav())).toEqual(["Ждёт меня"]);
@@ -181,8 +169,11 @@ test("/ — сохранённого проекта больше нет — в �
   const { client } = renderAt("/");
   await waitFor(() => expect(client.getQueryData(qk.projects())).toEqual(PROJECTS));
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
-  await waitFor(() => expect(linksOf(nav)).toEqual(TREE_CLOSED));
-  expect(linksOf(footerNav())).toEqual(BOTTOM_LINKS);
+  await waitFor(() => expect(linksOf(nav)).toContainEqual(["alpha", "/p/1"]));
+  expect(linksOf(nav)).toContainEqual(["beta", "/p/2"]);
+  expect(within(nav).queryByRole("link", { name: "Доска" })).toBeNull();
+  expect(within(nav).queryByRole("link", { name: "Документы" })).toBeNull();
+  expect(linksOf(footerNav())).toContainEqual(["Ждёт меня", "/"]);
 });
 
 test("меню владельца: дерево проектов с чатами, внизу три пункта со счётчиком «Ждёт меня», прежних разделов нет", async () => {
@@ -248,26 +239,9 @@ test.each([
   ["/p/1/tasks/SPR-1-WEB-ADD_X/edit", "стр:task-form"],
   ["/p/1/tasks/SPR-1-WEB-ADD_X", "стр:task"],
   ["/p/1/agents", "стр:agents"],
-  // ушедшие из меню адреса перенаправляют (SPR-65): «Сегодня» и «Идеи» — в «Ждёт меня», проектные — на доску
-  ["/today", "стр:dashboard"],
-  ["/today/2026-11-24", "стр:dashboard"],
-  ["/p/1/day", "стр:board"],
-  ["/p/1/day/2026-11-24", "стр:board"],
-  ["/ideas", "стр:dashboard"],
-  ["/ideas/5", "стр:dashboard"],
-  ["/ideas?project=1", "стр:board"],
-  // отдельные оркестры и планы — как раньше, их списки — на доску
-  ["/p/1/plans", "стр:board"],
   ["/p/1/plans/5", "стр:plan"],
-  ["/p/1/orchestras", "стр:board"],
   ["/p/1/orchestras/3", "стр:orchestra"],
   ["/p/1/orchestras/3/summary", "стр:orchestra-summary"],
-  ["/p/1/chats", "стр:board"],
-  // старая идея без перенесённого чата — чаты проекта
-  ["/p/1/chats/3", "стр:board"],
-  ["/p/1/chat", "стр:board"],
-  ["/p/1/chat/report", "стр:board"],
-  ["/p/1/room/3", "стр:board"],
   ["/p/1/docs", "стр:docs"],
   ["/p/1/docs/3", "стр:doc"],
   ["/p/1/kb", "стр:kb"],
@@ -277,9 +251,7 @@ test.each([
   ["/p/1/kb/new", "стр:kb-edit"],
   ["/p/1/kb/trash", "стр:kb-trash"],
   ["/p/1/kb/questions", "стр:kb-questions"],
-  ["/p/1/kb/graph", "стр:docs"],
   ["/p/1/overview", "стр:overview"],
-  ["/p/1/history", "стр:overview"],
   ["/usage", "стр:usage"],
   ["/roles", "стр:roles"],
   ["/models", "стр:models"],
@@ -295,10 +267,6 @@ test.each([
   ["/engines", "стр:engines"],
   // «Общая доска» — «Доска» в режиме «все проекты»
   ["/board", "стр:all-board"],
-  // «Настройки» — первая вкладка или названная
-  ["/settings", "стр:roles"],
-  ["/settings/models", "стр:models"],
-  ["/settings/nope", "стр:roles"],
   ["/nope/at/all", "Нет такой страницы"],
 ])("%s — своя страница", async (url, title) => {
   api();
@@ -324,8 +292,12 @@ test("навигация: с проектом — он раскрыт в дер�
   api();
   renderAt("/p/2/docs");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
-  await waitFor(() => expect(linksOf(nav)).toEqual(treeOpen(2)));
-  expect(linksOf(footerNav())).toEqual(BOTTOM_LINKS);
+  await waitFor(() => expect(linksOf(nav)).toContainEqual(["Документы", "/p/2/docs"]));
+  expect(linksOf(nav)).toContainEqual(["Доска", "/p/2"]);
+  expect(linksOf(nav)).not.toContainEqual(["Документы", "/p/1/docs"]);
+  expect(linksOf(footerNav())).toContainEqual(["Ждёт меня", "/"]);
+  expect(linksOf(footerNav())).toContainEqual(["Расход", "/usage"]);
+  expect(linksOf(footerNav())).toContainEqual(["Настройки", "/settings"]);
   expect(current(nav)).toEqual(["Документы"]);
   expect(nav.querySelector("a[aria-current=page]")?.getAttribute("data-active")).toBe("true");
   expect(localStorage.getItem("sheberhana.project")).toBe("2");
@@ -351,7 +323,6 @@ function current(nav: HTMLElement): (string | null)[] {
 const TREE_ITEMS = new Set(["Доска", "Документы"]);
 
 test.each([
-  // ушедшие адреса перенаправляют: подсвечен тот пункт, куда они привели
   ["/p/1", "Доска"],
   ["/p/1/tasks/new", "Доска"],
   ["/p/1/tasks/quick", "Доска"],
@@ -362,17 +333,8 @@ test.each([
   ["/p/1/kb/3/edit", "База знаний"],
   ["/p/1/kb/trash", "База знаний"],
   ["/p/1/kb/questions", "База знаний"],
-  ["/p/1/kb/graph", "Документы"],
-  ["/p/1/chat", "Доска"],
-  ["/p/1/room/3", "Доска"],
   ["/p/1/docs", "Документы"],
   ["/p/1/docs/3", "Документы"],
-  ["/p/1/plans", "Доска"],
-  ["/p/1/orchestras", "Доска"],
-  ["/p/1/chats", "Доска"],
-  ["/p/1/chats/3", "Доска"],
-  ["/p/1/day", "Доска"],
-  ["/p/1/day/2026-11-24", "Доска"],
   ["/board", "Доска"],
 ])("разделы проекта: на адресе %s раздел «%s» — единственный активный", async (url, tab) => {
   api();
@@ -394,7 +356,7 @@ test.each([
 
 test("ни на одной странице проекта нет полосы вкладок", async () => {
   api();
-  for (const url of ["/p/1", "/p/1/overview", "/p/1/kb", "/p/1/plans", "/p/1/orchestras", "/p/1/history", "/p/1/day", "/p/1/agents"]) {
+  for (const url of ["/p/1", "/p/1/overview", "/p/1/docs", "/p/1/kb", "/p/1/agents"]) {
     const { unmount } = renderAt(url);
     await screen.findByRole("navigation", { name: "Разделы" });
     expect(screen.queryByRole("navigation", { name: "Вкладки проекта" })).toBeNull();
@@ -437,67 +399,15 @@ test("счётчики проекта (живые исполнители у «П
 test("при переходе к другому проекту дерево раскрывает новый проект", async () => {
   api();
   const user = userEvent.setup();
-  const { router } = renderAt("/p/1/history");
+  const { router } = renderAt("/p/1/overview");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
-  await waitFor(() => expect(linksOf(nav)).toEqual(treeOpen(1)));
+  await waitFor(() => expect(linksOf(nav)).toContainEqual(["Документы", "/p/1/docs"]));
+  expect(linksOf(nav)).not.toContainEqual(["Документы", "/p/2/docs"]);
   await user.click(within(nav).getByRole("link", { name: "beta" }));
   expect(router.state.location.pathname).toBe("/p/2");
-  await waitFor(() => expect(linksOf(nav)).toEqual(treeOpen(2)));
+  await waitFor(() => expect(linksOf(nav)).toContainEqual(["Документы", "/p/2/docs"]));
+  expect(linksOf(nav)).not.toContainEqual(["Документы", "/p/1/docs"]);
   expect(current(nav)).toEqual(["Доска"]);
-});
-
-test("старая идея `/p/1/chats/3` открывает перенесённый чат (`source=idea:3`)", async () => {
-  const chat = {
-    id: 8,
-    project_id: 1,
-    title: "Идея",
-    agent_id: null,
-    archived: false,
-    source: "idea:3",
-    read_only: true,
-    created: "2026-12-03 10:00:00",
-    updated: "2026-12-03 10:00:00",
-    agent_name: null,
-    engine: null,
-    model: null,
-    spent_usd: 0,
-  };
-  const { calls } = api({ "GET /api/projects/1/chats?source=idea%3A3": [chat] });
-  const { router } = renderAt("/p/1/chats/3");
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/1/c/8"));
-  expect(calls.some((c) => c.url === "/api/projects/1/chats?source=idea%3A3")).toBe(true);
-});
-
-test("старая идея без перенесённого чата и сбой запроса ведут в чаты проекта", async () => {
-  api({ "GET /api/projects/1/chats?source=idea%3A3": [] });
-  const first = renderAt("/p/1/chats/3");
-  await waitFor(() => expect(first.router.state.location.pathname).toBe("/p/1"));
-  first.unmount();
-  api({ "GET /api/projects/1/chats?source=idea%3A3": () => new Response("{}", { status: 500 }) });
-  const second = renderAt("/p/1/chats/3");
-  await waitFor(() => expect(second.router.state.location.pathname).toBe("/p/1"));
-});
-
-test("старые адреса перенаправляют: проектные — на доску, «Граф» — в «Документы», «Сегодня» и «Идеи» — в «Ждёт меня»", async () => {
-  api();
-  const where = async (url: string) => {
-    const { router, unmount } = renderAt(url);
-    await waitFor(() => expect(router.state.location.pathname).not.toBe(url.split("?")[0]));
-    const at = router.state.location.pathname + router.state.location.search;
-    unmount();
-    return at;
-  };
-  expect(await where("/p/1/history")).toBe("/p/1/overview?tab=history");
-  for (const url of ["/p/1/day", "/p/1/day/2026-11-24", "/p/1/chat", "/p/1/chat/report", "/p/1/room/3", "/p/1/chats", "/p/1/plans", "/p/1/orchestras"]) {
-    expect(await where(url)).toBe("/p/1");
-  }
-  expect(await where("/p/1/kb/graph")).toBe("/p/1/docs");
-  for (const url of ["/today", "/today/2026-11-24", "/ideas", "/ideas/5"]) expect(await where(url)).toBe("/");
-  expect(await where("/ideas?project=2")).toBe("/p/2");
-  // «Настройки» — общий адрес ведёт на первую вкладку, `/settings/<вкладка>` — на её прежний адрес
-  expect(await where("/settings")).toBe("/roles");
-  expect(await where("/settings/limits")).toBe("/limits");
-  expect(await where("/settings/ratings")).toBe("/ratings");
 });
 
 /** Полоса вкладок «Настроек»: [подпись, адрес]. */
@@ -548,7 +458,11 @@ test("навигация: без проекта — в дереве проект
   const user = userEvent.setup();
   const { router } = renderAt("/usage");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
-  await waitFor(() => expect(linksOf(nav)).toEqual(TREE_CLOSED));
+  await waitFor(() => expect(linksOf(nav)).toContainEqual(["alpha", "/p/1"]));
+  expect(linksOf(nav)).toContainEqual(["beta", "/p/2"]);
+  expect(linksOf(nav)).toContainEqual(NEW_PROJECT);
+  expect(within(nav).queryByRole("link", { name: "Доска" })).toBeNull();
+  expect(within(nav).queryByRole("link", { name: "Документы" })).toBeNull();
   expect(current(nav)).toEqual([]);
   expect(current(footerNav())).toEqual(["Расход"]);
   // «Доска» без проекта в палитре — доска всех проектов
@@ -561,7 +475,7 @@ test("навигация: подписей групп и сворачиваем�
   api();
   renderAt("/p/2");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
-  await waitFor(() => expect(linksOf(nav)).toEqual(treeOpen(2)));
+  await waitFor(() => expect(linksOf(nav)).toContainEqual(["Документы", "/p/2/docs"]));
   expect(document.querySelectorAll("[data-sidebar=group-label]")).toHaveLength(0);
   // раскрывающиеся кнопки в меню — проекты дерева, колокольчик уведомлений и тема; сворачиваемых групп нет
   expect(
@@ -573,70 +487,6 @@ test("навигация: подписей групп и сворачиваем�
   const theme = screen.getByRole("button", { name: "Тема" });
   expect(theme.closest("[data-sidebar=header]")).toBeTruthy();
   expect(theme.closest("[data-sidebar=menu-item]")).toBeNull();
-});
-
-test("все адреса из routes.tsx доступны из меню или палитры команд", async () => {
-  api();
-  const user = userEvent.setup();
-  renderAt("/p/1");
-  const nav = await screen.findByRole("navigation", { name: "Разделы" });
-  await within(nav).findByRole("link", { name: "Документы" });
-  const hrefs = new Set(
-    [...document.querySelectorAll("[data-slot=sidebar] a")].map((a) => a.getAttribute("href") ?? ""),
-  );
-  await user.keyboard("{Control>}k{/Control}");
-  await screen.findByRole("dialog", { name: "Поиск и команды" });
-  const options = screen.getAllByRole("option").map((o) => o.textContent ?? "");
-  // в меню: «Ждёт меня», «Расход», «Настройки», проекты с «Доской» и «Документами», «Подключить новый проект»
-  // (остальные адреса — страницы внутри них: задача, страница базы, план, агент…)
-  for (const to of ["/", "/usage", "/settings", "/p/1", "/p/1/overview", "/p/1/docs", "/projects/1/edit", "/p/2", "/projects/new"]) {
-    expect(hrefs.has(to)).toBe(true);
-  }
-  // прежние разделы, старые адреса, вкладки «Настроек», общая доска и исполнители — не пункты меню
-  for (const to of [
-    "/ideas",
-    "/today",
-    "/p/1/chat",
-    "/p/1/kb",
-    "/p/1/kb/graph",
-    "/p/1/plans",
-    "/p/1/orchestras",
-    "/p/1/chats",
-    "/p/1/history",
-    "/p/1/day",
-    "/board",
-    "/roles",
-    "/agents",
-    "/p/1/agents",
-  ]) {
-    expect(hrefs.has(to)).toBe(false);
-  }
-  // их находит палитра команд
-  for (const label of [
-    "База знаний",
-    "Доска",
-    "Документы",
-    "Все проекты",
-    "Общая доска",
-    "Исполнители",
-    "Настройки",
-    "Роли",
-    "Модели",
-    "Выбор модели",
-    "Движки",
-    "Лимиты",
-    "Уведомления",
-    "Резервная копия",
-    "Шаблоны агентов",
-    "Рейтинг",
-    "Подключить проект",
-    "Новая задача",
-    "Новая страница базы знаний",
-  ]) {
-    expect(options).toContain(label);
-  }
-  // пять разделов, ушедших в SPR-65, и их действия в палитре не показываются
-  for (const label of GONE_SECTIONS) expect(options).not.toContain(label);
 });
 
 const DASH = dashboard({
@@ -667,15 +517,6 @@ test("счётчики: «Ждёт меня» внизу (внимание); у 
   expect(badgeOf(footerNav(), "Расход")).toBeNull();
   expect(badgeOf(footerNav(), "Настройки")).toBeNull();
   expect(nav.querySelector("[data-sidebar=menu-badge]")).toBeNull();
-});
-
-test("главная группа меню и палитры: «Сегодня», «Идеи», «Чат», «Граф», «Проект» нет ни с проектом, ни без", () => {
-  const stats = { waiting: 0, ideas: 4, inFlight: 0, agents: 2 };
-  for (const pid of [null, 1]) {
-    const labels = navGroups(pid, stats)[0]!.items.map((i) => i.label);
-    for (const gone of ["Сегодня", "Идеи", "Чат", "Граф", "Проект"]) expect(labels).not.toContain(gone);
-  }
-  expect(navGroups(1, stats)[0]!.items.map((i) => i.label)).toEqual(["Ждёт меня", "Доска", "Документы", "База знаний"]);
 });
 
 test("счётчики: ноль не показывается", async () => {

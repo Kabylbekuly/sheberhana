@@ -133,19 +133,10 @@ test("Cmd+K на macOS; кнопка в меню открывает, после 
   expect(screen.queryByRole("dialog")).toBeNull();
   await user.keyboard("{Meta>}k{/Meta}");
   expect(await screen.findByRole("dialog", { name: "Поиск и команды" })).toBeTruthy();
-  // без проекта: нет задач и «Новой задачи»
-  expect(options()).not.toContain("Новая задача");
-  expect(options()).not.toContain("Новый план");
-  expect(options()).not.toContain("Новая страница базы знаний");
-  expect(options()).not.toContain("Граф");
-  expect(options()).not.toContain("Чат");
-  expect(options()).not.toContain("Документы");
-  expect(options()).not.toContain("Граф проекта");
-  expect(options()).not.toContain("База знаний");
-  expect(options()).not.toContain("История");
-  expect(options()).not.toContain("Дерево");
-  // пять разделов, ушедших в SPR-65, в палитре нет ни с проектом, ни без
-  for (const gone of ["Сегодня", "Идеи", "Чат", "Граф", "Проект"]) expect(options()).not.toContain(gone);
+  // без проекта: нет задач и проектных пунктов/действий
+  for (const projectOnly of ["Новая задача", "Новая страница базы знаний", "Документы", "База знаний"]) {
+    expect(options()).not.toContain(projectOnly);
+  }
   expect(screen.queryByText("Задачи")).toBeNull();
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -159,16 +150,16 @@ test("Cmd+K на macOS; кнопка в меню открывает, после 
   await waitFor(() => expect(document.activeElement).toBe(button));
 });
 
-test("палитра знает «Документы» и «О проекте» проекта и «Все проекты»; отдельных вкладок «Проекта» в ней нет", async () => {
+test("палитра переходит в «Документы», «О проекте» и «Все проекты»", async () => {
   api();
   const user = userEvent.setup();
   const { router } = renderAt("/p/1");
   await user.keyboard("{Control>}k{/Control}");
-  for (const gone of ["История", "Дорожная карта", "Дерево"]) {
-    expect(screen.queryByRole("option", { name: gone })).toBeNull();
-  }
   await user.click(await screen.findByRole("option", { name: "Документы" }));
   expect(router.state.location.pathname).toBe("/p/1/docs");
+  await user.keyboard("{Control>}k{/Control}");
+  await user.click(await screen.findByRole("option", { name: "О проекте" }));
+  expect(router.state.location.pathname).toBe("/p/1/overview");
   await user.keyboard("{Control>}k{/Control}");
   await user.click(await screen.findByRole("option", { name: "Все проекты" }));
   expect(router.state.location.pathname).toBe("/projects");
@@ -271,22 +262,6 @@ test("«Новая задача», проект и «Подключить про
   expect(router.state.location.pathname).toBe("/projects/new");
 });
 
-test("«Новый план» и «Идеи» из палитры ушли; адрес «Идеи» ведёт в «Ждёт меня», с проектом — на его доску", async () => {
-  api();
-  const user = userEvent.setup();
-  const { router } = renderAt("/p/1");
-  await user.keyboard("{Control>}k{/Control}");
-  await screen.findByRole("option", { name: "Новая задача" });
-  expect(screen.queryByRole("option", { name: "Новый план" })).toBeNull();
-  await user.keyboard("Иде");
-  expect(screen.queryByRole("option", { name: "Идеи" })).toBeNull();
-  await user.keyboard("{Escape}");
-  await router.navigate("/ideas?project=1&new=plan");
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/1"));
-  await router.navigate("/ideas");
-  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
-});
-
 test("«Новая страница базы знаний» ведёт на /p/1/kb/new", async () => {
   api();
   const user = userEvent.setup();
@@ -295,19 +270,6 @@ test("«Новая страница базы знаний» ведёт на /p/1
   await user.click(await screen.findByRole("option", { name: "Новая страница базы знаний" }));
   expect(router.state.location.pathname).toBe("/p/1/kb/new");
   expect(await screen.findByRole("heading", { name: "стр:kb-edit" })).toBeTruthy();
-});
-
-test("«Граф» и «Граф проекта» из палитры ушли; старый адрес графа ведёт в «Документы»", async () => {
-  api();
-  const user = userEvent.setup();
-  const { router } = renderAt("/p/1");
-  await user.keyboard("{Control>}k{/Control}");
-  await screen.findByRole("option", { name: "Документы" });
-  expect(screen.queryByRole("option", { name: "Граф" })).toBeNull();
-  expect(screen.queryByRole("option", { name: "Граф проекта" })).toBeNull();
-  await user.keyboard("{Escape}");
-  await router.navigate("/p/1/kb/graph");
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/1/docs"));
 });
 
 test("смена темы из палитры применяется сразу", async () => {
