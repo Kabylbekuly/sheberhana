@@ -70,9 +70,20 @@ export function fuseWaitReason(db: DatabaseSync, projectId: number): string | nu
   return `предохранитель: задачи подряд упали одинаково (${why}) — новых не беру, жду решения владельца`;
 }
 
+/** Выход исполнителя, когда предохранитель стоит, а ждать нечего. */
+export const FUSE_IDLE_REASON = "предохранитель стоит, а брать в проекте нечего — выхожу";
+
+/** Ни новых задач, ни ждущих проверки: исполнителю и без предохранителя брать нечего. */
+function nothingToTake(db: DatabaseSync, projectId: number): boolean {
+  const r = db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE project_id = ? AND status IN ('new', 'review')").get(projectId);
+  return Number(r?.n ?? 0) === 0;
+}
+
 /**
  * Проверка предохранителя исполнителем между задачами: сработал — ставит причину ожидания (один раз), ждёт круг
  * и отвечает true (ничего не брать); снят — снимает причину и отвечает false. Начатую задачу исполнитель доделывает.
+ * Сработал, а брать в проекте нечего (ни new, ни review) — исполнитель выходит (stop), как вышел бы и без
+ * предохранителя: иначе он ждал бы вечно, хотя очередь пуста.
  */
 export function fuseGate(o: {
   db: DatabaseSync;
@@ -81,6 +92,7 @@ export function fuseGate(o: {
   setWaiting(why: string | null): void;
   log(line: string): void;
   wait(): Promise<void>;
+  stop(why: string): never;
 }): () => Promise<boolean> {
   let fused = false;
   return async () => {
@@ -89,6 +101,10 @@ export function fuseGate(o: {
       if (fused) o.setWaiting(null);
       fused = false;
       return false;
+    }
+    if (nothingToTake(o.db, o.pid)) {
+      if (fused) o.setWaiting(null);
+      o.stop(FUSE_IDLE_REASON);
     }
     if (!fused) {
       o.setWaiting(why);
