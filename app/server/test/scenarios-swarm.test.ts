@@ -156,7 +156,7 @@ test("рой: главная + контракт + 4 части при parallel =
     const main = await s.task(MAIN);
     if (main.status === "done") break;
     if (Date.now() - t0 > 60_000) throw new Error(`главная не закрылась: ${main.status}`);
-    await sleep(100);
+    await sleep(25);
   }
   await s.waitIdle();
 

@@ -173,7 +173,11 @@ async function startWithOrphan(m: ReturnType<typeof createPreviewManager>, dir: 
   const cmd = `${STUB} & echo $! > ${pidFile}; exit 0`;
   const a = await m.start({ key, taskId: "SPR-1-X-A", cwd: dir, command: cmd });
   assert.ok(await waitDead(a.pid));
-  await new Promise((r) => setTimeout(r, 700)); // команда отмечена вышедшей (alive = false)
+  // команда отмечена вышедшей (alive = false): менеджер снимает alive не позже 500 мс после выхода и тогда же
+  // переводит поднятый предпросмотр в failed — ждём этого признака, а не фиксированные 700 мс
+  for (let end = Date.now() + 3000; m.get(key)?.status !== "failed" && Date.now() < end; ) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
   const orphan = Number(fs.readFileSync(pidFile, "utf8").trim());
   assert.ok(alive(orphan));
   return { a, orphan };
