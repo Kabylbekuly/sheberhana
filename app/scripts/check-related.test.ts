@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { showStep } from "./check-affected.ts";
-import { HUB_TESTS, planRelated, type Tree } from "./check-related.ts";
+import { diskTree, expandTestGlob, EXTRA_TEST_RULES, HUB_TESTS, planRelated, type Tree } from "./check-related.ts";
 
 // Дерево app/ в памяти: путь от app/ → текст.
 function fakeTree(files: Record<string, string>): Tree {
@@ -118,4 +121,63 @@ test("shared и scripts: тесты в своих каталогах, запус
     "$ (cd shared && node --test --test-concurrency=2 test/project.test.ts)",
     "$ node --test --test-concurrency=2 scripts/test-part.test.ts",
   ]);
+});
+
+const SCENARIO_SERVER: Record<string, string> = {
+  "server/src/runner/worker.ts": "export const run = 1;",
+  "server/src/runner/nested/helper.ts": "export const h = 1;",
+  "server/src/runner-extra/other.ts": "export const o = 1;",
+  "server/src/api/app.ts": "export const app = 1;",
+  "server/src/kb/pages.ts": "export const kb = 1;",
+  "server/test/helpers/scenario.ts": "export const s = 1;",
+  "server/test/helpers/scenario-utils.ts": "export const u = 1;",
+  "server/test/kb.test.ts": imp("../src/kb/pages.ts"),
+  "server/test/scenarios-core.test.ts": "// сквозной сценарий ядра",
+  "server/test/scenarios-review.test.ts": "// сквозной сценарий проверки",
+  "server/test/scenarios-helper.ts": "// не тест",
+};
+
+test("правила EXTRA_TEST_RULES: правка src/runner/**, api/app.ts и helpers/scenario*.ts добавляет все scenarios-*.test.ts", () => {
+  const expected = [
+    "$ npm run typecheck",
+    "$ (cd server && node --test --test-concurrency=2 test/scenarios-core.test.ts test/scenarios-review.test.ts)",
+  ];
+  for (const changed of [
+    "app/server/src/runner/worker.ts",
+    "app/server/src/runner/nested/helper.ts",
+    "app/server/src/api/app.ts",
+    "app/server/test/helpers/scenario.ts",
+    "app/server/test/helpers/scenario-utils.ts",
+  ]) {
+    assert.deepEqual(cmds([changed], SCENARIO_SERVER), expected, changed);
+  }
+});
+
+test("правила EXTRA_TEST_RULES: правка src/kb/ и соседних папок не добавляет scenarios-*.test.ts", () => {
+  assert.deepEqual(cmds(["app/server/src/kb/pages.ts"], SCENARIO_SERVER), [
+    "$ npm run typecheck",
+    "$ (cd server && node --test --test-concurrency=2 test/kb.test.ts)",
+  ]);
+  assert.deepEqual(cmds(["app/server/src/runner-extra/other.ts"], SCENARIO_SERVER), ["$ npm run typecheck"]);
+});
+
+test("правила EXTRA_TEST_RULES: маски тестов разворачиваются в реально существующие файлы", () => {
+  const appDir = fileURLToPath(new URL("..", import.meta.url));
+  const tree = diskTree(appDir);
+  assert.ok(EXTRA_TEST_RULES.length > 0);
+  for (const rule of EXTRA_TEST_RULES) {
+    const matched = expandTestGlob(rule.tests, tree);
+    assert.ok(matched.length > 0, `маска тестов не нашла ни одного файла: ${rule.tests}`);
+    for (const rel of matched) {
+      assert.ok(fs.existsSync(path.join(appDir, rel)), `файл из маски не существует: ${rel}`);
+    }
+  }
+  const realScenarios = expandTestGlob("server/test/scenarios-*.test.ts", tree);
+  assert.ok(realScenarios.includes("server/test/scenarios-core.test.ts"));
+  const runnerSteps = planRelated(["app/server/src/runner/worker.ts"], tree).steps.map(showStep);
+  const serverStep = runnerSteps.find((s) => s.startsWith("$ (cd server && "));
+  assert.ok(serverStep, "должен быть шаг тестов сервера");
+  for (const rel of realScenarios) {
+    assert.ok(serverStep.includes(rel.slice("server/".length)), `в подбор не попал ${rel}`);
+  }
 });

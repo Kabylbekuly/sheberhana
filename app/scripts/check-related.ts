@@ -3,7 +3,8 @@
 // Подбор по изменённым файлам (git diff от merge-base с основной плюс незакоммиченное):
 //  - app/server, app/shared, app/scripts — тесты, которые импортируют изменённый файл напрямую или через один файл,
 //    тесты с тем же именем (merge-queue.ts → merge-queue*.test.ts), сам изменённый тест; при правке исходников
-//    сервера — ещё тесты, читающие исходники файлами (длина файлов, потолки строк);
+//    сервера — ещё тесты, читающие исходники файлами (длина файлов, потолки строк); плюс явные правила EXTRA_TEST_RULES
+//    для сквозных тестов за пределами глубины импортов;
 //  - app/web — тесты той же папки: pages/<экран>/, components/<часть>/, i18n/ и т. п. Граф импортов на сайте не
 //    помогает: все страницы подключены в общие маршруты, и правка любой тянет все тесты. Файлы в корне src/ — тесты
 //    корня src/; помощники тестов (src/test/) и настройки сайта (vite.config.ts, tsconfig) — все тесты сайта;
@@ -18,6 +19,25 @@ import { changedFromBase, ensureDependencies, showStep, type Step } from "./chec
 export const WORKERS = 2;
 /** Файл, который напрямую импортируют больше стольких тестов, — общий узел (app.ts, index.ts). */
 export const HUB_TESTS = 30;
+
+export interface ExtraTestRule {
+  /** Маска изменённого файла (путь от app/, поддерживаются *, ** и ?). */
+  when: string;
+  /** Маска тестов (путь от app/, поддерживаются *, ** и ?), добавляемых при совпадении. */
+  tests: string;
+}
+
+/**
+ * Явные правила «маска изменённых файлов → маска тестов» для сквозных тестов, которые
+ * подключают целевые модули через 3–4 файла или общий узел (HUB_TESTS), поэтому подбор по
+ * импортам на глубину 2 до них не доходит (например, scenarios-*.test.ts идут через
+ * worker.ts → pool.ts → api/app.ts → test/helpers/scenario.ts). Новые связи дописываются строкой.
+ */
+export const EXTRA_TEST_RULES: readonly ExtraTestRule[] = [
+  { when: "server/src/runner/**", tests: "server/test/scenarios-*.test.ts" },
+  { when: "server/src/api/app.ts", tests: "server/test/scenarios-*.test.ts" },
+  { when: "server/test/helpers/scenario*.ts", tests: "server/test/scenarios-*.test.ts" },
+];
 
 /** Что видно из файлов app/: список файлов области и чтение текста (в тестах — подмена). */
 export interface Tree {
@@ -36,6 +56,53 @@ const IMPORT_RE = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["'`]([^"'`]+)["'`]
 const SCANNER_RE = /["'`]\.\.\/src(\/[^"'`]*)?["'`]|["'`]\.\.["'`]\s*,\s*["'`]src["'`]/;
 const isTest = (f: string) => /\.test\.tsx?$/.test(f);
 const stem = (f: string) => path.posix.basename(f).replace(/(\.test)?\.tsx?$/, "");
+
+/** Преобразует простую glob-маску (*, **, ?) в регулярное выражение для POSIX-путей. */
+function globToRegExp(pattern: string): RegExp {
+  let re = "^";
+  for (let i = 0; i < pattern.length; ) {
+    if (pattern.startsWith("**/", i)) {
+      re += "(?:.*/)?";
+      i += 3;
+    } else if (pattern.startsWith("**", i)) {
+      re += ".*";
+      i += 2;
+    } else if (pattern[i] === "*") {
+      re += "[^/]*";
+      i += 1;
+    } else if (pattern[i] === "?") {
+      re += "[^/]";
+      i += 1;
+    } else {
+      re += pattern[i]!.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+      i += 1;
+    }
+  }
+  return new RegExp(`${re}$`);
+}
+
+/** Разворачивает маску тестов (путь от app/) в отсортированный список существующих тестовых файлов. */
+export function expandTestGlob(pattern: string, tree: Tree): string[] {
+  const parts = pattern.split("/");
+  const wild = parts.findIndex((p) => p.includes("*") || p.includes("?"));
+  const dir = (wild === -1 ? parts.slice(0, -1) : parts.slice(0, wild)).join("/");
+  if (!dir) return [];
+  const re = globToRegExp(pattern);
+  return tree
+    .list(dir)
+    .filter((f) => isTest(f) && re.test(f) && tree.exists(f))
+    .sort();
+}
+
+function matchedExtraTests(files: string[], tree: Tree, rules: readonly ExtraTestRule[]): string[] {
+  const picked = new Set<string>();
+  for (const rule of rules) {
+    const whenRe = globToRegExp(rule.when);
+    if (!files.some((f) => whenRe.test(f))) continue;
+    for (const t of expandTestGlob(rule.tests, tree)) picked.add(t);
+  }
+  return [...picked].sort();
+}
 
 /** Относительные импорты файла, приведённые к путям от app/. */
 function importsOf(file: string, text: string): string[] {
@@ -115,7 +182,13 @@ const nodeStep = (cwd: string, tests: string[], workers: number): Step => ({
 });
 
 /** Подбор команд по списку изменённых файлов от корня репозитория (git diff --name-only). */
-export function planRelated(changed: string[], tree: Tree, workers = WORKERS, prefix = "app/"): RelatedPlan {
+export function planRelated(
+  changed: string[],
+  tree: Tree,
+  workers = WORKERS,
+  prefix = "app/",
+  rules: readonly ExtraTestRule[] = EXTRA_TEST_RULES,
+): RelatedPlan {
   const files = [...new Set(changed.map((f) => f.trim()).filter((f) => f.startsWith(prefix)))].map((f) => f.slice(prefix.length));
   if (files.length === 0) return { reasons: ["изменений в app/ нет — проверять нечего"], steps: [] };
   const reasons: string[] = [];
@@ -126,6 +199,7 @@ export function planRelated(changed: string[], tree: Tree, workers = WORKERS, pr
     steps.push({ cwd: ".", cmd: ["npm", "test"] });
     return { reasons: ["typecheck всех областей", ...reasons], steps };
   }
+  const extra = matchedExtraTests(files, tree, rules);
   // область, каталог её тестов, откуда запускать, искать ли тесты, читающие исходники
   const areas: [string, string, string, boolean][] = [
     ["shared", "shared/test/", "shared", false],
@@ -134,17 +208,21 @@ export function planRelated(changed: string[], tree: Tree, workers = WORKERS, pr
   ];
   for (const [area, testDir, cwd, scanners] of areas) {
     const mine = files.filter((f) => f.startsWith(`${area}/`));
-    if (mine.length === 0) continue;
-    const tests = nodeRelated(tree, area, testDir, mine, scanners);
-    reasons.push(`app/${area} (${mine.length} файл.) — тестов рядом: ${tests.length}`);
+    const areaExtra = extra.filter((t) => t.startsWith(testDir));
+    if (mine.length === 0 && areaExtra.length === 0) continue;
+    const related = mine.length > 0 ? nodeRelated(tree, area, testDir, mine, scanners) : [];
+    const tests = [...new Set([...related, ...areaExtra])].sort();
+    reasons.push(mine.length > 0 ? `app/${area} (${mine.length} файл.) — тестов рядом: ${tests.length}` : `app/${area} — по правилам: ${tests.length}`);
     if (tests.length > 0) steps.push(nodeStep(cwd, tests, workers));
   }
   const web = files.filter((f) => f.startsWith("web/"));
-  if (web.length > 0) {
-    const r = webRelated(tree, web);
-    reasons.push(r.all ? "помощники тестов или настройки сайта — все тесты сайта" : `app/web (${web.length} файл.) — тестов в тех же папках: ${r.tests.length}`);
+  const webExtra = extra.filter((t) => t.startsWith("web/src/"));
+  if (web.length > 0 || webExtra.length > 0) {
+    const r = web.length > 0 ? webRelated(tree, web) : { all: false, tests: [] };
+    const tests = r.all ? r.tests : [...new Set([...r.tests, ...webExtra])].sort();
+    reasons.push(r.all ? "помощники тестов или настройки сайта — все тесты сайта" : `app/web (${web.length} файл.) — тестов в тех же папках: ${tests.length}`);
     if (r.all) steps.push({ cwd: "web", cmd: ["npx", "vitest", "run", `--maxWorkers=${workers}`] });
-    else if (r.tests.length > 0) steps.push({ cwd: "web", cmd: ["npx", "vitest", "run", `--maxWorkers=${workers}`, ...r.tests.map((t) => t.slice("web/".length))] });
+    else if (tests.length > 0) steps.push({ cwd: "web", cmd: ["npx", "vitest", "run", `--maxWorkers=${workers}`, ...tests.map((t) => t.slice("web/".length))] });
   }
   return { reasons: ["typecheck всех областей — есть изменения в app/", ...reasons], steps };
 }
