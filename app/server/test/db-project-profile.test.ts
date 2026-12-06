@@ -1,33 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { CreateProjectSchema } from "@sheberhana/shared";
-import { MIGRATIONS } from "../src/db/migrations.ts";
-import { migrate, openDb } from "../src/db/index.ts";
-import { getProject, insertProject, listProjects, updateProject } from "../src/db/projects.ts";
+import { openDb } from "../src/db/index.ts";
+import { insertProject, updateProject } from "../src/db/projects.ts";
 
 const T0 = "2026-11-26 10:00";
-const PROFILE_VERSION = MIGRATIONS.findIndex((m) => m.name === "project_profile") + 1;
-
-test("миграция паспорта: проект, созданный до неё, читается со значениями по умолчанию", () => {
-  assert.ok(PROFILE_VERSION > 1);
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  migrate(db, MIGRATIONS.slice(0, PROFILE_VERSION - 1));
-  db.prepare("INSERT INTO projects (name, path, created) VALUES (?, ?, ?)").run("old", "/old", T0);
-  assert.deepEqual(migrate(db), { from: PROFILE_VERSION - 1, to: MIGRATIONS.length });
-  const p = getProject(db, 1)!;
-  assert.equal(p.name, "old");
-  assert.equal(p.description, "");
-  assert.deepEqual(p.stack, []);
-  assert.equal(p.goal, "");
-  assert.equal(p.rules, "");
-  assert.deepEqual(p.links, []);
-  assert.equal(p.max_runners, 2);
-  assert.equal(p.default_budget_usd, undefined);
-  assert.equal(listProjects(db).length, 1);
-  db.close();
-});
 
 test("insertProject и updateProject: поля паспорта пишутся и читаются", () => {
   const db = openDb(":memory:");

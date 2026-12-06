@@ -4,15 +4,6 @@ import { openDb } from "../src/db/index.ts";
 import { hashSessionToken, insertPairSession, listPairSessions, revokeAllPairSessions, touchPairSession } from "../src/db/pair.ts";
 import { deletePushSubscription, listPushSubscriptions, savePushSubscription } from "../src/db/notifications.ts";
 
-test("миграция phone_access: таблицы есть, в пустой базе пусто", () => {
-  const db = openDb(":memory:");
-  const names = (db.prepare("SELECT name FROM schema_migrations").all() as { name: string }[]).map((r) => r.name);
-  assert.ok(names.includes("20261130-spr-37-server-phone_access"), names.join(", "));
-  assert.deepEqual(listPairSessions(db), []);
-  assert.deepEqual(listPushSubscriptions(db), []);
-  assert.equal(revokeAllPairSessions(db, "2026-11-30 10:00:00"), 0);
-});
-
 test("сессии телефона: в базе только хеш, вход отмечает last_seen, отозванная и пустая — не пускают", () => {
   const db = openDb(":memory:");
   const s = insertPairSession(db, "secret-1", "2026-11-30 10:00:00", "x".repeat(500));

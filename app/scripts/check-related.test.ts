@@ -26,7 +26,7 @@ const SERVER: Record<string, string> = {
   "server/test/worker-claim.test.ts": imp("../src/runner/worker-claim.ts"),
   "server/test/runner-pick-agent-load.test.ts": "// то же имя",
   "server/test/unrelated.test.ts": imp("../src/runner/unrelated.ts"),
-  "server/test/file-length.test.ts": `const SRC_DIR = path.resolve(import.meta.dirname, "..", "src");\nfs.readFileSync(f);`,
+  "server/test/source-scan.test.ts": `const SRC_DIR = path.resolve(import.meta.dirname, "..", "src");\nfs.readFileSync(f);`,
   "server/test/temp-src.test.ts": `fs.mkdirSync(path.join(root, "src"));`,
 };
 
@@ -37,19 +37,21 @@ test("изменений в app/ нет — ничего не гоняем", () 
 test("сервер: прямые и через один файл импорты, то же имя, тесты, читающие исходники", () => {
   assert.deepEqual(cmds(["app/server/src/runner/pick-agent.ts"], SERVER), [
     "$ npm run typecheck",
-    "$ (cd server && node --test --test-concurrency=2 test/file-length.test.ts test/pick-agent.test.ts test/runner-pick-agent-load.test.ts test/worker-claim.test.ts)",
+    "$ node scripts/check-rules.ts",
+    "$ (cd server && node --test --test-concurrency=2 test/pick-agent.test.ts test/runner-pick-agent-load.test.ts test/source-scan.test.ts test/worker-claim.test.ts)",
   ]);
 });
 
 test("сервер: изменённый тест — он сам; правка только тестов не тянет тесты, читающие исходники", () => {
   assert.deepEqual(cmds(["app/server/test/unrelated.test.ts"], SERVER), [
     "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
     "$ (cd server && node --test --test-concurrency=2 test/unrelated.test.ts)",
   ]);
 });
 
 test("сервер: удалённый тест в список не попадает", () => {
-  assert.deepEqual(cmds(["app/server/test/gone.test.ts"], SERVER), ["$ npm run typecheck"]);
+  assert.deepEqual(cmds(["app/server/test/gone.test.ts"], SERVER), ["$ npm run typecheck", "$ node scripts/check-rules.ts"]);
 });
 
 test("сервер: через общий узел (его импортируют больше HUB_TESTS тестов) «через один файл» не идём", () => {
@@ -61,17 +63,18 @@ test("сервер: через общий узел (его импортирую�
   files["server/test/direct.test.ts"] = imp("../src/leaf.ts");
   assert.deepEqual(cmds(["app/server/src/leaf.ts"], files), [
     "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
     "$ (cd server && node --test --test-concurrency=2 test/direct.test.ts)",
   ]);
   // правка самого узла — все тесты, что его импортируют
   const own = cmds(["app/server/src/api/app.ts"], files);
-  assert.equal(own.length, 2);
-  assert.ok(own[1]!.includes(`test/api-${HUB_TESTS}.test.ts`));
+  assert.equal(own.length, 3);
+  assert.ok(own[2]!.includes(`test/api-${HUB_TESTS}.test.ts`));
 });
 
 test("короткое имя (db.ts) не тянет тесты по совпадению имени", () => {
   const files = { "server/src/db.ts": "", "server/test/db-backup.test.ts": "", "server/test/feedback.test.ts": "" };
-  assert.deepEqual(cmds(["app/server/src/db.ts"], files), ["$ npm run typecheck"]);
+  assert.deepEqual(cmds(["app/server/src/db.ts"], files), ["$ npm run typecheck", "$ node scripts/check-rules.ts"]);
 });
 
 const WEB: Record<string, string> = {
@@ -89,17 +92,19 @@ const WEB: Record<string, string> = {
 test("сайт: тесты той же папки экрана и словаря; корень src — тесты корня", () => {
   assert.deepEqual(cmds(["app/web/src/pages/plans/PlansPage.tsx", "app/web/src/i18n/en/plans.ts"], WEB), [
     "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
     "$ (cd web && npx vitest run --maxWorkers=2 src/i18n/i18n.test.tsx src/pages/plans/detail/plan-page.test.tsx src/pages/plans/plans.test.tsx)",
   ]);
   assert.deepEqual(cmds(["app/web/src/routes.tsx"], WEB), [
     "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
     "$ (cd web && npx vitest run --maxWorkers=2 src/App.test.tsx)",
   ]);
 });
 
 test("сайт: помощники тестов и настройки сборки — все тесты сайта", () => {
   for (const f of ["app/web/src/test/helpers.tsx", "app/web/vite.config.ts", "app/web/package.json"]) {
-    assert.deepEqual(cmds([f], WEB), ["$ npm run typecheck", "$ (cd web && npx vitest run --maxWorkers=2)"], f);
+    assert.deepEqual(cmds([f], WEB), ["$ npm run typecheck", "$ node scripts/check-rules.ts", "$ (cd web && npx vitest run --maxWorkers=2)"], f);
   }
 });
 
@@ -118,6 +123,7 @@ test("shared и scripts: тесты в своих каталогах, запус
   };
   assert.deepEqual(cmds(["app/shared/src/project.ts", "app/scripts/test-part.ts"], files), [
     "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
     "$ (cd shared && node --test --test-concurrency=2 test/project.test.ts)",
     "$ node --test --test-concurrency=2 scripts/test-part.test.ts",
   ]);
@@ -140,6 +146,7 @@ const SCENARIO_SERVER: Record<string, string> = {
 test("правила EXTRA_TEST_RULES: правка src/runner/**, api/app.ts и helpers/scenario*.ts добавляет все scenarios-*.test.ts", () => {
   const expected = [
     "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
     "$ (cd server && node --test --test-concurrency=2 test/scenarios-core.test.ts test/scenarios-review.test.ts)",
   ];
   for (const changed of [
@@ -156,9 +163,13 @@ test("правила EXTRA_TEST_RULES: правка src/runner/**, api/app.ts и
 test("правила EXTRA_TEST_RULES: правка src/kb/ и соседних папок не добавляет scenarios-*.test.ts", () => {
   assert.deepEqual(cmds(["app/server/src/kb/pages.ts"], SCENARIO_SERVER), [
     "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
     "$ (cd server && node --test --test-concurrency=2 test/kb.test.ts)",
   ]);
-  assert.deepEqual(cmds(["app/server/src/runner-extra/other.ts"], SCENARIO_SERVER), ["$ npm run typecheck"]);
+  assert.deepEqual(cmds(["app/server/src/runner-extra/other.ts"], SCENARIO_SERVER), [
+    "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
+  ]);
 });
 
 test("правила EXTRA_TEST_RULES: маски тестов разворачиваются в реально существующие файлы", () => {

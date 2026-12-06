@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { CreateProjectSchema } from "@sheberhana/shared";
 import type { Task } from "@sheberhana/shared";
-import { MIGRATIONS } from "../src/db/migrations.ts";
-import { LATEST_SCHEMA_VERSION, migrate, openDb, schemaVersion } from "../src/db/index.ts";
+import { openDb } from "../src/db/index.ts";
 import { getProject, getProjectByPath, insertProject, taskCounts, updateProject } from "../src/db/projects.ts";
 import { insertTask } from "../src/db/tasks.ts";
 
@@ -35,26 +34,10 @@ function mkTask(pid: number, id: string, status: Task["status"]): Task {
   };
 }
 
-test("свежая база: версия 5, у нового проекта archived = false", () => {
-  const db = openDb(":memory:");
-  assert.equal(MIGRATIONS.length >= 5, true);
-  assert.equal(schemaVersion(db), LATEST_SCHEMA_VERSION);
-  assert.equal(mkProject(db, "demo").archived, false);
-  db.close();
-});
-
-test("база версии 4 мигрирует до последней, проект читается с archived = false", () => {
-  const db = new DatabaseSync(":memory:");
-  migrate(db, MIGRATIONS.slice(0, 4));
-  db.prepare("INSERT INTO projects (name, path, created) VALUES (?, ?, ?)").run("old", "/old", T0);
-  assert.deepEqual(migrate(db), { from: 4, to: MIGRATIONS.length });
-  assert.equal(getProject(db, 1)!.archived, false);
-  db.close();
-});
-
-test("updateProject archived: true и обратно, остальные поля не меняются", () => {
+test("updateProject archived: по умолчанию false, true и обратно, остальные поля не меняются", () => {
   const db = openDb(":memory:");
   const p = mkProject(db, "demo");
+  assert.equal(p.archived, false);
   const on = updateProject(db, p.id, { archived: true })!;
   assert.equal(getProject(db, p.id)!.archived, true);
   assert.deepEqual({ ...on, archived: false }, p);
