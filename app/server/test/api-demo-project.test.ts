@@ -18,6 +18,7 @@ import { getProject } from "../src/db/projects.ts";
 import { getTask } from "../src/db/tasks.ts";
 import type { EngineAdapter } from "../src/engines/types.ts";
 import { DEMO_FILES, DEMO_TASK_ID, demoTask } from "../src/projects/demo.ts";
+import { checkRunnable } from "../src/runner/worker-context.ts";
 import { reportOk } from "../src/core/review.ts";
 
 type Probe = { installed: boolean; message?: string };
@@ -61,6 +62,8 @@ test("демо: репозиторий с коммитом в main, проект
   assert.equal(r.project.path, s.base);
   assert.equal(r.project.name, "Демо: hello-sheberhana");
   assert.equal(r.project.check, "node --test");
+  // исполнителю разрешено запустить проверку самому: иначе он не может отметить критерий «node --test проходит»
+  assert.ok(checkRunnable(r.project.check, r.project.commands), JSON.stringify(r.project.commands));
   assert.equal(r.project.auto_merge, true);
   assert.equal(r.project.review, false);
   assert.equal(r.project.max_runners, 1);

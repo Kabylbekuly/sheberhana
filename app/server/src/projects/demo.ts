@@ -112,6 +112,9 @@ function demoProjectData(lang: DemoLang, dir: string) {
     name: en ? "Demo: hello-sheberhana" : "Демо: hello-sheberhana",
     path: dir,
     check: "node --test",
+    // Агент сам гоняет проверку и только тогда отмечает критерий «node --test проходит»: без разрешённой команды
+    // в задании стоит «не запускай, её запустит done», а done не запускает её, пока критерий не отмечен — пауза.
+    commands: ["node --test"],
     review: false,
     auto_merge: true,
     merge_mode: "local",

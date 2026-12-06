@@ -116,7 +116,10 @@ test("демо целиком: кнопка → агент берёт пробн
   assert.deepEqual(errors, [], "done агента отказал");
   assert.equal(task.status, "done", JSON.stringify(task.events.map((e) => e.text)));
   assert.ok(task.merged, "не влита");
-  assert.equal(jobs.filter((j) => j.taskId === DEMO_TASK_ID).length >= 1, true);
+  const work = jobs.filter((j) => j.taskId === DEMO_TASK_ID && j.role !== "reviewer");
+  assert.ok(work.length >= 1);
+  // настоящий агент отмечает «node --test проходит», только прогнав её сам: в задании она должна быть разрешена
+  assert.match(work[0]!.prompt, /проверяй себя командой из поля check задачи: node --test/);
 
   // в main — работа агента, и проверка проекта на main проходит
   execFileSync("git", ["checkout", "-q", "main"], { cwd: base });
