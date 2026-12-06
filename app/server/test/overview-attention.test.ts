@@ -21,6 +21,7 @@ import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
 import type { DoneGuards } from "../src/core/board.ts";
 import { listAttention, waitingByProject } from "../src/overview/attention.ts";
+import { changedFilesSettled, forgetChangedFiles } from "../src/overview/changed-files.ts";
 import { insertOrchestra, insertOrchestraMessage, updateOrchestra, updateOrchestraBuild } from "../src/db/orchestra.ts";
 import { archiveIdea, unarchiveIdea } from "../src/db/ideas.ts";
 import { ROLE_FAILED_TEXT, WAIT_OWNER_TEXT } from "../src/orchestra/rounds.ts";
@@ -648,17 +649,62 @@ test("сбой исполнителя: изменённые файлы копи�
   fs.writeFileSync(path.join(wt, "a.txt"), "changed\n");
   fs.writeFileSync(path.join(wt, "new.txt"), "n\n");
 
-  const item = () => find(listAttention(db, { runners: [] }).items, "SPR-1-A-W")!;
-  assert.equal(item().kind, "stalled");
-  assert.equal(item().changed_files, 2);
   // контроль: обычный git status в копии запускает подложенный fsmonitor
   execFileSync("git", ["status", "--porcelain"], { cwd: wt, stdio: "ignore" });
   assert.ok(fs.existsSync(marker));
   fs.rmSync(marker);
+
+  const item = () => find(listAttention(db, { runners: [] }).items, "SPR-1-A-W")!;
+  assert.equal(item().kind, "stalled");
+  // первый вопрос о копии — «пока не знаю», git status идёт в фоне
+  assert.equal(item().changed_files, null);
+  await changedFilesSettled();
   assert.equal(item().changed_files, 2);
   assert.equal(fs.existsSync(marker), false, "core.fsmonitor из «Ждёт меня» не запускался");
 
   fs.writeFileSync(path.join(wt, ".git"), `gitdir: ${path.join(root, "elsewhere")}\n`);
+  assert.equal(item().changed_files, null, "подменённый .git — сразу null, прежний ответ не отдаётся");
+  await changedFilesSettled();
   assert.equal(item().changed_files, null);
   assert.equal(fs.existsSync(marker), false);
+});
+
+test("сбой исполнителя: изменённые файлы — из памяти, пересчёт в фоне раз в 30 с, ответ «Ждёт меня» не ждёт git", async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sheber-att-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, "proj");
+  fs.mkdirSync(repo);
+  await gitOk(repo, ["init", "-q", "-b", "main"]);
+  await gitOk(repo, ["config", "user.email", "t@example.com"]);
+  await gitOk(repo, ["config", "user.name", "Test"]);
+  fs.writeFileSync(path.join(repo, "a.txt"), "a\n");
+  await gitOk(repo, ["add", "."]);
+  await gitOk(repo, ["commit", "-q", "-m", "first"]);
+  const { db, board } = setup();
+  const pid = insertProject(db, CreateProjectSchema.parse({ name: "real", path: repo, check: "true" }), "2026-11-25 09:00").id;
+  board.create(pid, CreateTaskSchema.parse({ id: "SPR-1-A-W", title: "w", scope: ["a.txt"], body: DONE_BODY }));
+  board.take(pid, "SPR-1-A-W", "dev-1");
+  board.hold(pid, "SPR-1-A-W", "dev-1 завершился, не закрыв задачу", "auto");
+  const wt = (await ensureTaskWorktree(repo, "SPR-1-A-W")).path;
+  fs.writeFileSync(path.join(wt, "a.txt"), "changed\n");
+
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  forgetChangedFiles();
+  const item = () => find(listAttention(db, { runners: [] }).items, "SPR-1-A-W")!;
+  assert.equal(item().changed_files, null);
+  await changedFilesSettled();
+  assert.equal(item().changed_files, 1);
+  fs.writeFileSync(path.join(wt, "new.txt"), "n\n");
+  now += 29_999;
+  assert.equal(item().changed_files, 1, "свежий ответ — без git");
+  await changedFilesSettled();
+  assert.equal(item().changed_files, 1);
+  now += 1;
+  assert.equal(item().changed_files, 1, "устарел — прежний ответ сразу, пересчёт в фоне");
+  await changedFilesSettled();
+  assert.equal(item().changed_files, 2);
+  // копию убрали — null без git
+  fs.rmSync(wt, { recursive: true, force: true });
+  assert.equal(item().changed_files, null);
 });

@@ -5,6 +5,7 @@ import { MIGRATIONS } from "./migrations.ts";
 import type { Migration } from "./migrations.ts";
 import { FILE_MIGRATIONS, loadFileMigrations } from "./migration-files.ts";
 import type { FileMigration } from "./migration-files.ts";
+import { fillCardGaps, forgetTaskColumns } from "./tasks.ts";
 
 export type { Migration, FileMigration };
 export { MIGRATIONS, FILE_MIGRATIONS, loadFileMigrations };
@@ -110,6 +111,8 @@ export function migrate(
       }
     }
   }
+  // схема могла поменяться: списки задач заново прочитают столбцы tasks
+  forgetTaskColumns(db);
   return { from, to };
 }
 
@@ -133,6 +136,8 @@ export function openDb(
       }
     }
     migrate(db, MIGRATIONS, files);
+    // отметка «карточка не заполнена» старых задач (миграция card_gaps) — один раз, дальше пусто
+    fillCardGaps(db);
   } catch (err) {
     db.close();
     throw err;

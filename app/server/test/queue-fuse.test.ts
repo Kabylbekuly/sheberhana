@@ -17,7 +17,7 @@ import { insertProject, updateProject } from "../src/db/projects.ts";
 import { getTask, listEvents } from "../src/db/tasks.ts";
 import { listAttention } from "../src/overview/attention.ts";
 import { createAutoStart } from "../src/runner/autostart.ts";
-import { createFuse, fuseCause } from "../src/runner/fuse.ts";
+import { FUSE_IDLE_REASON, createFuse, fuseCause } from "../src/runner/fuse.ts";
 import { runWorker } from "../src/runner/worker.ts";
 import { createFakeAdapter } from "../src/engines/fake.ts";
 
@@ -278,6 +278,46 @@ test("исполнитель: случай 04.12 — копия не созда�
   assert.equal(status().filter((x) => x === "new").length, 4);
   ac.abort();
   assert.equal((await done).reason, "остановлен");
+});
+
+test("исполнитель: предохранитель сработал, а брать нечего (ни new, ни review) — выходит, а не ждёт вечно", async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sheber-fuse-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, "proj");
+  fs.mkdirSync(repo);
+  const db = openDb(":memory:");
+  const pid = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: repo, check: "true" }), "2026-12-06 10:00").id;
+  const bus = new EventBus();
+  const board = createBoard({ db, bus });
+  for (const id of ["SPR-1-T-A", "SPR-1-T-B"]) board.create(pid, CreateTaskSchema.parse({ id, title: id, scope: [`src/${id}/`] }));
+  live.add(createFuse({ db, bus, board, kick: () => {} }));
+  const waits: (string | null)[] = [];
+  const ac = new AbortController();
+  t.after(() => ac.abort());
+  const timer = setTimeout(() => ac.abort(), 5000);
+  t.after(() => clearTimeout(timer));
+  const { reason } = await runWorker({
+    db,
+    board,
+    bus,
+    projectId: pid,
+    name: "auto-1",
+    engine: "fake",
+    engines: { fake: createFakeAdapter({}) },
+    review: false,
+    budget: {},
+    runStart: "2000-01-01 00:00:00",
+    pollMs: 20,
+    signal: ac.signal,
+    peers: () => [],
+    setIdle: () => {},
+    setWaiting: (why) => waits.push(why),
+    log: () => {},
+  });
+  assert.equal(reason, FUSE_IDLE_REASON);
+  assert.notEqual(getFuse(db, pid), null, "предохранитель стоит до решения владельца");
+  assert.ok(waits.every((w) => w === null), "причины ожидания не выставлено: ждать нечего");
+  assert.deepEqual(["SPR-1-T-A", "SPR-1-T-B"].map((id) => getTask(db, pid, id)?.status), ["hold", "hold"]);
 });
 
 test("«Ждёт меня»: один пункт предохранителя вместо пауз его задач; чужие паузы остаются; после «Продолжить» пункта нет", () => {

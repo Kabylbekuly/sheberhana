@@ -109,6 +109,18 @@ test("сегодня и вчера: счётчики событий", async () =
   assert.deepEqual(h.yesterday_full, { created: 3, taken: 2, merged: 2, held: 1, returned: 1 });
 });
 
+test("старые события без вида считаются по тексту; у остальных текст не нужен", async () => {
+  const w = await history();
+  const before = buildHome(w.db, { runners: [], now: NOW }).today;
+  const old = w.db.prepare("INSERT INTO task_events (project_id, task_id, time, who, text, kind) VALUES (?, ?, ?, ?, ?, ?)");
+  old.run(w.alpha.id, "SPR-3-X-RET", "2026-11-26 10:00", "rev", "ВОЗВРАЩЕНА С ПРОВЕРКИ: тесты", "");
+  old.run(w.alpha.id, "SPR-3-X-RET", "2026-11-26 10:05", "dev", "HOLD: вопрос", "");
+  // вид записан (kind NOT NULL; у старых — пустой) — текст не читается: «HOLD:» в тексте с видом note не пауза
+  old.run(w.alpha.id, "SPR-3-X-RET", "2026-11-26 10:10", "dev", "HOLD: только текст", "note");
+  const h = buildHome(w.db, { runners: [], now: NOW });
+  assert.deepEqual(h.today, { ...before, returned: before.returned + 1, held: before.held + 1 });
+});
+
 test("в 10:00 вчера считается до 10:00, граница включительно", async () => {
   const w = await history();
   const h = buildHome(w.db, { runners: [], now: new Date(2026, 10, 26, 10, 0) });

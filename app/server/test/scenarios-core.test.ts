@@ -2,6 +2,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
 import { RunSchema, TaskSchema, UsageSchema, UsageSummarySchema } from "@sheberhana/shared";
+import { clearFuse, getFuse } from "../src/db/fuse.ts";
 import { insertRun, insertUsage } from "../src/db/runs.ts";
 import { makeScenario } from "./helpers/scenario.ts";
 import type { Scenario } from "./helpers/scenario.ts";
@@ -91,11 +92,18 @@ test("2. Исполнители, проверка, слияние", async () => 
   assert.ok(merges.length >= 2, "основная ветка содержит обе работы");
 
   assert.notEqual((await s.git("show", "master:shared.txt")).trim(), "bad", "в основной ветке нет сломанного");
+  // QUIT и NOREPORT падают одинаково («завершился, не закрыв задачу»): подряд — предохранитель очереди (№ 11),
+  // если между ними не прошла проверка BAD (порядок трёх исполнителей не задан). Брать нечего — исполнители вышли.
+  const att = await s.api("GET", `/api/dashboard/attention?project=${s.projectId}`);
+  const shown = (att.body as { items: { kind: string }[] }).items.some((i) => i.kind === "fuse");
+  assert.equal(shown, getFuse(s.db, s.projectId) !== null, "сработавший предохранитель — пункт «Ждёт меня»");
 });
 
 test("3. Движок, который не запускается", async () => {
   assert.ok(s2, "нужен сценарий раздела 2");
   const s = s2;
+  // предохранитель раздела 2 (если сработал) снимается без снятия задач с паузы: здесь проверяется другое
+  clearFuse(s.db, s.projectId);
   await s.mk("SPR-1-G-CRASH", "g/**");
   await s.mk("SPR-1-H-NEXT", "h/**");
   const r = await s.api("POST", "runners", { count: 1, engine: "fake" });

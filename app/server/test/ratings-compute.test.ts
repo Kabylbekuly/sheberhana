@@ -221,3 +221,27 @@ test("карточка агента: строка и последние зада
   assert.deepEqual(ir.tasks, []);
   assert.equal(summaryOf("## Итог\n" + "я".repeat(400)).length, 300);
 });
+
+test("closerRun: последний удачный запуск исполнителя не позже слияния; удачных нет — последний; запросы общие на базу", () => {
+  const db = openDb(":memory:");
+  const pid = insertProject(db, CreateProjectSchema.parse({ name: "c", path: "/tmp/sheber-closer" }), "2026-11-01 09:00").id;
+  const run = (taskId: string, started: string, status: string, model: string) => {
+    const r = insertRun(db, { project_id: pid, task_id: taskId, agent: "dev", role: "worker", engine: "claude", model, started });
+    finishRun(db, r.id, { finished: started, status, exit_code: status === "ok" ? 0 : 1, seconds: 1 });
+  };
+  run("SPR-1-X-A", "2026-11-02 10:00:00", "ok", "m-ok");
+  run("SPR-1-X-A", "2026-11-02 11:00:00", "error", "m-fail");
+  run("SPR-1-X-A", "2026-11-03 10:00:00", "ok", "m-later");
+  run("SPR-1-X-B", "2026-11-02 10:00:00", "error", "m-only-fail");
+  assert.equal(closerRun(db, pid, "SPR-1-X-A", "2026-11-02 12:00")?.model, "m-ok", "удачный раньше неудачного");
+  assert.equal(closerRun(db, pid, "SPR-1-X-A")?.model, "m-later");
+  assert.equal(closerRun(db, pid, "SPR-1-X-B")?.model, "m-only-fail", "удачных нет — последний");
+  assert.equal(closerRun(db, pid, "SPR-1-X-A", "2026-11-01 00:00"), undefined);
+  assert.equal(closerRun(db, pid, "SPR-1-X-NONE"), undefined);
+  // вторая база — свои запросы, не чужие
+  const other = openDb(":memory:");
+  const pid2 = insertProject(other, CreateProjectSchema.parse({ name: "c", path: "/tmp/sheber-closer" }), "2026-11-01 09:00").id;
+  assert.equal(closerRun(other, pid2, "SPR-1-X-A"), undefined);
+  other.close();
+  db.close();
+});

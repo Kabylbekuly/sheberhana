@@ -103,7 +103,7 @@ export async function runWorker(opts: WorkerOptions): Promise<{ reason: string }
   // не берём задачу, на которой ещё стоит другой живой исполнитель (снятие паузы, пока прерванный не ушёл)
   const free = notBusy(name, opts.peers);
   // предохранитель проекта (runner/fuse.ts): ни работы, ни проверки, пока владелец не ответит; начатое доделываем
-  const fuseHold = fuseGate({ db, pid, name, setWaiting: (why) => opts.setWaiting?.(why), log: opts.log, wait: () => wait() });
+  const fuseHold = fuseGate({ db, pid, name, setWaiting: (why) => opts.setWaiting?.(why), log: opts.log, wait: () => wait(), stop: (why) => { throw new Stop(why); } });
 
   let reason: string;
   try {
