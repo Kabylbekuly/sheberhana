@@ -131,7 +131,6 @@ export default {
     "the tech lead is thinking… keep writing — the options won't be lost",
   "Варианты не получены": "No options received",
   "создаю задачу…": "creating the task…",
-  "Задача не создана": "Task not created",
   "Перейти к вариантам: ⌘/Ctrl+K или ⌘/Ctrl+Enter в том же абзаце, либо Tab.":
     "Go to the options: ⌘/Ctrl+K or ⌘/Ctrl+Enter in the same paragraph, or Tab.",
   "{first}–{last} сразу · {arrows} выбрать · {enter} создать · {esc} закрыть":
@@ -270,7 +269,6 @@ export default {
   // «Наполнить базу» (kb/view/KbFill.tsx)
   "ждёт очереди": "queued",
   пишется: "writing",
-  сбой: "failure",
   пропущен: "skipped",
   "Наполнить базу по репозиторию": "Fill the knowledge base from the repository",
   "Одним нажатием роли напишут разделы базы знаний по коду проекта: архитектор — «Архитектуру» и «Данные», бэкенд — «API», фронтенд — «Сайт и экраны», девопс — «Сборку и проверки», техлид — «Решения», писатель — «Глоссарий». Вы увидите оценку цены до запуска и примете страницы по одной или все сразу.":
@@ -306,7 +304,6 @@ export default {
   "У модели нет цен в каталоге — оценки цены нет.": "The model has no prices in the catalog — no cost estimate.",
   "Принято {accepted}, не удалось {failed}": "Accepted {accepted}, failed {failed}",
   "Принято страниц: {n}": "Pages accepted: {n}",
-  "Не удалось принять": "Could not accept",
   "Не удалось применить решение": "Could not apply the decision",
   "План №{id}: {status} · потолок {budget} · потрачено {spent} {link}":
     "Plan #{id}: {status} · cap {budget} · spent {spent} {link}",
@@ -501,7 +498,6 @@ export default {
   "В {name}: невлитые задачи проекта, которых ещё нет на карте.": "To {name}: unmerged project tasks that are not on the roadmap yet.",
   "В веху «{title}»: невлитые задачи проекта, которых ещё нет на карте.":
     "To milestone “{title}”: unmerged project tasks that are not on the roadmap yet.",
-  "Задачи не загрузились": "Tasks failed to load",
   "Свободных невлитых задач нет: все уже на карте или влиты.": "No free unmerged tasks: all are already on the roadmap or merged.",
   "Найти по ID или названию": "Find by ID or name",
   "Добавить ({n})": "Add ({n})",
