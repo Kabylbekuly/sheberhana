@@ -13,7 +13,7 @@ import { createBoard } from "../src/core/board.ts";
 import { gitOk } from "../src/git/exec.ts";
 import { ensureTaskWorktree, taskWorktree } from "../src/git/worktree.ts";
 import type { CheckResult } from "../src/runner/check.ts";
-import { createMergeQueue, failureSignature, getFullCheckEvery, rememberCheckedTree, treeOf } from "../src/runner/merge-queue.ts";
+import { DEFAULT_FULL_CHECK_EVERY, createMergeQueue, failureSignature, getFullCheckEvery, rememberCheckedTree, treeOf } from "../src/runner/merge-queue.ts";
 
 const T0 = "2026-11-30 10:00";
 
@@ -80,15 +80,43 @@ test("слияние запоминает проверенное дерево: �
   assert.match(getSetting(s.db, `checked_trees:${s.pid}`) ?? "", /^\["[0-9a-f]{40,}"\]$/);
 });
 
-test("full_check_every: по умолчанию 20, настройка читается, мусор — по умолчанию", async (t) => {
+test("full_check_every: по умолчанию 20, 0 выключает, пустое/отрицательное/мусор — по умолчанию", async (t) => {
   const s = await setup(t);
-  assert.equal(getFullCheckEvery(s.db), 20);
+  assert.equal(getFullCheckEvery(s.db), DEFAULT_FULL_CHECK_EVERY);
+  assert.equal(DEFAULT_FULL_CHECK_EVERY, 20);
   setSetting(s.db, "full_check_every", "5");
   assert.equal(getFullCheckEvery(s.db), 5);
+  setSetting(s.db, "full_check_every", "1");
+  assert.equal(getFullCheckEvery(s.db), 1);
   setSetting(s.db, "full_check_every", "0");
-  assert.equal(getFullCheckEvery(s.db), 20);
-  setSetting(s.db, "full_check_every", "abc");
-  assert.equal(getFullCheckEvery(s.db), 20);
+  assert.equal(getFullCheckEvery(s.db), 0);
+  setSetting(s.db, "full_check_every", " 0 ");
+  assert.equal(getFullCheckEvery(s.db), 0);
+  for (const bad of ["", "   ", "-1", "-0", "2.5", "abc", "Infinity"]) {
+    setSetting(s.db, "full_check_every", bad);
+    assert.equal(getFullCheckEvery(s.db), DEFAULT_FULL_CHECK_EVERY, `«${bad}»`);
+  }
+});
+
+test("full_check_every = 0 выключает фоновый полный прогон и не заводит задачу на починку", async (t) => {
+  const s = await setup(t, async () => ({ ok: false, skipped: false, output: "сбой", failed: ["тест А"] }));
+  setSetting(s.db, "full_check_every", "0");
+
+  await s.mergeN(1, 3);
+  await s.queue.idle();
+  assert.equal(s.full.runs, 0);
+  assert.equal(listTasks(s.db, s.pid).filter((x) => x.title.startsWith("Починить")).length, 0);
+  const st1 = JSON.parse(getSetting(s.db, `full_check:${s.pid}`)!) as { count: number; since: string[] };
+  assert.equal(st1.count, 3);
+
+  // переходим через порог по умолчанию (20): если бы 0 откатился к 20, прогон бы запустился и завёл задачу
+  setSetting(s.db, `full_check:${s.pid}`, JSON.stringify({ count: DEFAULT_FULL_CHECK_EVERY - 1, since: st1.since }));
+  await s.mergeN(4, 5);
+  await s.queue.idle();
+  assert.equal(s.full.runs, 0);
+  assert.equal(listTasks(s.db, s.pid).filter((x) => x.title.startsWith("Починить")).length, 0);
+  const st2 = JSON.parse(getSetting(s.db, `full_check:${s.pid}`)!) as { count: number; since: string[] };
+  assert.equal(st2.count, DEFAULT_FULL_CHECK_EVERY + 1);
 });
 
 test("полный прогон — на каждом N-м слиянии и не блокирует слияния", async (t) => {

@@ -119,7 +119,7 @@ export function createMergeQueue(deps: {
     });
   }
 
-  // Слияние состоялось: счётчик проекта; на каждом N-м — полный прогон в фоне.
+  // Слияние состоялось: счётчик проекта; на каждом N-м — полный прогон в фоне (0 — выключен).
   // С merge_check фоновый прогон не нужен: тесты и так идут на каждом слиянии.
   function countMerge(project: Project, task: Task): void {
     const s = readState(project.id);
@@ -127,7 +127,9 @@ export function createMergeQueue(deps: {
     s.since = [...s.since.filter((id) => id !== task.id), task.id].slice(-SINCE_KEEP);
     writeState(project.id, s);
     if ((project.merge_check ?? "").trim() !== "") return;
-    if (s.count % getFullCheckEvery(db) === 0) startFullCheck(project);
+    const every = getFullCheckEvery(db);
+    if (every === 0) return;
+    if (s.count % every === 0) startFullCheck(project);
   }
 
   function startFullCheck(project: Project): void {
