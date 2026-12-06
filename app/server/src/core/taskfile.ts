@@ -34,6 +34,29 @@ export interface ParsedTaskFile {
   events: ParsedEvent[];
 }
 
+const SECTION_NAMES = {
+  goal: { ru: ["Цель"], en: ["Goal"] },
+  criteria: { ru: ["Критерии готовности"], en: ["Done when", "Acceptance criteria", "Definition of done"] },
+  summary: { ru: ["Итог"], en: ["Summary", "Result"] },
+} as const;
+
+type TaskSection = keyof typeof SECTION_NAMES;
+
+/** Общие имена разделов для разбора файла, DoD и проверки закрытия. */
+export function taskSection(line: string): { kind: TaskSection; language: "ru" | "en" } | null {
+  if (!line.startsWith("## ")) return null;
+  const title = line.slice(3).trim().toLowerCase();
+  for (const kind of Object.keys(SECTION_NAMES) as TaskSection[]) {
+    for (const language of ["ru", "en"] as const) {
+      if (SECTION_NAMES[kind][language].some((name) => name.toLowerCase() === title)) return { kind, language };
+    }
+  }
+  // Сохраняем прежнее распознавание русских заголовков по префиксу.
+  if (title.startsWith("критерии")) return { kind: "criteria", language: "ru" };
+  if (title.startsWith("итог")) return { kind: "summary", language: "ru" };
+  return null;
+}
+
 function line(key: string, value: string | number | undefined): string {
   const v = value === undefined ? "" : String(value);
   return v === "" ? `${key}:` : `${key}: ${v}`;
@@ -75,7 +98,7 @@ export function withDod(body: string, items: readonly string[]): string {
   const want = items.map((s) => s.trim()).filter((s) => s !== "");
   if (want.length === 0) return body;
   const lines = body.split("\n");
-  const start = lines.findIndex((l) => l.startsWith("## Критерии"));
+  const start = lines.findIndex((l) => taskSection(l)?.kind === "criteria");
   let end = lines.length;
   if (start >= 0) {
     const next = lines.findIndex((l, k) => k > start && l.startsWith("## "));
@@ -91,8 +114,10 @@ export function withDod(body: string, items: readonly string[]): string {
   const add = [...new Set(want)].filter((s) => !have.has(s)).map((s) => `- [ ] ${s}`);
   if (add.length === 0) return body;
   if (start < 0) {
-    const itog = lines.findIndex((l) => l.startsWith("## Итог"));
-    const section = ["## Критерии готовности", ...add, ""];
+    const itog = lines.findIndex((l) => taskSection(l)?.kind === "summary");
+    // В смешанном файле язык первого распознанного заголовка (обычно Goal/Цель).
+    const language = lines.map(taskSection).find((section) => section !== null)?.language ?? "ru";
+    const section = [`## ${SECTION_NAMES.criteria[language][0]}`, ...add, ""];
     if (itog >= 0) lines.splice(itog, 0, ...section);
     else lines.push(...(lines.length > 0 && lines[lines.length - 1]!.trim() !== "" ? [""] : []), ...section.slice(0, -1));
     return lines.join("\n");
@@ -117,7 +142,7 @@ export function dodMissing(body: string, items: readonly string[]): string[] {
       sec = l;
       continue;
     }
-    if (!sec.startsWith("## Критерии")) continue;
+    if (taskSection(sec)?.kind !== "criteria") continue;
     const it = checkItem(l);
     if (it?.done) done.add(it.text);
   }
@@ -196,7 +221,7 @@ export function parseTaskFile(text: string): ParsedTaskFile {
     i++;
   }
   const rest = lines.slice(i);
-  const start = rest.findIndex((l) => l === "## Цель");
+  const start = rest.findIndex((l) => taskSection(l)?.kind === "goal");
   const log = rest.findIndex((l) => l === "## Журнал");
   const bodyLines = start < 0 ? [] : rest.slice(start, log < start ? undefined : log);
   // Журнал — до следующего «## »; разделы после него (например «Итог», дописанный в конец файла) идут в конец тела.
