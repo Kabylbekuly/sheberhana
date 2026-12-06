@@ -112,8 +112,8 @@ function demoProjectData(lang: DemoLang, dir: string) {
     name: en ? "Demo: hello-sheberhana" : "Демо: hello-sheberhana",
     path: dir,
     check: "node --test",
-    // Агент сам гоняет проверку и только тогда отмечает критерий «node --test проходит»: без разрешённой команды
-    // в задании стоит «не запускай, её запустит done», а done не запускает её, пока критерий не отмечен — пауза.
+    // Агент сам гоняет тесты до done и отмечает критерий «node --test проходит» по их выводу: в демо виден честный
+    // прогон. Без разрешённой команды он отметил бы критерий, положившись на проверку в done (worker-context.ts).
     commands: ["node --test"],
     review: false,
     auto_merge: true,
