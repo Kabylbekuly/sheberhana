@@ -166,6 +166,8 @@ export const AttentionKindSchema = z.enum([
   "idea_waiting",
   /** Чат команды ждёт владельца; подвид — room_waiting (RoomWaitingKindSchema), ссылка на тему — room_link. */
   "room_waiting",
+  /** Предохранитель очереди проекта: две задачи подряд упали на одном техническом сбое — новые не берутся (who = fuse). */
+  "fuse",
   "bounced",
   "check_failed",
   "plan_failed",
@@ -242,6 +244,10 @@ export const StopAllResultSchema = z.object({
   stopped: z.array(z.object({ project_id: z.number().int(), name: z.string() })),
 });
 export type StopAllResult = z.infer<typeof StopAllResultSchema>;
+
+/** «Продолжить» после предохранителя очереди: какие задачи сняты с паузы. */
+export const FuseResetResultSchema = z.object({ resumed: z.array(z.string()) });
+export type FuseResetResult = z.infer<typeof FuseResetResultSchema>;
 
 const DateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 

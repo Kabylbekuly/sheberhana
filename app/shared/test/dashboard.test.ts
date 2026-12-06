@@ -130,6 +130,7 @@ test("AttentionListSchema и StopAllResultSchema", () => {
     "mcp_request",
     "idea_waiting",
     "room_waiting",
+    "fuse",
     "bounced",
     "check_failed",
     "plan_failed",

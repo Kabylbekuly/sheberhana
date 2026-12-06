@@ -17,6 +17,7 @@ import { moveOnLimit } from "./fallback.ts";
 import { noTasks, othersBusy, peerWorking, pickFor, pickedChoice, takeOnlyReview, waitForNew } from "./worker-claim.ts";
 import type { Claim } from "./worker-claim.ts";
 import { holdEngine } from "./capacity.ts";
+import { fuseGate } from "./fuse.ts";
 import { notBusy } from "./task-abort.ts";
 import { STOPPED, Stop, createCtx, prepareWorktree, sleep } from "./worker-context.ts";
 import type { WorkerCtx } from "./worker-context.ts";
@@ -101,6 +102,8 @@ export async function runWorker(opts: WorkerOptions): Promise<{ reason: string }
   ctx.state();
   // не берём задачу, на которой ещё стоит другой живой исполнитель (снятие паузы, пока прерванный не ушёл)
   const free = notBusy(name, opts.peers);
+  // предохранитель проекта (runner/fuse.ts): ни работы, ни проверки, пока владелец не ответит; начатое доделываем
+  const fuseHold = fuseGate({ db, pid, name, setWaiting: (why) => opts.setWaiting?.(why), log: opts.log, wait: () => wait() });
 
   let reason: string;
   try {
@@ -138,6 +141,7 @@ export async function runWorker(opts: WorkerOptions): Promise<{ reason: string }
       adoptLenses();
       const over = spendOver();
       if (over) return over;
+      if (await fuseHold()) continue;
       // проверка чужой работы важнее новой: закрытая задача ждёт только проверяющего
       if (opts.review) {
         const rt = board.reviewTake(pid, name, area ? { area } : {});
@@ -198,6 +202,7 @@ export async function runWorker(opts: WorkerOptions): Promise<{ reason: string }
       adoptLenses();
       const over = spendOver();
       if (over) return over;
+      if (await fuseHold()) continue;
       if (opts.review) {
         const rt = takeOnlyReview(ctx, only);
         if (rt) {
@@ -230,6 +235,7 @@ export async function runWorker(opts: WorkerOptions): Promise<{ reason: string }
       if (over) return over;
       const mine = agentBudgetOver(db, a, opts.runStart);
       if (mine) return `потолок агента: ${mine}. Новых задач не беру`;
+      if (await fuseHold()) continue;
 
       if (takes.review) {
         const rt = board.reviewTake(pid, name, area ? { area } : {});

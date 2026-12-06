@@ -25,6 +25,7 @@ import {
   moveToEngine,
   qk,
   rejectMcpRequest,
+  resetFuse,
   resumeTask,
   retryOnOtherEngine,
   stopRunners,
@@ -53,6 +54,7 @@ const BLOCK_OF: Record<AttentionKind, AttentionBlock> = {
   idea_waiting: "decide",
   mcp_request: "decide",
   room_waiting: "decide",
+  fuse: "decide",
   unmerged: "accept",
   review_waiting: "accept",
   stalled: "fails",
@@ -635,6 +637,26 @@ function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) 
       break;
     case "automation_off":
       actions = link(projectUrl(pid), t("К проекту"));
+      break;
+    case "fuse":
+      // предохранитель очереди: один ответ владельца снимает с паузы все задачи, упавшие по его причине
+      actions = (
+        <>
+          {btn(
+            t("Продолжить"),
+            () =>
+              run(async () => {
+                const r = await resetFuse(pid);
+                notifyOk(
+                  t("Очередь продолжена"),
+                  r.resumed.length > 0 ? t("сняты с паузы: {ids}", { ids: r.resumed.join(", ") }) : t("задачи уже сняты с паузы"),
+                );
+              }),
+            true,
+          )}
+          {link(projectUrl(pid), t("К проекту"))}
+        </>
+      );
       break;
     case "run_silent": {
       // без имени исполнителя «Остановить» не показываем: пустое имя остановило бы всех исполнителей проекта
