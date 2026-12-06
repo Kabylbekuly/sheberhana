@@ -1,4 +1,5 @@
 import {
+  FuseResetResultSchema,
   MergeResultSchema,
   ProjectWaitingSchema,
   RunSchema,
@@ -9,7 +10,7 @@ import {
   StopAllResultSchema,
   UsageSchema,
 } from "@sheberhana/shared";
-import type { MergeResult, ProjectWaiting, Run, Runner, StartRunnersResult, StopAllResult, Usage } from "@sheberhana/shared";
+import type { FuseResetResult, MergeResult, ProjectWaiting, Run, Runner, StartRunnersResult, StopAllResult, Usage } from "@sheberhana/shared";
 import { P, enc, list, obj, request, requestText, strings } from "./client.ts";
 import type { Parser } from "./client.ts";
 
@@ -37,6 +38,9 @@ export const getRunnerLog = (pid: number, name: string): Promise<{ lines: string
   request(obj<{ lines: string[] }>({ lines: strings }), "GET", `${P(pid)}/runners/${enc(name)}/log`);
 export const stopRunners = (pid: number, name?: string): Promise<{ stopped: string[] }> =>
   request(obj<{ stopped: string[] }>({ stopped: strings }), "POST", `${P(pid)}/runners/stop`, name ? { name } : {});
+/** «Продолжить» после предохранителя очереди: снять его и снять с паузы его задачи. */
+export const resetFuse = (pid: number): Promise<FuseResetResult> =>
+  request(FuseResetResultSchema, "POST", `${P(pid)}/fuse/reset`, {});
 export const reap = (pid: number, minutes?: number): Promise<{ returned: string[] }> =>
   request(obj<{ returned: string[] }>({ returned: strings }), "POST", `${P(pid)}/reap`, minutes === undefined ? {} : { minutes });
 export const merge = (pid: number, id?: string): Promise<MergeResult[]> =>

@@ -19,6 +19,8 @@ import { listProjects } from "../db/projects.ts";
 import { activeLimitHits } from "../db/quota.ts";
 import { listTasks } from "../db/tasks.ts";
 import { startBlocker } from "../runner/autostart.ts";
+import { parseFuseTasks } from "../db/fuse.ts";
+import { FUSE_WHO, fuseCause, fuseText } from "../runner/fuse.ts";
 import { costDriftItems } from "../quota/drift.ts";
 import { silentRunItems } from "./silent-runs.ts";
 import {
@@ -57,6 +59,20 @@ function changedFiles(wt: string): number | null {
   // через обёртку: без хуков и fsmonitor, подменённый .git копии — null (SPR-62-SERVER-GIT_HARDEN)
   const out = gitSync(wt, ["status", "--porcelain"], 5000);
   return out === null ? null : out.split("\n").filter((l) => l.trim() !== "").length;
+}
+
+/**
+ * Запись предохранителя из общего запроса (src = 'fuse'): JSON {cause, reason, tasks}, tasks — JSON-строкой.
+ * Испорченный список задач — пустой: предохранитель всё равно стоит, и пункт с «Продолжить» нужен владельцу.
+ */
+function fuseOf(row: Row): { cause: string; reason: string; tasks: string[] } | null {
+  try {
+    const v = JSON.parse(str(row.disabled_reason)) as { cause?: unknown; reason?: unknown; tasks?: unknown };
+    if (typeof v.cause !== "string" || typeof v.reason !== "string") return null;
+    return { cause: v.cause, reason: v.reason, tasks: parseFuseTasks(v.tasks) };
+  } catch {
+    return null;
+  }
 }
 
 function taskItem(row: Row, alive: (projectId: number, name: string) => boolean): AttentionItem | null {
@@ -209,9 +225,22 @@ export function listAttention(db: DatabaseSync, opts: { runners: Runner[]; proje
   const alive = (projectId: number, name: string) => live.has(`${projectId}\u0000${name}`);
 
   const items: AttentionItem[] = [];
+  // выключенное сервисом и предохранители очереди — до задач: задачи, упавшие по причине предохранителя, свёрнуты в его пункт
+  const offRows = db.prepare(AUTOMATIONS_OFF_SQL).all(project) as Row[];
+  const fuses = new Map<number, { cause: string; tasks: Set<string> }>();
+  for (const row of offRows) {
+    if (str(row.src) !== "fuse") continue;
+    const f = fuseOf(row);
+    if (f) fuses.set(Number(row.project_id), { cause: f.cause, tasks: new Set(f.tasks) });
+  }
+  const folded = (it: AttentionItem): boolean => {
+    const f = fuses.get(it.project_id);
+    if (!f || it.task_id === null || !f.tasks.has(it.task_id) || (it.kind !== "stalled" && it.kind !== "hold")) return false;
+    return fuseCause(it.text, it.task_id) === f.cause;
+  };
   for (const row of db.prepare(TASKS_SQL).all(project) as Row[]) {
     const item = taskItem(row, alive);
-    if (item) items.push(item);
+    if (item && !folded(item)) items.push(item);
   }
   for (const row of db.prepare(EXITS_SQL).all(project) as Row[]) {
     const projectId = Number(row.project_id);
@@ -233,11 +262,25 @@ export function listAttention(db: DatabaseSync, opts: { runners: Runner[]; proje
   // пункт вида budget_stop («потолок»), who = automation:<id>. Владелец включает правило — пункт пропадает.
   // Автопилот, выключенный предохранителем (autopilot/runner.ts), — из того же запроса (src = 'autopilot'): своего вида
   // у сайта нет — automation_off, who = autopilot. Архивные проекты отсеяны запросом.
-  const offRows = db.prepare(AUTOMATIONS_OFF_SQL).all(project) as Row[];
   // Копии базы не относятся к проекту: в списке по проекту их нет.
   if (project === null) items.push(...backupItems(offRows.filter((r) => str(r.src) === "backup"), opts.now ?? new Date()));
   for (const row of offRows) {
     if (str(row.src) === "backup") continue;
+    if (str(row.src) === "fuse") {
+      const f = fuseOf(row);
+      if (!f) continue;
+      items.push({
+        kind: "fuse",
+        project_id: Number(row.project_id),
+        project_name: str(row.project_name),
+        task_id: null,
+        title: null,
+        text: fuseText(f),
+        time: sec(str(row.updated)),
+        who: FUSE_WHO,
+      });
+      continue;
+    }
     const pilot = str(row.src) === "autopilot";
     items.push({
       kind: pilot ? "automation_off" : "budget_stop",

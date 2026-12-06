@@ -128,6 +128,13 @@ SELECT * FROM (
   FROM project_autopilot ap JOIN projects p ON p.id = ap.project_id
   WHERE ap.enabled = 0 AND ap.disabled_reason <> '' AND p.archived = 0 AND (?1 IS NULL OR ap.project_id = ?1)
   UNION ALL
+  -- предохранитель очереди (src = 'fuse', runner/fuse.ts): в disabled_reason — JSON {cause, reason, tasks}, tasks — строкой
+  -- (испорченный список не должен ронять весь запрос)
+  SELECT 'fuse' AS src, NULL AS id, f.project_id, json_object('cause', f.cause, 'reason', f.reason, 'tasks', f.tasks) AS disabled_reason,
+    f.tripped AS updated, p.name AS project_name
+  FROM project_fuse f JOIN projects p ON p.id = f.project_id
+  WHERE p.archived = 0 AND (?1 IS NULL OR f.project_id = ?1)
+  UNION ALL
   -- состояние копий базы (src = 'backup'): в disabled_reason — JSON записи, в updated — её ключ; без проекта
   SELECT 'backup' AS src, NULL AS id, 0 AS project_id, s.value AS disabled_reason, s.key AS updated, '' AS project_name
   FROM settings s

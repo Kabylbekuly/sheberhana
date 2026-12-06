@@ -67,6 +67,7 @@ export const ATTENTION_KIND_LABEL: Record<AttentionKind, string> = {
   idea_waiting: "идея ждёт ответа",
   mcp_request: "внешний ИИ просит",
   room_waiting: "ждёт в чате",
+  fuse: "предохранитель",
   bounced: "возврат из слияния",
   check_failed: "проверка не прошла",
   plan_failed: "планирование не удалось",

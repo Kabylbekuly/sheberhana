@@ -7,11 +7,13 @@ import { BoardError } from "../core/errors.ts";
 import { isFreeScope, takeBlocker } from "../core/rules.ts";
 import { budgetOver } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
+import { getFuse } from "../db/fuse.ts";
 import { getProject, listProjects } from "../db/projects.ts";
 import { activeLimitHits } from "../db/quota.ts";
 import { usageSince } from "../db/runs.ts";
 import { getTask, listTasks } from "../db/tasks.ts";
 import { onEngineFree } from "./capacity.ts";
+import { createFuse, fuseWaitReason } from "./fuse.ts";
 import type { Pool } from "./pool.ts";
 import { startableEngine } from "./worker-claim.ts";
 import type { EngineSource } from "./worker-claim.ts";
@@ -38,7 +40,7 @@ const AUTO_ENGINE = "claude";
 export interface AutoStartDeps {
   db: DatabaseSync;
   bus: EventBus;
-  board: Pick<Board, "note">;
+  board: Pick<Board, "note" | "resume">;
   pool: Pick<Pool, "startOnly" | "list" | "onKick"> & Partial<Pick<Pool, "admit" | "installed" | "probeEngine">>;
   /** Через сколько повторить запуск, если допуск по памяти/процессору отказал, мс; по умолчанию минута. */
   retryMs?: number;
@@ -99,6 +101,9 @@ export function createAutoStart(deps: AutoStartDeps) {
     if (!task) throw new BoardError("not_found", `${id} не найдена`);
     const why = startBlocker(task, listTasks(db, projectId), project.max_runners ?? DEFAULT_MAX_RUNNERS, liveOf(projectId).length);
     if (why) throw new BoardError("conflict", why);
+    // исполнитель всё равно ждал бы предохранитель: отказ сразу и с причиной
+    const fused = fuseWaitReason(db, projectId);
+    if (fused) throw new BoardError("conflict", `${id}: исполнитель не запущен — ${fused}. Исправьте причину и нажмите «Продолжить» в «Ждёт меня»`);
     const machine = pool.admit?.() ?? null;
     if (machine) throw new BoardError("conflict", `${id}: исполнитель не запущен — ${machine}`);
     const r = pool.startOnly(projectId, { only: (t) => t.id === id, prefix: PREFIX });
@@ -115,6 +120,8 @@ export function createAutoStart(deps: AutoStartDeps) {
   function kick(projectId: number, exiting?: string): number {
     const project = getProject(db, projectId);
     if (!project || !project.auto_start || project.archived) return 0;
+    // предохранитель: очередь стоит до решения владельца
+    if (getFuse(db, projectId)) return 0;
     const all = listTasks(db, projectId);
     // только запускаемые сейчас: задача, чьи движки все заняты (engine_concurrency), исполнителя не поднимает
     const unprobed = new Set<string>();
@@ -204,6 +211,8 @@ export function createAutoStart(deps: AutoStartDeps) {
   }
 
   const unsubscribe = bus.on(onEvent);
+  // предохранитель очереди: две задачи подряд упали на одном техническом сбое — стоп и один вопрос владельцу
+  const fuse = createFuse({ db, bus, board, kick: (pid) => void kick(pid) });
   // PATCH проекта, включивший auto_start, зовёт pool.kickProject
   const unsubscribeKick = pool.onKick((pid) => void kick(pid));
   // освободилась сессия движка — задачи, ждавшие его, снова запускаемые; проверка — после текущего шага,
@@ -228,8 +237,11 @@ export function createAutoStart(deps: AutoStartDeps) {
     startTask,
     kick,
     kickAll,
+    /** «Продолжить» после предохранителя: снять его, снять с паузы его задачи, запустить очередь. */
+    resetFuse: fuse.reset,
     dispose(): void {
       disposed = true;
+      fuse.dispose();
       if (retry) clearTimeout(retry);
       retry = undefined;
       unsubscribe();

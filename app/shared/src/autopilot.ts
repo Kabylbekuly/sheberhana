@@ -19,7 +19,7 @@ export const AUTOPILOT_HOURLY_MAX_MAX = 100;
 export const AUTOPILOT_WHO = "autopilot";
 
 /** Виды пунктов «Ждёт меня», которые всегда остаются владельцу. */
-export const AUTOPILOT_NEVER = ["question", "mcp_request", "budget_stop"] as const satisfies readonly AttentionKind[];
+export const AUTOPILOT_NEVER = ["question", "mcp_request", "budget_stop", "fuse"] as const satisfies readonly AttentionKind[];
 /** Виды пунктов, о которых автопилот только сообщает, не действуя. */
 export const AUTOPILOT_NOTIFY_ONLY = ["run_silent", "engine_limit", "cost_drift"] as const satisfies readonly AttentionKind[];
 

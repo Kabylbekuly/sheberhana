@@ -862,3 +862,45 @@ test("cost_drift: в блоке «Сбои», без ссылки на прое�
   expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["К расходу", "/usage"]]);
   expect(within(li).queryAllByRole("button")).toHaveLength(0);
 });
+
+const FUSE = attentionItem({
+  kind: "fuse",
+  task_id: null,
+  title: null,
+  who: "fuse",
+  text: "предохранитель: задачи подряд упали одинаково (SPR-1-WEB-A, SPR-1-WEB-B) — не удалось создать worktree /x/SPR-1-WEB-B. Новые задачи проекта не берутся, автоплей стоит. Исправьте причину и нажмите «Продолжить»: эти задачи снимутся с паузы, очередь пойдёт дальше",
+});
+
+test("fuse: в блоке «Решить», «Продолжить» шлёт fuse/reset, сообщает снятые задачи, пункт уходит; «К проекту» ведёт на доску", async () => {
+  let left: AttentionItem[] = [FUSE];
+  const { calls } = setup([], {
+    "GET /api/dashboard/attention": () => json({ items: left }),
+    "POST /api/projects/1/fuse/reset": () => {
+      left = [];
+      return json({ resumed: ["SPR-1-WEB-A", "SPR-1-WEB-B"] });
+    },
+  });
+  const user = userEvent.setup();
+  await screen.findByText(/задачи подряд упали одинаково/);
+  const li = row("fuse");
+  expect(block("Решить").contains(li)).toBe(true);
+  expect(within(li).getByText("предохранитель")).toBeTruthy();
+  expect(within(li).getByRole("link", { name: "К проекту" }).getAttribute("href")).toBe("/p/1");
+
+  await user.click(within(li).getByRole("button", { name: "Продолжить" }));
+  await waitFor(() => expect(posts(calls)).toHaveLength(1));
+  expect(posts(calls)[0]).toMatchObject({ method: "POST", url: "/api/projects/1/fuse/reset" });
+  expect(await screen.findByText("Очередь продолжена")).toBeTruthy();
+  expect(await screen.findByText("сняты с паузы: SPR-1-WEB-A, SPR-1-WEB-B")).toBeTruthy();
+  expect(await screen.findByText("Ничего не ждёт вас")).toBeTruthy();
+});
+
+test("fuse: предохранитель уже сняли (409) — ошибка уведомлением, пункт остаётся до перечитывания", async () => {
+  setup([FUSE], {
+    "POST /api/projects/1/fuse/reset": () => json({ error: "conflict", message: "предохранитель проекта не срабатывал — продолжать нечего" }, 409),
+  });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Продолжить" }));
+  expect(await screen.findByText(/не срабатывал/)).toBeTruthy();
+  expect(row("fuse")).toBeTruthy();
+});
