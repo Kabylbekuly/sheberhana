@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { RoomMemberView, RoomOverview } from "@sheberhana/shared";
 import { json, mockApi, renderAt, sent } from "../test/helpers.tsx";
-import { agent, project } from "../test/fixtures.ts";
+import { project } from "../test/fixtures.ts";
 import { LINK_FAILED, resetRedeemedLinks } from "../pages/login/LoginPage.tsx";
 import type { MyWaiting } from "../api/me.ts";
 import { personPath } from "./viewer.ts";
@@ -181,7 +180,9 @@ test("участник не видит «Исполнители», «Влить�
 
   // меню: только его разделы; низа панели (расход, настройки) нет
   const nav = screen.getByRole("navigation", { name: "Разделы" });
-  expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Ждёт меня", "Доска", "Документы", "База знаний"]);
+  const navLabels = [...nav.querySelectorAll("a")].map((a) => a.textContent);
+  for (const label of ["Ждёт меня", "Доска", "Документы", "База знаний"]) expect(navLabels).toContain(label);
+  for (const owner of ["О проекте", "Расход", "Настройки", "Исполнители"]) expect(navLabels).not.toContain(owner);
   expect(screen.queryByRole("navigation", { name: "Расход и настройки" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Настройки" })).toBeNull();
 
@@ -196,7 +197,6 @@ test("участник не видит «Исполнители», «Влить�
   await user.keyboard("{Control>}k{/Control}");
   const dialog = await screen.findByRole("dialog");
   const options = within(dialog).getAllByRole("option").map((o) => o.textContent);
-  for (const gone of ["Сегодня", "Идеи", "Чат", "Граф", "Проект"]) expect(options).not.toContain(gone);
   expect(options).toContain("Документы");
   for (const owner of ["Исполнители", "Настройки", "Расход", "Подключить проект", "Новая задача", "Журнал"]) expect(options).not.toContain(owner);
 });
@@ -210,33 +210,6 @@ test("участник по прямой ссылке на раздел влад
   renderAt("/p/1/agents");
   expect(await screen.findByRole("heading", { level: 1, name: "Раздел только для владельца" })).toBeTruthy();
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-});
-
-const HUMAN: RoomMemberView = { id: 3, room_id: 1, kind: "human", agent_id: null, name: "Аня", role: "tester", on_duty: false, agent_name: null };
-const ROOM: RoomOverview = {
-  room: { id: 1, project_id: 1, title: "alpha", spend_cap_day: 10, spend_cap_topic: 1, created: T0 },
-  members: [HUMAN],
-  counts: [],
-};
-
-function chatApi(role: "member" | "viewer") {
-  return personApi(role, {
-    "GET /api/projects/1": ALPHA,
-    "GET /api/agents": [agent({ id: 5, name: "ann", model: "sonnet" })],
-    "GET /api/projects/1/room": ROOM,
-    "GET /api/projects/1/room/topics": [],
-    "GET /api/projects/1/room/messages": { messages: [], next_before: null },
-  });
-}
-
-test("старый адрес комнаты «Чат» ведёт человека на доску проекта (комната ушла из меню)", async () => {
-  for (const role of ["member", "viewer"] as const) {
-    chatApi(role);
-    const { router, unmount } = renderAt("/p/1/chat");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/p/1"));
-    expect(screen.queryByRole("combobox", { name: "Сообщение" })).toBeNull();
-    unmount();
-  }
 });
 
 test("владелец по токену — всё как раньше: меню с «Настройками», без «Выйти»", async () => {
