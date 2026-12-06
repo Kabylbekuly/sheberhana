@@ -46,7 +46,8 @@ welcome.
 npx sheberhana
 ```
 
-That is the whole install. The command copies the app to `~/.sheberhana/app/<version>` (Node does not run TypeScript
+That is the whole install. It first checks Node, git and Claude Code and says what to install if something is missing.
+The command copies the app to `~/.sheberhana/app/<version>` (Node does not run TypeScript
 from `node_modules`), installs the service's dependencies there, registers and starts the launchd service, and opens the
 board in your browser, signed in. The site comes prebuilt in the package. It is safe to run again. The service listens on
 `http://127.0.0.1:4310` only, starts at login and restarts after a crash.
@@ -74,6 +75,7 @@ From a clone, `install` also builds the site, and `update` takes the new version
 | `sheberhana update` | the new version (from npm, or `git pull` and a build in a clone), restart; the database is kept |
 | `sheberhana stop` / `start` / `restart` | stop, start, restart the service |
 | `sheberhana logs [-f]` | the last lines of the service log |
+| `sheberhana doctor` | check the machine: Node, git, Claude Code and its sign-in, other engines, with what to install |
 | `sheberhana uninstall` | remove the service; your data stays |
 
 `update`, `stop` and `restart` refuse when a restart would cut off running work (live agents, unmerged tasks) and name
@@ -81,7 +83,14 @@ it; `--force` skips the check.
 
 ## Your first project
 
-1. Connect a repository with the wizard on the site: it looks at the folder and suggests the check and setup commands.
+Start with the demo: on the empty board, **Try it on a demo project** creates a tiny practice repository in
+`~/sheberhana-demo` with one easy task and starts an agent on it right away. In a few minutes you see the whole path —
+task, agent, check, merged into `main` — without touching your own code. Next to it the board shows which engines are
+installed and can check that Claude answers.
+
+Then your own repository:
+
+1. Connect it with the wizard on the site: it looks at the folder and suggests the check and setup commands.
 2. Create a task, or describe what you want in the project chat.
 3. Start an agent. It takes the task, does it in its own branch, and the result goes through review and the merge queue.
 

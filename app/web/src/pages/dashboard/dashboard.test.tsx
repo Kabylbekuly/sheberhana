@@ -57,6 +57,7 @@ function api(dash: unknown = dashboard(), items: unknown[] = [attentionItem()], 
     "GET /api/dashboard/home": home,
     "GET /api/projects/1/autopilot": AUTOPILOT,
     "GET /api/autopilot/actions": [],
+    "GET /api/engines": [],
   });
 }
 

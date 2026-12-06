@@ -7,10 +7,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { blockers, checkMachine, formatChecks } from "./doctor.ts";
 import { LABEL, buildPlist, launchctl, parsePrint, plistPath, servicePath } from "./launchd.ts";
 import type { ServiceState } from "./launchd.ts";
 
-export const COMMANDS = ["install", "update", "start", "stop", "restart", "status", "open", "logs", "uninstall", "claude-token", "help"] as const;
+export const COMMANDS = ["install", "update", "start", "stop", "restart", "status", "open", "logs", "uninstall", "claude-token", "doctor", "help"] as const;
 export type Command = (typeof COMMANDS)[number];
 
 export type Args = { cmd: Command; force: boolean; follow: boolean; lines: number; tokenMode?: "status" | "remove" };
@@ -28,6 +29,7 @@ export const USAGE = `sheberhana — сервис и сайт sheberhana
   sheberhana logs        хвост лога сервиса                                    [-n N] [-f]
   sheberhana uninstall   убрать службу; база и ~/.sheberhana остаются                     [--force]
   sheberhana claude-token  токен Claude из stdin в файл сервиса, без показа        [--status] [--remove]
+  sheberhana doctor      проверить машину: Node, git, Claude Code и вход в него, другие движки
 
 --force — не проверять, что очередь свободна (живые исполнители, задачи в work/review, done без слияния).
 Из npm без установки: npx sheberhana <команда>; npx sheberhana без команды — install.`;
@@ -344,9 +346,24 @@ function repoVersion(c: Ctx): string {
 
 // ---- подкоманды ----
 
+/** Проверка машины: строки ✓/✗ с подсказками; вернуть, нет ли обязательного (Node, git). */
+async function machine(c: Ctx): Promise<{ ok: boolean; problems: number }> {
+  const lines = await checkMachine((cmd, args) => c.run(cmd, args, { capture: true }), { nodeVersion: c.nodeVersion, platform: c.platform });
+  c.log(`машина:\n${formatChecks(lines)}`);
+  return { ok: blockers(lines).length === 0, problems: lines.filter((l) => !l.ok).length };
+}
+
+async function doctor(c: Ctx): Promise<number> {
+  const m = await machine(c);
+  if (m.problems === 0) c.log("всё на месте");
+  return m.ok ? 0 : 1;
+}
+
 async function install(c: Ctx, a: Args): Promise<void> {
   const major = Number(c.nodeVersion.split(".")[0]);
   if (!(major >= 24)) throw new Fail(`нужен Node.js 24 или новее, сейчас ${c.nodeVersion}`);
+  // git и claude — до долгих шагов: без git сервис не работает, без claude — подсказка, что поставить
+  if (!(await machine(c)).ok) throw new Fail("установка остановлена: поставьте то, что отмечено ✗, и повторите");
   if (c.platform === "darwin") {
     // повторная установка перезапускает уже работающую службу — проверяем очередь до долгих шагов
     if ((await state(c)).loaded) await guard(c, a.force, "переустановка");
@@ -572,6 +589,8 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
       case "claude-token":
         await claudeToken(c, a);
         return 0;
+      case "doctor":
+        return await doctor(c);
       case "logs":
         await logs(c, a);
         return 0;

@@ -1,5 +1,6 @@
 import {
   CreateProjectSchema,
+  DemoProjectResultSchema,
   DirListingSchema,
   GitGuardViewSchema,
   KitImportResultSchema,
@@ -20,6 +21,7 @@ import type {
   TryCheckResult,
   UpdateProject,
 } from "@sheberhana/shared";
+import type { DemoProjectRequest, DemoProjectResult } from "@sheberhana/shared";
 import { P, enc, list, request } from "./client.ts";
 
 // --- проекты
@@ -49,6 +51,9 @@ export const getProject = (pid: number): Promise<Project> => request(ProjectSche
 export const getProjectWorkflow = (pid: number) => request(ProjectWorkflowSchema, "GET", `${P(pid)}/workflow`);
 export const createProject = (body: CreateProjectInput): Promise<Project> =>
   request(ProjectSchema, "POST", "/api/projects", body);
+/** Пробный проект первого запуска: репозиторий в ~/sheberhana-demo, пробная задача и исполнитель на неё. */
+export const createDemoProject = (body: Partial<DemoProjectRequest> = {}): Promise<DemoProjectResult> =>
+  request(DemoProjectResultSchema, "POST", "/api/projects/demo", body);
 export const updateProject = (pid: number, body: UpdateProject): Promise<Project> =>
   request(ProjectSchema, "PATCH", P(pid), body);
 

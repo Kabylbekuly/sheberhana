@@ -15,6 +15,7 @@ export const PACK_PATHS = [
   "bin/bootstrap.js",
   "scripts/sheberhana.ts",
   "scripts/launchd.ts",
+  "scripts/doctor.ts",
   "shared/package.json",
   "shared/src",
   "server/package.json",

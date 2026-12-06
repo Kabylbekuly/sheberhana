@@ -168,6 +168,8 @@ export type {
 export {
   ProjectSchema,
   CreateProjectSchema,
+  DemoProjectRequestSchema,
+  DemoProjectResultSchema,
   UpdateProjectSchema,
   ProjectLinkSchema,
   PROJECT_DESCRIPTION_MAX,
@@ -193,6 +195,8 @@ export {
 export type {
   Project,
   CreateProject,
+  DemoProjectRequest,
+  DemoProjectResult,
   UpdateProject,
   ProjectLink,
   ProjectProfile,

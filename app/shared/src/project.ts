@@ -202,6 +202,23 @@ export const CreateProjectSchema = z.object({
 });
 export type CreateProject = WithOptionalProfile<z.infer<typeof CreateProjectSchema>>;
 
+/** Пробный проект первого запуска (POST /api/projects/demo): язык текстов задачи и проекта. */
+export const DemoProjectRequestSchema = z.object({ lang: z.enum(["ru", "en"]).default("ru") });
+export type DemoProjectRequest = z.infer<typeof DemoProjectRequestSchema>;
+
+export const DemoProjectResultSchema = z.object({
+  project: ProjectSchema,
+  /** Пробная задача проекта. */
+  task_id: z.string(),
+  /** false — демо-проект уже был подключён: он возвращается как есть, новой задачи нет. */
+  created: z.boolean(),
+  /** Исполнитель, взявший пробную задачу. */
+  runner: z.string().optional(),
+  /** Почему исполнитель не запущен: задача ждёт в очереди. */
+  warning: z.string().optional(),
+});
+export type DemoProjectResult = z.infer<typeof DemoProjectResultSchema>;
+
 export const UpdateProjectSchema = z.object({
   name: z.string().min(1).optional(),
   path: z.string().startsWith("/").optional(),
