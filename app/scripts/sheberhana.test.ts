@@ -343,6 +343,54 @@ test("install повторно при занятой очереди — отка
   assert.match(f.out(), /SPR-1-A-R — review/);
 });
 
+// ---- приложение из пакета npm (копия bin/bootstrap.js с отметкой PACKAGED) ----
+
+const STAMPED = { "/repo/app/PACKAGED": '{"version":"0.2.0","build":"abc1234"}\n' };
+
+test("install из пакета: только зависимости сервиса (сайт собран в пакете), служба на копию, подсказка про npx", async () => {
+  const f = fake({ files: STAMPED });
+  assert.equal(await main(["install"], f.deps), 0);
+  assert.deepEqual(f.steps(), [
+    "npm ci --omit=dev --no-audit --no-fund @/repo/app",
+    `write ${PLIST}`,
+    `launchctl bootstrap gui/501 ${PLIST}`,
+    `open http://127.0.0.1:4310/login/owner/${CODE}`,
+  ]);
+  assert.ok(f.files[PLIST]!.includes("<string>/repo/app/server/src/main.ts</string>"));
+  assert.match(f.out(), /npx sheberhana <команда>/);
+});
+
+test("install из репозитория — без подсказки про npx", async () => {
+  const f = fake();
+  assert.equal(await main(["install"], f.deps), 0);
+  assert.doesNotMatch(f.out(), /npx sheberhana/);
+});
+
+test("update из пакета: очередь, затем npx sheberhana@latest install; git и сборки нет", async () => {
+  const f = fake({ loaded: true, files: { ...STAMPED, [PLIST]: "x" } });
+  assert.equal(await main(["update"], f.deps), 0);
+  assert.deepEqual(f.steps(), ["npx --yes sheberhana@latest install"]);
+  assert.ok(f.calls.some((c) => c.startsWith("GET /api/runners")));
+  assert.match(f.out(), /npm i -g sheberhana@latest/);
+});
+
+test("update из пакета: занятая очередь — отказ без npx; --force доходит до install новой версии", async () => {
+  const busy = { loaded: true, files: { ...STAMPED, [PLIST]: "x" }, tasks: [{ id: "SPR-1-A-W", project_id: 1, status: "work" as const }] };
+  const f = fake(busy);
+  assert.equal(await main(["update"], f.deps), 1);
+  assert.deepEqual(f.steps(), []);
+  assert.match(f.out(), /SPR-1-A-W — work/);
+  const g = fake(busy);
+  assert.equal(await main(["update", "--force"], g.deps), 0);
+  assert.deepEqual(g.steps(), ["npx --yes sheberhana@latest install --force"]);
+});
+
+test("update из пакета: npx упал — код 1 с понятной ошибкой", async () => {
+  const f = fake({ loaded: true, files: { ...STAMPED, [PLIST]: "x" }, failOn: "npx" });
+  assert.equal(await main(["update"], f.deps), 1);
+  assert.match(f.out(), /не удалось: npx --yes sheberhana@latest install/);
+});
+
 test("install: Node старше 24 — отказ", async () => {
   const f = fake({ nodeVersion: "22.11.0" });
   assert.equal(await main(["install"], f.deps), 1);

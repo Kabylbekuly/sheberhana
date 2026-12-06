@@ -19,6 +19,7 @@ export const USAGE = `sheberhana — сервис и сайт sheberhana
 
   sheberhana install     зависимости, сборка сайта, служба launchd, открыть сайт (повторять можно)
   sheberhana update      git pull, зависимости, сборка, перезапуск; база остаётся   [--force]
+                         (поставлена из npm — npx sheberhana@latest install)
   sheberhana start       запустить службу
   sheberhana stop        остановить службу                                           [--force]
   sheberhana restart     перезапустить службу                                        [--force]
@@ -28,7 +29,8 @@ export const USAGE = `sheberhana — сервис и сайт sheberhana
   sheberhana uninstall   убрать службу; база и ~/.sheberhana остаются                     [--force]
   sheberhana claude-token  токен Claude из stdin в файл сервиса, без показа        [--status] [--remove]
 
---force — не проверять, что очередь свободна (живые исполнители, задачи в work/review, done без слияния).`;
+--force — не проверять, что очередь свободна (живые исполнители, задачи в work/review, done без слияния).
+Из npm без установки: npx sheberhana <команда>; npx sheberhana без команды — install.`;
 
 export function parseArgs(argv: string[]): Args | { error: string } {
   const out: Args = { cmd: "help", force: false, follow: false, lines: 50 };
@@ -316,6 +318,21 @@ async function openSite(c: Ctx): Promise<void> {
   else c.log(`сайт: ${c.url}${"url" in link ? " (вход по одноразовой ссылке)" : ""}`);
 }
 
+/** Приложение из пакета npm (копия bin/bootstrap.js в папке данных): сайт уже собран, обновление — из npm, не git. */
+function packaged(c: Ctx): boolean {
+  return c.readFile(path.join(c.appDir, "PACKAGED")) !== undefined;
+}
+
+/** Зависимости и сборка сайта: в копии из пакета — только зависимости сервиса, сайт собран в пакете. */
+async function prepare(c: Ctx): Promise<void> {
+  if (packaged(c)) {
+    await must(c, "npm", ["ci", "--omit=dev", "--no-audit", "--no-fund"], { cwd: c.appDir });
+    return;
+  }
+  await must(c, "npm", ["ci"], { cwd: c.appDir });
+  await must(c, "npm", ["run", "build"], { cwd: c.appDir });
+}
+
 function repoVersion(c: Ctx): string {
   const text = c.readFile(path.join(c.appDir, "package.json"));
   try {
@@ -334,8 +351,7 @@ async function install(c: Ctx, a: Args): Promise<void> {
     // повторная установка перезапускает уже работающую службу — проверяем очередь до долгих шагов
     if ((await state(c)).loaded) await guard(c, a.force, "переустановка");
   }
-  await must(c, "npm", ["ci"], { cwd: c.appDir });
-  await must(c, "npm", ["run", "build"], { cwd: c.appDir });
+  await prepare(c);
   if (c.platform !== "darwin") {
     c.log(`служба пока только для macOS. Запуск вручную:\n  ${manualStart(c)}\nсайт: ${c.url}`);
     return;
@@ -344,12 +360,22 @@ async function install(c: Ctx, a: Args): Promise<void> {
   const old = await reload(c, changed);
   const h = await waitHealth(c, old);
   c.log(`sheberhana ${h.version} работает: ${c.url}; лог — ${c.logFile}`);
+  if (packaged(c)) c.log("команда: npx sheberhana <команда> (status, open, logs, update…); постоянная — npm i -g sheberhana");
   await openSite(c);
+}
+
+/** Обновление копии из пакета: новая версия ставится той же командой из npm (копия рядом, служба — на неё). */
+async function updatePackaged(c: Ctx, a: Args): Promise<void> {
+  await guard(c, a.force, "обновление");
+  await must(c, "npx", ["--yes", "sheberhana@latest", "install", ...(a.force ? ["--force"] : [])]);
+  // команда, поставленная глобально, осталась прежней: её install вернул бы службу на старую копию
+  c.log("если команда стоит глобально — обновите и её: npm i -g sheberhana@latest");
 }
 
 async function update(c: Ctx, a: Args): Promise<void> {
   needMac(c);
   needInstalled(c);
+  if (packaged(c)) return updatePackaged(c, a);
   await guard(c, a.force, "обновление");
   const before = (await health(c))?.version ?? repoVersion(c);
   await must(c, "git", ["pull", "--ff-only"], { cwd: path.dirname(c.appDir) });
