@@ -5,7 +5,7 @@ import { RunSchema, StartRunnersResultSchema, TaskSchema, UsageSchema } from "@s
 import type { TaskEvent } from "@sheberhana/shared";
 import { createFakeAdapter } from "../src/engines/fake.ts";
 import type { EngineAdapter } from "../src/engines/types.ts";
-import { makeScenario } from "./helpers/scenario.ts";
+import { makeScenario, until } from "./helpers/scenario.ts";
 import type { Scenario } from "./helpers/scenario.ts";
 
 // Разделы 6а, 6б, 6в, 6b и 7 tests/run.sh на сервисе с поддельным адаптером — только через API.
@@ -377,7 +377,11 @@ test("7. Остановка", async () => {
   const s = await scenario();
   await s.mk("SPR-1-I-SLOW", "i/**");
   await start(s, { count: 1 });
-  await sleep(1000);
+  // останавливаем, когда запуск уже идёт (задача в работе, запуск записан), а не через фиксированную секунду
+  await until(async () => {
+    const runs = RunsSchema.parse((await s.api("GET", "runs")).body);
+    return (await s.task("SPR-1-I-SLOW")).status === "work" && runs.some((r) => r.run.status === "running");
+  }, "запуск SPR-1-I-SLOW не начался");
   assert.equal((await s.api("POST", "runners/stop", {})).status, 200);
   assert.equal((await s.task("SPR-1-I-SLOW")).status, "new", "после stop задача снова свободна");
   assert.ok(!(await s.runners()).some((r) => r.alive), "процессов не осталось");

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ProjectSchema, RunnerSchema, TaskDetailSchema } from "@sheberhana/shared";
 import type { Runner, TaskDetail, TaskEvent } from "@sheberhana/shared";
 import { buildApp } from "../../src/api/app.ts";
+import { EventBus } from "../../src/core/bus.ts";
 import { openDb } from "../../src/db/index.ts";
 import { createFakeAdapter } from "../../src/engines/fake.ts";
 import type { EngineAdapter } from "../../src/engines/types.ts";
@@ -46,7 +47,36 @@ export interface Scenario {
   close(): Promise<void>;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Ждёт, пока условие станет истинным: короткий шаг 20 мс, не дольше timeoutMs, иначе ошибка с описанием. */
+export async function until(pred: () => boolean | Promise<boolean>, what: string, timeoutMs = 30_000, stepMs = 20): Promise<void> {
+  const t0 = Date.now();
+  while (!(await pred())) {
+    if (Date.now() - t0 > timeoutMs) throw new Error(`${what} (ждали ${timeoutMs} мс)`);
+    await new Promise((r) => setTimeout(r, stepMs));
+  }
+}
+
+/** Резервный шаг ожидания, если событие о выходе исполнителя потерялось или пришло до подписки. */
+export const IDLE_FALLBACK_MS = 250;
+
+/**
+ * Ждёт выхода какого-нибудь исполнителя: событие runner.state с alive = false (worker.ts) или резервный шаг.
+ * Пул (runner/pool.ts) снимает alive в then() после события, поэтому проверка — на следующем витке цикла событий.
+ */
+export function runnerExit(bus: EventBus, fallbackMs = IDLE_FALLBACK_MS): Promise<void> {
+  return new Promise((resolve) => {
+    let off = () => {};
+    const done = () => {
+      off();
+      clearTimeout(timer);
+      setImmediate(resolve);
+    };
+    const timer = setTimeout(done, fallbackMs);
+    off = bus.on((e) => {
+      if (e.type === "runner.state" && !e.alive) done();
+    });
+  });
+}
 
 export async function makeScenario(
   opts: {
@@ -62,6 +92,7 @@ export async function makeScenario(
   const repo = path.join(root, "proj");
   const logsDir = path.join(root, "logs");
   const db = openDb(":memory:");
+  const bus = new EventBus();
   let app: FastifyInstance | undefined;
   let closed = false;
 
@@ -88,6 +119,7 @@ export async function makeScenario(
 
     app = buildApp({
       db,
+      bus,
       token: TOKEN,
       version: "test",
       engines: { fake: createFakeAdapter({ delayMs: opts.delayMs ?? 200 }), ...opts.engines },
@@ -158,7 +190,7 @@ export async function makeScenario(
         const t0 = Date.now();
         while ((await runners()).some((r) => r.alive)) {
           if (Date.now() - t0 > WAIT_IDLE_MS) throw new Error("исполнители не закончили за 60 с");
-          await sleep(50);
+          await runnerExit(bus);
         }
       },
       async log(name) {
