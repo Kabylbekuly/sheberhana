@@ -38,20 +38,38 @@ import type { AdmitInput, MachineProbe } from "../src/runner/capacity.ts";
 const GB = 2 ** 30;
 const base: AdmitInput = { availableBytes: 8 * GB, load1: 1, cores: 12, minFreeMb: 2048, pendingAgents: 0, waitingFullChecks: 0 };
 
-test("osProbe: vm_stat, размер страницы, кеш 5 секунд и fallback", (t) => {
-  let now = Date.now() + 10_000;
+/** Подмена execFileSync (первое показание) и execFile (фоновое обновление) одним ответчиком. */
+function mockCommands(t: import("node:test").TestContext, answer: (command: string, args: string[]) => string) {
+  const sync = t.mock.method(childProcess, "execFileSync", (command: string, args: string[]) => answer(command, args));
+  const bg = t.mock.method(childProcess, "execFile", (command: string, args: string[], _o: unknown, cb: (err: Error | null, out: string) => void) => {
+    let out = "";
+    try {
+      out = answer(command, args);
+    } catch (err) {
+      cb(err as Error, "");
+      return {};
+    }
+    cb(null, out);
+    return {};
+  });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  return { sync, bg };
+}
+const flush = () => new Promise((r) => setImmediate(r));
+
+test("osProbe: vm_stat — размер страницы, обновление в фоне раз в 5 с, синхронно — первое и после минуты простоя, fallback", async (t) => {
+  let now = Date.now() + 1e9;
   let output = "";
   let fail = false;
   t.mock.method(Date, "now", () => now);
   t.mock.method(os, "platform", () => "darwin");
   t.mock.method(os, "freemem", () => 1024);
-  const exec = t.mock.method(childProcess, "execFileSync", (command: string) => {
+  const { sync, bg } = mockCommands(t, (command) => {
     assert.equal(command, "vm_stat");
     if (fail) throw new Error("vm_stat unavailable");
     return output;
   });
-  syncBuiltinESMExports();
-  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
   const sample = (page: number) => `Mach Virtual Memory Statistics: (page size of ${page} bytes)
 Pages free:                                10.
 Pages active:                              99999.
@@ -61,21 +79,38 @@ Pages wired down:                          99999.
 Pages purgeable:                           40.
 `;
   output = sample(16384);
+  // первое показание (или после минуты простоя) — сразу
   assert.equal(osProbe.availableBytes(), 100 * 16384);
+  assert.equal(sync.mock.callCount(), 1);
   output = sample(4096);
   now += 4999;
-  assert.equal(osProbe.availableBytes(), 100 * 16384);
-  assert.equal(exec.mock.callCount(), 1);
+  assert.equal(osProbe.availableBytes(), 100 * 16384, "свежее — без запуска");
+  assert.equal(sync.mock.callCount() + bg.mock.callCount(), 1);
   now++;
+  // устарело: ответ — прежнее, обновление — в фоне, одно на все вопросы, пока не пришло
+  assert.equal(osProbe.availableBytes(), 100 * 16384);
+  assert.equal(osProbe.availableBytes(), 100 * 16384);
+  assert.equal(bg.mock.callCount(), 1);
+  assert.equal(sync.mock.callCount(), 1, "синхронно больше не запускается");
+  await flush();
   assert.equal(osProbe.availableBytes(), 100 * 4096);
-  assert.equal(exec.mock.callCount(), 2);
-  for (const value of ["", "Pages free: 0.", "unrecognized output"]) {
-    output = value;
-    now += 5000;
-    assert.equal(osProbe.availableBytes(), 1024);
-  }
+  // фоновое обновление упало — показания нет, ответ — os.freemem()
   fail = true;
   now += 5000;
+  osProbe.availableBytes();
+  await flush();
+  assert.equal(osProbe.availableBytes(), 1024);
+  assert.equal(bg.mock.callCount(), 2);
+  fail = false;
+  // минута без вопросов — снимается сразу; непонятный вывод — os.freemem()
+  for (const value of ["", "Pages free: 0.", "unrecognized output"]) {
+    output = value;
+    now += 60_000;
+    assert.equal(osProbe.availableBytes(), 1024);
+  }
+  assert.equal(sync.mock.callCount(), 4);
+  fail = true;
+  now += 60_000;
   assert.equal(osProbe.availableBytes(), 1024);
   // не macOS — только os.freemem(), vm_stat не вызывается
   fail = false;
@@ -83,10 +118,36 @@ Pages purgeable:                           40.
   t.mock.method(os, "platform", () => "linux");
   t.mock.method(os, "freemem", () => 7 * 2 ** 20);
   syncBuiltinESMExports();
-  const calls = exec.mock.callCount();
+  const calls = sync.mock.callCount() + bg.mock.callCount();
+  now += 60_000;
+  assert.equal(osProbe.availableBytes(), 7 * 2 ** 20);
   now += 5000;
   assert.equal(osProbe.availableBytes(), 7 * 2 ** 20);
-  assert.equal(exec.mock.callCount(), calls);
+  assert.equal(sync.mock.callCount() + bg.mock.callCount(), calls);
+});
+
+test("osProbe: ответ из прежнего показания не ждёт подпроцесса — долгий vm_stat не держит сервис", async (t) => {
+  let now = Date.now() + 2e9;
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(os, "platform", () => "darwin");
+  t.mock.method(os, "freemem", () => 1);
+  let finish: ((out: string) => void) | undefined;
+  t.mock.method(childProcess, "execFileSync", () => "Pages free: 10.\n");
+  t.mock.method(childProcess, "execFile", (_c: string, _a: string[], _o: unknown, cb: (err: Error | null, out: string) => void) => {
+    finish = (out) => cb(null, out);
+    return {};
+  });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  assert.equal(osProbe.availableBytes(), 10 * 4096);
+  now += 5000;
+  assert.equal(osProbe.availableBytes(), 10 * 4096, "фоновый vm_stat ещё идёт — ответ сразу");
+  now += 30_000;
+  assert.equal(osProbe.availableBytes(), 10 * 4096);
+  assert.ok(finish, "запущен в фоне");
+  finish!("Pages free: 20.\n");
+  await flush();
+  assert.equal(osProbe.availableBytes(), 20 * 4096);
 });
 
 // ---------- допуск по памяти и процессору ----------
@@ -200,31 +261,31 @@ test("admitNow и machineOverload: порог overload_load_per_core из нас
   });
 });
 
-test("osProbe: давление памяти и подкачка из sysctl на macOS, кеш 5 с; не macOS — нет показаний", (t) => {
+test("osProbe: давление памяти и подкачка из sysctl на macOS, обновление в фоне раз в 5 с; не macOS — нет показаний", async (t) => {
   let now = Date.now() + 1e9;
   const out: Record<string, string> = { "kern.memorystatus_vm_pressure_level": "2", "vm.swapusage": "total = 1024.00M  used = 512.00M  free = 512.00M" };
   t.mock.method(Date, "now", () => now);
   t.mock.method(os, "platform", () => "darwin");
-  const exec = t.mock.method(childProcess, "execFileSync", (command: string, args: string[]) => {
+  const { sync, bg } = mockCommands(t, (command, args) => {
     assert.equal(command, "sysctl");
     return `${out[args[1]!] ?? ""}\n`;
   });
-  syncBuiltinESMExports();
-  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
   assert.equal(osProbe.pressure!(), "warn");
   assert.deepEqual(osProbe.swap!(), { usedBytes: 512 * 2 ** 20, totalBytes: GB });
   out["kern.memorystatus_vm_pressure_level"] = "1";
   now += 4999;
-  assert.equal(osProbe.pressure!(), "warn", "кеш 5 с");
+  assert.equal(osProbe.pressure!(), "warn", "свежее — без запуска");
   now += 1;
+  assert.equal(osProbe.pressure!(), "warn", "устарело — прежнее, обновление в фоне");
+  await flush();
   assert.equal(osProbe.pressure!(), "normal");
-  const calls = exec.mock.callCount();
+  const calls = sync.mock.callCount() + bg.mock.callCount();
   t.mock.method(os, "platform", () => "linux");
   syncBuiltinESMExports();
-  now += 5000;
+  now += 60_000;
   assert.equal(osProbe.pressure!(), undefined);
   assert.equal(osProbe.swap!(), undefined);
-  assert.equal(exec.mock.callCount(), calls, "не macOS — sysctl не вызывается");
+  assert.equal(sync.mock.callCount() + bg.mock.callCount(), calls, "не macOS — sysctl не вызывается");
 });
 
 test("admitNow: запас min_free_mb из настроек, по умолчанию на 16 ГБ — 2048; неверное значение — умолчание", () => {

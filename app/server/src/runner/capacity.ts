@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { SMALL_MACHINE_GB } from "@sheberhana/shared";
 import type { MachineState, MemoryPressure } from "@sheberhana/shared";
 import os from "node:os";
@@ -35,28 +35,67 @@ export interface MachineProbe {
   swap?(): { usedBytes: number; totalBytes: number } | undefined;
 }
 
-// macOS: os.freemem() — только совсем свободные страницы (кеш файлов считается занятым), на 16 ГБ это
-// сотни мегабайт. Доступная — free + inactive + speculative + purgeable из vm_stat.
-function darwinAvailable(): number | undefined {
+/** Вывод команды или undefined (ошибка, таймаут 2 с). Синхронно — только первое показание и после долгого простоя. */
+function runSync(cmd: string, args: string[]): string | undefined {
   try {
-    const out = execFileSync("vm_stat", { encoding: "utf8", timeout: 2000 });
-    const page = Number(/page size of (\d+) bytes/.exec(out)?.[1] ?? 4096);
-    const pages = (label: string) => Number(new RegExp(`Pages ${label}:\\s+(\\d+)`).exec(out)?.[1] ?? 0);
-    const n = pages("free") + pages("inactive") + pages("speculative") + pages("purgeable");
-    return n > 0 ? n * page : undefined;
+    return execFileSync(cmd, args, { encoding: "utf8", timeout: 2000 });
   } catch {
     return undefined;
   }
 }
 
-/** Значение sysctl на macOS; ошибка или другая система — undefined. */
-function sysctl(name: string): string | undefined {
-  if (os.platform() !== "darwin") return undefined;
-  try {
-    return execFileSync("sysctl", ["-n", name], { encoding: "utf8", timeout: 2000 }).trim();
-  } catch {
-    return undefined;
-  }
+function runAsync(cmd: string, args: string[]): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    try {
+      execFile(cmd, args, { encoding: "utf8", timeout: 2000 }, (err, out) => resolve(err ? undefined : String(out)));
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
+
+/** Показание свежее — отдаётся как есть; старше — обновляется в фоне. */
+const FRESH_MS = 5000;
+/** Старше этого (сервис долго не спрашивал) — снимается сразу: решение о допуске не принимается по давнему показанию. */
+const STALE_MS = 60_000;
+
+/**
+ * Показание macOS из команды с фоновым обновлением (журнал помех № 15). Раньше vm_stat и sysctl запускались
+ * синхронно раз в 5 с на каждом допуске и шаге сторожа; под нагрузкой они идут секундами, и всё это время сервис
+ * не отвечал никому. Теперь ответ — последнее снятое показание, а устаревшее (старше 5 с) обновляется асинхронным
+ * запуском, по одному за раз. Синхронно — только первое показание и после минуты без вопросов. Не macOS — undefined.
+ */
+function darwinReading<T>(cmd: string, args: string[], parse: (out: string | undefined) => T | undefined): () => T | undefined {
+  let last: { at: number; value: T | undefined } | undefined;
+  let pending = false;
+  return () => {
+    if (os.platform() !== "darwin") return undefined;
+    const now = Date.now();
+    if (!last || now - last.at >= STALE_MS) {
+      last = { at: now, value: parse(runSync(cmd, args)) };
+    } else if (now - last.at >= FRESH_MS && !pending) {
+      pending = true;
+      void runAsync(cmd, args)
+        .then((out) => {
+          last = { at: Date.now(), value: parse(out) };
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          pending = false;
+        });
+    }
+    return last.value;
+  };
+}
+
+// macOS: os.freemem() — только совсем свободные страницы (кеш файлов считается занятым), на 16 ГБ это
+// сотни мегабайт. Доступная — free + inactive + speculative + purgeable из vm_stat.
+export function parseVmStat(out: string | undefined): number | undefined {
+  if (!out) return undefined;
+  const page = Number(/page size of (\d+) bytes/.exec(out)?.[1] ?? 4096);
+  const pages = (label: string) => Number(new RegExp(`Pages ${label}:\\s+(\\d+)`).exec(out)?.[1] ?? 0);
+  const n = pages("free") + pages("inactive") + pages("speculative") + pages("purgeable");
+  return n > 0 ? n * page : undefined;
 }
 
 /** kern.memorystatus_vm_pressure_level: 1 — норма, 2 — высокое, 4 — критическое. */
@@ -77,34 +116,18 @@ export function parseSwap(raw: string | undefined): { usedBytes: number; totalBy
   return total !== undefined && used !== undefined ? { usedBytes: used, totalBytes: total } : undefined;
 }
 
-/** Значение с кешем на 5 с: показания снимаются при каждом допуске и каждом шаге сторожа. */
-function cached5s<T>(read: () => T): () => T {
-  let last: { at: number; value: T } | undefined;
-  return () => {
-    const now = Date.now();
-    if (last && now - last.at < 5000) return last.value;
-    last = { at: now, value: read() };
-    return last.value;
-  };
-}
+const vmAvailable = darwinReading("vm_stat", [], parseVmStat);
+const pressureLevel = darwinReading("sysctl", ["-n", "kern.memorystatus_vm_pressure_level"], (out) => parsePressure(out?.trim()));
+const swapUsage = darwinReading("sysctl", ["-n", "vm.swapusage"], (out) => parseSwap(out?.trim()));
 
-let cached: { at: number; bytes: number } | undefined;
-
-/** Показания этой машины; доступная память кешируется на 5 с. */
+/** Показания этой машины; команды macOS — с фоновым обновлением (darwinReading). */
 export const osProbe: MachineProbe = {
-  availableBytes() {
-    const now = Date.now();
-    if (cached && now - cached.at < 5000) return cached.bytes;
-    const free = os.freemem();
-    const bytes = os.platform() === "darwin" ? Math.max(free, darwinAvailable() ?? 0) : free;
-    cached = { at: now, bytes };
-    return bytes;
-  },
+  availableBytes: () => Math.max(os.freemem(), vmAvailable() ?? 0),
   load1: () => os.loadavg()[0] ?? 0,
   cores: machineCores,
   totalBytes: () => os.totalmem(),
-  pressure: cached5s(() => parsePressure(sysctl("kern.memorystatus_vm_pressure_level"))),
-  swap: cached5s(() => parseSwap(sysctl("vm.swapusage"))),
+  pressure: pressureLevel,
+  swap: swapUsage,
 };
 
 export interface AdmitInput {

@@ -1,6 +1,4 @@
-import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { gitSync } from "../git/exec.ts";
 import { taskWorktree } from "../git/worktree.ts";
 import {
   AUTOPILOT_WHO,
@@ -22,6 +20,7 @@ import { startBlocker } from "../runner/autostart.ts";
 import { parseFuseTasks } from "../db/fuse.ts";
 import { FUSE_WHO, fuseCause, fuseText } from "../runner/fuse.ts";
 import { costDriftItems } from "../quota/drift.ts";
+import { changedFiles } from "./changed-files.ts";
 import { silentRunItems } from "./silent-runs.ts";
 import {
   AUTOMATIONS_OFF_SQL,
@@ -52,14 +51,6 @@ type Stall = NonNullable<Dashboard["stalls"]>[number];
 
 const BOUNCE_PREFIX = "СЛИЯНИЕ НЕ ПРОШЛО: ";
 const RANK = new Map<AttentionKind, number>(AttentionKindSchema.options.map((k, i) => [k, i]));
-
-/** Изменённых файлов в рабочей копии задачи; копии нет или git не ответил — null. */
-function changedFiles(wt: string): number | null {
-  if (!fs.existsSync(wt)) return null;
-  // через обёртку: без хуков и fsmonitor, подменённый .git копии — null (SPR-62-SERVER-GIT_HARDEN)
-  const out = gitSync(wt, ["status", "--porcelain"], 5000);
-  return out === null ? null : out.split("\n").filter((l) => l.trim() !== "").length;
-}
 
 /**
  * Запись предохранителя из общего запроса (src = 'fuse'): JSON {cause, reason, tasks}, tasks — JSON-строкой.

@@ -21,6 +21,8 @@ export {
   ComplexitySchema,
   isFreeScope,
   cardIncomplete,
+  cardBodyGaps,
+  cardIncompleteFrom,
   CARD_INCOMPLETE_PREFIX,
   LensKeySchema,
   FindingSeveritySchema,

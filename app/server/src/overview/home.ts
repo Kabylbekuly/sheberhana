@@ -48,13 +48,16 @@ export function buildHome(db: DatabaseSync, opts: HomeOptions): Home {
 
   const scope = "((?1 IS NULL AND project_id IN (SELECT id FROM projects WHERE archived = 0)) OR project_id = ?1)";
 
-  // события журнала за 14 суток
+  // события журнала за 14 суток; текст нужен только старым записям без вида (eventKind) — у остальных не читается
   const counts = new Map<string, HomeDayCounts>(dates.map((d) => [d, emptyCounts()]));
   const merges: { project_id: number; task_id: string; time: string }[] = [];
   for (const r of db
-    .prepare(`SELECT project_id, task_id, time, who, text, kind FROM task_events WHERE ${scope} AND time >= ?2 AND time <= ?3 ORDER BY time, id`)
+    .prepare(
+      `SELECT project_id, task_id, time, who, CASE WHEN kind IS NULL OR kind = '' THEN text END AS text, kind
+       FROM task_events WHERE ${scope} AND time >= ?2 AND time <= ?3 ORDER BY time, id`,
+    )
     .all(project, `${first} 00:00`, `${today} 23:59`) as Row[]) {
-    const kind = (String(r.kind ?? "") !== "" ? String(r.kind) : eventKind(String(r.text), String(r.who))) as TaskEventKind;
+    const kind = (String(r.kind ?? "") !== "" ? String(r.kind) : eventKind(String(r.text ?? ""), String(r.who))) as TaskEventKind;
     const time = String(r.time);
     const day = time.slice(0, 10);
     const c = counts.get(day);

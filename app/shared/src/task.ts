@@ -129,12 +129,25 @@ function section(body: string, name: string): string | null {
  * в «Что сделать» нет ни одного непустого пункта. Раздела нет вовсе — его не проверяем (тело свободной формы).
  */
 export function cardIncomplete(scope: string[], body: string): string | null {
+  return cardIncompleteFrom(scope, cardBodyGaps(body));
+}
+
+/**
+ * Часть cardIncomplete по телу: пробелы «Цели» и «Что сделать» через «; »; всё заполнено — "". Сервис хранит её
+ * в задаче (tasks.card_gaps) и не читает тела всех задач ради списка.
+ */
+export function cardBodyGaps(body: string): string {
   const why: string[] = [];
-  if (isFreeScope(scope)) why.push("пустой scope");
   const goal = section(body, "Цель");
   if (goal !== null && goal.trim() === "") why.push("в «Цель» только комментарий шаблона");
   const todo = section(body, "Что сделать");
   if (todo !== null && todo.replace(/^\s*[-*]\s+\[[ xX]\]\s*$/gm, "").trim() === "") why.push("пустой «Что сделать»");
+  return why.join("; ");
+}
+
+/** cardIncomplete по scope и готовой части по телу (cardBodyGaps). */
+export function cardIncompleteFrom(scope: string[], bodyGaps: string): string | null {
+  const why = [...(isFreeScope(scope) ? ["пустой scope"] : []), ...(bodyGaps === "" ? [] : [bodyGaps])];
   return why.length === 0 ? null : why.join("; ");
 }
 

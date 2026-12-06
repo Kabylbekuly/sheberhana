@@ -28,7 +28,6 @@ export interface TaskFact {
   complexity: Complexity;
   /** Время слияния (YYYY-MM-DD HH:MM). */
   merged: string;
-  body: string;
   subject: RatedSubject;
   key: string;
   first_time: boolean;
@@ -69,13 +68,17 @@ export function summaryOf(body: string, max = 300): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-/** Слитые задачи периода с субъектом и счётчиками. Задачи без запусков исполнителя не входят: оценивать некого. */
+/**
+ * Слитые задачи периода с субъектом и счётчиками. Задачи без запусков исполнителя не входят: оценивать некого.
+ * Тела задач не читаются (журнал помех № 15: тела всех слитых задач тянули рейтинг главной на десятки мс):
+ * итог нужен только карточке агента — она читает тела своих последних задач сама.
+ */
 export function taskFacts(db: DatabaseSync, filter: RatingFilter = {}): TaskFact[] {
   const since = periodStart(filter.days ?? DEFAULT_DAYS, filter.now);
   const tasks = db
     .prepare(
       `SELECT * FROM (
-         SELECT t.project_id, t.id, t.title, t.complexity, t.body,
+         SELECT t.project_id, t.id, t.title, t.complexity,
            COALESCE((SELECT MAX(e.time) FROM task_events e
                      WHERE e.project_id = t.project_id AND e.task_id = t.id AND e.kind = 'merged'), substr(t.updated, 1, 16)) AS merged_at
          FROM tasks t WHERE t.merged IS NOT NULL AND t.merged != ''
@@ -131,7 +134,6 @@ export function taskFacts(db: DatabaseSync, filter: RatingFilter = {}): TaskFact
       title: String(t.title),
       complexity,
       merged,
-      body: String(t.body ?? ""),
       subject,
       key: subjectKey(subject),
       first_time: reject + bounced + checkFailed === 0,
@@ -314,6 +316,7 @@ export function agentRating(db: DatabaseSync, agentId: number, filter: RatingFil
     all: emptyAcc(),
     by: {},
   };
+  const bodyOf = db.prepare("SELECT body FROM tasks WHERE project_id = ? AND id = ?");
   const stars = (f: TaskFact, kind: "owner" | "reviewer"): number | null =>
     ratings.filter((r) => r.project_id === f.project_id && r.task_id === f.task_id && r.by_kind === kind).at(-1)?.stars ?? null;
   const tasks: RatingTask[] = facts
@@ -328,7 +331,7 @@ export function agentRating(db: DatabaseSync, agentId: number, filter: RatingFil
       merged: f.merged,
       first_time: f.first_time,
       returns: f.returns,
-      summary: summaryOf(f.body),
+      summary: summaryOf(String((bodyOf.get(f.project_id, f.task_id) as { body?: unknown } | undefined)?.body ?? "")),
       owner_stars: stars(f, "owner"),
       reviewer_stars: stars(f, "reviewer"),
     }));

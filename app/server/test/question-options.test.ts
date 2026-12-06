@@ -19,6 +19,7 @@ import { buildApp } from "../src/api/app.ts";
 import { MCP_TOOLS } from "../src/mcp/tools.ts";
 import { taskWorktree } from "../src/git/worktree.ts";
 import { guessQuestion, listAttention } from "../src/overview/attention.ts";
+import { changedFilesSettled } from "../src/overview/changed-files.ts";
 
 const TOKEN = "t".repeat(32);
 const auth = { authorization: `Bearer ${TOKEN}` };
@@ -178,7 +179,7 @@ test("blocks: задачи new/draft, ждущие паузу прямо и че
   );
 });
 
-test("stalled отдельно от вопроса: движок и модель последнего запуска, изменённые файлы рабочей копии", (t) => {
+test("stalled отдельно от вопроса: движок и модель последнего запуска, изменённые файлы рабочей копии", async (t) => {
   const s = setup(t);
   s.work("SPR-1-A-ST");
   insertRun(s.db, { project_id: s.pid, task_id: "SPR-1-A-ST", agent: "dev-1", role: "worker", engine: "codex", model: "old", started: "2026-11-28 10:01:00" });
@@ -195,6 +196,9 @@ test("stalled отдельно от вопроса: движок и модель
   s.work("SPR-1-A-H");
   s.board.hold(s.pid, "SPR-1-A-H", "повышать модель некуда", "auto");
 
+  // изменённые файлы считаются в фоне: первый ответ — null, после пересчёта — число
+  assert.equal(listAttention(s.db, { runners: [] }).items.find((i) => i.task_id === "SPR-1-A-ST")!.changed_files, null);
+  await changedFilesSettled();
   const items = listAttention(s.db, { runners: [] }).items;
   const st = items.find((i) => i.task_id === "SPR-1-A-ST")!;
   assert.equal(st.kind, "stalled");

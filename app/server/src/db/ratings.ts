@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { TaskRatingSchema } from "@sheberhana/shared";
 import type { RatingByKind, TaskRating } from "@sheberhana/shared";
 
@@ -27,6 +27,13 @@ export interface RatedSubject {
   model: string;
 }
 
+// рейтинг зовёт closerRun на каждую слитую задачу периода (сотни раз за ответ главной): запросы готовятся один раз
+const closerStmts = new WeakMap<DatabaseSync, { ok: StatementSync; any: StatementSync }>();
+const CLOSER_SQL = (ok: boolean) =>
+  `SELECT id, agent_id, engine, model FROM runs
+   WHERE project_id = ? AND task_id = ? AND role = 'worker'${ok ? " AND status = 'ok'" : ""} AND substr(started, 1, 16) <= ?
+   ORDER BY id DESC LIMIT 1`;
+
 /**
  * Последний удачный (status = ok) запуск исполнителя по задаче, начатый не позже `before`
  * (YYYY-MM-DD HH:MM или с секундами; нет — без ограничения). Удачных нет — последний запуск исполнителя.
@@ -38,21 +45,12 @@ export function closerRun(
   before?: string,
 ): { id: number; agent_id: number | null; engine: string; model: string } | undefined {
   const cut = before ? before.slice(0, 16) : "9999";
-  const row =
-    db
-      .prepare(
-        `SELECT id, agent_id, engine, model FROM runs
-         WHERE project_id = ? AND task_id = ? AND role = 'worker' AND status = 'ok' AND substr(started, 1, 16) <= ?
-         ORDER BY id DESC LIMIT 1`,
-      )
-      .get(projectId, taskId, cut) ??
-    db
-      .prepare(
-        `SELECT id, agent_id, engine, model FROM runs
-         WHERE project_id = ? AND task_id = ? AND role = 'worker' AND substr(started, 1, 16) <= ?
-         ORDER BY id DESC LIMIT 1`,
-      )
-      .get(projectId, taskId, cut);
+  let st = closerStmts.get(db);
+  if (!st) {
+    st = { ok: db.prepare(CLOSER_SQL(true)), any: db.prepare(CLOSER_SQL(false)) };
+    closerStmts.set(db, st);
+  }
+  const row = st.ok.get(projectId, taskId, cut) ?? st.any.get(projectId, taskId, cut);
   if (!row) return undefined;
   return {
     id: Number(row.id),

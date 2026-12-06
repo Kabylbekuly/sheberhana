@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
-import { LensFindingSchema, TaskEventSchema, TaskSchema, TaskDetailSchema, cardIncomplete } from "@sheberhana/shared";
+import { LensFindingSchema, TaskEventSchema, TaskSchema, TaskDetailSchema, cardBodyGaps, cardIncomplete, cardIncompleteFrom } from "@sheberhana/shared";
 import type { Complexity, LensFinding, Task, TaskDetail, TaskEvent, TaskEventKind, TaskStatus } from "@sheberhana/shared";
 import { eventKind } from "../core/event-kind.ts";
-import { rethrowConflict } from "./tx.ts";
+import { rethrowConflict, withTx } from "./tx.ts";
 import { whoName } from "./users.ts";
 
 type Row = Record<string, unknown>;
@@ -80,6 +80,67 @@ function actualSeconds(db: DatabaseSync, projectId: unknown, id: unknown): numbe
   return Number(r?.s ?? 0);
 }
 
+// Списки читают задачи без тела и находок линз: тела всех задач — миллионы символов, а списку от тела нужна только
+// отметка «карточка не заполнена» — её часть по телу хранится в card_gaps (журнал помех № 15). Столбцы — из схемы,
+// один раз на базу (запросы сводок считаются), чтобы новый столбец задачи не потерялся в списках; migrate
+// сбрасывает запомненное (forgetTaskColumns) — база, которую мигрируют на ходу, читается по нынешней схеме.
+const LIST_SKIP = new Set(["body", "lens_findings"]);
+const columnsOf = new WeakMap<DatabaseSync, string[]>();
+
+function taskColumns(db: DatabaseSync): string[] {
+  let cols = columnsOf.get(db);
+  if (cols === undefined) {
+    cols = (db.prepare("SELECT name FROM pragma_table_info('tasks')").all() as Row[]).map((r) => String(r.name));
+    columnsOf.set(db, cols);
+  }
+  return cols;
+}
+
+/** Забыть столбцы задачи базы (после миграции схемы). */
+export function forgetTaskColumns(db: DatabaseSync): void {
+  columnsOf.delete(db);
+}
+
+/** Столбцы задачи для списков, через запятую; alias — с префиксом таблицы («t.»). */
+function listColumns(db: DatabaseSync, alias = ""): string {
+  return taskColumns(db)
+    .filter((n) => !LIST_SKIP.has(n))
+    .map((n) => `${alias}"${n}"`)
+    .join(", ");
+}
+
+/**
+ * «Карточка не заполнена»: по телу, если строка с телом (одна задача); иначе по сохранённой части card_gaps; отметка
+ * сброшена (тело правили мимо db/tasks.ts) — по телу этой задачи отдельным запросом.
+ */
+function incompleteOf(db: DatabaseSync, row: Row, scope: string[]): string | null {
+  if (typeof row.body === "string") return cardIncomplete(scope, row.body);
+  if (typeof row.card_gaps === "string") return cardIncompleteFrom(scope, row.card_gaps);
+  const r = db.prepare("SELECT body FROM tasks WHERE project_id = ? AND id = ?").get(row.project_id as number, row.id as string);
+  return cardIncomplete(scope, typeof r?.body === "string" ? r.body : "");
+}
+
+/** Досчитать card_gaps задачам без отметки (старые задачи, тело правили мимо db/tasks.ts); вернуть сколько. */
+export function fillCardGaps(db: DatabaseSync): number {
+  if (!taskColumns(db).includes("card_gaps")) return 0;
+  const rows = db.prepare("SELECT project_id, id, body FROM tasks WHERE card_gaps IS NULL").all() as Row[];
+  if (rows.length === 0) return 0;
+  const upd = db.prepare("UPDATE tasks SET card_gaps = ? WHERE project_id = ? AND id = ?");
+  withTx(db, () => {
+    for (const r of rows) upd.run(cardBodyGaps(typeof r.body === "string" ? r.body : ""), r.project_id as number, r.id as string);
+  });
+  return rows.length;
+}
+
+/**
+ * Записать часть отметки по телу после записи тела (триггер миграции сбрасывает её при каждой смене тела).
+ * База до миграции card_gaps (тесты миграций) — нечего писать: списки возьмут тело сами.
+ */
+function storeCardGaps(db: DatabaseSync, projectId: number, id: string, body: string): void {
+  if (!taskColumns(db).includes("card_gaps")) return;
+  db.prepare("UPDATE tasks SET card_gaps = ? WHERE project_id = ? AND id = ?").run(cardBodyGaps(body), projectId, id);
+}
+
 function toTasks(db: DatabaseSync, rows: Row[]): Task[] {
   const counts = allChildCounts(db);
   const actuals = allActualSeconds(db);
@@ -87,6 +148,7 @@ function toTasks(db: DatabaseSync, rows: Row[]): Task[] {
 }
 
 function toTask(db: DatabaseSync, row: Row, counts?: Counts, actuals?: Actuals): Task {
+  const scope = JSON.parse(row.scope as string) as string[];
   const obj: Record<string, unknown> = {
     id: row.id,
     project_id: row.project_id,
@@ -96,13 +158,13 @@ function toTask(db: DatabaseSync, row: Row, counts?: Counts, actuals?: Actuals):
     priority: row.priority,
     status: row.status,
     branch: row.branch,
-    scope: JSON.parse(row.scope as string),
+    scope,
     depends_on: JSON.parse(row.depends_on as string),
     check: row.check_cmd,
     cost: row.cost,
     tokens: row.tokens,
     returns: row.returns,
-    incomplete: cardIncomplete(JSON.parse(row.scope as string), typeof row.body === "string" ? row.body : ""),
+    incomplete: incompleteOf(db, row, scope),
     created: row.created,
     updated: row.updated,
   };
@@ -178,6 +240,7 @@ export function insertTask(db: DatabaseSync, task: Task, body: string): Task {
   } catch (err) {
     rethrowConflict(err, `Задача ${task.id}`);
   }
+  storeCardGaps(db, task.project_id, task.id, body);
   return getTask(db, task.project_id, task.id)!;
 }
 
@@ -230,7 +293,7 @@ export function listAllTasks(
   const statuses = filter?.status;
   const projectIds = filter?.projectIds;
   if ((statuses && statuses.length === 0) || (projectIds && projectIds.length === 0)) return [];
-  let sql = "SELECT t.* FROM tasks t JOIN projects p ON p.id = t.project_id WHERE 1 = 1";
+  let sql = `SELECT ${listColumns(db, "t.")} FROM tasks t JOIN projects p ON p.id = t.project_id WHERE 1 = 1`;
   const params: SqlValue[] = [];
   if (!filter?.archived) sql += " AND p.archived = 0";
   if (statuses) {
@@ -252,7 +315,7 @@ export function listTasks(
 ): Task[] {
   const statuses = filter?.status;
   if (statuses && statuses.length === 0) return [];
-  let sql = "SELECT * FROM tasks WHERE project_id = ?";
+  let sql = `SELECT ${listColumns(db)} FROM tasks WHERE project_id = ?`;
   const params: SqlValue[] = [projectId];
   if (filter?.parent !== undefined) {
     sql += " AND parent_id = ?";
@@ -270,7 +333,7 @@ export function listTasks(
 export function listPlanTasks(db: DatabaseSync, projectId: number, planId: number): Task[] {
   return toTasks(
     db,
-    db.prepare("SELECT * FROM tasks WHERE project_id = ? AND plan_id = ? ORDER BY priority, id").all(projectId, planId),
+    db.prepare(`SELECT ${listColumns(db)} FROM tasks WHERE project_id = ? AND plan_id = ? ORDER BY priority, id`).all(projectId, planId),
   );
 }
 
@@ -337,6 +400,7 @@ function buildSet(patch: TaskPatch): { sets: string[]; values: SqlValue[] } {
 export function updateTask(db: DatabaseSync, projectId: number, id: string, patch: TaskPatch): Task {
   const { sets, values } = buildSet(patch);
   db.prepare(`UPDATE tasks SET ${sets.join(", ")} WHERE project_id = ? AND id = ?`).run(...values, projectId, id);
+  if (patch.body !== undefined) storeCardGaps(db, projectId, id, patch.body);
   const task = getTask(db, projectId, id);
   if (!task) throw new Error(`Задача ${id} не найдена в проекте ${projectId}`);
   return task;
@@ -357,6 +421,7 @@ export function updateTaskIf(
     )
     .run(...values, projectId, id, ...expectStatus);
   if (Number(res.changes) === 0) return undefined;
+  if (patch.body !== undefined) storeCardGaps(db, projectId, id, patch.body);
   return getTask(db, projectId, id);
 }
 
