@@ -4,6 +4,7 @@ import { Command as CommandPrimitive } from "cmdk";
 import { CheckIcon, ChevronDownIcon, SearchIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 
 /** Пункт выпадающего списка. Пустое значение (`""`) допустимо — «все», «нет», «авто». */
 export interface SelectOption<V extends string = string> {
@@ -70,7 +71,7 @@ function Select<V extends string = string>({
   value,
   onValueChange,
   options,
-  placeholder = "Выберите…",
+  placeholder,
   size = "default",
   searchable,
   disabled,
@@ -136,7 +137,7 @@ function Select<V extends string = string>({
           }}
         >
           <span data-slot="select-value" className="min-w-0 flex-1 truncate">
-            {selected ? selected.label : placeholder}
+            {selected ? selected.label : (placeholder ?? t("Выберите…"))}
           </span>
           <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground opacity-60" />
         </button>
@@ -160,7 +161,7 @@ function Select<V extends string = string>({
         >
           <CommandPrimitive
             ref={rootRef}
-            label="Поиск в списке"
+            label={t("Поиск в списке")}
             tabIndex={-1}
             loop
             value={active}
@@ -172,17 +173,17 @@ function Select<V extends string = string>({
               <div className="flex h-9 items-center gap-2 border-b px-2.5">
                 <SearchIcon aria-hidden="true" className="size-4 shrink-0 opacity-50" />
                 <CommandPrimitive.Input
-                  placeholder="Поиск…"
+                  placeholder={t("Поиск…")}
                   className="h-full w-full border-0 bg-transparent text-ui outline-hidden placeholder:text-muted-foreground"
                 />
               </div>
             ) : null}
             <CommandPrimitive.List
-              label={aria["aria-label"] ?? "Варианты"}
+              label={aria["aria-label"] ?? t("Варианты")}
               className="max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto p-1"
             >
               <CommandPrimitive.Empty className="py-4 text-center text-ui text-muted-foreground">
-                Ничего не найдено
+                {t("Ничего не найдено")}
               </CommandPrimitive.Empty>
               {blocks.map((b, bi) => (
                 <CommandPrimitive.Group

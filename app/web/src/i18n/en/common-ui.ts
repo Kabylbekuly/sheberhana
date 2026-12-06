@@ -10,6 +10,12 @@ export default {
   Закрыть: "Close",
   Ещё: "More",
   Повторить: "Retry",
+  // выпадающий список (components/ui/select)
+  "Выберите…": "Choose…",
+  "Поиск в списке": "Search the list",
+  "Поиск…": "Search…",
+  Варианты: "Options",
+  "Ничего не найдено": "Nothing found",
   Загрузка: "Loading",
   "загрузка…": "loading…",
   "Не удалось загрузить": "Couldn't load",

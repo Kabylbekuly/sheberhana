@@ -14,14 +14,6 @@ vi.mock("../overview/DashboardOverview.tsx", () => ({
   ANCHOR: { waiting: "dashboard-waiting", agents: "dashboard-agents" },
   DashboardProjects: () => null,
 }));
-vi.mock("../home/HomeBlocks.tsx", () => ({
-  DayLine: () => null,
-  WhoDoesWhat: () => null,
-  Days14: () => null,
-  TopAgents: () => null,
-  UsageFold: () => null,
-}));
-vi.mock("../feed/DecisionFeed.tsx", () => ({ DecisionFeed: () => null }));
 
 afterEach(() => {
   cleanup();

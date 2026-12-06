@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { FeedItem, FeedKind } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
@@ -35,9 +35,6 @@ function kindClass(kind: FeedKind): string {
   return "text-muted-foreground";
 }
 
-/** «День» проекта теперь в «Сегодня» с фильтром проекта. */
-export const projectDayUrl = (pid: number, date?: string): string =>
-  `/today${date ? `/${date}` : ""}?project=${pid}`;
 
 function Row({ item, pid }: { item: FeedItem; pid: number }) {
   const [open, setOpen] = useState(false);
@@ -86,7 +83,6 @@ function Row({ item, pid }: { item: FeedItem; pid: number }) {
  * По умолчанию без служебных событий (заметки, продолжения, конец запуска); сверху — переход к дню в «Сегодня».
  */
 export function ProjectHistory({ pid }: { pid: number }) {
-  const navigate = useNavigate();
   const [agent, setAgent] = useState<string | undefined>(undefined);
   const [group, setGroup] = useState<Group>("all");
   const [service, setService] = useState(false);
@@ -125,22 +121,6 @@ export function ProjectHistory({ pid }: { pid: number }) {
         <h3 id="project-feed-title" className="m-0 text-sm font-semibold">
           {t("Лента событий")}
         </h3>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Link to={projectDayUrl(pid)} className="text-sm">
-            {t("День")}
-          </Link>
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {t("Дата")}
-            <input
-              type="date"
-              aria-label={t("Дата дня")}
-              className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground"
-              onChange={(e) => {
-                if (e.target.value) navigate(projectDayUrl(pid, e.target.value));
-              }}
-            />
-          </label>
-        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Select

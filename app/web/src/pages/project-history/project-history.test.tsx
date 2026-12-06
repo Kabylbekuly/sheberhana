@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockApi, type ApiCall } from "../../test/helpers.tsx";
-import { renderLegacyAt as renderAt } from "../../test/legacy-pages.tsx";
+import { mockApi, type ApiCall, renderAt } from "../../test/helpers.tsx";
 import { agent, dashboard, feedItem, feedPage, project } from "../../test/fixtures.ts";
 import { pickOption } from "../../test/select.ts";
 

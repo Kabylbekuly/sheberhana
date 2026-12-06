@@ -2,8 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, configure, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Home, ProjectSummary } from "@sheberhana/shared";
-import { json, mockApi, type ApiCall } from "../../test/helpers.tsx";
-import { renderLegacyAt as renderAt } from "../../test/legacy-pages.tsx";
+import { json, mockApi, type ApiCall, renderAt } from "../../test/helpers.tsx";
 import {
   agent,
   attentionItem,
@@ -273,16 +272,13 @@ test("вкладка «История»: по умолчанию без служ
   expect(screen.queryByRole("switch", { name: "Служебные события" })).toBeNull();
 });
 
-test("вкладка «История»: «День» и выбор даты ведут в «Сегодня» с фильтром проекта", async () => {
+test("вкладка «История»: ссылок на прежние «День» и «Сегодня» нет", async () => {
   api();
-  const user = userEvent.setup();
-  const { router } = renderAt("/p/1/overview?tab=history");
+  renderAt("/p/1/overview?tab=history");
   const main = await screen.findByRole("main");
-  const day = await within(main).findByRole("link", { name: "День" });
-  expect(day.getAttribute("href")).toBe("/today?project=1");
-  await user.type(within(main).getByLabelText("Дата дня"), "2026-11-24");
-  await waitFor(() => expect(router.state.location.pathname).toBe("/today/2026-11-24"));
-  expect(router.state.location.search).toBe("?project=1");
+  await within(main).findByText("Лента событий");
+  expect(within(main).queryByRole("link", { name: "День" })).toBeNull();
+  expect(within(main).queryByLabelText("Дата дня")).toBeNull();
 });
 
 test("вкладка «История»: пустая лента и «Сбросить фильтр»", async () => {

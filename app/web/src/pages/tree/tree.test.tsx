@@ -2,8 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, configure, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ProjectTree, TreeFile, TreeFileDetail } from "@sheberhana/shared";
-import { json, mockApi } from "../../test/helpers.tsx";
-import { renderLegacyAt as renderAt } from "../../test/legacy-pages.tsx";
+import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { dashboard, dashboardProject, engineInfo, project, task } from "../../test/fixtures.ts";
 import { passport } from "../passport/fixtures.ts";
 

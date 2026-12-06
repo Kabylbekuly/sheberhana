@@ -1,5 +1,4 @@
 import { expect, test } from "vitest";
-import { topicNumOf } from "./CaseActions.tsx";
 import { authorInfo, caseActions, mentionAt, messageText, parseVerdict, suggestRoles } from "./labels.ts";
 
 test("действия обращения по статусу — как в rooms/case.ts", () => {
@@ -19,15 +18,6 @@ test("предложение агента: разбор первой строк�
   expect(parseVerdict({ kind: "message", text })).toBeNull();
   expect(parseVerdict({ kind: "action", text: "создаю задачу: X" })).toBeNull();
   expect(messageText({ kind: "action", text })).toBe("Предлагаю закрыть как дубликат\nСамо не применится.");
-});
-
-test("номер темы из ввода «Дубликат…»", () => {
-  expect(topicNumOf("BUG-12")).toBe(12);
-  expect(topicNumOf(" t-3 ")).toBe(3);
-  expect(topicNumOf("#7")).toBe(7);
-  expect(topicNumOf("7")).toBe(7);
-  expect(topicNumOf("0")).toBeNull();
-  expect(topicNumOf("баг")).toBeNull();
 });
 
 test("подсказка @роль: слово под курсором, роли участников без владельца", () => {

@@ -1,9 +1,7 @@
 import { afterEach, expect, test } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { setLanguageForTests } from "@/i18n";
-import { Headline, People } from "./Sections.tsx";
 import { span, scheduleOf, scheduleText } from "./labels.ts";
-import { roomMetrics } from "./fixtures.ts";
 import { CommandCode, leftText } from "../telegram/CommandCode.tsx";
 
 afterEach(async () => {
@@ -11,16 +9,8 @@ afterEach(async () => {
   await setLanguageForTests("ru");
 });
 
-test("English report keeps metric values and stable people table identifiers", async () => {
+test("English report labels keep spans and schedules readable", async () => {
   await setLanguageForTests("en");
-  const metrics = roomMetrics();
-  const { container } = render(<><Headline m={metrics} /><People m={metrics} /></>);
-  expect(screen.getByText("Cases opened")).toBeTruthy();
-  expect(screen.getByText("People and agents")).toBeTruthy();
-  expect(container.querySelector("[data-stat=median] [data-slot=value]")?.textContent).toBe("4 h");
-  expect(container.querySelector("[data-stat=median] [data-slot=delta]")?.textContent).toBe("↓ −1 h vs. previous");
-  expect(container.querySelector("[data-part=people-humans]")).not.toBeNull();
-  expect(container.querySelector("[data-part=people-agents]")).not.toBeNull();
   expect(span(2.5 * 3600)).toBe("2.5 h");
   expect(span(3 * 86400 + 4 * 3600)).toBe("3 d 4 h");
   expect(scheduleText(scheduleOf("0 9 * * *", ""))).toBe("every day at 09:00");

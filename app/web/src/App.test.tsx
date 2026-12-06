@@ -30,14 +30,8 @@ vi.mock("./pages/agent/AgentPage.tsx", () => ({ AgentPage: () => <h1>стр:agen
 vi.mock("./pages/ratings/RatingsPage.tsx", () => ({ RatingsPage: () => <h1>стр:ratings</h1> }));
 vi.mock("./pages/engines/EnginesPage.tsx",() => ({ EnginesPage: () => <h1>стр:engines</h1> }));
 vi.mock("./pages/usage/UsagePage.tsx", () => ({ UsagePage: () => <h1>стр:usage</h1> }));
-vi.mock("./pages/today/TodayPage.tsx", () => ({ TodayPage: () => <h1>стр:today</h1> }));
 vi.mock("./pages/plans/detail/PlanPage.tsx", () => ({ PlanPage: () => <h1>стр:plan</h1> }));
 vi.mock("./pages/orchestra/detail/OrchestraPage.tsx", () => ({ OrchestraPage: () => <h1>стр:orchestra</h1> }));
-vi.mock("./pages/ideas/IdeasPage.tsx", async (orig) => ({
-  ...(await orig<typeof import("./pages/ideas/IdeasPage.tsx")>()),
-  IdeasPage: () => <h1>стр:ideas</h1>,
-}));
-vi.mock("./pages/chats/ChatPage.tsx", () => ({ ChatPage: () => <h1>стр:chat</h1> }));
 vi.mock("./pages/orchestra/summary/OrchestraSummaryPage.tsx", () => ({
   OrchestraSummaryPage: () => <h1>стр:orchestra-summary</h1>,
 }));
@@ -48,7 +42,6 @@ vi.mock("./pages/kb/view/KbTrashPage.tsx", () => ({ KbTrashPage: () => <h1>ст�
 vi.mock("./pages/kb/edit/KbEditPage.tsx", () => ({ KbEditPage: () => <h1>стр:kb-edit</h1> }));
 vi.mock("./pages/kb/history/KbHistoryPage.tsx", () => ({ KbHistoryPage: () => <h1>стр:kb-history</h1> }));
 vi.mock("./pages/kb/questions/KbQuestionsPage.tsx", () => ({ KbQuestionsPage: () => <h1>стр:kb-questions</h1> }));
-vi.mock("./pages/kb-graph/KbGraphPage.tsx", () => ({ KbGraphPage: () => <h1>стр:kb-graph</h1> }));
 vi.mock("./pages/project-overview/ProjectOverviewPage.tsx", () => ({ ProjectOverviewPage: () => <h1>стр:overview</h1> }));
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
@@ -517,16 +510,16 @@ test("«Настройки» — одна страница со вкладкам
   expect(await screen.findByRole("heading", { level: 1, name: "стр:models" })).toBeTruthy();
   expect(settingsTabs()).toEqual([
     ["Роли", "/roles"],
+    ["Шаблоны агентов", "/agents"],
     ["Модели", "/models"],
     ["Выбор модели", "/routing"],
     ["Движки", "/engines"],
     ["Лимиты", "/limits"],
     ["Уведомления", "/notifications"],
-    ["Резервная копия", "/backup"],
-    ["Шаблоны агентов", "/agents"],
-    ["Рейтинг", "/ratings"],
     ["Внешние ИИ", "/mcp-keys"],
+    ["Резервная копия", "/backup"],
     ["Журнал", "/audit"],
+    ["Рейтинг", "/ratings"],
   ]);
   const tabs = screen.getByRole("navigation", { name: "Вкладки настроек" });
   expect(current(tabs)).toEqual(["Модели"]);

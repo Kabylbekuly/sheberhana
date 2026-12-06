@@ -20,14 +20,8 @@ vi.mock("../pages/agent/AgentPage.tsx", () => ({ AgentPage: () => <h2>стр:age
 vi.mock("../pages/ratings/RatingsPage.tsx", () => ({ RatingsPage: () => <h2>стр:ratings</h2> }));
 vi.mock("../pages/engines/EnginesPage.tsx",() => ({ EnginesPage: () => <h2>стр:engines</h2> }));
 vi.mock("../pages/usage/UsagePage.tsx", () => ({ UsagePage: () => <h2>стр:usage</h2> }));
-vi.mock("../pages/today/TodayPage.tsx", () => ({ TodayPage: () => <h2>стр:today</h2> }));
 vi.mock("../pages/plans/detail/PlanPage.tsx", () => ({ PlanPage: () => <h2>стр:plan</h2> }));
 vi.mock("../pages/orchestra/detail/OrchestraPage.tsx", () => ({ OrchestraPage: () => <h2>стр:orchestra</h2> }));
-vi.mock("../pages/ideas/IdeasPage.tsx", async (orig) => ({
-  ...(await orig<typeof import("../pages/ideas/IdeasPage.tsx")>()),
-  IdeasPage: () => <h2>стр:ideas</h2>,
-}));
-vi.mock("../pages/chats/ChatPage.tsx", () => ({ ChatPage: () => <h2>стр:chat</h2> }));
 vi.mock("../pages/orchestra/summary/OrchestraSummaryPage.tsx", () => ({
   OrchestraSummaryPage: () => <h2>стр:orchestra-summary</h2>,
 }));
@@ -38,7 +32,6 @@ vi.mock("../pages/kb/view/KbTrashPage.tsx", () => ({ KbTrashPage: () => <h2>ст
 vi.mock("../pages/kb/edit/KbEditPage.tsx", () => ({ KbEditPage: () => <h2>стр:kb-edit</h2> }));
 vi.mock("../pages/kb/history/KbHistoryPage.tsx", () => ({ KbHistoryPage: () => <h2>стр:kb-history</h2> }));
 vi.mock("../pages/kb/questions/KbQuestionsPage.tsx", () => ({ KbQuestionsPage: () => <h2>стр:kb-questions</h2> }));
-vi.mock("../pages/kb-graph/KbGraphPage.tsx", () => ({ KbGraphPage: () => <h2>стр:kb-graph</h2> }));
 vi.mock("../pages/project-overview/ProjectOverviewPage.tsx", () => ({ ProjectOverviewPage: () => <h2>стр:overview</h2> }));
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
@@ -101,16 +94,16 @@ test("Ctrl+K открывает палитру со всеми группами,
     "Расход",
     "Настройки",
     "Роли",
+    "Шаблоны агентов",
     "Модели",
     "Выбор модели",
     "Движки",
     "Лимиты",
     "Уведомления",
-    "Резервная копия",
-    "Шаблоны агентов",
-    "Рейтинг",
     "Внешние ИИ",
+    "Резервная копия",
     "Журнал",
+    "Рейтинг",
     "alpha",
     "beta",
     "SPR-1-WEB-ADD_BUTTONКнопка сохранения",

@@ -2,8 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, configure, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { RoadmapItem, RoadmapMilestoneNode, RoadmapStats, RoadmapTree, RoadmapVersionNode, TaskDetail } from "@sheberhana/shared";
-import { json, mockApi, sent } from "../../test/helpers.tsx";
-import { renderLegacyAt as renderAt } from "../../test/legacy-pages.tsx";
+import { json, mockApi, sent, renderAt } from "../../test/helpers.tsx";
 import { dashboard, project, task } from "../../test/fixtures.ts";
 import { optionLabels, pickOption } from "../../test/select.ts";
 
