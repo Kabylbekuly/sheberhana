@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { keepAwake as sharedKeepAwake } from "./keep-awake.ts";
 import type { KeepAwake } from "./keep-awake.ts";
 import type { SandboxMode } from "@sheberhana/shared";
@@ -13,6 +15,8 @@ export interface CheckResult {
   output: string;
   /** Упавшие тесты из всего вывода (не только из хвоста): строки «✖ …», «× …», «FAIL …», «not ok …». */
   failed?: string[];
+  /** Файлы, прошедшие единственный отдельный повтор; для журнала закрытия задачи. */
+  flaky?: string[];
 }
 
 export interface RunCheckOptions {
@@ -86,6 +90,79 @@ function cleanEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
   return { ...env, ...extra };
 }
 
+const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
+
+/** Только явные места отказа, не произвольные пути из стека или названий тестов. */
+function retryFiles(dir: string, raw: string): { file: string; cwd: string; command: string }[] {
+  const names = new Map<string, boolean>();
+  const clean = raw.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+  if (/\berror TS\d+:|\bTSError\b/.test(clean)) return [];
+  // Typecheck мог завершиться без диагностики TS (например, процесс убит).
+  const lastFailure = Math.max(clean.lastIndexOf("test at "), clean.lastIndexOf("FAIL "), clean.lastIndexOf("not ok "));
+  if (/^(?:> .*\btypecheck\b|> tsc\b|\$ .*\btypecheck\b)/m.test(clean.slice(lastFailure))) return [];
+  for (const line of clean.split(/\r?\n/)) {
+    const node = /^\s*test at (.+\.(?:test|spec)\.[cm]?[jt]sx?):\d+(?::\d+)?\s*$/.exec(line);
+    const vitest = /^\s*FAIL\s+(.+?\.(?:test|spec)\.[cm]?[jt]sx?)(?:\s|$)/.exec(line);
+    const tap = /^\s*location: ['"](.+\.(?:test|spec)\.[cm]?[jt]sx?):\d+(?::\d+)?['"]/.exec(line);
+    const name = (node ?? vitest ?? tap)?.[1];
+    if (name) names.set(name, Boolean(vitest));
+  }
+  const root = fs.realpathSync(dir);
+  const result = new Map<string, { file: string; cwd: string; command: string }>();
+  for (const [name, vitest] of names) {
+    const candidates = new Set<string>();
+    const bases = [dir, path.join(dir, "app")].flatMap((base) => [base, ...["server", "shared", "web"].map((p) => path.join(base, p))]);
+    for (const base of bases) {
+      try {
+        const file = fs.realpathSync(path.resolve(base, name));
+        if (file.startsWith(root + path.sep) && fs.statSync(file).isFile()) candidates.add(file);
+      } catch { /* несуществующий или недоступный путь — не угадываем */ }
+    }
+    if (candidates.size !== 1) return [];
+    const file = [...candidates][0]!;
+    let cwd = path.dirname(file);
+    while (cwd !== root && !fs.existsSync(path.join(cwd, "package.json"))) cwd = path.dirname(cwd);
+    const command = vitest
+      ? `npm exec --no -- vitest run ${quote(file)} --maxWorkers=1`
+      : `node --test --test-concurrency=1 ${quote(file)}`;
+    result.set(file, { file, cwd, command });
+  }
+  return [...result.values()];
+}
+
+async function checkWithRetry(dir: string, command: string, opts: RunCheckOptions): Promise<CheckResult> {
+  const deadline = Date.now() + (opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  let exit = { code: null as number | null, timedOut: false };
+  let raw = "";
+  const run = (cwd: string, cmd: string) => execCheck(cwd, cmd, {
+    ...opts, timeoutMs: Math.max(1, deadline - Date.now()), onExit: (info) => { exit = info; },
+  }, (text) => { raw = text; });
+  try {
+    const first = await run(dir, command);
+    if (first.ok || exit.code === null || exit.timedOut || opts.signal?.aborted || Date.now() >= deadline) return first;
+    // Усечённый вывод не доказывает отсутствие других отказов; typecheck не повторяем.
+    if (raw.length >= 1_000_000 || /(?:^|\s)(?:tsc|typecheck)(?:\s|$)/.test(command) && !/npm test|--test|check:/.test(command)) return first;
+    const pendingTypecheck = /&&\s*npm run typecheck\s*\)*\s*$/.test(command) && !/^> .*\btypecheck\b/m.test(raw);
+    const files = retryFiles(dir, raw);
+    if (!files.length) return first;
+    for (const f of files) {
+      if (opts.signal?.aborted || Date.now() >= deadline) return first;
+      const retry = await run(f.cwd, f.command);
+      if (!retry.ok) return { ...first, output: `${first.output}\nповтор ${f.file}:\n${retry.output}` };
+    }
+    // В «npm test && npm run typecheck» проверка типов ещё не запускалась: её нельзя пропустить.
+    if (pendingTypecheck) {
+      const cwd = fs.existsSync(path.join(dir, "app/package.json")) ? path.join(dir, "app") : dir;
+      const typed = await run(cwd, "npm run typecheck");
+      if (!typed.ok) return typed;
+    }
+    const flaky = files.map((f) => path.relative(fs.realpathSync(dir), f.file));
+    return { ok: true, skipped: false, output: `нестабильные тесты: ${flaky.join("; ")} — прошли при отдельном повторе`, flaky };
+  } finally {
+    opts.onExit?.(exit);
+  }
+}
+
 export async function runCheck(dir: string, command: string, opts: RunCheckOptions = {}): Promise<CheckResult> {
   if (!command || command.trim() === "") return { ok: true, skipped: true, output: "" };
   const kind = opts.kind ?? "full";
@@ -98,13 +175,13 @@ export async function runCheck(dir: string, command: string, opts: RunCheckOptio
   }
   try {
     // таймаут считается отсюда — с начала самой проверки, а не с постановки в очередь
-    return await (opts.keepAwake ?? sharedKeepAwake).during(() => execCheck(dir, command, opts));
+    return await (opts.keepAwake ?? sharedKeepAwake).during(() => checkWithRetry(dir, command, opts));
   } finally {
     ticket.release();
   }
 }
 
-async function execCheck(dir: string, command: string, opts: RunCheckOptions): Promise<CheckResult> {
+async function execCheck(dir: string, command: string, opts: RunCheckOptions, collected: (raw: string) => void): Promise<CheckResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const lines = opts.lines ?? 30;
   // проба асинхронная и одна на процесс: дождавшись её, sandboxed() откажет в чужой песочнице понятной ошибкой
@@ -176,6 +253,7 @@ async function execCheck(dir: string, command: string, opts: RunCheckOptions): P
       opts.onExit?.({ code, timedOut });
       const passed = ok && !abortNote;
       const failed = passed ? [] : failedTests(raw);
+      collected(raw);
       resolve({ ok: passed, skipped: false, output, ...(failed.length ? { failed } : {}) });
     };
 
