@@ -42,10 +42,11 @@ export const CHAT_TOOL_RULE: Record<string, ChatRule> = {
   answer_task: "ask",
   create_kb_page: "ask",
   update_kb_page: "ask",
+  // настройки проекта — только поля из CHAT_ONLY_FIELDS, запросом владельцу (помощник на «Настройках»)
+  update_project: "ask",
   // нельзя совсем
   list_projects: "deny",
   create_project: "deny",
-  update_project: "deny",
   list_runners: "deny",
   list_automations: "deny",
   create_automation: "deny",
@@ -66,6 +67,16 @@ export const CHAT_FREE_FIELDS: Record<string, readonly string[]> = {
 };
 
 /**
+ * Поля, кроме которых инструмент из чата не трогает совсем (иначе deny, а не ask): у update_project — то, что владелец
+ * пишет на «Настройках» словами (описание, цель, стек, правила, ссылки, зоны конфликтов, команды проверки). Папка,
+ * ветка, слияние, автоплей, исполнители, бюджет, модели и прочее, что решает за владельца, из чата не меняются даже
+ * с его «Разрешить»: одна кнопка не должна поменять то, что он не читал. Новое поле схемы без строки здесь — deny.
+ */
+export const CHAT_ONLY_FIELDS: Record<string, readonly string[]> = {
+  update_project: ["project_id", "description", "goal", "stack", "rules", "links", "conflict_zones", "check", "check_fast"],
+};
+
+/**
  * Правило linked/own по задаче: linked — сама, если задача связана с чатом; own — сама, только если связана и в статусе
  * draft (status — undefined, если задачи нет). Остальные правила не меняются. Явное разрешение: всё прочее — ask.
  */
@@ -75,12 +86,18 @@ export function taskRule(rule: ChatRule, task: { linked: boolean; status: string
   return rule;
 }
 
-/** Правило вызова: правило инструмента; поле вне CHAT_FREE_FIELDS или check у любого инструмента поднимает run/linked/own до ask. */
+/**
+ * Правило вызова: правило инструмента; поле вне CHAT_ONLY_FIELDS — deny; поле вне CHAT_FREE_FIELDS или check
+ * у любого инструмента поднимает run/linked/own до ask.
+ */
 export function chatRule(name: string, args: unknown): ChatRule {
   const base = CHAT_TOOL_RULE[name] ?? "deny";
-  if (base === "deny" || base === "ask") return base;
+  if (base === "deny") return base;
   const a = typeof args === "object" && args !== null ? (args as Record<string, unknown>) : {};
   const set = Object.keys(a).filter((f) => a[f] !== undefined);
+  const only = CHAT_ONLY_FIELDS[name];
+  if (only && set.some((f) => !only.includes(f))) return "deny";
+  if (base === "ask") return base;
   if (set.includes("check") || (MCP_MANAGE_ARGS[name] ?? []).some((f) => set.includes(f))) return "ask";
   const free = CHAT_FREE_FIELDS[name];
   return free && set.some((f) => !free.includes(f)) ? "ask" : base;

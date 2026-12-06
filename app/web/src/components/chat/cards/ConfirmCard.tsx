@@ -19,6 +19,27 @@ export const CONFIRM_STATUS_LABEL: Record<McpRequestStatus, string> = {
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : typeof v === "number" ? String(v) : null);
 
+/** Поля настроек проекта, которые модель чата может предложить (CHAT_ONLY_FIELDS на сервисе). */
+const PROJECT_FIELD: Record<string, string> = {
+  description: "Описание",
+  goal: "Текущая цель",
+  stack: "Стек",
+  rules: "Правила",
+  links: "Ссылки",
+  conflict_zones: "Зоны конфликтов",
+  check: "Проверка",
+  check_fast: "Быстрая проверка",
+};
+
+function fieldValue(v: unknown): string {
+  if (typeof v === "string") return v.trim() === "" ? t("(пусто)") : v;
+  if (Array.isArray(v)) {
+    if (v.length === 0) return t("(пусто)");
+    return v.map((x) => (typeof x === "string" ? x : typeof x === "object" && x !== null && "url" in x ? String((x as { url: unknown }).url) : JSON.stringify(x))).join(", ");
+  }
+  return JSON.stringify(v);
+}
+
 /** Действие модели человеческим языком; неизвестный инструмент — имя и аргументы (без project_id). */
 export function describeChatAction(tool: string, args: Readonly<Record<string, unknown>>): string {
   const task = str(args.task_id);
@@ -37,6 +58,13 @@ export function describeChatAction(tool: string, args: Readonly<Record<string, u
       const text = str(args.text);
       const what = [option ? t("вариант {n}", { n: option }) : null, text ? `«${text}»` : null].filter(Boolean).join(", ");
       return `${t("Ответить на вопрос {id}", { id: task })}${what ? `: ${what}` : ""}`;
+    }
+    case "update_project": {
+      const parts = Object.entries(args)
+        .filter(([k, v]) => k !== "project_id" && v !== undefined)
+        .map(([k, v]) => `${t(PROJECT_FIELD[k] ?? k)}:\n${fieldValue(v)}`);
+      if (parts.length > 0) return `${t("Изменить настройки проекта")}\n\n${parts.join("\n\n")}`;
+      break;
     }
   }
   const { project_id: _pid, ...rest } = args;
@@ -71,6 +99,10 @@ export function ConfirmCard({ scope, keyId, confirm }: { scope: CardScope; keyId
         ),
       }));
       refresh();
+      // настройки проекта поменялись — «Настройки», «О проекте» и готовность перечитают проект
+      if (done.some((r) => r.tool === "update_project" && r.status === "approved")) {
+        void client.invalidateQueries({ queryKey: ["projects"] });
+      }
     },
   });
 
@@ -92,7 +124,7 @@ export function ConfirmCard({ scope, keyId, confirm }: { scope: CardScope; keyId
           {requests.map((r) => (
             <li key={r.id} data-part="card-action" data-status={r.status} className="flex flex-col gap-0.5">
               <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className="[overflow-wrap:anywhere]">{describeChatAction(r.tool, r.args)}</span>
+                <span className="whitespace-pre-line [overflow-wrap:anywhere]">{describeChatAction(r.tool, r.args)}</span>
                 {r.status !== "pending" ? (
                   <span
                     className={cn(

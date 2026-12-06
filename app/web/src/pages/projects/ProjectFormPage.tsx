@@ -92,12 +92,23 @@ function EditProject({ pid }: { pid: number }) {
   const overview = useQuery({ queryKey: qk.projectOverview(false), queryFn: () => listProjectOverview(false) });
   const readiness = overview.data?.find((p) => p.id === pid)?.readiness;
 
+  // проект, с которого взята форма: когда он меняется снаружи (помощник применил правку по «Разрешить»),
+  // форма берёт новые значения — если владелец её не трогал или уже сохранил то же самое
+  const [base, setBase] = useState<Project | null>(null);
   useEffect(() => {
-    if (existing.data && !loaded) {
-      setForm(fromProject(existing.data));
+    const data = existing.data;
+    if (!data) return;
+    if (!loaded) {
+      setForm(fromProject(data));
+      setBase(data);
       setLoaded(true);
+      return;
     }
-  }, [existing.data, loaded]);
+    if (data === base) return;
+    const same = (a: FormState, b: FormState) => JSON.stringify(a) === JSON.stringify(b);
+    setForm((now) => (base === null || same(now, fromProject(base)) || same(now, fromProject(data)) ? fromProject(data) : now));
+    setBase(data);
+  }, [existing.data, loaded, base]);
 
   const save = useMutation({
     mutationFn: async () => {

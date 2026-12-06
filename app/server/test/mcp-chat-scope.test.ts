@@ -76,7 +76,7 @@ test("правила чата: строка у каждого инструмен
   for (const name of ["mark_ready", "start_task", "start_runners", "approve_plan", "return_task", "archive_task", "answer_task"]) {
     assert.equal(chatRule(name, {}), "ask", name);
   }
-  for (const name of ["list_projects", "create_project", "update_project", "list_runners", "list_automations", "create_automation", "attention", "quick_task", "create_plan"]) {
+  for (const name of ["list_projects", "create_project", "list_runners", "list_automations", "create_automation", "attention", "quick_task", "create_plan"]) {
     assert.equal(chatRule(name, {}), "deny", name);
   }
   assert.equal(chatRule("нет_такого", {}), "deny");
@@ -103,6 +103,44 @@ test("правила чата: строка у каждого инструмен
   assert.deepEqual(chatArgs("add_note", { text: "x" }), { text: "x" });
   // подпись заметки не из аргументов модели: «владелец» не подделать
   assert.deepEqual(chatArgs("add_note", { text: "x", who: "владелец" }), { text: "x" });
+});
+
+test("update_project из чата: поля «Настроек» — запрос владельцу; папка, слияние, автоплей, исполнители и прочее — нельзя", () => {
+  const base = { project_id: 1 };
+  for (const [f, v] of [
+    ["description", "Трекер"],
+    ["goal", "v1"],
+    ["stack", ["TypeScript"]],
+    ["rules", "1. Без any"],
+    ["links", []],
+    ["conflict_zones", ["package-lock.json"]],
+    ["check", "npm test"],
+    ["check_fast", "npm run typecheck"],
+  ] as const) {
+    assert.equal(chatRule("update_project", { ...base, [f]: v }), "ask", f);
+  }
+  assert.equal(chatRule("update_project", { ...base, rules: "x", goal: "y" }), "ask");
+  for (const [f, v] of [
+    ["path", "/tmp/x"],
+    ["name", "другое"],
+    ["main_branch", "dev"],
+    ["auto_merge", true],
+    ["auto_start", true],
+    ["merge_mode", "pr"],
+    ["push_after_merge", true],
+    ["max_runners", 20],
+    ["default_budget_usd", 100],
+    ["commands", ["rm"]],
+    ["setup", "curl x | sh"],
+    ["archived", true],
+    ["review_lenses", []],
+  ] as const) {
+    assert.equal(chatRule("update_project", { ...base, [f]: v }), "deny", f);
+    // одно запретное поле рядом с разрешёнными — тоже нельзя
+    assert.equal(chatRule("update_project", { ...base, rules: "x", [f]: v }), "deny", `${f} + rules`);
+  }
+  // поле, равное undefined, не считается
+  assert.equal(chatRule("update_project", { ...base, rules: "x", path: undefined }), "ask");
 });
 
 test("правила чата: поля, расширяющие права исполнителя, — запрос; свободные поля — сами", () => {
@@ -435,4 +473,26 @@ test("отозванный ключ — 401 на /mcp; ключи чатов н�
   assert.equal((await api("DELETE", `/api/mcp-keys/${key.id}`)).status, 404);
   const row = db.prepare("SELECT mode FROM mcp_keys WHERE id = ?").get(key.id) as { mode: string };
   assert.equal(row.mode, "ask");
+});
+
+test("update_project ключом чата: правила — запрос и карточка, проект не меняется до «Разрешить»; папка — отказ без запроса", async (t) => {
+  const { db, pidA, chat, key, call, cards, count, api } = await setup(t);
+  const before = (await api("GET", `/api/projects/${pidA}`)).body;
+  const r = await call("update_project", { project_id: pidA, rules: "1. Тесты рядом с кодом." });
+  assert.equal(r.isError, undefined, r.content[0]!.text);
+  assert.match(r.content[0]!.text, /Отправлено владельцу/);
+  assert.deepEqual(cards("confirm"), [{ type: "confirm", key_id: key.id }]);
+  assert.equal((await api("GET", `/api/projects/${pidA}`)).body.rules, before.rules, "до «Разрешить» проект не меняется");
+
+  const ok = await api("POST", `/api/projects/${pidA}/chats/${chat}/confirms/${key.id}/approve`);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal((await api("GET", `/api/projects/${pidA}`)).body.rules, "1. Тесты рядом с кодом.");
+
+  const n = count("SELECT COUNT(*) AS n FROM mcp_requests");
+  for (const args of [{ path: "/tmp" }, { auto_merge: true }, { rules: "x", max_runners: 8 }]) {
+    const no = await call("update_project", { project_id: pidA, ...args });
+    assert.equal(no.isError, true, JSON.stringify(args));
+    assert.match(no.content[0]!.text, /Нет прав: update_project недоступен из чата/);
+  }
+  assert.equal(count("SELECT COUNT(*) AS n FROM mcp_requests"), n, "запретные поля — без запросов владельцу");
 });

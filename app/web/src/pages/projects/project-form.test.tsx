@@ -863,3 +863,21 @@ test("мастер: осмотр не дал черновик (файл прав
   expect(tab.getAttribute("aria-current")).toBe("true");
   expect(draftBlock()).toBeNull();
 });
+
+test("правка снаружи (помощник, «Разрешить»): нетронутая форма берёт новые правила, правленая владельцем — остаётся его", async () => {
+  api({ "GET /api/projects/1": project({ id: 1 }) });
+  const user = userEvent.setup();
+  const view = renderAt("/projects/1/edit?section=rules");
+  const field = (await screen.findByLabelText(/^Правила/, { selector: "textarea" })) as HTMLTextAreaElement;
+  expect(field.value).toBe("");
+
+  // проект поменяли снаружи — форма не тронута: показывает новое
+  view.client.setQueryData(["projects", 1], project({ id: 1, rules: "1. Тесты рядом с кодом." }));
+  await waitFor(() => expect(field.value).toBe("1. Тесты рядом с кодом."));
+
+  // владелец начал править — следующая правка снаружи его текст не затирает
+  await user.type(field, " Своё.");
+  view.client.setQueryData(["projects", 1], project({ id: 1, rules: "2. Другое." }));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(field.value).toBe("1. Тесты рядом с кодом. Своё.");
+});

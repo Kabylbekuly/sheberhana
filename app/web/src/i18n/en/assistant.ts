@@ -4,6 +4,9 @@ import type { Dict } from "../index.ts";
 export default {
   Помощник: "Assistant",
   "Помощник: {page}": "Assistant: {page}",
+  "Изменить настройки проекта": "Change project settings",
+  "(пусто)": "(empty)",
+  "Быстрая проверка": "Quick check",
   "Настройки проекта": "Project settings",
   Задача: "Task",
   Проект: "Project",

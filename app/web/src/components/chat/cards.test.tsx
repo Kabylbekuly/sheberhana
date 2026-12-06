@@ -93,6 +93,21 @@ describe("describeChatAction", () => {
     );
     expect(describeChatAction("start_task", { project_id: 1 })).toBe("start_task");
   });
+
+  test("update_project — «Изменить настройки проекта» и каждое поле с текстом целиком, списки через запятую", () => {
+    expect(
+      describeChatAction("update_project", {
+        project_id: 1,
+        rules: "1. Тесты рядом с кодом.\n2. Без any.",
+        stack: ["TypeScript", "React"],
+        goal: "",
+        links: [{ title: "Репозиторий", url: "https://example.com" }],
+      }),
+    ).toBe(
+      "Изменить настройки проекта\n\nПравила:\n1. Тесты рядом с кодом.\n2. Без any.\n\nСтек:\nTypeScript, React\n\nТекущая цель:\n(пусто)\n\nСсылки:\nhttps://example.com",
+    );
+    expect(describeChatAction("update_project", { project_id: 1 })).toBe("update_project");
+  });
 });
 
 describe("ChatCard", () => {
