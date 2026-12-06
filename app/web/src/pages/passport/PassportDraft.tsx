@@ -5,6 +5,7 @@ import type { Passport, PassportDraft as Draft, PassportField } from "@sheberhan
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InlineError } from "@/components/app";
+import { t } from "@/i18n";
 import { acceptPassportDraft, qk, rejectPassportDraft } from "../../api.ts";
 import { FIELD_LABEL } from "./text.ts";
 
@@ -54,7 +55,7 @@ export function PassportDraftCompare({ pid, passport, draft }: { pid: number; pa
     >
       <div className="flex flex-wrap items-baseline gap-2">
         <h4 id="passport-draft-title" className="m-0 text-sm font-semibold">
-          Черновик от модели
+          {t("Черновик от модели")}
         </h4>
         <span className="text-xs text-muted-foreground">
           {draft.engine}
@@ -62,17 +63,17 @@ export function PassportDraftCompare({ pid, passport, draft }: { pid: number; pa
         </span>
       </div>
       {fields.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">Модель не предложила изменений полей паспорта.</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Модель не предложила изменений полей паспорта.")}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground">
                 <th className="w-8 p-1.5" />
-                <th className="p-1.5 font-medium">Поле</th>
-                <th className="p-1.5 font-medium">Сейчас</th>
-                <th className="p-1.5 font-medium">Предлагается</th>
-                <th className="p-1.5 font-medium">Почему</th>
+                <th className="p-1.5 font-medium">{t("Поле")}</th>
+                <th className="p-1.5 font-medium">{t("Сейчас")}</th>
+                <th className="p-1.5 font-medium">{t("Предлагается")}</th>
+                <th className="p-1.5 font-medium">{t("Почему")}</th>
               </tr>
             </thead>
             <tbody>
@@ -83,7 +84,7 @@ export function PassportDraftCompare({ pid, passport, draft }: { pid: number; pa
                   <tr key={f} data-draft-field={f} className="border-t border-border align-top">
                     <td className="p-1.5">
                       <Checkbox
-                        aria-label={`Принять: ${FIELD_LABEL[f]}`}
+                        aria-label={t("Принять: {label}", { label: FIELD_LABEL[f] })}
                         checked={picked.has(f)}
                         onCheckedChange={(v) => toggle(f, v === true)}
                         disabled={busy}
@@ -109,7 +110,7 @@ export function PassportDraftCompare({ pid, passport, draft }: { pid: number; pa
       {draft.done ? (
         <div data-slot="draft-done" className="flex flex-col gap-1 text-sm">
           <p className="m-0 text-xs text-muted-foreground">
-            Предлагаемые пункты «Готово, когда» — для .sheberhana/WORKFLOW.md; сервис их не применяет, перенесите сами.
+            {t("Предлагаемые пункты «Готово, когда» — для .sheberhana/WORKFLOW.md; сервис их не применяет, перенесите сами.")}
             {draft.done.why ? ` ${draft.done.why}` : ""}
           </p>
           <ul className="m-0 list-disc pl-5">
@@ -122,10 +123,10 @@ export function PassportDraftCompare({ pid, passport, draft }: { pid: number; pa
       <InlineError error={accept.error ?? reject.error} />
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => accept.mutate()} disabled={busy || picked.size === 0 || fields.length === 0}>
-          {accept.isPending ? "Применяю…" : "Применить выбранное"}
+          {accept.isPending ? t("Применяю…") : t("Применить выбранное")}
         </Button>
         <Button size="sm" variant="outline" onClick={() => reject.mutate()} disabled={busy}>
-          {reject.isPending ? "Отклоняю…" : "Отклонить"}
+          {reject.isPending ? t("Отклоняю…") : t("Отклонить")}
         </Button>
       </div>
     </section>

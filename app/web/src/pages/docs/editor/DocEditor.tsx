@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { isMac } from "@/components/app";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { t, tNodes } from "@/i18n";
 import { ago } from "../../../format.ts";
 import { docAuthorLabel } from "../list/labels.ts";
 import type { DocEditorHandle } from "./useDocEditor.ts";
@@ -60,29 +61,32 @@ export function DocEditor({ editor, doc }: DocEditorProps) {
           {readOnly ? (
             <span className="inline-flex items-center gap-1">
               <LockIcon className="size-3.5" aria-hidden="true" />
-              <span>только чтение</span>
+              <span>{t("только чтение")}</span>
               <span aria-hidden="true">·</span>
-              <span>версия {version}</span>
+              <span>{t("версия {n}", { n: version })}</span>
             </span>
           ) : status.kind === "saving" ? (
-            <span>сохраняю…</span>
+            <span>{t("сохраняю…")}</span>
           ) : status.kind === "error" ? (
             <>
-              <span className="text-destructive">не сохранено: {status.message}</span>
+              <span className="text-destructive">{t("не сохранено: {message}", { message: status.message })}</span>
               <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={retrySave}>
-                Повторить
+                {t("Повторить")}
               </Button>
             </>
           ) : (
-            <span>сохранено · версия {status.version}</span>
+            <span>{t("сохранено · версия {n}", { n: status.version })}</span>
           )}
         </div>
         <p className="m-0 flex flex-wrap items-center gap-x-2">
           <span>
-            изменён{" "}
-            <time dateTime={doc.updated} title={doc.updated}>
-              {ago(doc.updated)}
-            </time>
+            {tNodes("изменён {time}", {
+              time: (
+                <time key="time" dateTime={doc.updated} title={doc.updated}>
+                  {ago(doc.updated)}
+                </time>
+              ),
+            })}
           </span>
           <span aria-hidden="true">·</span>
           <span>{docAuthorLabel(doc)}</span>
@@ -96,9 +100,9 @@ export function DocEditor({ editor, doc }: DocEditorProps) {
         >
           <AlertTriangleIcon aria-hidden="true" />
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-foreground">
-            <span>Документ меняли с другого устройства — проверьте отмеченный абзац</span>
+            <span>{t("Документ меняли с другого устройства — проверьте отмеченный абзац")}</span>
             <Button type="button" variant="outline" size="sm" onClick={dismissConflict}>
-              Понятно
+              {t("Понятно")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -109,7 +113,7 @@ export function DocEditor({ editor, doc }: DocEditorProps) {
       <textarea
         ref={textareaRef}
         data-slot="doc-body"
-        aria-label="Текст документа"
+        aria-label={t("Текст документа")}
         rows={1}
         value={text}
         readOnly={readOnly}
@@ -122,7 +126,7 @@ export function DocEditor({ editor, doc }: DocEditorProps) {
           e.stopPropagation();
           applyFormatTo(e.currentTarget, kind, setText);
         }}
-        placeholder={readOnly ? "Документ пуст" : "Начните писать…"}
+        placeholder={readOnly ? t("Документ пуст") : t("Начните писать…")}
         className={cn(
           "field-sizing-content min-h-[60vh] w-full resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-0 py-1 font-sans text-[15px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/70",
           readOnly && "cursor-default",

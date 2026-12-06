@@ -7,12 +7,13 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState, Page, PageHeader, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { getKbPage, getKbVersion, listKbVersions, qk, revertKbPage } from "../../../api.ts";
 import { ago } from "../../../format.ts";
 import { kbPageUrl } from "../labels.tsx";
 import { KbMarkdown } from "../view/KbMarkdown.tsx";
 
-const AUTHOR_LABEL = { owner: "владелец", agent: "агент" } as const;
+const AUTHOR_LABEL = { owner: t("владелец"), agent: t("агент") };
 
 export function KbHistoryPage() {
   const params = useParams();
@@ -38,7 +39,7 @@ export function KbHistoryPage() {
     mutationFn: (v: number) => revertKbPage(pid, id, v),
     onSuccess: async (p, v) => {
       await qc.invalidateQueries({ queryKey: qk.kb(pid) });
-      notifyOk("Версия возвращена", `версия ${v} → новая версия ${p.version}`);
+      notifyOk(t("Версия возвращена"), t("версия {from} → новая версия {to}", { from: v, to: p.version }));
       setConfirm(false);
       navigate(kbPageUrl(pid, id));
     },
@@ -68,10 +69,10 @@ export function KbHistoryPage() {
   return (
     <Page header={header}>
       {list.length === 0 ? (
-        <EmptyState title="Версий нет" description="У страницы пока нет сохранённых версий." />
+        <EmptyState title={t("Версий нет")} description={t("У страницы пока нет сохранённых версий.")} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <ol aria-label="Версии" className="m-0 flex list-none flex-col gap-1 p-0">
+          <ol aria-label={t("Версии")} className="m-0 flex list-none flex-col gap-1 p-0">
             {list.map((v) => (
               <li key={v.version} data-version={v.version}>
                 <button
@@ -84,8 +85,8 @@ export function KbHistoryPage() {
                   )}
                 >
                   <span className="flex flex-wrap items-center gap-2">
-                    <strong>версия {v.version}</strong>
-                    {v.version === current ? <Badge variant="secondary">текущая</Badge> : null}
+                    <strong>{t("версия {n}", { n: v.version })}</strong>
+                    {v.version === current ? <Badge variant="secondary">{t("текущая")}</Badge> : null}
                   </span>
                   <span className="text-xs text-muted-foreground">
                     {v.author} · {AUTHOR_LABEL[v.author_kind]} · <time title={v.created}>{ago(v.created)}</time>
@@ -95,7 +96,7 @@ export function KbHistoryPage() {
               </li>
             ))}
           </ol>
-          <section aria-label="Выбранная версия" className="flex min-w-0 flex-col gap-3">
+          <section aria-label={t("Выбранная версия")} className="flex min-w-0 flex-col gap-3">
             {detail.isError ? (
               <ErrorState error={detail.error} />
             ) : !detail.data ? (
@@ -104,13 +105,13 @@ export function KbHistoryPage() {
               <>
                 <div className="flex flex-wrap items-center gap-3">
                   <h2 className="m-0 text-lg font-semibold">{detail.data.title}</h2>
-                  <Badge variant="secondary">{KB_PAGE_KIND_LABEL[detail.data.kind]}</Badge>
+                  <Badge variant="secondary">{t(KB_PAGE_KIND_LABEL[detail.data.kind])}</Badge>
                   <span className="flex-1" />
                   {isCurrent ? (
-                    <span className="text-sm text-muted-foreground">это текущая версия</span>
+                    <span className="text-sm text-muted-foreground">{t("это текущая версия")}</span>
                   ) : (
                     <Button type="button" size="sm" onClick={() => setConfirm(true)}>
-                      Вернуть эту версию
+                      {t("Вернуть эту версию")}
                     </Button>
                   )}
                 </div>
@@ -124,9 +125,9 @@ export function KbHistoryPage() {
       )}
       <ConfirmDialog
         open={confirm}
-        title={`Вернуть версию ${selected ?? ""}?`}
-        text="Текст, заголовок и вид станут такими, как в этой версии; это будет записано как новая версия."
-        confirmLabel="Вернуть"
+        title={t("Вернуть версию {n}?", { n: selected ?? "" })}
+        text={t("Текст, заголовок и вид станут такими, как в этой версии; это будет записано как новая версия.")}
+        confirmLabel={t("Вернуть", "version")}
         busy={revert.isPending}
         error={revert.error}
         onConfirm={() => selected !== null && revert.mutate(selected)}

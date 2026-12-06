@@ -7,6 +7,7 @@ import type { GraphFullNode as GraphNode, ProjectGraphFull as ProjectGraph } fro
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { IconButton, InlineError } from "@/components/app";
+import { t } from "@/i18n";
 import {
   ARROW_LENGTH,
   DEFAULT_DISPLAY,
@@ -114,7 +115,7 @@ interface Live {
  */
 export function GraphCanvas({
   graph,
-  label = "Граф проекта",
+  label = t("Граф проекта"),
   matches = NO_MATCHES,
   tints = NO_TINTS,
   selected,
@@ -393,32 +394,32 @@ export function GraphCanvas({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2">
       {toolbar ? (
-        <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Вид графа">
+        <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label={t("Вид графа")}>
           <Button size="sm" variant="outline" onClick={doFit} disabled={failed}>
             <MaximizeIcon aria-hidden="true" />
-            Вписать
+            {t("Вписать")}
           </Button>
           <Button size="sm" variant="ghost" onClick={reset} disabled={failed}>
             <RotateCcwIcon aria-hidden="true" />
-            Сбросить
+            {t("Сбросить")}
           </Button>
-          <IconButton label="Крупнее" icon={<PlusIcon />} onClick={() => zoomBy(1.25)} disabled={failed} />
-          <IconButton label="Мельче" icon={<MinusIcon />} onClick={() => zoomBy(0.8)} disabled={failed} />
+          <IconButton label={t("Крупнее")} icon={<PlusIcon />} onClick={() => zoomBy(1.25)} disabled={failed} />
+          <IconButton label={t("Мельче")} icon={<MinusIcon />} onClick={() => zoomBy(0.8)} disabled={failed} />
           <span className="text-xs text-muted-foreground max-sm:basis-full">
-            Клик — соседи, двойной клик или Enter — открыть; узел можно перетащить и закрепить.
+            {t("Клик — соседи, двойной клик или Enter — открыть; узел можно перетащить и закрепить.")}
           </span>
         </div>
       ) : null}
       {failed ? (
         <InlineError
-          title="Не получилось нарисовать граф"
-          error="Браузер не дал холст для рисования. Откройте вид «Список» — там те же узлы и связи."
+          title={t("Не получилось нарисовать граф")}
+          error={t("Браузер не дал холст для рисования. Откройте вид «Список» — там те же узлы и связи.")}
         />
       ) : null}
       <div
         ref={boxRef}
         role="group"
-        aria-label={`${label}: узлов ${total}, связей ${graph.edges.length}`}
+        aria-label={t("{label}: узлов {nodes}, связей {edges}", { label, nodes: total, edges: graph.edges.length })}
         className={cn(
           "relative h-[65vh] min-h-[320px] w-full overflow-hidden rounded-lg border border-border bg-card",
           failed && "hidden",
@@ -426,7 +427,7 @@ export function GraphCanvas({
         )}
       >
         <div ref={hostRef} aria-hidden="true" data-graph-host="" className="absolute inset-0 touch-none select-none" />
-        <ul ref={listRef} aria-label="Узлы графа" className="sr-only m-0 list-none p-0">
+        <ul ref={listRef} aria-label={t("Узлы графа")} className="sr-only m-0 list-none p-0">
           {keyboardNodes.map((n) => (
             <li key={n.key}>
               <button
@@ -457,22 +458,22 @@ export function GraphCanvas({
 function Legend({ sizeBy, hubs }: { sizeBy: SizeBy; hubs: boolean }) {
   const sw = "inline-block size-3 shrink-0";
   return (
-    <ul aria-label="Обозначения" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-muted-foreground">
+    <ul aria-label={t("Обозначения")} className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-muted-foreground">
       <li className="flex items-center gap-1.5">
         <span aria-hidden="true" className={`${sw} rounded-full`} style={{ background: "var(--color-primary)" }} />
-        страница
+        {t("страница")}
       </li>
       <li className="flex items-center gap-1.5">
         <span aria-hidden="true" className={`${sw} rounded-[2px]`} style={{ background: "var(--color-status-work)" }} />
-        задача
+        {t("задача")}
       </li>
       <li className="flex items-center gap-1.5">
         <span aria-hidden="true" className={`${sw} rotate-45 scale-75`} style={{ background: "var(--color-warning)" }} />
-        агент
+        {t("агент")}
       </li>
       <li className="flex items-center gap-1.5">
         <span aria-hidden="true" className={`${sw} rounded-full border border-dashed border-muted-foreground`} />
-        пустая ссылка
+        {t("пустая ссылка")}
       </li>
       {hubs ? (
         <li className="flex items-center gap-1.5">
@@ -481,13 +482,13 @@ function Legend({ sizeBy, hubs }: { sizeBy: SizeBy; hubs: boolean }) {
             className={`${sw} [clip-path:polygon(50%_0,100%_25%,100%_75%,50%_100%,0_75%,0_25%)]`}
             style={{ background: "var(--color-success)" }}
           />
-          хаб: идея, план, веха, каталог, спринт, область
+          {t("хаб: идея, план, веха, каталог, спринт, область")}
         </li>
       ) : null}
-      <li>— ссылка и связь · - - дерево страниц · ··· подзадача и каталог</li>
-      <li>цвет — по группам из настроек</li>
-      <li>размер — {sizeBy === "cost" ? "расход задачи" : "число связей"}</li>
-      <li>точка в узле — закреплён</li>
+      <li>{t("— ссылка и связь · - - дерево страниц · ··· подзадача и каталог")}</li>
+      <li>{t("цвет — по группам из настроек")}</li>
+      <li>{sizeBy === "cost" ? t("размер — расход задачи") : t("размер — число связей")}</li>
+      <li>{t("точка в узле — закреплён")}</li>
     </ul>
   );
 }

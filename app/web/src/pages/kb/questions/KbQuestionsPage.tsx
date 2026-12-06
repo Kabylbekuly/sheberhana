@@ -19,6 +19,7 @@ import {
   notifyError,
   notifyOk,
 } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { answerKbQuestion, createKbQuestion, getKbTree, listKbQuestions, qk } from "../../../api.ts";
 import { ago } from "../../../format.ts";
 import { planUrl } from "../../plans/labels.tsx";
@@ -27,13 +28,13 @@ import { kbPageUrl } from "../labels.tsx";
 type Filter = "open" | "answered" | "all";
 
 const FILTERS: { value: Filter; label: string }[] = [
-  { value: "open", label: "Открытые" },
-  { value: "answered", label: "Отвеченные" },
-  { value: "all", label: "Все" },
+  { value: "open", label: t("Открытые") },
+  { value: "answered", label: t("Отвеченные") },
+  { value: "all", label: t("Все") },
 ];
 
 function asker(name: string): string {
-  return name === "owner" ? "владелец" : name;
+  return name === "owner" ? t("владелец") : name;
 }
 
 function QuestionItem({
@@ -61,10 +62,10 @@ function QuestionItem({
     mutationFn: (value: string) => answerKbQuestion(pid, q.id, { answer: value }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: qk.kb(pid) });
-      notifyOk("Ответ сохранён");
+      notifyOk(t("Ответ сохранён"));
       setEditing(false);
     },
-    onError: (e) => notifyError("Не удалось ответить", errorText(e) ?? undefined),
+    onError: (e) => notifyError(t("Не удалось ответить"), errorText(e) ?? undefined),
   });
 
   const submit = () => {
@@ -88,26 +89,34 @@ function QuestionItem({
     >
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Badge variant={q.status === "open" ? "default" : "secondary"}>
-          {q.status === "open" ? "открыт" : "отвечен"}
+          {q.status === "open" ? t("открыт") : t("отвечен")}
         </Badge>
         <span>
-          спросил {asker(q.asked_by)} · <time title={q.created}>{ago(q.created)}</time>
+          {tNodes("спросил {who} · {time}", {
+            who: asker(q.asked_by),
+            time: <time key="time" title={q.created}>{ago(q.created)}</time>,
+          })}
         </span>
         {q.page_id !== null ? (
           <span>
-            к странице «
-            <Link to={kbPageUrl(pid, q.page_id)} className="underline">
-              {pageTitle ?? `№${q.page_id}`}
-            </Link>
-            »
+            {tNodes("к странице «{page}»", {
+              page: (
+                <Link key="page" to={kbPageUrl(pid, q.page_id)} className="underline">
+                  {pageTitle ?? `№${q.page_id}`}
+                </Link>
+              ),
+            })}
           </span>
         ) : null}
         {q.plan_id !== null ? (
           <span>
-            из плана{" "}
-            <Link to={planUrl(pid, q.plan_id)} className="underline">
-              №{q.plan_id}
-            </Link>
+            {tNodes("из плана {plan}", {
+              plan: (
+                <Link key="plan" to={planUrl(pid, q.plan_id)} className="underline">
+                  №{q.plan_id}
+                </Link>
+              ),
+            })}
           </span>
         ) : null}
       </div>
@@ -116,13 +125,12 @@ function QuestionItem({
         <div className="flex flex-col gap-1 border-l-2 border-border pl-3">
           <p className="m-0 whitespace-pre-wrap text-sm">{q.answer}</p>
           <span className="text-xs text-muted-foreground">
-            ответил {q.answered_by ? asker(q.answered_by) : "—"}
-            {q.answered ? (
-              <>
-                {" · "}
-                <time title={q.answered}>{ago(q.answered)}</time>
-              </>
-            ) : null}
+            {q.answered
+              ? tNodes("ответил {who} · {time}", {
+                  who: q.answered_by ? asker(q.answered_by) : "—",
+                  time: <time key="time" title={q.answered}>{ago(q.answered)}</time>,
+                })
+              : t("ответил {who}", { who: q.answered_by ? asker(q.answered_by) : "—" })}
           </span>
           <div>
             <Button
@@ -134,7 +142,7 @@ function QuestionItem({
                 setEditing(true);
               }}
             >
-              Изменить ответ
+              {t("Изменить ответ")}
             </Button>
           </div>
         </div>
@@ -143,20 +151,20 @@ function QuestionItem({
         <div className="flex flex-col gap-2">
           <Textarea
             ref={area}
-            aria-label={`Ответ на вопрос ${q.id}`}
+            aria-label={t("Ответ на вопрос {id}", { id: q.id })}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKey}
-            placeholder="Ответ (Ctrl/Cmd+Enter — отправить)"
+            placeholder={t("Ответ (Ctrl/Cmd+Enter — отправить)")}
             rows={3}
           />
           <div className="flex gap-2">
             <Button type="button" size="sm" onClick={submit} disabled={answer.isPending || !text.trim()}>
-              Ответить
+              {t("Ответить")}
             </Button>
             {editing ? (
               <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
-                Отмена
+                {t("Отмена")}
               </Button>
             ) : null}
           </div>
@@ -174,11 +182,11 @@ function NewQuestion({ pid, pages }: { pid: number; pages: { id: number; title: 
     mutationFn: () => createKbQuestion(pid, { text: text.trim(), ...(pageId ? { page_id: Number(pageId) } : {}) }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: qk.kb(pid) });
-      notifyOk("Вопрос добавлен");
+      notifyOk(t("Вопрос добавлен"));
       setText("");
       setPageId("");
     },
-    onError: (e) => notifyError("Не удалось задать вопрос", errorText(e) ?? undefined),
+    onError: (e) => notifyError(t("Не удалось задать вопрос"), errorText(e) ?? undefined),
   });
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -188,25 +196,25 @@ function NewQuestion({ pid, pages }: { pid: number; pages: { id: number; title: 
   return (
     <form
       onSubmit={onSubmit}
-      aria-label="Новый вопрос"
+      aria-label={t("Новый вопрос")}
       className="mb-6 flex flex-col gap-2 rounded-md border border-border p-4"
     >
       <Textarea
-        aria-label="Текст вопроса"
+        aria-label={t("Текст вопроса")}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Вопрос или заметка себе и агентам"
+        placeholder={t("Вопрос или заметка себе и агентам")}
         rows={2}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Select
-          aria-label="Страница"
+          aria-label={t("Страница")}
           value={pageId}
           onValueChange={setPageId}
-          options={[{ value: "", label: "Без страницы" }, ...pages.map((p) => ({ value: String(p.id), label: p.title }))]}
+          options={[{ value: "", label: t("Без страницы") }, ...pages.map((p) => ({ value: String(p.id), label: p.title }))]}
         />
         <Button type="submit" size="sm" disabled={create.isPending || !text.trim()}>
-          Задать вопрос
+          {t("Задать вопрос")}
         </Button>
       </div>
     </form>
@@ -245,7 +253,7 @@ export function KbQuestionsPage() {
         onValueChange={(v) => {
           if (v) setFilter(v as Filter);
         }}
-        aria-label="Фильтр вопросов"
+        aria-label={t("Фильтр вопросов")}
         className="mb-4"
       >
         {FILTERS.map((f) => (
@@ -259,9 +267,9 @@ export function KbQuestionsPage() {
       ) : !questions.data ? (
         <LoadingState />
       ) : questions.data.length === 0 ? (
-        <EmptyState title="Вопросов нет" description="В этом списке пока пусто." />
+        <EmptyState title={t("Вопросов нет")} description={t("В этом списке пока пусто.")} />
       ) : (
-        <ul aria-label="Вопросы" className="m-0 flex list-none flex-col gap-3 p-0">
+        <ul aria-label={t("Вопросы")} className="m-0 flex list-none flex-col gap-3 p-0">
           {questions.data.map((q) => (
             <QuestionItem
               key={q.id}

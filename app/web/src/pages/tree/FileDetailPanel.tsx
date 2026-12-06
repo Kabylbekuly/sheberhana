@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ErrorState, LoadingState, PersonBadge, StatusBadge, TaskRef } from "@/components/app";
+import { t } from "@/i18n";
 import { getProjectTreeFile, qk } from "../../api.ts";
 import { taskUrl } from "../dashboard/labels.tsx";
 import { useTaskPanelClick } from "../task/panel-navigation.tsx";
@@ -28,7 +29,7 @@ export function FileDetailPanel({ pid, path, onClose }: FileDetailPanelProps) {
 
   return (
     <aside
-      aria-label="Сведения о файле"
+      aria-label={t("Сведения о файле")}
       data-slot="file-panel"
       onClickCapture={onTaskClick}
       className="min-w-0 lg:sticky lg:top-4"
@@ -41,7 +42,7 @@ export function FileDetailPanel({ pid, path, onClose }: FileDetailPanelProps) {
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Закрыть панель файла"
+              aria-label={t("Закрыть панель файла")}
               onClick={onClose}
               className="shrink-0"
             >
@@ -52,12 +53,12 @@ export function FileDetailPanel({ pid, path, onClose }: FileDetailPanelProps) {
           {q.isError ? (
             <ErrorState error={q.error} onRetry={() => void q.refetch()} />
           ) : !data ? (
-            <LoadingState text="Загрузка сведений о файле…" rows={3} />
+            <LoadingState text={t("Загрузка сведений о файле…")} rows={3} />
           ) : (
             <>
               {!data.exists ? (
                 <p className="m-0 rounded-md border border-warning/50 bg-warning/10 px-2.5 py-1.5 text-xs text-warning">
-                  Файла нет на основной ветке — показаны сохранённые задачи и история.
+                  {t("Файла нет на основной ветке — показаны сохранённые задачи и история.")}
                 </p>
               ) : null}
 
@@ -71,33 +72,33 @@ export function FileDetailPanel({ pid, path, onClose }: FileDetailPanelProps) {
                 {data.size !== null ? <span>{formatBytes(data.size)}</span> : null}
                 {data.zones.includes("conflict_zone") ? (
                   <Badge variant="outline" className="h-5 border-destructive/60 bg-destructive/10 px-1.5 text-[11px] font-normal text-destructive">
-                    Конфликтная
+                    {t("Конфликтная")}
                   </Badge>
                 ) : null}
                 {data.zones.includes("append_only") ? (
                   <Badge variant="outline" className="h-5 border-info/60 bg-info/10 px-1.5 text-[11px] font-normal text-info">
-                    Только дописывать
+                    {t("Только дописывать")}
                   </Badge>
                 ) : null}
               </div>
 
               <section data-section="now" className="flex flex-col gap-2">
-                <h4 className="m-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Кто держит сейчас</h4>
+                <h4 className="m-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("Кто держит сейчас")}</h4>
                 {data.now.active.length === 0 && data.now.new.length === 0 ? (
-                  <p className="m-0 text-xs text-muted-foreground">Файл свободен — сейчас его никто не держит.</p>
+                  <p className="m-0 text-xs text-muted-foreground">{t("Файл свободен — сейчас его никто не держит.")}</p>
                 ) : (
                   <div className="flex flex-col gap-2.5">
                     {data.now.active.length > 0 ? (
                       <ul className="m-0 flex list-none flex-col gap-2 p-0" data-list="active">
-                        {data.now.active.map((t) => (
+                        {data.now.active.map((task) => (
                           <li
-                            key={t.id}
+                            key={task.id}
                             className="flex flex-col gap-1 rounded-md border border-warning/50 bg-warning/10 px-2.5 py-2 text-sm"
                           >
-                            <TaskRef id={t.id} title={t.title} to={taskUrl(pid, t.id)} />
+                            <TaskRef id={task.id} title={task.title} to={taskUrl(pid, task.id)} />
                             <div className="flex flex-wrap items-center gap-2">
-                              <StatusBadge status={t.status} />
-                              {t.owner ? <PersonBadge name={t.owner} live={t.status === "work"} /> : null}
+                              <StatusBadge status={task.status} />
+                              {task.owner ? <PersonBadge name={task.owner} live={task.status === "work"} /> : null}
                             </div>
                           </li>
                         ))}
@@ -106,17 +107,17 @@ export function FileDetailPanel({ pid, path, onClose }: FileDetailPanelProps) {
 
                     {data.now.new.length > 0 ? (
                       <div className="flex flex-col gap-1.5">
-                        <span className="text-[11px] text-muted-foreground">Новые задачи (ещё не в работе)</span>
+                        <span className="text-[11px] text-muted-foreground">{t("Новые задачи (ещё не в работе)")}</span>
                         <ul className="m-0 flex list-none flex-col gap-1.5 p-0" data-list="new">
-                          {data.now.new.map((t) => (
+                          {data.now.new.map((task) => (
                             <li
-                              key={t.id}
+                              key={task.id}
                               className="flex flex-col gap-1 rounded-md border border-border px-2.5 py-1.5 text-sm opacity-80"
                             >
-                              <TaskRef id={t.id} title={t.title} to={taskUrl(pid, t.id)} />
+                              <TaskRef id={task.id} title={task.title} to={taskUrl(pid, task.id)} />
                               <div className="flex flex-wrap items-center gap-2">
-                                <StatusBadge status={t.status} />
-                                {t.owner ? <PersonBadge name={t.owner} /> : null}
+                                <StatusBadge status={task.status} />
+                                {task.owner ? <PersonBadge name={task.owner} /> : null}
                               </div>
                             </li>
                           ))}
@@ -129,18 +130,18 @@ export function FileDetailPanel({ pid, path, onClose }: FileDetailPanelProps) {
 
               <section data-section="history" className="flex flex-col gap-2">
                 <h4 className="m-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Меняли файл ({data.history.length})
+                  {t("Меняли файл ({n})", { n: data.history.length })}
                 </h4>
                 {data.history.length === 0 ? (
-                  <p className="m-0 text-xs text-muted-foreground">Влитых задач по этому файлу ещё не было.</p>
+                  <p className="m-0 text-xs text-muted-foreground">{t("Влитых задач по этому файлу ещё не было.")}</p>
                 ) : (
                   <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-md border border-border p-0" data-list="history">
-                    {data.history.map((t) => (
-                      <li key={`${t.id}:${t.merged_at}`} className="flex flex-col gap-1 px-2.5 py-2 text-sm">
-                        <TaskRef id={t.id} title={t.title} to={taskUrl(pid, t.id)} />
+                    {data.history.map((task) => (
+                      <li key={`${task.id}:${task.merged_at}`} className="flex flex-col gap-1 px-2.5 py-2 text-sm">
+                        <TaskRef id={task.id} title={task.title} to={taskUrl(pid, task.id)} />
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          <span title={t.merged_at}>{formatIsoDate(t.merged_at)}</span>
-                          {t.status ? <StatusBadge status={t.status} /> : null}
+                          <span title={task.merged_at}>{formatIsoDate(task.merged_at)}</span>
+                          {task.status ? <StatusBadge status={task.status} /> : null}
                         </div>
                       </li>
                     ))}

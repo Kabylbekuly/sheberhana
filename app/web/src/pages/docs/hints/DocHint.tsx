@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { isMac } from "@/components/app";
 import { Kbd } from "@/components/ui/kbd";
+import { t, tNodes } from "@/i18n";
 import type { DocEditorHandle } from "../editor/useDocEditor.ts";
 import { copyMirrorStyle, measureParaTops, mirrorParts } from "../margin/measure.ts";
 import { paragraphAt, paragraphs } from "../text/anchors.ts";
@@ -65,15 +66,15 @@ export function DocHint({ editor, panelOpen }: {
 
   if (readOnly) return null;
   return <>
-    <span id={id} className="sr-only">{shortcut} — техлид предложит задачу; поставьте курсор в абзац или выделите текст</span>
+    <span id={id} className="sr-only">{t("{shortcut} — техлид предложит задачу; поставьте курсор в абзац или выделите текст", { shortcut })}</span>
     <div ref={mirrorRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 whitespace-pre-wrap break-words" style={{ overflowWrap: "break-word" }}>
       {mirrorParts(text).map((part, i) => part.kind === "text" ? part.text : <span key={i} data-mirror-para={part.para} />)}
     </div>
     {top !== null && !panelOpen && <div data-slot="doc-hint" aria-hidden="true"
       className={`pointer-events-none absolute text-xs text-muted-foreground ${empty ? "left-0" : "right-0 -translate-y-full bg-background/90"}`}
       style={{ top }}>
-      <span className="inline-flex items-center gap-1"><Kbd>{shortcut}</Kbd> — техлид предложит задачу</span>
-      {empty && <p className="mt-1">поставьте курсор в абзац или выделите текст</p>}
+      <span className="inline-flex items-center gap-1">{tNodes("{shortcut} — техлид предложит задачу", { shortcut: <Kbd key="shortcut">{shortcut}</Kbd> })}</span>
+      {empty && <p className="mt-1">{t("поставьте курсор в абзац или выделите текст")}</p>}
     </div>}
   </>;
 }

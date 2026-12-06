@@ -1,36 +1,34 @@
 import type { Passport, PassportField, ProjectLink, UpdateProject } from "@sheberhana/shared";
+import { plural as pluralForm, t } from "@/i18n";
 import { parseTime } from "../../format.ts";
 
 /** Порог давности: влито больше стольких задач с правки паспорта — подсказать обновить. */
 export const STALE_MERGED = 20;
 
+/** Форма слова для числа: по-русски три формы, по-английски — из словаря (`@/i18n`). */
 export function plural(n: number, one: string, few: string, many: string): string {
-  const d = n % 10;
-  const dd = n % 100;
-  if (d === 1 && dd !== 11) return one;
-  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
-  return many;
+  return pluralForm(n, one, few, many);
 }
 
 /** «3 дня назад», «5 ч назад», «только что». */
 export function since(time: string, now: Date = new Date()): string {
-  const t = parseTime(time).getTime();
-  if (Number.isNaN(t)) return time;
-  const s = Math.max(0, Math.floor((now.getTime() - t) / 1000));
-  if (s < 90) return "только что";
-  if (s < 3600) return `${Math.floor(s / 60)} мин назад`;
-  if (s < 86400) return `${Math.floor(s / 3600)} ч назад`;
+  const at = parseTime(time).getTime();
+  if (Number.isNaN(at)) return time;
+  const s = Math.max(0, Math.floor((now.getTime() - at) / 1000));
+  if (s < 90) return t("только что");
+  if (s < 3600) return t("{n} мин назад", { n: Math.floor(s / 60) });
+  if (s < 86400) return t("{n} ч назад", { n: Math.floor(s / 3600) });
   const d = Math.floor(s / 86400);
-  return `${d} ${plural(d, "день", "дня", "дней")} назад`;
+  return t("{n} {days} назад", { n: d, days: plural(d, "день", "дня", "дней") });
 }
 
 /** Строка давности: «изменён 3 дня назад · влито 24 задачи с тех пор». */
 export function freshnessText(p: Passport, now?: Date): string {
   const n = p.freshness.merged_since;
-  const merged = `влито ${n} ${plural(n, "задача", "задачи", "задач")}`;
+  const tasks = plural(n, "задача", "задачи", "задач");
   return p.freshness.updated === null
-    ? `ещё не правился · ${merged} всего`
-    : `изменён ${since(p.freshness.updated, now)} · ${merged} с тех пор`;
+    ? t("ещё не правился · влито {n} {tasks} всего", { n, tasks })
+    : t("изменён {since} · влито {n} {tasks} с тех пор", { since: since(p.freshness.updated, now), n, tasks });
 }
 
 /** Паспорт пуст: ни описания, ни стека, ни цели, ни правил, ни ссылок. */
@@ -46,11 +44,11 @@ export function isStale(p: Passport): boolean {
 export type EditableField = PassportField | "links";
 
 export const FIELD_LABEL: Record<EditableField, string> = {
-  description: "Описание",
-  stack: "Стек",
-  goal: "Текущая цель",
-  rules: "Правила",
-  links: "Ссылки",
+  description: t("Описание"),
+  stack: t("Стек"),
+  goal: t("Текущая цель"),
+  rules: t("Правила"),
+  links: t("Ссылки"),
 };
 
 /** Текст поля для редактора. */
@@ -64,7 +62,7 @@ export function fieldText(p: Pick<Passport, EditableField>, f: EditableField): s
 function parseLink(line: string): ProjectLink | string {
   const parts = line.trim().split(/\s+/);
   const url = parts.pop() ?? "";
-  if (!/^https?:\/\/\S+$/i.test(url)) return `Строка «${line.trim()}»: в конце нужна ссылка http:// или https://`;
+  if (!/^https?:\/\/\S+$/i.test(url)) return t("Строка «{line}»: в конце нужна ссылка http:// или https://", { line: line.trim() });
   const label = parts.join(" ").trim() || url;
   return { label, url };
 }

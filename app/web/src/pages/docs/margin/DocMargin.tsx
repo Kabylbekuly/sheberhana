@@ -3,6 +3,7 @@ import type { DocMarginLink } from "@sheberhana/shared";
 
 import { InlineError } from "@/components/app";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { useTaskPanelClick } from "../../task/panel-navigation.tsx";
 import type { DocEditorHandle } from "../editor/useDocEditor.ts";
 import { MarginLabel } from "./MarginLabel.tsx";
@@ -18,7 +19,7 @@ interface Layout {
 }
 
 function sameLayout(a: Layout, b: Layout): boolean {
-  return a.height === b.height && a.tops.length === b.tops.length && a.tops.every((t, i) => t === b.tops[i]);
+  return a.height === b.height && a.tops.length === b.tops.length && a.tops.every((top, i) => top === b.tops[i]);
 }
 
 /**
@@ -46,7 +47,7 @@ export function DocMargin({ pid, editor, margin }: { pid: number; editor: DocEdi
     const items = Array.from(list.children) as HTMLElement[];
     const wanted = placed.map((p) => base + (paraTops[p.para] ?? 0));
     const heights = placed.map((_, i) => items[i]?.offsetHeight ?? 0);
-    const tops = stackLabels(wanted, heights, LABEL_GAP).map((t) => Math.max(0, Math.round(t)));
+    const tops = stackLabels(wanted, heights, LABEL_GAP).map((top) => Math.max(0, Math.round(top)));
     const last = tops.length - 1;
     const next = { tops, height: last >= 0 ? tops[last]! + (heights[last] ?? 0) : 0 };
     setLayout((prev) => (sameLayout(prev, next) ? prev : next));
@@ -94,24 +95,24 @@ export function DocMargin({ pid, editor, margin }: { pid: number; editor: DocEdi
         </div>
       </div>
 
-      <h2 className="m-0 text-sm font-medium lg:sr-only">Задачи документа</h2>
+      <h2 className="m-0 text-sm font-medium lg:sr-only">{t("Задачи документа")}</h2>
       {margin.isError ? (
         <div className="flex flex-col items-start gap-1">
-          <InlineError error={margin.error} title="Поля не загрузились" />
+          <InlineError error={margin.error} title={t("Поля не загрузились")} />
           <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={margin.refetch}>
-            Повторить
+            {t("Повторить")}
           </Button>
         </div>
       ) : margin.isPending ? (
-        <p className="m-0 text-xs text-muted-foreground">Загрузка полей…</p>
+        <p className="m-0 text-xs text-muted-foreground">{t("Загрузка полей…")}</p>
       ) : placed.length === 0 ? (
-        <p className="m-0 text-xs text-muted-foreground">Задач у абзацев пока нет</p>
+        <p className="m-0 text-xs text-muted-foreground">{t("Задач у абзацев пока нет")}</p>
       ) : null}
 
       <ul
         ref={listRef}
         data-slot="doc-margin-labels"
-        aria-label="Метки задач"
+        aria-label={t("Метки задач")}
         onClickCapture={onClickCapture}
         style={listStyle}
         className="m-0 flex list-none flex-col gap-2 p-0 lg:relative lg:block lg:min-h-(--margin-h)"
@@ -139,9 +140,9 @@ export function DocDetached({ pid, links }: { pid: number; links: readonly DocMa
   return (
     <section data-slot="doc-detached" aria-labelledby="doc-detached-title" className="flex flex-col gap-2 border-t pt-4">
       <h2 id="doc-detached-title" className="m-0 text-sm font-medium">
-        Отвязанные
+        {t("Отвязанные")}
       </h2>
-      <p className="m-0 text-xs text-muted-foreground">Абзац удалён из текста, а связь с задачей осталась.</p>
+      <p className="m-0 text-xs text-muted-foreground">{t("Абзац удалён из текста, а связь с задачей осталась.")}</p>
       <ul onClickCapture={onClickCapture} className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {links.map((link) => (
           <li key={link.id} className="min-w-0">

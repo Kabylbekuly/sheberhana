@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { WORK_DOC_BEFORE_MAX, WORK_DOC_EXCERPT_MAX, type DocVariant } from "@sheberhana/shared";
 
 import { errorText, isMac } from "@/components/app";
+import { t } from "@/i18n";
 import { chooseDocVariant, qk, suggestDoc } from "../../../api.ts";
 import type { DocEditorHandle } from "../editor/useDocEditor.ts";
 import { paragraphAt, paragraphTexts, paragraphs, selectionParas } from "../text/anchors.ts";
@@ -190,7 +191,7 @@ export function useSuggest(pid: number, docId: number, editor: DocEditorHandle):
         (err: unknown) => {
           if (entries.get(entry.key) !== entry) return;
           entry.status = "error";
-          entry.error = errorText(err) ?? "неизвестная ошибка";
+          entry.error = errorText(err) ?? t("неизвестная ошибка");
           bump();
         },
       );
@@ -225,17 +226,17 @@ export function useSuggest(pid: number, docId: number, editor: DocEditorHandle):
   const readExcerpt = useCallback(
     (ta: HTMLTextAreaElement | null, paragraphOnly = false) => {
       if (readOnlyRef.current) {
-        showHint("наблюдатель только читает");
+        showHint(t("наблюдатель только читает"));
         return;
       }
       if (!ta) return;
       const at = excerptAt(ta.value, ta.selectionStart, paragraphOnly ? ta.selectionStart : ta.selectionEnd);
       if (!at) {
-        showHint("поставьте курсор в абзац — техлид предложит по нему варианты");
+        showHint(t("поставьте курсор в абзац — техлид предложит по нему варианты"));
         return;
       }
       if (at.text.trim().length > WORK_DOC_EXCERPT_MAX) {
-        showHint(`кусок длиннее ${WORK_DOC_EXCERPT_MAX} знаков — выделите меньше`);
+        showHint(t("кусок длиннее {max} знаков — выделите меньше", { max: WORK_DOC_EXCERPT_MAX }));
         return;
       }
       clearHint();
@@ -339,7 +340,7 @@ export function useSuggest(pid: number, docId: number, editor: DocEditorHandle):
         (err: unknown) => {
           entry.choosing = false;
           if (entries.get(entry.key) !== entry) return;
-          entry.chooseError = errorText(err) ?? "неизвестная ошибка";
+          entry.chooseError = errorText(err) ?? t("неизвестная ошибка");
           if (direct) {
             showHint(entry.chooseError);
             finish(entry);

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { KbBacklink, KbLinkOut } from "@sheberhana/shared";
 
 import { StatusBadge } from "@/components/app";
+import { t } from "@/i18n";
 import { newPageHref } from "../../../markdown/links.ts";
 import { kbPageUrl } from "../labels.tsx";
 
@@ -35,16 +36,16 @@ export function Backlinks({ pid, items }: { pid: number; items: readonly KbBackl
   return (
     <section aria-labelledby="kb-backlinks-h" data-part="backlinks" className="flex flex-col gap-2 border-t border-border pt-3">
       <h2 id="kb-backlinks-h" className="m-0 text-sm font-medium">
-        Ссылаются сюда <span className="font-mono text-xs text-muted-foreground">{items.length}</span>
+        {t("Ссылаются сюда")} <span className="font-mono text-xs text-muted-foreground">{items.length}</span>
       </h2>
       {items.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">Сюда пока никто не ссылается</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Сюда пока никто не ссылается")}</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {items.map((b) => (
             <li key={`${b.from_kind}:${b.from_id}`} data-from={`${b.from_kind}:${b.from_id}`} className="flex flex-col gap-0.5">
               <span className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="text-xs text-muted-foreground">{b.from_kind === "page" ? "страница" : "задача"}</span>
+                <span className="text-xs text-muted-foreground">{b.from_kind === "page" ? t("страница") : t("задача")}</span>
                 <Link to={backHref(pid, b)} className={LINK}>
                   {b.title}
                 </Link>
@@ -71,7 +72,7 @@ function outHref(pid: number, l: KbLinkOut): string | null {
 }
 
 /** «Ссылки отсюда»: свёрнутый список исходящих ссылок. */
-export function OutLinks({ pid, items, label = "Ссылки отсюда" }: { pid: number; items: readonly KbLinkOut[]; label?: string }) {
+export function OutLinks({ pid, items, label = t("Ссылки отсюда") }: { pid: number; items: readonly KbLinkOut[]; label?: string }) {
   if (items.length === 0) return null;
   return (
     <details data-part="outlinks" className="text-sm">
@@ -95,7 +96,7 @@ export function OutLinks({ pid, items, label = "Ссылки отсюда" }: { 
               {l.status ? <StatusBadge status={l.status} /> : null}
               {l.subtitle ? <span className="text-xs text-muted-foreground">{l.subtitle}</span> : null}
               {missing ? (
-                <span className="text-xs text-muted-foreground">{l.kind === "page" ? "пусто — создать" : "не найдено"}</span>
+                <span className="text-xs text-muted-foreground">{l.kind === "page" ? t("пусто — создать") : t("не найдено")}</span>
               ) : null}
             </li>
           );

@@ -1,6 +1,7 @@
 import { KB_PAGE_KIND_LABEL } from "@sheberhana/shared";
 import type { KbPageKind } from "@sheberhana/shared";
 import { Badge } from "@/components/ui/badge";
+import { t } from "@/i18n";
 
 /** Адрес базы знаний проекта. */
 export function kbUrl(pid: number): string {
@@ -38,24 +39,24 @@ export function kbQuestionsUrl(pid: number): string {
 }
 
 const ROLE_LABEL: Record<string, string> = {
-  architect: "архитектор",
-  backend: "бэкенд",
-  frontend: "фронтенд",
-  devops: "девопс",
-  cto: "техлид",
-  writer: "писатель",
+  architect: t("архитектор"),
+  backend: t("бэкенд"),
+  frontend: t("фронтенд"),
+  devops: t("девопс"),
+  cto: t("техлид"),
+  writer: t("писатель"),
   lead: "lead",
 };
 
 /** Подпись роли-владельца страницы; неизвестный ключ показывается как есть. */
 export function kbRoleLabel(role: string): string {
-  return ROLE_LABEL[role] ?? role;
+  return Object.hasOwn(ROLE_LABEL, role) ? ROLE_LABEL[role]! : role;
 }
 
 /** Значок роли, которая ведёт страницу. */
 export function KbRoleBadge({ role }: { role: string }) {
   return (
-    <Badge variant="outline" data-role={role} title={`Ведёт роль: ${kbRoleLabel(role)}`} className="text-muted-foreground">
+    <Badge variant="outline" data-role={role} title={t("Ведёт роль: {role}", { role: kbRoleLabel(role) })} className="text-muted-foreground">
       {kbRoleLabel(role)}
     </Badge>
   );
@@ -64,8 +65,8 @@ export function KbRoleBadge({ role }: { role: string }) {
 /** Пометка «устарела»: источники страницы изменила задача, а страницу — нет. */
 export function KbStaleBadge({ by }: { by: string }) {
   return (
-    <Badge variant="outline" data-stale={by} title={`Источники изменила задача ${by}`} className="border-warning text-warning">
-      устарела
+    <Badge variant="outline" data-stale={by} title={t("Источники изменила задача {id}", { id: by })} className="border-warning text-warning">
+      {t("устарела")}
     </Badge>
   );
 }
@@ -74,7 +75,7 @@ export function KbStaleBadge({ by }: { by: string }) {
 export function KbKindBadge({ kind }: { kind: KbPageKind }) {
   return (
     <Badge variant="secondary" data-kind={kind} className="text-muted-foreground">
-      {KB_PAGE_KIND_LABEL[kind]}
+      {t(KB_PAGE_KIND_LABEL[kind])}
     </Badge>
   );
 }

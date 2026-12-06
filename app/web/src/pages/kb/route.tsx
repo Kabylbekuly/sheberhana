@@ -1,4 +1,5 @@
 import { BookOpenIcon } from "lucide-react";
+import { t } from "@/i18n";
 import { under, type PageRoute } from "../../layout/page-route.ts";
 import { KbEditPage } from "./edit/KbEditPage.tsx";
 import { KbHistoryPage } from "./history/KbHistoryPage.tsx";
@@ -12,7 +13,7 @@ export const routes: PageRoute[] = [
     element: <KbPage />,
     nav: {
       group: "main",
-      label: "База знаний",
+      label: t("База знаний"),
       icon: BookOpenIcon,
       order: 50,
       // граф — отдельный пункт меню, хотя адрес `/p/:pid/kb/graph` остался прежним
