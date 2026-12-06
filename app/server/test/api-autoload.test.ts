@@ -90,6 +90,7 @@ GET /api/launch
 GET /api/launch/settings
 GET /api/limits
 GET /api/models
+GET /api/models/discover
 GET /api/notifications
 GET /api/notifications/settings
 GET /api/notifications/unread-count

@@ -46,3 +46,24 @@ export const UpdateModelSchema = z
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "нечего менять" });
 export type UpdateModel = z.infer<typeof UpdateModelSchema>;
+
+/** Модель из списка CLI движка, которой ещё нет в каталоге. */
+export const DiscoveredModelSchema = z.object({
+  provider: z.string(),
+  model_id: z.string(),
+  name: z.string(),
+});
+export type DiscoveredModel = z.infer<typeof DiscoveredModelSchema>;
+
+/**
+ * GET /api/models/discover — по движку сервиса: умеет ли он показать список моделей, ошибка команды и модели CLI,
+ * которых нет в каталоге (`fresh`); `total` — сколько моделей CLI показал всего.
+ */
+export const EngineModelsDiscoverySchema = z.object({
+  engine: z.string(),
+  supported: z.boolean(),
+  error: z.string().optional(),
+  total: z.number().int().min(0),
+  fresh: z.array(DiscoveredModelSchema),
+});
+export type EngineModelsDiscovery = z.infer<typeof EngineModelsDiscoverySchema>;

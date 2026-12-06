@@ -30,6 +30,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DiscoverModelsDialog } from "./DiscoverModelsDialog.tsx";
 
 type Connection = Model["connection"];
 type PriceKey = "price_input" | "price_output" | "price_cache_read" | "price_cache_write";
@@ -37,7 +38,7 @@ type PriceKey = "price_input" | "price_output" | "price_cache_read" | "price_cac
 /** Движки, которые есть всегда: у каждого раздел, даже пустой. */
 const KNOWN_ENGINES: readonly string[] = ["claude", "codex", "antigravity"];
 const DEFAULT_ENGINE = "claude";
-const ENGINE_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
+const ENGINE_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", qwen: "Qwen" };
 const engineLabel = (engine: string) => ENGINE_LABEL[engine] ?? engine;
 
 const TIERS: ModelTier[] = ["strong", "mid", "cheap"];
@@ -496,6 +497,7 @@ export function ModelsPage() {
   const q = useQuery({ queryKey: qk.models(), queryFn: listModels });
   const engines = useQuery({ queryKey: qk.engines(), queryFn: listEngines });
   const [dialog, setDialog] = useState<{ editing: Model | null; engine: string } | null>(null);
+  const [discovering, setDiscovering] = useState(false);
   const add = (engine: string = DEFAULT_ENGINE) => setDialog({ editing: null, engine });
   const edit = (m: Model) => setDialog({ editing: m, engine: m.engine ?? DEFAULT_ENGINE });
 
@@ -507,9 +509,14 @@ export function ModelsPage() {
       header={
         <PageHeader
           actions={
-            <Button size="sm" onClick={() => add()}>
-              Добавить модель
-            </Button>
+            <>
+              <Button size="sm" variant="outline" onClick={() => setDiscovering(true)}>
+                Найти новые модели
+              </Button>
+              <Button size="sm" onClick={() => add()}>
+                Добавить модель
+              </Button>
+            </>
           }
         />
       }
@@ -543,6 +550,7 @@ export function ModelsPage() {
           onClose={() => setDialog(null)}
         />
       ) : null}
+      {discovering ? <DiscoverModelsDialog labelFor={engineLabel} onClose={() => setDiscovering(false)} /> : null}
     </Page>
   );
 }
