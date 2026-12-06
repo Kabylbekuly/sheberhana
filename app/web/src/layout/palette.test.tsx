@@ -95,6 +95,7 @@ test("Ctrl+K открывает палитру со всеми группами,
     "База знаний",
     "Все проекты",
     "Общая доска",
+    "О проекте",
     "Исполнители",
     // низ меню: «Настройки» и каждая их вкладка
     "Расход",
@@ -165,12 +166,12 @@ test("Cmd+K на macOS; кнопка в меню открывает, после 
   await waitFor(() => expect(document.activeElement).toBe(button));
 });
 
-test("палитра знает «Документы» проекта и «Все проекты»; вкладок «Проекта» в ней больше нет", async () => {
+test("палитра знает «Документы» и «О проекте» проекта и «Все проекты»; отдельных вкладок «Проекта» в ней нет", async () => {
   api();
   const user = userEvent.setup();
   const { router } = renderAt("/p/1");
   await user.keyboard("{Control>}k{/Control}");
-  for (const gone of ["История", "Дорожная карта", "Дерево", "Проект"]) {
+  for (const gone of ["История", "Дорожная карта", "Дерево"]) {
     expect(screen.queryByRole("option", { name: gone })).toBeNull();
   }
   await user.click(await screen.findByRole("option", { name: "Документы" }));

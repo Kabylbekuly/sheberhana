@@ -35,6 +35,7 @@ export default {
   Идеи: "Ideas",
   "Цели нет.": "No goal.",
   "Поставить цель": "Set a goal",
+  "Изменить цель": "Change goal",
   "готово {done} из {total}": "done {done} of {total}",
   "Прогресс плана": "Plan progress",
   "Задач по цели пока нет.": "No tasks for the goal yet.",

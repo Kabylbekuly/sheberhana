@@ -73,13 +73,16 @@ const card = () =>
   });
 const slot = (name: string) => document.querySelector(`[data-slot=${name}]`) as HTMLElement | null;
 
-test("карточка паспорта наверху «Сводки»: поля, команды, WORKFLOW.md с подписью, конфликтные зоны, давность", async () => {
+test("карточка паспорта на «Сводке» под сводкой и «Кто сейчас работает»: поля, команды, WORKFLOW.md с подписью, конфликтные зоны, давность", async () => {
   api(FULL);
   renderAt("/p/1/overview");
   const el = await card();
-  // паспорт — первым блоком вкладки, сводка ниже
-  const blocks = [...document.querySelectorAll("[role=tabpanel] [data-block]")].map((b) => b.getAttribute("data-block"));
-  expect(blocks[0]).toBe("passport");
+  // наверху — сводка и кто работает, паспорт ниже
+  await waitFor(() => {
+    const blocks = [...document.querySelectorAll("[role=tabpanel] [data-block]")].map((b) => b.getAttribute("data-block"));
+    expect(blocks.indexOf("live")).toBeGreaterThanOrEqual(0);
+    expect(blocks.indexOf("passport")).toBeGreaterThan(blocks.indexOf("live"));
+  });
 
   const c = within(el);
   expect(c.getByText("Трекер задач для агентов")).toBeTruthy();

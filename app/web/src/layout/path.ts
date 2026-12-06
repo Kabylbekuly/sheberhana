@@ -137,7 +137,7 @@ function projectPath(pid: number, rest: string[], names: PathNames): PagePath | 
   if (extra.length > 0) return null;
 
   if (section === undefined) return page([], t("Доска"));
-  if (section === "overview") return a === undefined ? { crumbs: [{ label }], title: t("Проект"), pid } : null;
+  if (section === "overview") return a === undefined ? { crumbs: [{ label }], title: t("О проекте"), pid } : null;
 
   if (section in PROJECT_TITLES) return a === undefined ? page([], PROJECT_TITLES[section] as string) : null;
 

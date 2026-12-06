@@ -30,9 +30,9 @@ const EXPECTED: Record<string, { url: string; crumbs: Link[]; title: string; red
   "projects/new": { url: "/projects/new", crumbs: [["Проекты", "/projects"]], title: "Подключить проект" },
   "projects/:pid/edit": { url: "/projects/7/edit", crumbs: [["Проекты", "/projects"], PROJECT], title: "Настройки" },
   "p/:pid": { url: "/p/7", crumbs: [PROJECT], title: "Доска" },
-  // ссылка проекта ведёт на «Проект» — на самом «Проекте» проект в пути текстом
-  "p/:pid/overview": { url: "/p/7/overview", crumbs: [["sheberhana"]], title: "Проект", redirect: "/p/7" },
-  "p/:pid/history": { url: "/p/7/history", crumbs: [PROJECT], title: "История", redirect: "/p/7" },
+  // ссылка проекта ведёт на «О проекте» — на самом «О проекте» проект в пути текстом
+  "p/:pid/overview": { url: "/p/7/overview", crumbs: [["sheberhana"]], title: "О проекте" },
+  "p/:pid/history": { url: "/p/7/history", crumbs: [PROJECT], title: "История", redirect: "/p/7/overview?tab=history" },
   "p/:pid/tasks/new": { url: "/p/7/tasks/new", crumbs: [PROJECT, BOARD], title: "Новая задача" },
   "p/:pid/tasks/quick": { url: "/p/7/tasks/quick", crumbs: [PROJECT, BOARD], title: "Новая задача" },
   "p/:pid/tasks/:id/edit": {

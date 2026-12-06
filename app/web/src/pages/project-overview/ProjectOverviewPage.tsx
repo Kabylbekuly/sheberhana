@@ -88,7 +88,10 @@ function Agents({ pid }: { pid: number }) {
   );
 }
 
-/** «Проект»: сводка из четырёх ответов, дорожная карта, история, исполнители и автоматизации — вкладками (`?tab=roadmap|history|agents|automations`). */
+/**
+ * «О проекте» — главная страница проекта: сводка из четырёх ответов, кто что делает, паспорт проекта;
+ * дорожная карта, история, исполнители и автоматизации — вкладками (`?tab=roadmap|history|agents|automations`).
+ */
 export function ProjectOverviewPage() {
   const params = useParams();
   const [search, setSearch] = useSearchParams();
@@ -119,8 +122,9 @@ export function ProjectOverviewPage() {
           ))}
         </TabsList>
         <TabsContent value="summary" className="flex flex-col gap-4">
-          <Passport key={pid} pid={pid} />
           <Summary pid={pid} />
+          <Live pid={pid} />
+          <Passport key={pid} pid={pid} />
           <ChatWeek key={pid} pid={pid} />
         </TabsContent>
         <TabsContent value="roadmap">

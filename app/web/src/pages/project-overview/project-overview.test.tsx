@@ -228,22 +228,23 @@ test("сводка: ошибка загрузки — сообщение с по
   expect(await screen.findByRole("button", { name: /Повторить/ })).toBeTruthy();
 });
 
-test("«Проект»: заголовок, описание одной строкой в шапке; в меню — проект в дереве, сам раздел — в ⌘K", async () => {
+test("«О проекте»: заголовок, описание одной строкой в шапке; в меню — пункт в дереве проекта и в ⌘K", async () => {
   api();
   const user = userEvent.setup();
   renderAt("/p/1/overview");
-  const h1 = await screen.findByRole("heading", { level: 1, name: "Проект" });
-  await waitFor(() => expect(document.title).toBe("Проект — sheberhana — SHEBERHANA"));
+  const h1 = await screen.findByRole("heading", { level: 1, name: "О проекте" });
+  await waitFor(() => expect(document.title).toBe("О проекте — sheberhana — SHEBERHANA"));
   const header = h1.closest("header") as HTMLElement;
   await waitFor(() => expect(header.querySelector("[data-slot=project-description]")?.textContent).toBe("Трекер задач для агентов"));
 
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
   expect(await within(nav).findByRole("link", { name: "sheberhana" })).toBeTruthy();
+  const item = await within(nav).findByRole("link", { name: "О проекте" });
+  expect(item.getAttribute("aria-current")).toBe("page");
   for (const name of ["Проект", "Обзор", "История"]) expect(within(nav).queryByRole("link", { name })).toBeNull();
   await user.keyboard("{Control>}k{/Control}");
-  // «Проект» ушёл и из палитры (SPR-65)
   await screen.findByRole("dialog");
-  expect(screen.queryByRole("option", { name: "Проект" })).toBeNull();
+  expect(await screen.findByRole("option", { name: "О проекте" })).toBeTruthy();
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 

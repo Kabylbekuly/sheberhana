@@ -1,7 +1,16 @@
 import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRightIcon, FileTextIcon, KanbanIcon, MessageSquarePlusIcon, MessageSquareIcon, PlusIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  FileTextIcon,
+  KanbanIcon,
+  LayoutDashboardIcon,
+  MessageSquarePlusIcon,
+  MessageSquareIcon,
+  PlusIcon,
+  SettingsIcon,
+} from "lucide-react";
 import type { ProjectState } from "@sheberhana/shared";
 
 import { t } from "@/i18n";
@@ -126,7 +135,7 @@ function NewChatItem({ id }: { id: number }) {
 }
 
 /**
- * Дерево проектов бокового меню: проект раскрывается в «Новый чат», чаты, «Доску» и «Документы».
+ * Дерево проектов бокового меню: проект раскрывается в «О проекте», «Новый чат», чаты, «Доску», «Документы» и «Настройки».
  * Раскрытые проекты запоминаются в localStorage; чаты грузятся только у раскрытых.
  */
 export function ProjectTree({ pid }: { pid: number | null }) {
@@ -188,6 +197,14 @@ export function ProjectTree({ pid }: { pid: number | null }) {
             </SidebarMenuAction>
             {expanded ? (
               <SidebarMenuSub>
+                <SidebarMenuSubItem>
+                  <SidebarMenuSubButton asChild size="sm" isActive={active === "overview"} className={LINK_COLOR}>
+                    <Link to={`/p/${p.id}/overview`} aria-current={active === "overview" ? "page" : undefined}>
+                      <LayoutDashboardIcon />
+                      <span>{t("О проекте")}</span>
+                    </Link>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
                 <NewChatItem id={p.id} />
                 <ProjectChats id={p.id} active={typeof active === "object" && active ? active.chat : null} />
                 <SidebarMenuSubItem>
@@ -203,6 +220,14 @@ export function ProjectTree({ pid }: { pid: number | null }) {
                     <Link to={`/p/${p.id}/docs`} aria-current={active === "docs" ? "page" : undefined}>
                       <FileTextIcon />
                       <span>{t("Документы")}</span>
+                    </Link>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+                <SidebarMenuSubItem>
+                  <SidebarMenuSubButton asChild size="sm" isActive={active === "settings"} className={LINK_COLOR}>
+                    <Link to={`/projects/${p.id}/edit`} aria-current={active === "settings" ? "page" : undefined}>
+                      <SettingsIcon />
+                      <span>{t("Настройки")}</span>
                     </Link>
                   </SidebarMenuSubButton>
                 </SidebarMenuSubItem>

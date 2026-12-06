@@ -131,11 +131,13 @@ const NEW_PROJECT: [string, string] = ["Подключить новый прое
 /** Дерево без раскрытых проектов: проекты по имени и «Подключить новый проект». */
 const TREE_CLOSED = [["alpha", "/p/1"], ["beta", "/p/2"], NEW_PROJECT];
 
-/** Дерево с раскрытым проектом `pid` без чатов: под ним «Доска» и «Документы» («Новый чат» — кнопка). */
+/** Дерево с раскрытым проектом `pid` без чатов: под ним «О проекте», «Доска», «Документы» и «Настройки» («Новый чат» — кнопка). */
 const treeOpen = (pid: 1 | 2) => {
   const sub = [
+    ["О проекте", `/p/${pid}/overview`],
     ["Доска", `/p/${pid}`],
     ["Документы", `/p/${pid}/docs`],
+    ["Настройки", `/projects/${pid}/edit`],
   ];
   return pid === 1
     ? [["alpha", "/p/1"], ...sub, ["beta", "/p/2"], NEW_PROJECT]
@@ -207,14 +209,16 @@ test("меню владельца: дерево проектов с чатами
   api({ "GET /api/projects/2/chats": [chat], "GET /api/dashboard": DASH });
   renderAt("/p/2");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
-  // проект раскрыт: «Новый чат», его чаты, «Доска», «Документы»
+  // проект раскрыт: «О проекте», «Новый чат», его чаты, «Доска», «Документы», «Настройки»
   await waitFor(() =>
     expect(linksOf(nav)).toEqual([
       ["alpha", "/p/1"],
       ["beta", "/p/2"],
+      ["О проекте", "/p/2/overview"],
       ["Про релиз", "/p/2/c/5"],
       ["Доска", "/p/2"],
       ["Документы", "/p/2/docs"],
+      ["Настройки", "/projects/2/edit"],
       NEW_PROJECT,
     ]),
   );
@@ -281,8 +285,8 @@ test.each([
   ["/p/1/kb/trash", "стр:kb-trash"],
   ["/p/1/kb/questions", "стр:kb-questions"],
   ["/p/1/kb/graph", "стр:docs"],
-  ["/p/1/overview", "стр:board"],
-  ["/p/1/history", "стр:board"],
+  ["/p/1/overview", "стр:overview"],
+  ["/p/1/history", "стр:overview"],
   ["/usage", "стр:usage"],
   ["/roles", "стр:roles"],
   ["/models", "стр:models"],
@@ -355,8 +359,6 @@ const TREE_ITEMS = new Set(["Доска", "Документы"]);
 
 test.each([
   // ушедшие адреса перенаправляют: подсвечен тот пункт, куда они привели
-  ["/p/1/overview", "Доска"],
-  ["/p/1/overview?tab=history", "Доска"],
   ["/p/1", "Доска"],
   ["/p/1/tasks/new", "Доска"],
   ["/p/1/tasks/quick", "Доска"],
@@ -376,7 +378,6 @@ test.each([
   ["/p/1/orchestras", "Доска"],
   ["/p/1/chats", "Доска"],
   ["/p/1/chats/3", "Доска"],
-  ["/p/1/history", "Доска"],
   ["/p/1/day", "Доска"],
   ["/p/1/day/2026-11-24", "Доска"],
   ["/board", "Доска"],
@@ -409,13 +410,15 @@ test("ни на одной странице проекта нет полосы �
   }
 });
 
-test("разделы проекта: из любой страницы проекта одним нажатием в дереве — на «Доску» и «Документы»", async () => {
+test("разделы проекта: из любой страницы проекта одним нажатием в дереве — на «О проекте», «Доску» и «Документы»", async () => {
   api();
   const user = userEvent.setup();
   const { router } = renderAt("/p/1/kb/3/history");
   for (const [label, path] of [
+    ["О проекте", "/p/1/overview"],
     ["Доска", "/p/1"],
     ["Документы", "/p/1/docs"],
+    ["Настройки", "/projects/1/edit"],
   ]) {
     const nav = await screen.findByRole("navigation", { name: "Разделы" });
     await user.click(await within(nav).findByRole("link", { name: label! }));
@@ -491,7 +494,8 @@ test("старые адреса перенаправляют: проектные
     unmount();
     return at;
   };
-  for (const url of ["/p/1/history", "/p/1/day", "/p/1/day/2026-11-24", "/p/1/overview", "/p/1/chat", "/p/1/chat/report", "/p/1/room/3", "/p/1/chats", "/p/1/plans", "/p/1/orchestras"]) {
+  expect(await where("/p/1/history")).toBe("/p/1/overview?tab=history");
+  for (const url of ["/p/1/day", "/p/1/day/2026-11-24", "/p/1/chat", "/p/1/chat/report", "/p/1/room/3", "/p/1/chats", "/p/1/plans", "/p/1/orchestras"]) {
     expect(await where(url)).toBe("/p/1");
   }
   expect(await where("/p/1/kb/graph")).toBe("/p/1/docs");
@@ -592,14 +596,13 @@ test("все адреса из routes.tsx доступны из меню или 
   const options = screen.getAllByRole("option").map((o) => o.textContent ?? "");
   // в меню: «Ждёт меня», «Расход», «Настройки», проекты с «Доской» и «Документами», «Подключить новый проект»
   // (остальные адреса — страницы внутри них: задача, страница базы, план, агент…)
-  for (const to of ["/", "/usage", "/settings", "/p/1", "/p/1/docs", "/p/2", "/projects/new"]) {
+  for (const to of ["/", "/usage", "/settings", "/p/1", "/p/1/overview", "/p/1/docs", "/projects/1/edit", "/p/2", "/projects/new"]) {
     expect(hrefs.has(to)).toBe(true);
   }
   // прежние разделы, старые адреса, вкладки «Настроек», общая доска и исполнители — не пункты меню
   for (const to of [
     "/ideas",
     "/today",
-    "/p/1/overview",
     "/p/1/chat",
     "/p/1/kb",
     "/p/1/kb/graph",

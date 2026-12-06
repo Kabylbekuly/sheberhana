@@ -4,10 +4,12 @@
  */
 import type { PageRoute } from "../layout/page-route.ts";
 import { ToProject } from "./legacy-redirects.tsx";
+import { ProjectHistoryRedirect } from "./project-history/ProjectHistoryPage.tsx";
 
 export const legacyRoutes: PageRoute[] = [
-  // «История» и «День» проекта — на доску проекта
-  { path: "p/:pid/history", element: <ToProject /> },
+  // «История» — вкладка «О проекте»
+  { path: "p/:pid/history", element: <ProjectHistoryRedirect /> },
+  // «День» проекта — на доску проекта
   { path: "p/:pid/day", element: <ToProject /> },
   { path: "p/:pid/day/:date", element: <ToProject /> },
   // списки чатов, оркестров и планов проекта — чаты проекта (дерево на доске)

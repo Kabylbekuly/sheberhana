@@ -46,10 +46,15 @@ export function isOpen(open: ReadonlyMap<number, boolean>, id: number, pid: numb
 }
 
 /** Какой пункт проекта подсвечен по адресу. */
-export type TreeItem = "board" | "docs" | { chat: number } | null;
+export type TreeItem = "overview" | "board" | "docs" | "settings" | { chat: number } | null;
+
+const under = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
 
 export function activeItem(pathname: string, id: number): TreeItem {
   const base = `/p/${id}`;
+  // «О проекте»: сводка и её вкладки; страница исполнителей проекта — тоже его часть
+  if (under(pathname, `${base}/overview`) || under(pathname, `${base}/agents`)) return "overview";
+  if (under(pathname, `/projects/${id}/edit`)) return "settings";
   if (pathname === base || pathname === `${base}/` || pathname.startsWith(`${base}/tasks`)) return "board";
   if (pathname === `${base}/docs` || pathname.startsWith(`${base}/docs/`)) return "docs";
   // база знаний — внутри «Документов»; граф проекта остаётся отдельным экраном

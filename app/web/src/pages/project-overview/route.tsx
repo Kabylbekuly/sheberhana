@@ -1,5 +1,18 @@
+import { LayoutDashboardIcon } from "lucide-react";
 import type { PageRoute } from "../../layout/page-route.ts";
-import { ToProject } from "../legacy-redirects.tsx";
+import { ProjectOverviewPage } from "./ProjectOverviewPage.tsx";
+import { t } from "@/i18n";
 
-// «Проект» ушёл из меню и палитры (SPR-65): адрес ведёт на доску проекта. Код `ProjectOverviewPage` — до отдельной задачи на удаление.
-export const route: PageRoute = { path: "p/:pid/overview", element: <ToProject /> };
+// «О проекте» — главная страница проекта. В меню это пункт дерева проекта (components/project-tree), здесь — палитра ⌘K.
+export const route: PageRoute = {
+  path: "p/:pid/overview",
+  element: <ProjectOverviewPage />,
+  nav: {
+    group: "palette",
+    label: t("О проекте"),
+    icon: LayoutDashboardIcon,
+    order: 20,
+    to: (pid) => (pid === null ? null : `/p/${pid}/overview`),
+    active: () => false,
+  },
+};

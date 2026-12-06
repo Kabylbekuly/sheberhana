@@ -130,7 +130,7 @@ function Work({ s, pid }: { s: ProjectSummary; pid: number }) {
 function Goal({ s, pid }: { s: ProjectSummary; pid: number }) {
   const p = s.plan;
   return (
-    <Answer id="plan" title={t("Куда движемся")} aside={<Link to={`/ideas?project=${pid}`}>{t("Идеи")}</Link>}>
+    <Answer id="plan" title={t("Куда движемся")} aside={<Link to={`/projects/${pid}/edit`}>{t("Изменить цель")}</Link>}>
       {!p ? (
         <p className="m-0 text-sm text-muted-foreground">
           {t("Цели нет.")} <Link to={`/projects/${pid}/edit`}>{t("Поставить цель")}</Link>
@@ -169,7 +169,7 @@ function Goal({ s, pid }: { s: ProjectSummary; pid: number }) {
             </>
           ) : (
             <p className="m-0 text-xs text-muted-foreground">
-              {t("Задач по цели пока нет.")} <Link to={`/ideas?project=${pid}`}>{t("Обсудить план")}</Link>
+              {t("Задач по цели пока нет.")} <Link to={`/p/${pid}`}>{t("Обсудить план")}</Link>
             </p>
           )}
         </div>
