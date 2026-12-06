@@ -58,7 +58,7 @@ function Proposal({ pid, d }: { pid: number; d: Decision }) {
           <DecisionSource pid={pid} d={d} />
         </span>
         <span>
-          {tNodes("область: {scope}", { scope: <ScopeText scope={d.scope} /> })}
+          {tNodes("область: {scope}", { scope: <ScopeText key="scope" scope={d.scope} /> })}
         </span>
       </div>
       {d.context ? <p className="m-0 whitespace-pre-wrap text-sm text-muted-foreground">{d.context}</p> : null}
@@ -150,7 +150,7 @@ export function DecisionsPage() {
                 <DecisionStatusBadge status={d.status} />
                 {d.superseded_by !== null ? (
                   <span className="text-xs text-muted-foreground">
-                    {tNodes("заменено {link}", { link: <DecisionLink pid={pid} num={d.superseded_by} /> })}
+                    {tNodes("заменено {link}", { link: <DecisionLink key="link" pid={pid} num={d.superseded_by} /> })}
                   </span>
                 ) : null}
               </div>
@@ -158,7 +158,7 @@ export function DecisionsPage() {
                 <time title={d.created}>{ago(d.decided ?? d.created)}</time>
                 <DecisionSource pid={pid} d={d} />
                 <span>
-                  {tNodes("область: {scope}", { scope: <ScopeText scope={d.scope} /> })}
+                  {tNodes("область: {scope}", { scope: <ScopeText key="scope" scope={d.scope} /> })}
                 </span>
               </p>
             </li>

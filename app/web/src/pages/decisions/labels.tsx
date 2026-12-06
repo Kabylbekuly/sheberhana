@@ -39,7 +39,7 @@ export function DecisionSource({ pid, d }: { pid: number; d: Pick<Decision, "sou
         {task
           ? tNodes("ответ на вопрос агента · задача {link}", {
               link: (
-                <Link to={`/p/${pid}/tasks/${enc(task)}`} className="underline">
+                <Link key="link" to={`/p/${pid}/tasks/${enc(task)}`} className="underline">
                   {task}
                 </Link>
               ),
@@ -55,7 +55,7 @@ export function DecisionSource({ pid, d }: { pid: number; d: Pick<Decision, "sou
         {m
           ? tNodes("утверждённый план {link}", {
               link: (
-                <Link to={planUrl(pid, Number(m[1]))} className="underline">
+                <Link key="link" to={planUrl(pid, Number(m[1]))} className="underline">
                   {t("№{num}", { num: m[1]! })}
                 </Link>
               ),
