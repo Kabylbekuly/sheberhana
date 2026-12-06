@@ -53,7 +53,7 @@ test("qwen --list-models: «Имя (провайдер/id)» → id без пр�
   ]);
 });
 
-test("modelLister: повторы убраны; код ≠ 0 — ошибка с хвостом stderr", async () => {
+test("modelLister: повторы убраны; код ≠ 0 и пустой список — ошибка с хвостом вывода", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sheberhana-list-models-"));
   const ok = path.join(dir, "ok.sh");
   fs.writeFileSync(ok, "#!/bin/sh\nprintf 'a\\tA\\na\\tA\\nb\\tB\\n'\n", { mode: 0o755 });
@@ -64,6 +64,9 @@ test("modelLister: повторы убраны; код ≠ 0 — ошибка с
     { model_id: "b", name: "B" },
   ]);
   await assert.rejects(modelLister(bad, [], parseAgyModels)(), /нет входа/);
+  const empty = path.join(dir, "empty.sh");
+  fs.writeFileSync(empty, "#!/bin/sh\necho 'Warning: no models available.' >&2\n", { mode: 0o755 });
+  await assert.rejects(modelLister(empty, [], parseQwenModels)(), /CLI не вернул моделей: Warning: no models available\./);
 });
 
 test("withModelLists: список у codex, antigravity и qwen; claude без него", () => {

@@ -73,7 +73,14 @@ export function modelLister(
             return;
           }
           try {
-            resolve(dedupe(parse(String(stdout))));
+            const models = dedupe(parse(String(stdout)));
+            // пустой список — не «новых нет»: CLI так отвечает без входа или при сбое у провайдера (qwen: «no models available»)
+            if (models.length === 0) {
+              const said = `${String(stderr)}\n${String(stdout)}`.trim().split("\n").filter(Boolean).slice(-2).join(" ");
+              reject(new Error(said ? `CLI не вернул моделей: ${said}` : "CLI не вернул моделей"));
+              return;
+            }
+            resolve(models);
           } catch (e) {
             reject(e instanceof Error ? e : new Error(String(e)));
           }
