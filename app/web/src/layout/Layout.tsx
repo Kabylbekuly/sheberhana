@@ -442,7 +442,7 @@ function Shell({ viewer }: { viewer: Viewer }) {
             {person && !personPath(pathname) ? <OwnerOnlyPage /> : <Outlet />}
           </PageChromeContext>
         </SidebarInset>
-        {/* помощник внизу страниц проекта (не в чате проекта и не у человека со своим входом) */}
+        {/* помощник — кнопка в правом нижнем углу страниц проекта (не в чате проекта и не у человека со своим входом) */}
         {pid !== null && !person ? <AssistantBar pid={pid} pathname={pathname} /> : null}
       </div>
       <CommandPalette open={paletteOpen} onOpenChange={onPaletteChange} pid={menuPid} person={person !== null} />

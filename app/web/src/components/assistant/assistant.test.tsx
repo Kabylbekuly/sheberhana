@@ -112,7 +112,7 @@ function api(extra: Record<string, unknown> = {}) {
   return { ...m, posted };
 }
 
-function setup(url: string) {
+async function setup(url: string) {
   render(
     <QueryClientProvider client={newClient()}>
       <MemoryRouter initialEntries={[url]}>
@@ -120,6 +120,11 @@ function setup(url: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  // в углу — только кнопка; панель открывается по нажатию
+  expect(screen.queryByRole("region", { name: "Помощник" })).toBeNull();
+  const button = await screen.findByRole("button", { name: "Помощник" });
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  await userEvent.setup().click(button);
   return screen.findByRole("region", { name: "Помощник" });
 }
 
@@ -163,5 +168,19 @@ test("в чате проекта помощника нет", () => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  expect(screen.queryByRole("button", { name: "Помощник" })).toBeNull();
+});
+
+test("Esc и крестик закрывают панель, фокус возвращается на кнопку", async () => {
+  api();
+  const user = userEvent.setup();
+  await setup("/p/1");
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Вопрос помощнику" }));
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("region", { name: "Помощник" })).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Помощник" })));
+  await user.click(screen.getByRole("button", { name: "Помощник" }));
+  const bar = await screen.findByRole("region", { name: "Помощник" });
+  await user.click(within(bar).getByRole("button", { name: "Свернуть помощника" }));
   expect(screen.queryByRole("region", { name: "Помощник" })).toBeNull();
 });
