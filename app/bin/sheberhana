@@ -6,5 +6,12 @@ if (major < 24) {
   console.error(`sheberhana: нужен Node.js 24 или новее, сейчас ${process.versions.node}`);
   process.exit(1);
 }
+const { fileURLToPath } = await import("node:url");
+const appDir = fileURLToPath(new URL("..", import.meta.url));
+const { main, underNodeModules } = await import("./bootstrap.js");
+if (underNodeModules(appDir)) {
+  // пакет npm: TypeScript под node_modules не исполняется — команда идёт из копии в папке данных (bootstrap.js)
+  process.exit(main(process.argv.slice(2), { appDir }));
+}
 const { cli } = await import("../scripts/sheberhana.ts");
 await cli();

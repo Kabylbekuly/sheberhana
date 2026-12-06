@@ -43,15 +43,27 @@ welcome.
 ## Install
 
 ```bash
+npx sheberhana
+```
+
+That is the whole install. The command copies the app to `~/.sheberhana/app/<version>` (Node does not run TypeScript
+from `node_modules`), installs the service's dependencies there, registers and starts the launchd service, and opens the
+board in your browser, signed in. The site comes prebuilt in the package. It is safe to run again. The service listens on
+`http://127.0.0.1:4310` only, starts at login and restarts after a crash.
+
+The other commands work the same way (`npx sheberhana status`); to type just `sheberhana`, install the command once:
+`npm i -g sheberhana`.
+
+### From source
+
+```bash
 git clone https://github.com/Kabylbekuly/sheberhana.git
 cd sheberhana/app
 npm link              # puts the `sheberhana` command on your PATH; or call bin/sheberhana
 sheberhana install
 ```
 
-`sheberhana install` checks Node, installs dependencies, builds the site, registers and starts the launchd service, and
-opens the board in your browser. It is safe to run again. The service listens on `http://127.0.0.1:4310` only, starts
-at login and restarts after a crash.
+From a clone, `install` also builds the site, and `update` takes the new version with `git pull`.
 
 ## Everyday commands
 
@@ -59,7 +71,7 @@ at login and restarts after a crash.
 | --- | --- |
 | `sheberhana status` | whether the service is up, its version, how many agents are busy |
 | `sheberhana open` | open the board in your browser, signed in |
-| `sheberhana update` | `git pull`, dependencies, build, restart; the database is kept |
+| `sheberhana update` | the new version (from npm, or `git pull` and a build in a clone), restart; the database is kept |
 | `sheberhana stop` / `start` / `restart` | stop, start, restart the service |
 | `sheberhana logs [-f]` | the last lines of the service log |
 | `sheberhana uninstall` | remove the service; your data stays |
@@ -78,9 +90,9 @@ A step-by-step guide, with what to do when a task won't start or gets paused, is
 
 ## Where your data lives
 
-Everything is in `~/.sheberhana`: the SQLite database, settings, the local access token and the service log. Daily
-backups and a copy before every migration go to `~/.sheberhana/backups/`. `update` and `uninstall` never touch the
-database.
+Everything is in `~/.sheberhana`: the SQLite database, settings, the local access token, the service log and, after
+`npx sheberhana`, the app itself (`app/`; older versions are not removed yet). Daily backups and a copy before every
+migration go to `~/.sheberhana/backups/`. `update` and `uninstall` never touch the database.
 
 ## Documentation
 

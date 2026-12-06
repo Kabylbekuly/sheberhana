@@ -17,6 +17,19 @@
 ## Установка
 
 ```bash
+npx sheberhana
+```
+
+Это вся установка. Команда копирует приложение в `~/.sheberhana/app/<версия>` (Node не исполняет TypeScript
+из `node_modules`), ставит там зависимости сервиса, регистрирует службу launchd (macOS), запускает её и открывает сайт
+со входом. Сайт в пакете уже собран. Команду можно повторять.
+
+Остальные команды — так же (`npx sheberhana status`); чтобы писать просто `sheberhana`, поставьте команду один раз:
+`npm i -g sheberhana`.
+
+Из исходников:
+
+```bash
 git clone https://github.com/Kabylbekuly/sheberhana.git
 cd sheberhana/app
 npm link
@@ -24,8 +37,7 @@ sheberhana install
 ```
 
 `npm link` кладёт команду `sheberhana` в PATH (без него вызывайте `bin/sheberhana install` из папки `app/`).
-`sheberhana install` сам проверяет Node, ставит зависимости, собирает сайт, регистрирует службу launchd (macOS),
-запускает её и открывает сайт. Команду можно повторять.
+Из клона `install` ещё и собирает сайт, а `update` берёт новую версию через `git pull`.
 
 Сайт и сервис — на одном адресе `http://127.0.0.1:4310`, только с этого компьютера. Служба поднимается сама
 при входе в систему и после падения: терминал держать открытым не нужно.
@@ -36,7 +48,7 @@ sheberhana install
 | --- | --- |
 | `sheberhana status` | работает ли сервис, версия, сколько исполнителей занято |
 | `sheberhana open` | открыть сайт в браузере |
-| `sheberhana update` | `git pull`, зависимости, сборка, перезапуск; база не теряется |
+| `sheberhana update` | новая версия (из npm, в клоне — `git pull` и сборка), перезапуск; база не теряется |
 | `sheberhana stop` / `start` / `restart` | остановить, запустить, перезапустить сервис |
 | `sheberhana logs` | последние строки лога (`-f` — следить) |
 | `sheberhana uninstall` | убрать службу; данные остаются |
@@ -90,7 +102,8 @@ sheberhana install
 
 ## Где лежат данные
 
-В `~/.sheberhana` (база, настройки, локальный токен, токен бота Telegram `telegram-token`, лог сервиса `server.log`).
+В `~/.sheberhana` (база, настройки, локальный токен, токен бота Telegram `telegram-token`, лог сервиса `server.log`,
+после `npx sheberhana` — само приложение в `app/`; старые версии пока не удаляются).
 Копии базы — в `~/.sheberhana/backups/`: суточные и одна перед каждой миграцией; папку можно сменить переменной
 `SHEBERHANA_BACKUP_DIR`, например на путь вне компьютера. `sheberhana update` и `sheberhana uninstall` базу не трогают.
 Чтобы вернуть копию: `sheberhana stop`, убрать `sheberhana.db`, `sheberhana.db-wal` и `sheberhana.db-shm`, положить копию как `sheberhana.db`, `sheberhana start`.
