@@ -23,6 +23,7 @@ const RUNNER_SPAWN_ROUTES = new Set([
   "POST /api/projects/:pid/runners",
   "POST /api/projects/:pid/runners/agent",
   "POST /api/projects/:pid/tasks/:id/start",
+  "POST /api/projects/demo",
   "POST /api/launch",
 ]);
 
@@ -33,6 +34,7 @@ export function isRunnerSpawnRoute(method: string, routeUrl: string): boolean {
 const ROUTE_ACTIONS: Record<string, string> = {
   // проекты
   "POST /api/projects": "project.create",
+  "POST /api/projects/demo": "project.demo",
   "PATCH /api/projects/:id": "project.update",
   "POST /api/projects/:id/import-kit": "project.import_kit",
   // задачи

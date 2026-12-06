@@ -14,6 +14,28 @@ export default {
   "Подключите папку с git-репозиторием — здесь появятся проекты, агенты и решения.":
     "Connect a folder with a git repository — projects, agents and decisions will appear here.",
   "Подключить проект": "Connect a project",
+
+  // первый запуск на пустой главной (FirstRun.tsx)
+  "Попробовать на демо-проекте": "Try it on a demo project",
+  "Sheberhana создаст маленький учебный репозиторий в домашней папке (sheberhana-demo) и одну лёгкую задачу. Агент возьмёт её сразу: за несколько минут вы увидите путь «задача → агент → проверка → влито», не рискуя своим проектом.":
+    "Sheberhana will create a tiny practice repository in your home folder (sheberhana-demo) with one easy task. An agent takes it right away: in a few minutes you see the whole path “task → agent → check → merged” without risking your own project.",
+  "Демо-проект готов: агент взял пробную задачу": "The demo project is ready: an agent took the practice task",
+  "Демо-проект готов, но агент не запущен: {why}": "The demo project is ready, but the agent did not start: {why}",
+  "Не удалось создать демо-проект": "Could not create the demo project",
+  "Чем будут работать агенты": "What the agents will run on",
+  "Движки": "Engines",
+  "Проверяю движки…": "Checking engines…",
+  "Не удалось узнать, какие движки установлены": "Could not find out which engines are installed",
+  "установлен": "installed",
+  "не установлен": "not installed",
+  "Claude Code не найден: агенты возьмут другие движки. Чтобы работал и Claude, поставьте его и войдите.":
+    "Claude Code is not installed: the agents will use the other engines. To use Claude too, install it and sign in.",
+  "Агентам нечем работать: поставьте Claude Code (npm i -g @anthropic-ai/claude-code), запустите claude и войдите, затем обновите страницу.":
+    "The agents have nothing to run on: install Claude Code (npm i -g @anthropic-ai/claude-code), run claude and sign in, then reload this page.",
+  "Проверить вход в Claude": "Check the Claude sign-in",
+  "Не удалось проверить вход": "Could not check the sign-in",
+  "Claude отвечает — можно начинать": "Claude answers — you can start",
+  "Claude не ответил: {why}": "Claude did not answer: {why}",
   "Всё решено": "All decided",
   "Общая доска": "All-projects board",
 

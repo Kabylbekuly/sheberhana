@@ -40,7 +40,13 @@ type World = {
   mtimes?: Record<string, Date>;
   /** removeFile бросает ошибку ФС с этим кодом */
   removeError?: string;
+  /** вывод `<команда> --version`; null — команды нет (код 127); по умолчанию git и claude есть, других движков нет */
+  tools?: Record<string, string | null>;
+  /** вывод `claude auth status --json` */
+  auth?: string;
 };
+
+const TOOLS: Record<string, string | null> = { git: "git version 2.39.5", claude: "2.1.0 (Claude Code)", codex: null, agy: null, qwen: null };
 
 const NOW = new Date(2026, 11, 3, 12, 0, 0);
 const TOKEN_PATH = "/Users/u/.sheberhana/claude-oauth-token";
@@ -52,6 +58,7 @@ const CODE = "Abc_123-xyz";
 
 function fake(w: World = {}) {
   const calls: string[] = [];
+  const probes: string[] = [];
   const out: string[] = [];
   const files: Record<string, string> = {
     "/Users/u/.sheberhana/token": "tok\n",
@@ -79,6 +86,13 @@ function fake(w: World = {}) {
     nodeVersion: w.nodeVersion ?? "24.3.0",
     healthTimeoutMs: 1000,
     async run(cmd, args, opts) {
+      // проверка машины (doctor): версии и вход claude — не шаги установки
+      if (args[0] === "--version" || (cmd === "claude" && args[0] === "auth")) {
+        probes.push(`${cmd} ${args.join(" ")}`);
+        if (args[0] === "auth") return { code: 0, stdout: w.auth ?? '{"loggedIn":true,"authMethod":"claude.ai"}' };
+        const out = { ...TOOLS, ...w.tools }[cmd];
+        return out === null || out === undefined ? { code: 127, stdout: "" } : { code: 0, stdout: `${out}\n` };
+      }
       const line = `${cmd} ${args.join(" ")}${opts?.cwd ? ` @${opts.cwd}` : ""}`;
       if (!(cmd === "launchctl" && args[0] === "print")) calls.push(line);
       if (w.failOn && line.startsWith(w.failOn)) return { code: 1, stdout: "" };
@@ -146,7 +160,7 @@ function fake(w: World = {}) {
     log: (l) => out.push(l),
   };
   const steps = () => calls.filter((c) => !c.startsWith("GET ") && !c.startsWith("POST "));
-  return { deps, calls, steps, out: () => out.join("\n"), files };
+  return { deps, calls, probes, steps, out: () => out.join("\n"), files };
 }
 
 // ---- аргументы ----
@@ -914,10 +928,61 @@ test("writeSecretFileAtomic: очистка временного файла то
   }
 });
 
+// ---- проверка машины ----
+
+test("doctor: всё на месте — ✓ по каждому пункту, вход claude, код 0; ничего не ставит и не запускает", async () => {
+  const f = fake({ tools: { codex: "codex-cli 0.98.0" } });
+  assert.equal(await main(["doctor"], f.deps), 0);
+  assert.match(f.out(), /✓ Node\.js 24\.3\.0/);
+  assert.match(f.out(), /✓ git 2\.39\.5/);
+  assert.match(f.out(), /✓ Claude Code 2\.1\.0, вход выполнен/);
+  assert.match(f.out(), /✓ другие движки: Codex 0\.98\.0/);
+  assert.match(f.out(), /всё на месте/);
+  assert.deepEqual(f.steps(), []);
+  assert.ok(f.probes.includes("claude auth status --json"));
+});
+
+test("doctor: нет git — ✗ с подсказкой и код 1; нет claude — ✗ с подсказкой, но код 0", async () => {
+  const noGit = fake({ tools: { git: null } });
+  assert.equal(await main(["doctor"], noGit.deps), 1);
+  assert.match(noGit.out(), /✗ git не найден\n\s+поставьте git: xcode-select --install/);
+  const noClaude = fake({ tools: { claude: null } });
+  assert.equal(await main(["doctor"], noClaude.deps), 0);
+  assert.match(noClaude.out(), /✗ Claude Code \(claude\) не найден\n\s+поставьте Claude Code: npm i -g @anthropic-ai\/claude-code/);
+  // без claude вход не проверяется
+  assert.ok(!noClaude.probes.some((p) => p.startsWith("claude auth")));
+});
+
+test("doctor: вход в claude не выполнен — ✗ с подсказкой; старый claude без auth status — «вход не проверен» без ✗", async () => {
+  const out = fake({ auth: '{"loggedIn":false}' });
+  assert.equal(await main(["doctor"], out.deps), 0);
+  assert.match(out.out(), /✗ Claude Code 2\.1\.0, вход не выполнен\n\s+войдите в Claude Code: claude auth login/);
+  const old = fake({ auth: "error: unknown command 'auth'" });
+  assert.equal(await main(["doctor"], old.deps), 0);
+  assert.match(old.out(), /✓ Claude Code 2\.1\.0, вход не проверен/);
+});
+
+test("doctor не выводит ничего из ответа claude auth status, кроме отметки входа", async () => {
+  const f = fake({ auth: '{"loggedIn":true,"email":"person@example.com","orgName":"Org"}' });
+  await main(["doctor"], f.deps);
+  assert.doesNotMatch(f.out(), /person@example\.com|Org/);
+});
+
+test("install: нет git — отказ до npm ci с подсказкой; нет claude — ставит дальше, предупредив", async () => {
+  const noGit = fake({ tools: { git: null } });
+  assert.equal(await main(["install"], noGit.deps), 1);
+  assert.deepEqual(noGit.steps(), []);
+  assert.match(noGit.out(), /xcode-select --install[\s\S]*установка остановлена/);
+  const noClaude = fake({ tools: { claude: null } });
+  assert.equal(await main(["install"], noClaude.deps), 0);
+  assert.equal(noClaude.steps()[0], "npm ci @/repo/app");
+  assert.match(noClaude.out(), /✗ Claude Code \(claude\) не найден/);
+});
+
 test("help печатает все подкоманды", async () => {
   const f = fake();
   assert.equal(await main([], f.deps), 0);
-  for (const c of ["install", "update", "start", "stop", "restart", "status", "open", "logs", "uninstall", "claude-token"]) {
+  for (const c of ["install", "update", "start", "stop", "restart", "status", "open", "logs", "uninstall", "claude-token", "doctor"]) {
     assert.match(f.out(), new RegExp(`sheberhana ${c}`));
   }
 });

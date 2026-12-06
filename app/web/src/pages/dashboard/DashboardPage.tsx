@@ -1,12 +1,13 @@
 import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
+import { ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
 import { getDashboard, getHome, qk } from "../../api.ts";
 import { ANCHOR } from "./overview/DashboardOverview.tsx";
 import { AttentionList } from "./attention/AttentionList.tsx";
 import { AutopilotDecisions } from "./autopilot/AutopilotDecisions.tsx";
 import { AutopilotToggle } from "./autopilot/AutopilotToggle.tsx";
+import { FirstRun } from "./FirstRun.tsx";
 import { MyWaitingList } from "./my/MyWaitingList.tsx";
 import { isPerson, useViewer } from "../../auth/viewer.ts";
 import { t } from "@/i18n";
@@ -76,19 +77,7 @@ function OwnerDashboard({ viewerPending }: { viewerPending: boolean }) {
   } else if (!dashboard.data) {
     body = <LoadingState text={t("загружаю панель…")} />;
   } else if (projects.length === 0) {
-    body = (
-      <EmptyState
-        title={t("Подключите первый проект")}
-        description={t("Подключите папку с git-репозиторием — здесь появятся проекты, агенты и решения.")}
-        action={
-          <Button asChild>
-            <Link to="/projects/new" className="text-primary-foreground! no-underline">
-              {t("Подключить проект")}
-            </Link>
-          </Button>
-        }
-      />
-    );
+    body = <FirstRun />;
   } else {
     body = (
       <div className="flex w-full min-w-0 flex-col gap-4">
