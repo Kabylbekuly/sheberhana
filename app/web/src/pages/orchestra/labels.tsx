@@ -1,16 +1,17 @@
 import type { OrchestraStatus } from "@sheberhana/shared";
 import { Badge } from "@/components/ui/badge";
+import { t } from "@/i18n";
 
-/** Подписи статусов оркестра по-русски. */
+/** Подписи статусов оркестра. */
 export const ORCHESTRA_STATUS_LABEL: Record<OrchestraStatus, string> = {
-  running: "идёт чат",
-  paused: "пауза",
-  summary: "итог",
-  approved: "итог одобрен",
-  swarm: "рой",
-  done: "готово",
-  stopped: "остановлен",
-  failed: "сбой",
+  get running() { return t("идёт чат"); },
+  get paused() { return t("пауза", "orchestra"); },
+  get summary() { return t("итог", "orchestra"); },
+  get approved() { return t("итог одобрен"); },
+  get swarm() { return t("рой"); },
+  get done() { return t("готово"); },
+  get stopped() { return t("остановлен"); },
+  get failed() { return t("сбой"); },
 };
 
 const VARIANT: Record<OrchestraStatus, "default" | "secondary" | "destructive" | "outline"> = {

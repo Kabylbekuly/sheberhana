@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { OrchestraDetail } from "@sheberhana/shared";
 
 import { Badge } from "@/components/ui/badge";
+import { t } from "@/i18n";
 import { Markdown } from "../../../../markdown/Markdown.tsx";
 import { QuorumBadge } from "../QuorumBadge.tsx";
 import { SOP_SECTION_LABEL, quorumOf, type SopSection } from "../quorum.ts";
@@ -22,7 +23,7 @@ function DraftBlock({
     <section data-part={`sop-${section}`} aria-labelledby={headId} className="flex flex-col gap-1">
       <h4 id={headId} className="m-0 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         {title}
-        <span data-part="count" className="tabular-nums" aria-label={`всего ${items.length}`}>
+        <span data-part="count" className="tabular-nums" aria-label={t("всего {total}", { total: items.length })}>
           {items.length}
         </span>
       </h4>
@@ -53,20 +54,20 @@ export function SopDraftPanel({ detail }: { detail: OrchestraDetail }) {
     <div data-part="sop-panel" className="flex flex-col gap-3">
       <section data-part="quorum" aria-labelledby="orchestra-quorum-title" className="flex flex-col gap-1.5">
         <h3 id="orchestra-quorum-title" className="m-0 flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-          <span>Кворум</span>
+          <span>{t("Кворум")}</span>
           <span className="font-normal text-muted-foreground">· {PHASE_LABEL[quorum.phase]}</span>
           {quorum.activeRoles.length > 0 ? (
             <span
               data-part="quorum-count"
               className="ml-auto tabular-nums text-muted-foreground"
-              aria-label={`согласны ${quorum.ackCount} из ${quorum.activeRoles.length}`}
+              aria-label={t("согласны {ack} из {total}", { ack: quorum.ackCount, total: quorum.activeRoles.length })}
             >
               {quorum.ackCount}/{quorum.activeRoles.length}
             </span>
           ) : null}
         </h3>
         {quorum.activeRoles.length === 0 ? (
-          <p className="m-0 text-xs text-muted-foreground">Ролей для кворума пока нет.</p>
+          <p className="m-0 text-xs text-muted-foreground">{t("Ролей для кворума пока нет.")}</p>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
             {quorum.activeRoles.map((r) => {
@@ -96,7 +97,7 @@ export function SopDraftPanel({ detail }: { detail: OrchestraDetail }) {
 
       <section data-part="sop-draft" aria-labelledby="orchestra-sop-draft-title" className="flex flex-col gap-1.5">
         <h3 id="orchestra-sop-draft-title" className="m-0 flex items-center gap-2 text-xs font-semibold">
-          <span>SOP-черновик</span>
+          <span>{t("SOP-черновик")}</span>
           {draft ? (
             <Badge variant="secondary" data-part="sop-revision" className="h-4 px-1.5 py-0 text-[11px] tabular-nums">
               v{draft.revision}
@@ -105,13 +106,13 @@ export function SopDraftPanel({ detail }: { detail: OrchestraDetail }) {
         </h3>
         {!draft ? (
           <p data-part="sop-empty" className="m-0 text-xs text-muted-foreground">
-            Черновик контракта появится после начала обсуждения.
+            {t("Черновик контракта появится после начала обсуждения.")}
           </p>
         ) : (
           <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3">
-            <DraftBlock section="spec" empty="ТЗ пока пустое." items={draft.spec} />
-            <DraftBlock section="contract" empty="Контракт пока пустой." items={draft.contract} />
-            <DraftBlock section="tasks" empty="Задач пока нет." items={draft.tasks} />
+            <DraftBlock section="spec" empty={t("ТЗ пока пустое.")} items={draft.spec} />
+            <DraftBlock section="contract" empty={t("Контракт пока пустой.")} items={draft.contract} />
+            <DraftBlock section="tasks" empty={t("Задач пока нет.")} items={draft.tasks} />
           </div>
         )}
       </section>

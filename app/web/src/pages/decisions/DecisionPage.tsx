@@ -4,6 +4,7 @@ import { decisionLabel } from "@sheberhana/shared";
 
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { getDecision, qk } from "../../api.ts";
 import { ago } from "../../format.ts";
 import { DecisionLink, DecisionSource, DecisionStatusBadge, ScopeText, decisionNewUrl, decisionsUrl } from "./labels.tsx";
@@ -15,7 +16,7 @@ function Section({ title, text }: { title: string; text: string }) {
       {text.trim() ? (
         <p className="m-0 whitespace-pre-wrap text-sm">{text}</p>
       ) : (
-        <p className="m-0 text-sm text-muted-foreground">не заполнено</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("не заполнено")}</p>
       )}
     </section>
   );
@@ -37,7 +38,7 @@ export function DecisionPage() {
           actions={
             d.status === "accepted" ? (
               <Button asChild size="sm" variant="outline">
-                <Link to={`${decisionNewUrl(pid)}?replace=${d.num}`}>Заменить новым</Link>
+                <Link to={`${decisionNewUrl(pid)}?replace=${d.num}`}>{t("Заменить новым")}</Link>
               </Button>
             ) : null
           }
@@ -54,34 +55,37 @@ export function DecisionPage() {
           </div>
           {d.superseded_by !== null ? (
             <p role="status" className="m-0 text-sm">
-              заменено <DecisionLink pid={pid} num={d.superseded_by} />
+              {tNodes("заменено {link}", { link: <DecisionLink pid={pid} num={d.superseded_by} /> })}
             </p>
           ) : null}
           <p className="m-0 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
             <span>
-              записано <time title={d.created}>{ago(d.created)}</time>, {d.author === "owner" ? "владелец" : d.author}
+              {tNodes("записано {time}, {author}", {
+                time: <time title={d.created}>{ago(d.created)}</time>,
+                author: d.author === "owner" ? t("владелец") : d.author,
+              })}
             </span>
             {d.decided ? (
               <span>
-                решено <time title={d.decided}>{ago(d.decided)}</time>
+                {tNodes("решено {time}", { time: <time title={d.decided}>{ago(d.decided)}</time> })}
               </span>
             ) : null}
             <DecisionSource pid={pid} d={d} />
           </p>
         </header>
-        <Section title="Контекст" text={d.context} />
-        <Section title="Решение" text={d.decision} />
-        <Section title="Отброшенные варианты" text={d.alternatives} />
-        <Section title="Последствия" text={d.consequences} />
-        <section aria-label="Область" className="flex flex-col gap-1">
-          <h3 className="m-0 text-sm font-semibold">Область</h3>
+        <Section title={t("Контекст")} text={d.context} />
+        <Section title={t("Решение")} text={d.decision} />
+        <Section title={t("Отброшенные варианты")} text={d.alternatives} />
+        <Section title={t("Последствия")} text={d.consequences} />
+        <section aria-label={t("Область", "decision")} className="flex flex-col gap-1">
+          <h3 className="m-0 text-sm font-semibold">{t("Область", "decision")}</h3>
           <p className="m-0 text-sm">
             <ScopeText scope={d.scope} />
           </p>
         </section>
         <p className="m-0 text-sm">
           <Link to={decisionsUrl(pid)} className="underline">
-            Все решения
+            {t("Все решения")}
           </Link>
         </p>
       </article>

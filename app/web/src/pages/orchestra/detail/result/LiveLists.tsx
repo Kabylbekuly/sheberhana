@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { OrchestraDetail } from "@sheberhana/shared";
 
 import { Badge } from "@/components/ui/badge";
+import { t } from "@/i18n";
 import { assignmentsOf, decisionsOf, openQuestionsOf } from "./live.ts";
 
 function LiveList({
@@ -20,7 +21,7 @@ function LiveList({
     <section data-part={part} aria-labelledby={headId} className="flex flex-col gap-1">
       <h3 id={headId} className="m-0 flex items-center gap-2 text-xs font-semibold">
         {title}
-        <span data-part="count" className="tabular-nums text-muted-foreground" aria-label={`всего ${items.length}`}>
+        <span data-part="count" className="tabular-nums text-muted-foreground" aria-label={t("всего {total}", { total: items.length })}>
           {items.length}
         </span>
       </h3>
@@ -51,8 +52,8 @@ export function LiveLists({ detail }: { detail: OrchestraDetail }) {
     <div data-part="live" className="flex flex-col gap-3">
       <LiveList
         part="decisions"
-        title="Решения"
-        empty="Решений пока нет."
+        title={t("Решения")}
+        empty={t("Решений пока нет.")}
         items={decisions.map((d) => ({
           id: d.id,
           body: (
@@ -64,31 +65,31 @@ export function LiveLists({ detail }: { detail: OrchestraDetail }) {
       />
       <LiveList
         part="assignments"
-        title="Кто что делает"
-        empty="Поручений пока нет."
+        title={t("Кто что делает")}
+        empty={t("Поручений пока нет.")}
         items={assignments.map((a) => ({
           id: a.id,
           body: (
             <>
-              <span className="font-medium">{a.to}:</span> {a.text} {muted(`— поручил ${a.who}`)}
+              <span className="font-medium">{a.to}:</span> {a.text} {muted(t("— поручил {who}", { who: a.who }))}
             </>
           ),
         }))}
       />
       <LiveList
         part="questions"
-        title="Открытые вопросы"
-        empty="Открытых вопросов нет."
+        title={t("Открытые вопросы")}
+        empty={t("Открытых вопросов нет.")}
         items={questions.map((q) => ({
           id: q.id,
           body: (
             <>
               {q.blocking ? (
                 <Badge variant="destructive" className="mr-1 h-4 px-1 text-[10px]">
-                  ждёт ответа
+                  {t("ждёт ответа")}
                 </Badge>
               ) : null}
-              <span className="font-medium">{q.to}:</span> {q.text} {muted(`— спросил ${q.who}`)}
+              <span className="font-medium">{q.to}:</span> {q.text} {muted(t("— спросил {who}", { who: q.who }))}
             </>
           ),
         }))}

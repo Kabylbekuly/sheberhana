@@ -3,6 +3,7 @@ import { DECISION_STATUS_LABEL, decisionLabel } from "@sheberhana/shared";
 import type { Decision, DecisionStatus } from "@sheberhana/shared";
 
 import { Badge } from "@/components/ui/badge";
+import { t, tNodes } from "@/i18n";
 import { enc } from "../../api/client.ts";
 import { planUrl } from "../plans/labels.tsx";
 
@@ -25,25 +26,25 @@ export const STATUS_VARIANT: Record<DecisionStatus, "default" | "secondary" | "o
 };
 
 export function DecisionStatusBadge({ status }: { status: DecisionStatus }) {
-  return <Badge variant={STATUS_VARIANT[status]}>{DECISION_STATUS_LABEL[status]}</Badge>;
+  return <Badge variant={STATUS_VARIANT[status]}>{t(DECISION_STATUS_LABEL[status])}</Badge>;
 }
 
 /** Откуда решение: ссылка на задачу, план или идею; вручную — просто слово. */
 export function DecisionSource({ pid, d }: { pid: number; d: Pick<Decision, "source_kind" | "source_ref"> }) {
-  if (d.source_kind === "manual") return <span>вручную</span>;
+  if (d.source_kind === "manual") return <span>{t("вручную")}</span>;
   if (d.source_kind === "question") {
     const task = d.source_ref.split("#")[0] ?? "";
     return (
       <span>
-        ответ на вопрос агента
-        {task ? (
-          <>
-            {" · задача "}
-            <Link to={`/p/${pid}/tasks/${enc(task)}`} className="underline">
-              {task}
-            </Link>
-          </>
-        ) : null}
+        {task
+          ? tNodes("ответ на вопрос агента · задача {link}", {
+              link: (
+                <Link to={`/p/${pid}/tasks/${enc(task)}`} className="underline">
+                  {task}
+                </Link>
+              ),
+            })
+          : t("ответ на вопрос агента")}
       </span>
     );
   }
@@ -51,19 +52,19 @@ export function DecisionSource({ pid, d }: { pid: number; d: Pick<Decision, "sou
     const m = /^plan:(\d+)/.exec(d.source_ref);
     return (
       <span>
-        утверждённый план
-        {m ? (
-          <>
-            {" "}
-            <Link to={planUrl(pid, Number(m[1]))} className="underline">
-              №{m[1]}
-            </Link>
-          </>
-        ) : null}
+        {m
+          ? tNodes("утверждённый план {link}", {
+              link: (
+                <Link to={planUrl(pid, Number(m[1]))} className="underline">
+                  {t("№{num}", { num: m[1]! })}
+                </Link>
+              ),
+            })
+          : t("утверждённый план")}
       </span>
     );
   }
-  return <span>идея{d.source_ref ? ` · ${d.source_ref}` : ""}</span>;
+  return <span>{d.source_ref ? t("идея · {ref}", { ref: d.source_ref }) : t("идея")}</span>;
 }
 
 /** Ссылка «ADR-N» на страницу решения. */
@@ -77,6 +78,6 @@ export function DecisionLink({ pid, num }: { pid: number; num: number }) {
 
 /** Область решения одной строкой; пусто — весь проект. */
 export function ScopeText({ scope }: { scope: string[] }) {
-  if (scope.length === 0) return <span>весь проект</span>;
+  if (scope.length === 0) return <span>{t("весь проект")}</span>;
   return <span className="font-mono [overflow-wrap:anywhere]">{scope.join(", ")}</span>;
 }

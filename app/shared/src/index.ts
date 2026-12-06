@@ -265,8 +265,8 @@ export type { AgentLevel, AgentRole, Agent, CreateAgent, UpdateAgent, RoleRights
 export { AGENT_PRESETS, MODEL_TIER_CANDIDATES, ModelTierSchema, AgentPresetSchema } from "./agent-presets.ts";
 export type { AgentPreset, ModelTier } from "./agent-presets.ts";
 // ── ./model.ts
-export { ModelSchema, CreateModelSchema, UpdateModelSchema } from "./model.ts";
-export type { Model, CreateModel, UpdateModel } from "./model.ts";
+export { ModelSchema, CreateModelSchema, UpdateModelSchema, DiscoveredModelSchema, EngineModelsDiscoverySchema } from "./model.ts";
+export type { Model, CreateModel, UpdateModel, DiscoveredModel, EngineModelsDiscovery } from "./model.ts";
 // ── ./role.ts
 export {
   RoleSchema,

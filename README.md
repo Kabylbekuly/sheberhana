@@ -94,8 +94,7 @@ Then your own repository:
 2. Create a task, or describe what you want in the project chat.
 3. Start an agent. It takes the task, does it in its own branch, and the result goes through review and the merge queue.
 
-A step-by-step guide, with what to do when a task won't start or gets paused, is in [docs/GUIDE.md](docs/GUIDE.md)
-(in Russian).
+A step-by-step guide, with what to do when a task won't start or gets paused, is in [docs/GUIDE.en.md](docs/GUIDE.en.md).
 
 ## Where your data lives
 
@@ -105,8 +104,9 @@ migration go to `~/.sheberhana/backups/`. `update` and `uninstall` never touch t
 
 ## Documentation
 
-- [docs/GUIDE.md](docs/GUIDE.md) — the user guide: from install to the first merged task, and common problems (in Russian);
-- [app/README.md](app/README.md) — commands, addresses, API, sandbox, data (in Russian);
+- [docs/GUIDE.en.md](docs/GUIDE.en.md) — the user guide: from install to the first merged task, and common problems
+  (also [in Russian](docs/GUIDE.md));
+- [app/README.en.md](app/README.en.md) — commands, addresses, API, sandbox, data (also [in Russian](app/README.md));
 - [docs/MCP.md](docs/MCP.md) — connecting Claude and other assistants over MCP (in Russian);
 - [CONTRIBUTING.md](CONTRIBUTING.md) — how to set up a development copy and send a change;
 - [docs/TRANSLATING.md](docs/TRANSLATING.md) — how to translate a screen of the interface;

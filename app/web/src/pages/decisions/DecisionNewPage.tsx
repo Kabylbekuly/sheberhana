@@ -4,6 +4,7 @@ import { decisionLabel } from "@sheberhana/shared";
 import type { Decision } from "@sheberhana/shared";
 
 import { ErrorState, LoadingState, Page, PageHeader, errorText, notifyError, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { createDecision, getDecision, qk, supersedeDecision } from "../../api.ts";
 import { DecisionForm, EMPTY_DECISION, toCreate } from "./DecisionForm.tsx";
 import type { DecisionValues } from "./DecisionForm.tsx";
@@ -31,17 +32,27 @@ export function DecisionNewPage() {
         await supersedeDecision(pid, replace, created.num);
       } catch (e) {
         await qc.invalidateQueries({ queryKey: qk.decisions(pid) });
-        notifyError(`${decisionLabel(created)} записано, но ${decisionLabel({ num: replace })} не заменено`, errorText(e) ?? undefined);
+        notifyError(
+          t("{created} записано, но {old} не заменено", {
+            created: decisionLabel(created),
+            old: decisionLabel({ num: replace }),
+          }),
+          errorText(e) ?? undefined,
+        );
         return created;
       }
       return created;
     },
     onSuccess: async (created) => {
       await qc.invalidateQueries({ queryKey: qk.decisions(pid) });
-      notifyOk(replace === null ? `${decisionLabel(created)} записано как предложение` : `${decisionLabel(created)} заменило ${decisionLabel({ num: replace })}`);
+      notifyOk(
+        replace === null
+          ? t("{label} записано как предложение", { label: decisionLabel(created) })
+          : t("{created} заменило {old}", { created: decisionLabel(created), old: decisionLabel({ num: replace }) }),
+      );
       navigate(decisionUrl(pid, created.num));
     },
-    onError: (e) => notifyError("Не удалось записать решение", errorText(e) ?? undefined),
+    onError: (e) => notifyError(t("Не удалось записать решение"), errorText(e) ?? undefined),
   });
 
   if (replace !== null && old.isError) {
@@ -52,7 +63,7 @@ export function DecisionNewPage() {
   const initial: DecisionValues = o
     ? {
         ...EMPTY_DECISION,
-        context: `Заменяет ${decisionLabel(o)} «${o.title}».\n\n${o.context}`.trim(),
+        context: `${t("Заменяет {label} «{title}».", { label: decisionLabel(o), title: o.title })}\n\n${o.context}`.trim(),
         scope: o.scope,
       }
     : EMPTY_DECISION;
@@ -61,8 +72,8 @@ export function DecisionNewPage() {
     <Page header={<PageHeader />}>
       <DecisionForm
         initial={initial}
-        label={o ? "Заменить решение новым" : "Новое решение"}
-        submitLabel={o ? "Заменить" : "Записать"}
+        label={o ? t("Заменить решение новым") : t("Новое решение")}
+        submitLabel={o ? t("Заменить") : t("Записать", "decision")}
         pending={save.isPending}
         onSubmit={(v) => save.mutate(v)}
         onCancel={() => navigate(-1)}

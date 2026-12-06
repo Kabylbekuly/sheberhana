@@ -1,20 +1,21 @@
 import type { AgentRole, OrchestraDetail, OrchestraPhase } from "@sheberhana/shared";
+import { t } from "@/i18n";
 
 /** Подписи частей чата. */
 export const PHASE_LABEL: Record<OrchestraPhase, string> = {
-  need: "что нужно",
-  build: "как сделать",
-  curate: "куратор",
-  review: "проверка",
+  get need() { return t("что нужно"); },
+  get build() { return t("как сделать"); },
+  get curate() { return t("куратор"); },
+  get review() { return t("проверка"); },
 };
 
 export const PHASE_ORDER: OrchestraPhase[] = ["need", "build", "curate", "review"];
 
 /** Подписи видов прав роли. */
 export const RIGHTS_LABEL: Record<AgentRole, string> = {
-  lead: "ведущий",
-  worker: "исполнитель",
-  reviewer: "проверяющий",
+  get lead() { return t("ведущий", "rights"); },
+  get worker() { return t("исполнитель"); },
+  get reviewer() { return t("проверяющий"); },
 };
 
 /**

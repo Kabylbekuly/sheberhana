@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState, ErrorState, InlineError, LoadingState, Page, PageHeader } from "@/components/app";
+import { t } from "@/i18n";
 import { ApiError, getOrchestra, listAgents, qk } from "../../../api.ts";
 import { LinkedMarkdown } from "../../../markdown/LinkedMarkdown.tsx";
 import { OrchestraStatusBadge, orchestraUrl, orchestrasUrl } from "../labels.tsx";
@@ -62,7 +63,7 @@ function RoleItem({
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="font-medium [overflow-wrap:anywhere]">{role.title}</span>
           <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-            {PHASE_LABEL[role.phase]} · {model ? `${model.engine} · ${model.id}` : "модель не назначена"}
+            {PHASE_LABEL[role.phase]} · {model ? `${model.engine} · ${model.id}` : t("модель не назначена")}
           </span>
           <span className="text-sm [overflow-wrap:anywhere]">{firstLine(role.instruction)}</span>
         </div>
@@ -72,10 +73,10 @@ function RoleItem({
             variant="outline"
             size="sm"
             aria-expanded={open}
-            aria-label={open ? `Свернуть правку роли ${role.title}` : `Править роль ${role.title}`}
+            aria-label={open ? t("Свернуть правку роли {title}", { title: role.title }) : t("Править роль {title}", { title: role.title })}
             onClick={() => setOpen(!open)}
           >
-            {open ? "Свернуть" : "Править"}
+            {open ? t("Свернуть") : t("Править")}
           </Button>
         ) : null}
       </div>
@@ -98,10 +99,10 @@ function Team({ detail, editable }: { detail: OrchestraDetail; editable: boolean
   const agents = useQuery({ queryKey: qk.agents(), queryFn: listAgents });
   const id = detail.orchestra.id;
   return (
-    <Section part="team" title="Команда">
-      {agents.isError ? <InlineError error={agents.error} title="Модели ролей не загрузились" /> : null}
+    <Section part="team" title={t("Команда")}>
+      {agents.isError ? <InlineError error={agents.error} title={t("Модели ролей не загрузились")} /> : null}
       {detail.roles.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">Ролей нет.</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Ролей нет.")}</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {detail.roles.map((r) => (
@@ -119,9 +120,9 @@ function Team({ detail, editable }: { detail: OrchestraDetail; editable: boolean
         adding ? (
           <div data-part="add-role" className="flex flex-col gap-2 rounded-md border border-border p-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="m-0 text-sm font-semibold">Новая роль</h3>
+              <h3 className="m-0 text-sm font-semibold">{t("Новая роль")}</h3>
               <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>
-                Отмена
+                {t("Отмена")}
               </Button>
             </div>
             <AddRoleForm orchestraId={id} onAdded={() => setAdding(false)} />
@@ -129,7 +130,7 @@ function Team({ detail, editable }: { detail: OrchestraDetail; editable: boolean
         ) : (
           <div>
             <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
-              Добавить роль
+              {t("Добавить роль")}
             </Button>
           </div>
         )
@@ -149,20 +150,20 @@ function SummaryBody({ pid, detail }: { pid: number; detail: OrchestraDetail }) 
             <>
               <OrchestraStatusBadge status={orchestra.status} />
               <span data-part="build" className="tabular-nums">
-                Сборка {build.number}
+                {t("Сборка {n}", { n: build.number })}
               </span>
             </>
           }
           actions={
             <Button asChild variant="outline">
-              <Link to={orchestraUrl(pid, orchestra.id)}>К оркестру</Link>
+              <Link to={orchestraUrl(pid, orchestra.id)}>{t("К оркестру")}</Link>
             </Button>
           }
         />
       }
     >
       <p data-part="goal" className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-        <span className="text-muted-foreground">Цель: </span>
+        <span className="text-muted-foreground">{t("Цель: ")}</span>
         {orchestra.goal}
       </p>
       {access.note ? (
@@ -172,28 +173,28 @@ function SummaryBody({ pid, detail }: { pid: number; detail: OrchestraDetail }) 
       ) : null}
       {result.state === "running" ? (
         <p data-part="result-running" aria-live="polite" className="m-0 flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner /> собираю итог…
+          <Spinner /> {t("собираю итог…")}
         </p>
       ) : null}
       {result.state === "failed" ? (
         <Alert variant="destructive" data-part="result-failed">
-          <AlertDescription>Итог не собрался: {result.error || "причина не указана."}</AlertDescription>
+          <AlertDescription>{t("Итог не собрался: {reason}", { reason: result.error || t("причина не указана.") })}</AlertDescription>
         </Alert>
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-6">
-          <Section part="spec" title="ТЗ">
-            <Doc pid={pid} text={build.spec} empty="ТЗ пока нет." />
+          <Section part="spec" title={t("ТЗ")}>
+            <Doc pid={pid} text={build.spec} empty={t("ТЗ пока нет.")} />
           </Section>
-          <Section part="contract" title="Контракт">
-            <Doc pid={pid} text={build.contract} empty="Контракта пока нет." />
+          <Section part="contract" title={t("Контракт")}>
+            <Doc pid={pid} text={build.contract} empty={t("Контракта пока нет.")} />
           </Section>
-          <Section part="tasks" title="Задачи">
+          <Section part="tasks" title={t("Задачи")}>
             {result.plan_id !== null ? (
               <ResultTasks pid={pid} planId={result.plan_id} mainId={orchestra.main_task_id} />
             ) : (
-              <p className="m-0 text-sm text-muted-foreground">Задачи появятся, когда итог соберётся в план.</p>
+              <p className="m-0 text-sm text-muted-foreground">{t("Задачи появятся, когда итог соберётся в план.")}</p>
             )}
           </Section>
         </div>
@@ -221,12 +222,12 @@ export function OrchestraSummaryPage() {
 
   if (!(pid > 0 && id > 0) || (q.isError && q.error instanceof ApiError && q.error.status === 404)) {
     return (
-      <Page header={<PageHeader title="Оркестр не найден" />}>
+      <Page header={<PageHeader title={t("Оркестр не найден")} />}>
         <EmptyState
-          title="Оркестр не найден"
+          title={t("Оркестр не найден")}
           action={
             <Button asChild variant="outline">
-              <Link to={orchestrasUrl(pid)}>К списку оркестров</Link>
+              <Link to={orchestrasUrl(pid)}>{t("К списку оркестров")}</Link>
             </Button>
           }
         />
@@ -243,7 +244,7 @@ export function OrchestraSummaryPage() {
   if (q.isError) {
     return (
       <Page header={<PageHeader />}>
-        <ErrorState error={q.error} title="Итог не загрузился" onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} title={t("Итог не загрузился")} onRetry={() => void q.refetch()} />
       </Page>
     );
   }

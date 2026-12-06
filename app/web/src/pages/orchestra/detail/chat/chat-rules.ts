@@ -1,11 +1,15 @@
 import type { OrchestraDetail, OrchestraMessage, OrchestraRole } from "@sheberhana/shared";
+import { t } from "@/i18n";
 
 /** Автор-не-роль: подписи. */
-const AUTHOR_TITLE: Record<string, string> = { orchestrator: "Оркестр", owner: "Владелец" };
+const AUTHOR_TITLE: Record<string, string> = {
+  get orchestrator() { return t("Оркестр"); },
+  get owner() { return t("Владелец"); },
+};
 
 /** Название автора или адресата: роль по ключу, «Оркестр», «Владелец»; неизвестный ключ — сам ключ. */
 export function authorTitle(key: string, roles: readonly OrchestraRole[]): string {
-  return roles.find((r) => r.key === key)?.title ?? AUTHOR_TITLE[key] ?? key;
+  return roles.find((r) => r.key === key)?.title ?? (Object.hasOwn(AUTHOR_TITLE, key) ? AUTHOR_TITLE[key]! : key);
 }
 
 /** Буквы аватара: первые буквы двух первых слов названия (по пробелу и дефису). */
@@ -41,9 +45,9 @@ export function openOwnerQuestions(messages: readonly OrchestraMessage[]): Orche
 
 /** Почему поля владельца нет; `null` — поле есть. */
 export function inputBlockedReason(detail: OrchestraDetail, readOnly: boolean): string | null {
-  if (readOnly) return "Старая сборка — писать можно только в последнюю.";
-  if (detail.orchestra.status === "stopped") return "Оркестр остановлен — писать в чат нельзя.";
-  if (detail.orchestra.status === "done") return "Оркестр завершён — писать в чат нельзя.";
+  if (readOnly) return t("Старая сборка — писать можно только в последнюю.");
+  if (detail.orchestra.status === "stopped") return t("Оркестр остановлен — писать в чат нельзя.");
+  if (detail.orchestra.status === "done") return t("Оркестр завершён — писать в чат нельзя.");
   return null;
 }
 
