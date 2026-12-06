@@ -5,7 +5,7 @@ import { CHAT_TEXT_MAX, chatModelLabel, roleShortTitle, type Agent } from "@sheb
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineError } from "@/components/app";
 import { formatAgentOption } from "./labels.ts";
@@ -282,29 +282,20 @@ export function ChatComposer({
               <label htmlFor={selectId} className="sr-only">
                 {t("Основная модель")}
               </label>
-              <NativeSelect
+              <Select
                 id={selectId}
                 size="sm"
                 aria-label={t("Основная модель")}
                 className="max-w-[280px] text-xs"
+                placeholder={t("Выберите модель")}
                 value={agentId != null ? String(agentId) : ""}
                 disabled={disabled || agentSelectDisabled || !onAgentChange}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
+                onValueChange={(v) => {
+                  const next = Number(v);
                   if (Number.isInteger(next) && next > 0) onAgentChange?.(next);
                 }}
-              >
-                {agentId == null ? (
-                  <NativeSelectOption value="" disabled>
-                    {t("Выберите модель")}
-                  </NativeSelectOption>
-                ) : null}
-                {visibleAgents.map((a) => (
-                  <NativeSelectOption key={a.id} value={String(a.id)}>
-                    {formatAgentOption(a)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                options={visibleAgents.map((a) => ({ value: String(a.id), label: formatAgentOption(a) }))}
+              />
             </>
           ) : onAgentChange ? (
             <span data-part="no-agents" className="text-xs text-muted-foreground">

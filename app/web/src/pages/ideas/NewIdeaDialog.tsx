@@ -176,7 +176,7 @@ export function NewIdeaDialog({
             options={projects.map((p) => ({ value: String(p.id), label: p.name }))}
             value={pid}
             disabled={busy}
-            onChange={(e) => setPid(e.target.value)}
+            onValueChange={(v) => setPid(v)}
           />
           <TextAreaField
             label="Ваша идея"
@@ -229,8 +229,8 @@ export function NewIdeaDialog({
                       options={engineOptions}
                       value={engine}
                       disabled={busy}
-                      onChange={(e) => {
-                        setEngine(e.target.value);
+                      onValueChange={(v) => {
+                        setEngine(v);
                         setModel("");
                       }}
                     />
@@ -239,7 +239,7 @@ export function NewIdeaDialog({
                       options={[{ value: "", label: auto }, ...modelOptions.map((m) => ({ value: m.model_id, label: m.model_id }))]}
                       value={model}
                       disabled={busy}
-                      onChange={(e) => setModel(e.target.value)}
+                      onValueChange={(v) => setModel(v)}
                     />
                   </>
                 )}

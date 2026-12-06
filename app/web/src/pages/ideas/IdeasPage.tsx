@@ -308,7 +308,7 @@ export function IdeasPage() {
     <Page header={header}>
       <div className="flex flex-wrap items-end gap-3" role="group" aria-label="Фильтры идей">
         <div className="w-56 max-w-full">
-          <SelectField label="Проект" size="sm" options={projectOptions} value={project === null ? "" : String(project)} onChange={(e) => setFilter("project", e.target.value)} />
+          <SelectField label="Проект" size="sm" options={projectOptions} value={project === null ? "" : String(project)} onValueChange={(v) => setFilter("project", v)} />
         </div>
         <div className="w-56 max-w-full">
           <SelectField
@@ -316,7 +316,7 @@ export function IdeasPage() {
             size="sm"
             options={[{ value: "", label: "Все виды" }, ...IDEA_KINDS]}
             value={kind ?? ""}
-            onChange={(e) => setFilter("kind", e.target.value)}
+            onValueChange={(v) => setFilter("kind", v)}
           />
         </div>
         <div className="w-56 max-w-full">
@@ -328,7 +328,7 @@ export function IdeasPage() {
               { value: "archive", label: "Архив" },
             ]}
             value={inArchive ? "archive" : ""}
-            onChange={(e) => setFilter("show", e.target.value)}
+            onValueChange={(v) => setFilter("show", v)}
           />
         </div>
         {filtered ? (

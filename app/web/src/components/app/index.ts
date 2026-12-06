@@ -30,6 +30,7 @@ export {
   type TextFieldProps,
   type ToggleFieldProps,
 } from "./fields.tsx";
+export { Select, SEARCH_FROM, type SelectProps } from "@/components/ui/select";
 export { ConfirmDialog, PromptDialog, type ConfirmDialogProps, type PromptDialogProps } from "./dialogs.tsx";
 export { notifyError, notifyInfo, notifyOk } from "./notify.ts";
 export {

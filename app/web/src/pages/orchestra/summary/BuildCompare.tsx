@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { OrchestraDetail } from "@sheberhana/shared";
 
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/app";
 import { getOrchestra, qk } from "../../../api.ts";
 import { LinkedMarkdown } from "../../../markdown/LinkedMarkdown.tsx";
@@ -47,13 +47,16 @@ function Side({
       <label htmlFor={selectId} className="text-xs font-medium">
         {side}
       </label>
-      <NativeSelect id={selectId} size="sm" value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
-        {builds.map((b) => (
-          <NativeSelectOption key={b.number} value={String(b.number)}>
-            {b.number === last ? `Сборка ${b.number} (последняя)` : `Сборка ${b.number}`}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      <Select
+        id={selectId}
+        size="sm"
+        value={String(value)}
+        onValueChange={(v) => onChange(Number(v))}
+        options={builds.map((b) => ({
+          value: String(b.number),
+          label: b.number === last ? `Сборка ${b.number} (последняя)` : `Сборка ${b.number}`,
+        }))}
+      />
       {data ? (
         <>
           <h3 className="m-0 text-xs font-semibold">Итог</h3>

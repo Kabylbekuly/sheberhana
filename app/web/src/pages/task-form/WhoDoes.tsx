@@ -41,7 +41,7 @@ export function WhoDoes({
         value={kind}
         disabled={!!kindLocked}
         hint={kindLocked}
-        onChange={(e) => onKind(e.target.value as WhoKind)}
+        onValueChange={(v) => onKind(v as WhoKind)}
       />
       {kind === "human" ? (
         <SelectField
@@ -55,7 +55,7 @@ export function WhoDoes({
                 ? t("Загружаю участников проекта…")
                 : t("участник проекта; задачу он закрывает сам кнопкой «Готово»")
           }
-          onChange={(e) => onAssignee(e.target.value)}
+          onValueChange={(v) => onAssignee(v)}
         />
       ) : null}
     </>

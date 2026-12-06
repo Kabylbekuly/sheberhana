@@ -5,7 +5,7 @@ import { ArchiveIcon, CheckIcon, Loader2Icon, RotateCcwIcon, XIcon } from "lucid
 import { LEVEL_LABELS, ROLE_RIGHTS } from "@sheberhana/shared";
 import type { Agent, EnginePingResult, Role, UsageSummary } from "@sheberhana/shared";
 import { ApiError, archiveAgent, getAgent, getUsage, listModels, listRoles, pingEngine, qk, restoreAgent, updateAgent } from "../../api.ts";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { sortRoles } from "../agent-builder/BatchForm.tsx";
 import { duration, money, tokens } from "../../format.ts";
 import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingState, Page, PageHeader, notifyError, notifyOk } from "@/components/app";
@@ -198,19 +198,13 @@ function RoleSwitch({ agent, roles, disabled }: { agent: Agent; roles: Role[]; d
   const current = agent.role_id === undefined ? "" : String(agent.role_id);
   return (
     <div className="flex flex-col gap-1">
-      <NativeSelect
+      <Select
         aria-label="Роль команды"
         value={current}
         disabled={disabled || change.isPending}
-        onChange={(e) => change.mutate(e.target.value)}
-      >
-        <NativeSelectOption value="">без роли</NativeSelectOption>
-        {sorted.map((r) => (
-          <NativeSelectOption key={r.id} value={String(r.id)}>
-            {r.title}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        onValueChange={(v) => change.mutate(v)}
+        options={[{ value: "", label: "без роли" }, ...sorted.map((r) => ({ value: String(r.id), label: r.title }))]}
+      />
       {agent.role_id === undefined ? <span className="text-muted-foreground">Назначьте роль, чтобы агент попал в команду.</span> : null}
       <InlineError error={change.error} title="Не удалось изменить роль" />
     </div>

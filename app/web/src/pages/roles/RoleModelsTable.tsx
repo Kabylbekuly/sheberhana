@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Model, RoleModel } from "@sheberhana/shared";
 import { listModels, listRoleModels, qk, setRoleModel } from "../../api.ts";
 import { ErrorState, InlineError, LoadingState } from "@/components/app";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 
 /** Подпись модели в выборе: `name` (Opus, Sonnet…), без имени — идентификатор. */
 function modelLabel(m: Model): string {
@@ -25,20 +25,18 @@ function Row({
   return (
     <li className="flex items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0">
       <span className="min-w-0 flex-1 text-sm font-medium">{row.title}</span>
-      <NativeSelect
+      <Select
         size="sm"
+        className="min-w-32"
         aria-label={`Модель для роли ${row.title}`}
         value={row.model}
         disabled={pending}
-        onChange={(e) => onPick(row.role_key, e.target.value)}
-      >
-        {known ? null : <NativeSelectOption value={row.model}>{row.model_name}</NativeSelectOption>}
-        {claude.map((m) => (
-          <NativeSelectOption key={m.id} value={m.model_id}>
-            {modelLabel(m)}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        onValueChange={(v) => onPick(row.role_key, v)}
+        options={[
+          ...(known ? [] : [{ value: row.model, label: row.model_name }]),
+          ...claude.map((m) => ({ value: m.model_id, label: modelLabel(m) })),
+        ]}
+      />
     </li>
   );
 }

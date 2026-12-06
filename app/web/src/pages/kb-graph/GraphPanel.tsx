@@ -4,7 +4,7 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, PlusIcon, Trash2Icon } fr
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { ConfirmDialog, IconButton, PromptDialog, SelectField, SwitchField } from "@/components/app";
 import type { DisplaySettings, ForceSettings } from "./engine.ts";
 import { suggestQuery, type QueryVocab } from "./query.ts";
@@ -164,7 +164,7 @@ export function GraphPanel({
           label="Вид"
           size="sm"
           value={viewName}
-          onChange={(e) => onPickView(e.target.value)}
+          onValueChange={(v) => onPickView(v)}
           options={views.map((v) => ({ value: v.name, label: v.name }))}
           hint={dirty ? "Вид изменён и не сохранён." : undefined}
         />
@@ -250,23 +250,16 @@ export function GraphPanel({
       </Section>
 
       <Section title="Группы" {...section("groups")}>
-        <NativeSelect
+        <Select
           aria-label="Набор групп"
           size="sm"
           value={preset ?? CUSTOM}
-          onChange={(e) => {
-            const v = e.target.value;
+          onValueChange={(v) => {
             if (v === CUSTOM) setRules([...rules]);
             else set({ groups: { preset: v as GroupPreset, rules: [] } });
           }}
-        >
-          {PRESETS.map((p) => (
-            <NativeSelectOption key={p} value={p}>
-              {GROUP_PRESET_LABEL[p]}
-            </NativeSelectOption>
-          ))}
-          <NativeSelectOption value={CUSTOM}>Свои правила</NativeSelectOption>
-        </NativeSelect>
+          options={[...PRESETS.map((p) => ({ value: p as string, label: GROUP_PRESET_LABEL[p] })), { value: CUSTOM, label: "Свои правила" }]}
+        />
         {rules.length === 0 ? (
           <p className="m-0 text-xs text-muted-foreground">
             {preset === null ? "Правил нет: узлы красятся по виду." : EMPTY_PRESET[preset]}
@@ -291,18 +284,16 @@ export function GraphPanel({
                   />
                 </div>
                 <div className="flex items-center gap-1 pl-4">
-                  <NativeSelect
+                  <Select
                     aria-label={`Цвет правила ${i + 1}`}
                     size="sm"
                     value={r.color}
-                    onChange={(e) => setRules(rules.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)))}
-                  >
-                    {(GROUP_COLORS.includes(r.color) ? GROUP_COLORS : [r.color, ...GROUP_COLORS]).map((c) => (
-                      <NativeSelectOption key={c} value={c}>
-                        {COLOR_LABEL[c] ?? c}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                    onValueChange={(c) => setRules(rules.map((x, j) => (j === i ? { ...x, color: c } : x)))}
+                    options={(GROUP_COLORS.includes(r.color) ? GROUP_COLORS : [r.color, ...GROUP_COLORS]).map((c) => ({
+                      value: c,
+                      label: COLOR_LABEL[c] ?? c,
+                    }))}
+                  />
                   <IconButton
                     label={`Правило ${i + 1} выше`}
                     icon={<ArrowUpIcon />}
@@ -356,7 +347,7 @@ export function GraphPanel({
           label="Размер узла"
           size="sm"
           value={settings.display.sizeBy}
-          onChange={(e) => setDisplay({ sizeBy: e.target.value === "cost" ? "cost" : "links" })}
+          onValueChange={(v) => setDisplay({ sizeBy: v === "cost" ? "cost" : "links" })}
           options={[
             { value: "links", label: "по числу связей" },
             { value: "cost", label: "по расходу задачи" },

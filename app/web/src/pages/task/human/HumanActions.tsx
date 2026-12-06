@@ -52,7 +52,7 @@ function AssignDialog({
           value={value}
           options={options}
           hint={people.isError ? t("Список участников не загрузился — назначать людей может владелец") : t("участники проекта")}
-          onChange={(e) => setValue(e.target.value)}
+          onValueChange={(v) => setValue(v)}
         />
         <InlineError error={error} />
         <DialogFooter>

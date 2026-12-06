@@ -7,6 +7,7 @@ import { renderLegacyAt as renderAt } from "../../../test/legacy-pages.tsx";
 import { agent, project } from "../../../test/fixtures.ts";
 import type { SplitView } from "../../../api/room-assign.ts";
 import { weeklyQueue } from "../duty/DutySection.tsx";
+import { optionLabels, pickOption, selectedValue } from "../../../test/select.ts";
 
 // «Распределить» в карточке обращения и график дежурств в «Участниках» (SPR-46-WEB-HUMAN_ASSIGN).
 
@@ -114,12 +115,12 @@ test("«Распределить»: раскладка техлида табли
   expect((within(dialog).getByLabelText("Пункт 1: заголовок") as HTMLInputElement).value).toBe("Починить куку");
 
   // первый пункт — агенту ann; второй — человеку Борису (участник проекта); правка текста
-  await user.selectOptions(within(dialog).getByLabelText("Пункт 1: исполнитель"), "agent:5");
+  await pickOption(user, within(dialog).getByLabelText("Пункт 1: исполнитель"), "agent:5");
   const who2 = within(dialog).getByLabelText("Пункт 2: исполнитель");
-  const labels = [...(who2 as HTMLSelectElement).options].map((o) => o.textContent);
+  const labels = await optionLabels(user, who2);
   expect(labels).toContain("Борис");
   expect(labels).not.toContain("Гоша"); // наблюдатель
-  await user.selectOptions(who2, "user:7");
+  await pickOption(user, who2, "user:7");
   const title2 = within(dialog).getByLabelText("Пункт 2: заголовок");
   await user.clear(title2);
   await user.type(title2, "Проверить вход на стенде");
@@ -127,10 +128,10 @@ test("«Распределить»: раскладка техлида табли
   // добавить пункт и удалить его; вид «человек» → «ИИ» сбрасывает исполнителя-человека
   await user.click(within(dialog).getByRole("button", { name: /Добавить пункт/ }));
   await user.type(within(dialog).getByLabelText("Пункт 3: заголовок"), "Лишний");
-  await user.selectOptions(within(dialog).getByLabelText("Пункт 3: вид"), "human");
-  await user.selectOptions(within(dialog).getByLabelText("Пункт 3: исполнитель"), "user:7");
-  await user.selectOptions(within(dialog).getByLabelText("Пункт 3: вид"), "ai");
-  expect((within(dialog).getByLabelText("Пункт 3: исполнитель") as HTMLSelectElement).value).toBe("");
+  await pickOption(user, within(dialog).getByLabelText("Пункт 3: вид"), "human");
+  await pickOption(user, within(dialog).getByLabelText("Пункт 3: исполнитель"), "user:7");
+  await pickOption(user, within(dialog).getByLabelText("Пункт 3: вид"), "ai");
+  expect(selectedValue(within(dialog).getByLabelText("Пункт 3: исполнитель"))).toBe("");
   await user.click(within(dialog).getByRole("button", { name: "Удалить пункт 3" }));
 
   await user.click(within(dialog).getByRole("checkbox", { name: "ИИ-задачи сразу в работу" }));
@@ -207,7 +208,7 @@ test("дежурства в «Участниках»: кто сейчас, оч�
 
   // новая разовая смена лида
   const form = section.querySelector<HTMLElement>("[data-part=duty-form]")!;
-  await user.selectOptions(within(form).getByLabelText("Роль"), "lead");
+  await pickOption(user, within(form).getByLabelText("Роль"), "lead");
   expect((within(form).getByLabelText("Кто дежурит") as HTMLSelectElement).value).toBe("3");
   const from = within(form).getByLabelText("С");
   await user.clear(from);

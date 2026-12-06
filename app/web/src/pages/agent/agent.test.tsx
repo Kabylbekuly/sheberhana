@@ -6,6 +6,7 @@ import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { agent, model } from "../../test/fixtures.ts";
 
 import { toast } from "sonner";
+import { pickOption } from "../../test/select.ts";
 
 vi.mock("sonner", async (orig) => ({ ...(await orig<typeof import("sonner")>()), toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -49,7 +50,7 @@ test("роль команды показана и меняется прямо н
   open();
   const select = (await screen.findByLabelText("Роль команды")) as HTMLSelectElement;
   await waitFor(() => expect(select.value).toBe(String(techlead.id)));
-  await user.selectOptions(select, String(roles[0]!.id));
+  await pickOption(user, select, String(roles[0]!.id));
   await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ role_id: roles[0]!.id }));
 });
 

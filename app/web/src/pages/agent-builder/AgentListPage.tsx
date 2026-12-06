@@ -175,7 +175,7 @@ function PresetsTab({ agents, archived, noOwn }: { agents: Agent[]; archived: Ag
               <SelectField
                 label="Роль"
                 value={role}
-                onChange={(e) => setRole(e.target.value as AgentRole | "")}
+                onValueChange={(v) => setRole(v as AgentRole | "")}
                 options={[{ value: "", label: "все" }, ...ROLE_ORDER.map((r) => ({ value: r, label: GROUP_TITLE[r] }))]}
               />
             </div>
@@ -183,7 +183,7 @@ function PresetsTab({ agents, archived, noOwn }: { agents: Agent[]; archived: Ag
               <SelectField
                 label="Уровень"
                 value={level}
-                onChange={(e) => setLevel((AgentLevelSchema.safeParse(e.target.value).data ?? "") as AgentLevel | "")}
+                onValueChange={(v) => setLevel((AgentLevelSchema.safeParse(v).data ?? "") as AgentLevel | "")}
                 options={[{ value: "", label: "все" }, ...AgentLevelSchema.options.map((l) => ({ value: l, label: LEVEL_LABELS[l] }))]}
               />
             </div>

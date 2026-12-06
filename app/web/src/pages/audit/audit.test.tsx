@@ -7,6 +7,7 @@ import type { AuditEntry } from "@sheberhana/shared";
 import { json, mockApi, newClient } from "../../test/helpers.tsx";
 import { project } from "../../test/fixtures.ts";
 import { AuditPage, actorLabel, targetUrl } from "./AuditPage.tsx";
+import { optionLabels, pickOption } from "../../test/select.ts";
 
 afterEach(() => {
   cleanup();
@@ -90,11 +91,11 @@ test("фильтр по проекту и исполнителю уходит в
   expect(await screen.findByText("старое")).toBeTruthy();
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
 
-  await user.selectOptions(screen.getByLabelText("Проект"), "2");
+  await pickOption(user, screen.getByLabelText("Проект"), "2");
   expect(await screen.findByRole("link", { name: "project:2" })).toBeTruthy();
   // исполнитель из прошлой ленты остался в выборе
-  expect(within(screen.getByLabelText("Кто")).getByRole("option", { name: "auto-2" })).toBeTruthy();
-  await user.selectOptions(screen.getByLabelText("Кто"), "mcp");
+  expect(await optionLabels(user, screen.getByLabelText("Кто"))).toContain("auto-2");
+  await pickOption(user, screen.getByLabelText("Кто"), "mcp");
   expect(await screen.findByText("Под фильтр ничего не подошло")).toBeTruthy();
   const urls = calls.filter((c) => c.url.startsWith("/api/audit") && !c.url.startsWith("/api/audit/verify")).map((c) => c.url);
   expect(urls).toEqual(["/api/audit", "/api/audit?before=9", "/api/audit?project=2", "/api/audit?project=2&actor=mcp"]);

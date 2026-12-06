@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { OrchestraDetail } from "@sheberhana/shared";
 import { FakeSocket, json, mockApi, renderAt } from "../../../../test/helpers.tsx";
 import { agent, engineInfo, model, orchestra, orchestraDetail, orchestraMessage, orchestraRole, project } from "../../../../test/fixtures.ts";
+import { pickOption } from "../../../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const O = "/api/orchestras/7";
@@ -80,7 +81,7 @@ test("правка инструкции и модели шлёт PATCH толь�
   await user.type(text, "Новая инструкция");
   await waitFor(() => expect(within(dlg).getByLabelText("Модель")).toBeTruthy());
   await waitFor(() => expect((within(dlg).getByLabelText("Модель") as HTMLSelectElement).value).toBe("claude-sonnet-5-5"));
-  await user.selectOptions(within(dlg).getByLabelText("Модель"), "claude-opus-5-5");
+  await pickOption(user, within(dlg).getByLabelText("Модель"), "claude-opus-5-5");
   expect(save.disabled).toBe(false);
   await user.click(save);
 
@@ -138,9 +139,9 @@ test("добавление роли шлёт POST, ошибка сервиса �
   await user.type(f.getByLabelText(/Ключ/), "tester");
   await user.type(f.getByLabelText(/Название/), "Тестировщик");
   await user.type(f.getByLabelText(/Инструкция/), "Проверяй");
-  await user.selectOptions(f.getByLabelText("Часть"), "build");
-  await user.selectOptions(await f.findByRole("combobox", { name: "Движок" }), "claude");
-  await user.selectOptions(f.getByLabelText("Модель"), "claude-sonnet-5-5");
+  await pickOption(user, f.getByLabelText("Часть"), "build");
+  await pickOption(user, await f.findByRole("combobox", { name: "Движок" }), "claude");
+  await pickOption(user, f.getByLabelText("Модель"), "claude-sonnet-5-5");
   await user.click(f.getByRole("button", { name: "Добавить роль" }));
 
   expect(await f.findByText("ключ занят")).toBeTruthy();

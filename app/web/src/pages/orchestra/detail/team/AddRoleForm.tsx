@@ -64,13 +64,13 @@ export function AddRoleForm({ orchestraId, onAdded }: { orchestraId: number; onA
         label="Вид прав"
         value={rights}
         options={(Object.keys(RIGHTS_LABEL) as AgentRole[]).map((r) => ({ value: r, label: RIGHTS_LABEL[r] }))}
-        onChange={(e) => setRights(e.target.value as AgentRole)}
+        onValueChange={(v) => setRights(v as AgentRole)}
       />
       <SelectField
         label="Часть"
         value={phase}
         options={PHASE_ORDER.map((p) => ({ value: p, label: PHASE_LABEL[p] }))}
-        onChange={(e) => setPhase(e.target.value as OrchestraPhase)}
+        onValueChange={(v) => setPhase(v as OrchestraPhase)}
       />
       <TextAreaField
         label="Инструкция"

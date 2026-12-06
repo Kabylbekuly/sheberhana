@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { STARTUP_ROLES, type Role } from "@sheberhana/shared";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { agent, agentPresets, engineInfo, model } from "../../test/fixtures.ts";
+import { pickOption, selectedValue } from "../../test/select.ts";
 
 vi.mock("sonner", async (orig) => ({ ...(await orig<typeof import("sonner")>()), toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -48,7 +49,7 @@ test("пачка из трёх моделей: имена видны заран�
   const { router } = renderAt("/agents/new");
   const role = (await screen.findByLabelText(/^Роль/)) as HTMLSelectElement;
   expect(screen.getByRole("button", { name: "Создать агентов" })).toBeTruthy();
-  await user.selectOptions(role, String(TECHLEAD.id));
+  await pickOption(user, role, String(TECHLEAD.id));
   expect(screen.getByTestId("role-line").textContent).toContain(TECHLEAD.summary);
   // модели по движкам, с уровнем
   expect(screen.getByText("claude")).toBeTruthy();
@@ -100,12 +101,16 @@ test("пачка: частичный пропуск — видно, что со�
 test("?role=<id> выбирает роль сразу и показывает права и описание; роли — по группам прав", async () => {
   api();
   renderAt(`/agents/new?role=${DEVLEAD.id}`);
-  const role = (await screen.findByLabelText(/^Роль/)) as HTMLSelectElement;
-  expect(role.value).toBe(String(DEVLEAD.id));
+  const user = userEvent.setup();
+  const role = await screen.findByLabelText(/^Роль/);
+  expect(selectedValue(role)).toBe(String(DEVLEAD.id));
   const line = screen.getByTestId("role-line").textContent ?? "";
   expect(line).toContain("проверяющий");
   expect(line).toContain(DEVLEAD.summary);
-  expect(Array.from(role.querySelectorAll("optgroup")).map((g) => g.label)).toEqual(["Ведут", "Делают", "Проверяют"]);
+  await user.click(role);
+  const groups = Array.from(screen.getByRole("listbox").querySelectorAll("[cmdk-group-heading]")).map((g) => g.textContent);
+  expect(groups).toEqual(["Ведут", "Делают", "Проверяют"]);
+  await user.keyboard("{Escape}");
 });
 
 test("несуществующая роль в ?role= игнорируется", async () => {
@@ -120,7 +125,7 @@ test("«Больше настроек»: поштучная форма с рол
   const { router } = renderAt("/agents/new");
   await user.click(await screen.findByRole("button", { name: "Больше настроек" }));
   await user.type(await screen.findByLabelText(/^Имя/), "dev-9");
-  await user.selectOptions(screen.getByLabelText("Роль команды"), String(DEVLEAD.id));
+  await pickOption(user, screen.getByLabelText("Роль команды"), String(DEVLEAD.id));
   expect((screen.getByLabelText(/^Вид прав/) as HTMLSelectElement).value).toBe("reviewer");
   await user.click(screen.getAllByRole("button", { name: "Создать" })[0]!);
   await waitFor(() => expect(router.state.location.pathname).toBe("/agents/9"));
@@ -134,7 +139,7 @@ test("правка: роль команды показана и меняется
   const { router } = renderAt("/agents/3/edit");
   const role = (await screen.findByLabelText("Роль команды")) as HTMLSelectElement;
   expect(role.value).toBe(String(BACKEND.id));
-  await user.selectOptions(role, "");
+  await pickOption(user, role, "");
   await user.click(screen.getAllByRole("button", { name: "Сохранить" })[0]!);
   await waitFor(() => expect(router.state.location.pathname).toBe("/agents/3"));
   expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ role_id: null });

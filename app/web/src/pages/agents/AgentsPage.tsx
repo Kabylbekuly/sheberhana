@@ -38,7 +38,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -435,22 +435,24 @@ function LaunchBlock({ pid, newTasks }: { pid: number; newTasks: { area: string 
           {agents.error ? <InlineError error={agents.error} /> : null}
           {filterOn ? (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Фильтр исполнителей">
-              <NativeSelect aria-label="Роль" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as AgentRole | "")}>
-                <NativeSelectOption value="">Любая роль</NativeSelectOption>
-                {[...new Set(launchable.map((a) => a.role))].map((r) => (
-                  <NativeSelectOption key={r} value={r}>
-                    {ROLE_RIGHTS[r].label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              <NativeSelect aria-label="Уровень" value={levelFilter} onChange={(e) => setLevelFilter(e.target.value as AgentLevel | "")}>
-                <NativeSelectOption value="">Любой уровень</NativeSelectOption>
-                {(Object.keys(LEVEL_LABELS) as AgentLevel[]).map((l) => (
-                  <NativeSelectOption key={l} value={l}>
-                    {LEVEL_LABELS[l]}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              <Select<AgentRole | "">
+                aria-label="Роль"
+                value={roleFilter}
+                onValueChange={setRoleFilter}
+                options={[
+                  { value: "", label: "Любая роль" },
+                  ...[...new Set(launchable.map((a) => a.role))].map((r) => ({ value: r, label: ROLE_RIGHTS[r].label })),
+                ]}
+              />
+              <Select<AgentLevel | "">
+                aria-label="Уровень"
+                value={levelFilter}
+                onValueChange={setLevelFilter}
+                options={[
+                  { value: "", label: "Любой уровень" },
+                  ...(Object.keys(LEVEL_LABELS) as AgentLevel[]).map((l) => ({ value: l, label: LEVEL_LABELS[l] })),
+                ]}
+              />
             </div>
           ) : null}
           <RadioGroup
@@ -484,21 +486,20 @@ function LaunchBlock({ pid, newTasks }: { pid: number; newTasks: { area: string 
                 {/* SelectField не умеет отключать пункты, поэтому нативный select собран из частей */}
                 <Field className="gap-1.5">
                   <FieldLabel htmlFor="agents-engine">Движок</FieldLabel>
-                  <NativeSelect
+                  <Select
                     id="agents-engine"
                     className="w-full"
                     value={engine}
-                    onChange={(e) => {
-                      setEngine(e.target.value);
+                    onValueChange={(v) => {
+                      setEngine(v);
                       setPick({ kind: "default" });
                     }}
-                  >
-                    {(engines.data ?? [{ name: "claude", installed: true, message: undefined }]).map((en) => (
-                      <NativeSelectOption key={en.name} value={en.name} disabled={!en.installed}>
-                        {en.installed ? en.name : `${en.name} — ${en.message ?? "не установлен"}`}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                    options={(engines.data ?? [{ name: "claude", installed: true, message: undefined }]).map((en) => ({
+                      value: en.name,
+                      disabled: !en.installed,
+                      label: en.installed ? en.name : `${en.name} — ${en.message ?? "не установлен"}`,
+                    }))}
+                  />
                   {engines.error ? <InlineError error={engines.error} /> : null}
                 </Field>
               </div>
@@ -570,14 +571,13 @@ function LaunchBlock({ pid, newTasks }: { pid: number; newTasks: { area: string 
           <div className="flex flex-wrap items-end gap-3">
             <Field className="w-56 gap-1.5">
               <FieldLabel htmlFor="agents-area">Область</FieldLabel>
-              <NativeSelect id="agents-area" className="w-full" value={area} onChange={(e) => setArea(e.target.value)}>
-                <NativeSelectOption value="">Все новые</NativeSelectOption>
-                {areas.map((a) => (
-                  <NativeSelectOption key={a} value={a}>
-                    {a}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              <Select
+                id="agents-area"
+                className="w-full"
+                value={area}
+                onValueChange={setArea}
+                options={[{ value: "", label: "Все новые" }, ...areas.map((a) => ({ value: a, label: a }))]}
+              />
             </Field>
             {fit !== null ? <span className="pb-2 text-sm">подходит задач: {fit}</span> : null}
           </div>

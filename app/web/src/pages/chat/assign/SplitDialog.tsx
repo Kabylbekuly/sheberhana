@@ -120,8 +120,8 @@ function SplitDialog({ pid, topic, split, onClose }: { pid: number; topic: RoomT
                         label={t("Пункт {n}: вид", { n })}
                         value={x.kind}
                         options={KIND_OPTIONS}
-                        onChange={(e) => {
-                          const kind = e.target.value === "human" ? "human" : "ai";
+                        onValueChange={(v) => {
+                          const kind = v === "human" ? "human" : "ai";
                           patch(i, { kind, assignee: fitsKind(x.assignee, kind) ? x.assignee : {} });
                         }}
                       />
@@ -131,7 +131,7 @@ function SplitDialog({ pid, topic, split, onClose }: { pid: number; topic: RoomT
                         label={t("Пункт {n}: исполнитель", { n })}
                         value={value}
                         options={options}
-                        onChange={(e) => patch(i, { assignee: decodeAssignee(e.target.value) })}
+                        onValueChange={(v) => patch(i, { assignee: decodeAssignee(v) })}
                       />
                     </td>
                     <td className={CELL}>

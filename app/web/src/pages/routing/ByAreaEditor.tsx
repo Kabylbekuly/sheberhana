@@ -98,8 +98,8 @@ export function ByAreaEditor({ rows, onChange, engines, models, areas, disabled,
                 value={r.engine}
                 disabled={disabled}
                 options={[{ value: "", label: "— выберите движок —" }, ...engineList.map((e) => ({ value: e, label: e }))]}
-                onChange={(e) => {
-                  const engine = e.target.value;
+                onValueChange={(v) => {
+                  const engine = v;
                   setRow(r.key, { engine, model: engine ? (modelsOf(models, engine)[0] ?? "") : "" });
                 }}
               />
@@ -108,7 +108,7 @@ export function ByAreaEditor({ rows, onChange, engines, models, areas, disabled,
                 value={r.model}
                 disabled={disabled || !r.engine}
                 options={r.engine ? modelList.map((m) => ({ value: m, label: m })) : [{ value: "", label: "— сначала движок —" }]}
-                onChange={(e) => setRow(r.key, { model: e.target.value })}
+                onValueChange={(v) => setRow(r.key, { model: v })}
               />
               <Button
                 type="button"

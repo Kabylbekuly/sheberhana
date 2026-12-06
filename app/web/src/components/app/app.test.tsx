@@ -36,6 +36,7 @@ import {
   notifyOk,
   useHotkey,
 } from "@/components/app";
+import { pickOption } from "../../test/select.ts";
 
 afterEach(() => {
   cleanup();
@@ -229,7 +230,7 @@ test("поля: подпись, подсказка, ошибка, aria-described
         <SelectField
           label="Тип"
           value={kind}
-          onChange={(e) => setKind(e.target.value)}
+          onValueChange={(v) => setKind(v)}
           options={[
             { value: "a", label: "Первый" },
             { value: "b", label: "Второй" },
@@ -256,7 +257,7 @@ test("поля: подпись, подсказка, ошибка, aria-described
   expect(area.getAttribute("aria-invalid")).toBeNull();
   expect(document.getElementById(area.getAttribute("aria-describedby") ?? "")?.textContent).toBe("markdown");
 
-  await user.selectOptions(screen.getByLabelText("Тип"), "b");
+  await pickOption(user, screen.getByLabelText("Тип"), "b");
   await user.click(screen.getByRole("checkbox", { name: "Закрепить" }));
   await user.click(screen.getByRole("switch", { name: "Тёмная тема" }));
   expect(screen.getByTestId("state").textContent).toBe("b true true");

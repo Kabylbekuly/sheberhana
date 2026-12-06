@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { engineLimit, engineLimits, engineQuota, quota, quotaPeriod } from "../../test/fixtures.ts";
+import { pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 
@@ -54,7 +55,7 @@ test("включить claude, заполнить и сохранить", async 
   await user.type(hours, "5");
   await user.type(c.getByLabelText("На окно: токенов"), "500000");
   await user.type(c.getByLabelText("На неделю: $"), "40");
-  await user.selectOptions(c.getByLabelText("Неделя начинается: день"), "1");
+  await pickOption(user, c.getByLabelText("Неделя начинается: день"), "1");
   const time = c.getByLabelText("Неделя начинается: время");
   await user.clear(time);
   await user.type(time, "09:00");

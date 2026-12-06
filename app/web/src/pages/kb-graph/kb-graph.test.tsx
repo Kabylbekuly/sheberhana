@@ -9,6 +9,7 @@ import { FakeForceGraph, fakeCtx } from "../../test/force-graph-mock.ts";
 import { GraphCanvas } from "./GraphCanvas.tsx";
 import { ARROW_LENGTH, DIM_ALPHA, TOKEN_FALLBACK, type SimData, type SimLink, type SimNode } from "./engine.ts";
 import { GROUP_COLORS, loadStore } from "./settings.ts";
+import { optionLabels, pickOption, selectedValue } from "../../test/select.ts";
 
 type GraphNode = GraphFullNode;
 type ProjectGraph = ProjectGraphFull;
@@ -581,9 +582,9 @@ test("группы: готовые наборы красят узлы, свои 
   expect(fill("task:SPR-1-SERVER-B")).toBe(TOKEN_FALLBACK["status-work"]);
 
   await user.click(screen.getByRole("button", { name: "Группы" }));
-  const preset = screen.getByRole("combobox", { name: "Набор групп" }) as HTMLSelectElement;
-  expect(preset.value).toBe("status");
-  expect(within(preset).getAllByRole("option").map((o) => o.textContent)).toEqual([
+  const preset = screen.getByRole("combobox", { name: "Набор групп" });
+  expect(selectedValue(preset)).toBe("status");
+  expect(await optionLabels(user, preset)).toEqual([
     "По статусу",
     "По области",
     "По вехе",
@@ -594,16 +595,16 @@ test("группы: готовые наборы красят узлы, свои 
       .getAllByRole("textbox")
       .map((i) => (i as HTMLInputElement).value);
 
-  await user.selectOptions(preset, "area");
+  await pickOption(user, preset, "area");
   expect(queries()).toEqual(["область:SERVER", "область:WEB"]);
   expect(fill("task:SPR-1-SERVER-B")).toBe(TOKEN_FALLBACK[GROUP_COLORS[0]!]);
   expect(fill("task:SPR-1-WEB-A")).toBe(TOKEN_FALLBACK[GROUP_COLORS[1]!]);
 
   // своё правило: добавить, написать запрос, выбрать цвет
   await user.click(screen.getByRole("button", { name: "Добавить правило" }));
-  expect(preset.value).toBe("custom");
+  expect(selectedValue(preset)).toBe("custom");
   await user.type(screen.getByRole("textbox", { name: "Запрос правила 3" }), "статус:work");
-  await user.selectOptions(screen.getByRole("combobox", { name: "Цвет правила 3" }), "signal");
+  await pickOption(user, screen.getByRole("combobox", { name: "Цвет правила 3" }), "signal");
   // правило ниже по списку слабее: задача остаётся цветом области
   expect(fill("task:SPR-1-SERVER-B")).toBe(TOKEN_FALLBACK[GROUP_COLORS[0]!]);
   await user.click(screen.getByRole("button", { name: "Правило 3 выше" }));
@@ -627,7 +628,7 @@ test("группы «По вехе» сами просят вехи у API, но
   renderAt("/p/1/kb/graph?view=Зависимости задач");
   await screen.findByRole("group", { name: /^Граф проекта:/ });
   await user.click(screen.getByRole("button", { name: "Группы" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "Набор групп" }), "milestone");
+  await pickOption(user, screen.getByRole("combobox", { name: "Набор групп" }), "milestone");
   await waitFor(() => expect(graphCalls(calls).at(-1)).toBe("/api/projects/1/graph?kinds=task&hubs=milestone&deps=1"));
   expect(data().nodes.map((n) => n.id)).toEqual(["task:SPR-1-WEB-A", "task:SPR-1-SERVER-B"]);
   const fill = (key: string) => paint(key).find((o) => o.op === "fill")!.fillStyle;
@@ -658,7 +659,7 @@ test("отображение: стрелки, порог подписей, то�
   // по связям задачи одного размера; по расходу дорогая крупнее
   expect(sim("task:SPR-1-WEB-A").r).toBe(sim("task:SPR-1-SERVER-B").r);
   const sets = fg().called("graphData").length;
-  await user.selectOptions(screen.getByRole("combobox", { name: "Размер узла" }), "cost");
+  await pickOption(user, screen.getByRole("combobox", { name: "Размер узла" }), "cost");
   expect(sim("task:SPR-1-WEB-A").r).toBeGreaterThan(sim("task:SPR-1-SERVER-B").r);
   expect(fg().called("graphData").length).toBe(sets + 1);
   expect(screen.getByRole("list", { name: "Обозначения" }).textContent).toContain("размер — расход задачи");
@@ -704,24 +705,24 @@ test("виды: текущий — в адресе; готовые открыв�
   await screen.findByRole("group", { name: /^Граф проекта:/ });
   // адрес без параметра — вид по умолчанию, лишнего в адрес не дописываем
   expect(router.state.location.search).toBe("");
-  const select = screen.getByRole("combobox", { name: "Вид" }) as HTMLSelectElement;
-  expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+  const select = screen.getByRole("combobox", { name: "Вид" });
+  expect(await optionLabels(user, select)).toEqual([
     "Знания",
     "Зависимости задач",
     "Релизы",
     "Конфликты по файлам",
   ]);
-  await user.selectOptions(select, "Релизы");
+  await pickOption(user, select, "Релизы");
   await waitFor(() => expect(graphCalls(calls).at(-1)).toBe("/api/projects/1/graph?kinds=task&hubs=milestone"));
   expect(new URLSearchParams(router.state.location.search).get("view")).toBe("Релизы");
   expect((screen.getByRole("switch", { name: "Вехи" }) as HTMLElement).getAttribute("aria-checked")).toBe("true");
   expect((screen.getByRole("switch", { name: "Знания" }) as HTMLElement).getAttribute("aria-checked")).toBe("false");
 
-  await user.selectOptions(select, "Конфликты по файлам");
+  await pickOption(user, select, "Конфликты по файлам");
   await waitFor(() => expect(graphCalls(calls).at(-1)).toBe("/api/projects/1/graph?kinds=task&hubs=file"));
   expect((screen.getByRole("switch", { name: "Влитые" }) as HTMLElement).getAttribute("aria-checked")).toBe("false");
 
-  await user.selectOptions(select, "Зависимости задач");
+  await pickOption(user, select, "Зависимости задач");
   await waitFor(() => expect(graphCalls(calls).at(-1)).toBe("/api/projects/1/graph?kinds=task&deps=1"));
 });
 

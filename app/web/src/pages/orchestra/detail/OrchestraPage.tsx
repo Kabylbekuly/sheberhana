@@ -4,7 +4,7 @@ import type { OrchestraDetail } from "@sheberhana/shared";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
 import { ApiError } from "../../../api.ts";
 import { chatUrl } from "../../chats/labels.ts";
@@ -34,22 +34,20 @@ function BuildSwitch({
       <label htmlFor={selectId} className="sr-only">
         Сборка
       </label>
-      <NativeSelect
+      <Select
         id={selectId}
         size="sm"
         value={String(detail.build.number)}
         disabled={builds.length < 2}
-        onChange={(e) => {
-          const n = Number(e.target.value);
+        onValueChange={(v) => {
+          const n = Number(v);
           onChange(n === last ? undefined : n);
         }}
-      >
-        {builds.map((b) => (
-          <NativeSelectOption key={b.number} value={String(b.number)}>
-            {b.number === last ? `Сборка ${b.number} (последняя)` : `Сборка ${b.number}`}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        options={builds.map((b) => ({
+          value: String(b.number),
+          label: b.number === last ? `Сборка ${b.number} (последняя)` : `Сборка ${b.number}`,
+        }))}
+      />
     </div>
   );
 }

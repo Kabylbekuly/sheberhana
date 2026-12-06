@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AGENT_PRESETS, ROLE_RIGHTS, STARTUP_ROLES, type Role } from "@sheberhana/shared";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { agent, agentPresets, engineInfo, model } from "../../test/fixtures.ts";
+import { pickOption, selectedValue } from "../../test/select.ts";
 
 vi.mock("sonner", async (orig) => ({ ...(await orig<typeof import("sonner")>()), toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -49,9 +50,19 @@ function create(): HTMLElement {
   return screen.getAllByRole("button", { name: "Создать" })[0]!;
 }
 
-function modelOptions(): string[] {
-  const select = screen.getByLabelText(/^Модель/) as HTMLSelectElement;
-  return Array.from(select.options).map((o) => o.value);
+/** Пункты единого `Select`: открыть список, прочитать значение и подпись, закрыть Esc. */
+async function optionsOf(user: ReturnType<typeof userEvent.setup>, field: HTMLElement): Promise<{ value: string; label: string }[]> {
+  if (field.getAttribute("aria-expanded") !== "true") await user.click(field);
+  const items = screen.getAllByRole("option").map((o) => ({
+    value: o.getAttribute("data-option-value") ?? "",
+    label: o.textContent?.trim() ?? "",
+  }));
+  await user.keyboard("{Escape}");
+  return items;
+}
+
+async function modelOptions(user: ReturnType<typeof userEvent.setup>): Promise<string[]> {
+  return (await optionsOf(user, screen.getByLabelText(/^Модель/))).map((o) => o.value);
 }
 
 test("список: строки, ссылки, потолки и «по умолчанию»", async () => {
@@ -206,14 +217,14 @@ test("фильтр «сеньор» оставляет только сеньор
   const user = userEvent.setup();
   renderAt("/agents");
   await screen.findByRole("group", { name: "Разработчик" });
-  await user.selectOptions(screen.getByLabelText("Уровень"), "senior");
+  await pickOption(user, screen.getByLabelText("Уровень"), "senior");
   const cards = () => Array.from(document.querySelectorAll<HTMLElement>('[data-slot="card"]'));
   expect(cards().map((g) => g.getAttribute("aria-label")).sort()).toEqual(["Lead", "Старший проверяющий", "Старший разработчик"]);
   for (const g of cards()) expect(within(g).getByText("сеньор")).toBeTruthy();
   expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(3);
-  await user.selectOptions(screen.getByLabelText("Роль"), "lead");
+  await pickOption(user, screen.getByLabelText("Роль"), "lead");
   expect(cards().map((g) => g.getAttribute("aria-label"))).toEqual(["Lead"]);
-  await user.selectOptions(screen.getByLabelText("Уровень"), "junior");
+  await pickOption(user, screen.getByLabelText("Уровень"), "junior");
   expect(await screen.findByText("Нет готовых агентов")).toBeTruthy();
 });
 
@@ -266,11 +277,12 @@ test("форма: «Уровень» уходит в level при создани
   const user = userEvent.setup();
   await openNew(user);
   await user.type(await screen.findByLabelText(/^Имя/), "dev-9");
-  const level = screen.getByLabelText(/^Уровень/) as HTMLSelectElement;
-  expect(Array.from(level.options).map((o) => o.value)).toEqual(["", "junior", "middle", "senior"]);
-  expect(level.options[0]!.textContent).toBe("не задан");
-  expect(level.options[3]!.textContent).toContain("сеньор");
-  await user.selectOptions(level, "junior");
+  const level = screen.getByLabelText(/^Уровень/);
+  const levels = await optionsOf(user, level);
+  expect(levels.map((o) => o.value)).toEqual(["", "junior", "middle", "senior"]);
+  expect(levels[0]!.label).toBe("не задан");
+  expect(levels[3]!.label).toContain("сеньор");
+  await pickOption(user, level, "junior");
   await user.click(create());
   await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
   expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ name: "dev-9", level: "junior" });
@@ -283,7 +295,7 @@ test("правка: смена уровня — level, «не задан» — l
   const { router } = renderAt("/agents/3/edit");
   const level = (await screen.findByLabelText(/^Уровень/)) as HTMLSelectElement;
   expect(level.value).toBe("senior");
-  await user.selectOptions(level, "");
+  await pickOption(user, level, "");
   await user.click(screen.getAllByRole("button", { name: "Сохранить" })[0]!);
   await waitFor(() => expect(router.state.location.pathname).toBe("/agents/3"));
   expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ level: null });
@@ -295,15 +307,15 @@ test("уровень предлагает модель, но уже выбран
   });
   const user = userEvent.setup();
   await openNew(user);
-  await user.selectOptions(await screen.findByLabelText(/^Модель/), "claude-haiku-5-5");
-  await user.selectOptions(screen.getByLabelText(/^Уровень/), "senior");
+  await pickOption(user, await screen.findByLabelText(/^Модель/), "claude-haiku-5-5");
+  await pickOption(user, screen.getByLabelText(/^Уровень/), "senior");
   expect(screen.getByText("Подставить модель для сеньора?")).toBeTruthy();
   expect((screen.getByLabelText(/^Модель/) as HTMLSelectElement).value).toBe("claude-haiku-5-5");
   await user.click(screen.getByRole("button", { name: "Оставить как есть" }));
   expect(screen.queryByText("Подставить модель для сеньора?")).toBeNull();
   expect((screen.getByLabelText(/^Модель/) as HTMLSelectElement).value).toBe("claude-haiku-5-5");
-  await user.selectOptions(screen.getByLabelText(/^Уровень/), "middle");
-  await user.selectOptions(screen.getByLabelText(/^Уровень/), "senior");
+  await pickOption(user, screen.getByLabelText(/^Уровень/), "middle");
+  await pickOption(user, screen.getByLabelText(/^Уровень/), "senior");
   await user.click(screen.getByRole("button", { name: "Подставить" }));
   expect((screen.getByLabelText(/^Модель/) as HTMLSelectElement).value).toBe("claude-opus-5-5");
 });
@@ -336,22 +348,22 @@ test("модели фильтруются по движку, смена движ
   api();
   const user = userEvent.setup();
   await openNew(user);
-  const engine = (await screen.findByLabelText(/^Движок/)) as HTMLSelectElement;
-  expect(engine.value).toBe("claude");
-  expect(modelOptions()).toEqual(["", "claude-haiku-5-5", "claude-api-x"]);
-  expect(Array.from(engine.options).find((o) => o.value === "codex")?.textContent).toMatch(/не установлен/);
+  const engine = await screen.findByLabelText(/^Движок/);
+  expect(selectedValue(engine)).toBe("claude");
+  expect(await modelOptions(user)).toEqual(["", "claude-haiku-5-5", "claude-api-x"]);
+  expect((await optionsOf(user, engine)).find((o) => o.value === "codex")?.label).toMatch(/не установлен/);
 
-  await user.selectOptions(screen.getByLabelText(/^Модель/), "claude-haiku-5-5");
-  await user.selectOptions(engine, "antigravity");
-  expect(modelOptions()).toEqual(["", "gemini-pro"]);
-  expect((screen.getByLabelText(/^Модель/) as HTMLSelectElement).value).toBe("");
+  await pickOption(user, screen.getByLabelText(/^Модель/), "claude-haiku-5-5");
+  await pickOption(user, engine, "antigravity");
+  expect(await modelOptions(user)).toEqual(["", "gemini-pro"]);
+  expect(selectedValue(screen.getByLabelText(/^Модель/))).toBe("");
 });
 
 test("модель с ключом API подписана", async () => {
   api();
   const user = userEvent.setup();
   await openNew(user);
-  await user.selectOptions(await screen.findByLabelText(/^Модель/), "claude-api-x");
+  await pickOption(user, await screen.findByLabelText(/^Модель/), "claude-api-x");
   expect(screen.getAllByText(/запуск по ключу API пока не поддерживается/).length).toBeGreaterThan(0);
 });
 
@@ -362,10 +374,10 @@ test("текст прав меняется с ролью; у проверяющ�
   await screen.findByLabelText(/^Вид прав/);
   expect(screen.getByTestId("role-text").textContent).toContain(ROLE_RIGHTS.worker.text);
   expect((screen.getByLabelText(/^Разрешённые команды/) as HTMLTextAreaElement).disabled).toBe(false);
-  await user.selectOptions(screen.getByLabelText(/^Вид прав/), "reviewer");
+  await pickOption(user, screen.getByLabelText(/^Вид прав/), "reviewer");
   expect(screen.getByTestId("role-text").textContent).toContain(ROLE_RIGHTS.reviewer.text);
   expect((screen.getByLabelText(/^Разрешённые команды/) as HTMLTextAreaElement).disabled).toBe(true);
-  await user.selectOptions(screen.getByLabelText(/^Вид прав/), "lead");
+  await pickOption(user, screen.getByLabelText(/^Вид прав/), "lead");
   expect(screen.getByTestId("role-text").textContent).toContain("пока не запускается из приложения");
 });
 
@@ -395,7 +407,7 @@ test("создание: тело запроса и переход на карт�
   const user = userEvent.setup();
   const { router } = await openNew(user);
   await user.type(await screen.findByLabelText(/^Имя/), "dev-9");
-  await user.selectOptions(screen.getByLabelText(/^Модель/), "claude-haiku-5-5");
+  await pickOption(user, screen.getByLabelText(/^Модель/), "claude-haiku-5-5");
   await user.type(screen.getByLabelText(/^Инструкция/), "Пиши тесты");
   await user.type(screen.getByLabelText(/^Разрешённые команды/), " npm test \n\ngit status");
   await user.type(screen.getByLabelText(/^Потолок, \$/), "1");

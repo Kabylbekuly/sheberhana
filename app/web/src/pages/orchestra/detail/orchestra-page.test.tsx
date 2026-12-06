@@ -6,6 +6,7 @@ import { connectEvents } from "../../../events.ts";
 import { qk } from "../../../api.ts";
 import { FakeSocket, json, mockApi, renderAt } from "../../../test/helpers.tsx";
 import { orchestra, orchestraBuild, orchestraDetail, project } from "../../../test/fixtures.ts";
+import { pickOption } from "../../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const BASE = {
@@ -184,7 +185,7 @@ test("старая сборка: только просмотр, переключ
 
   const select = screen.getByLabelText("Сборка") as HTMLSelectElement;
   expect(select.value).toBe("2");
-  await user.selectOptions(select, "1");
+  await pickOption(user, select, "1");
   await waitFor(() => expect(router.state.location.search).toBe("?build=1"));
   expect(await screen.findByText("Старая сборка 1 — только просмотр")).toBeTruthy();
   expect(calls.some((c) => c.url === `${O}?build=1`)).toBe(true);
@@ -193,7 +194,7 @@ test("старая сборка: только просмотр, переключ
   expect(screen.queryByRole("button", { name: "Пауза" })).toBeNull();
   expect((screen.getByRole("switch", { name: "Автопилот" }) as HTMLButtonElement).disabled).toBe(true);
 
-  await user.selectOptions(screen.getByLabelText("Сборка"), "2");
+  await pickOption(user, screen.getByLabelText("Сборка"), "2");
   await waitFor(() => expect(router.state.location.search).toBe(""));
   await waitFor(() => expect(screen.queryByText(/только просмотр/)).toBeNull());
 });

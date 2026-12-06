@@ -43,8 +43,8 @@ export function RulesEditor({ value, onChange, engines, models, emptyLabel, disa
               value={rule?.engine ?? ""}
               disabled={disabled}
               options={[{ value: "", label: emptyLabel(level) }, ...engineList.map((e) => ({ value: e, label: e }))]}
-              onChange={(e) => {
-                const engine = e.target.value;
+              onValueChange={(v) => {
+                const engine = v;
                 if (engine === "") return set(level, null);
                 set(level, { engine, model: modelsOf(models, engine)[0] ?? "" });
               }}
@@ -56,8 +56,8 @@ export function RulesEditor({ value, onChange, engines, models, emptyLabel, disa
               options={
                 rule ? modelList.map((m) => ({ value: m, label: m })) : [{ value: "", label: emptyLabel(level) }]
               }
-              onChange={(e) => {
-                if (rule) set(level, { engine: rule.engine, model: e.target.value });
+              onValueChange={(v) => {
+                if (rule) set(level, { engine: rule.engine, model: v });
               }}
             />
             {note ? (

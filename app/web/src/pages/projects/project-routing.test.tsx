@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import type { FallbackView, ProjectFallback, Role } from "@sheberhana/shared";
 import { dirListing, engineInfo, model, project, projectRoutingView, routingSettings } from "../../test/fixtures.ts";
+import { pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const MODELS = [
@@ -100,8 +101,8 @@ test("переопределение лёгкой и сохранение — PU
   const { calls } = api();
   const user = userEvent.setup();
   renderAt("/projects/1/edit?section=models");
-  await user.selectOptions(await screen.findByLabelText("Движок: лёгкая"), "claude");
-  await user.selectOptions(screen.getByLabelText("Модель: лёгкая"), "claude-sonnet-5-5");
+  await pickOption(user, await screen.findByLabelText("Движок: лёгкая"), "claude");
+  await pickOption(user, screen.getByLabelText("Модель: лёгкая"), "claude-sonnet-5-5");
   await user.click(screen.getByRole("button", { name: "Сохранить правила" }));
   expect((await screen.findAllByText("Правила сохранены")).length).toBeGreaterThan(0);
   const put = calls.find((c) => c.method === "PUT");
@@ -121,7 +122,7 @@ test("сброс в «как в общих» → null, пустой порог �
   renderAt("/projects/1/edit?section=models");
   const input = (await screen.findByLabelText(/Повышать после/)) as HTMLInputElement;
   expect(input.value).toBe("3");
-  await user.selectOptions(screen.getByLabelText("Движок: лёгкая"), "");
+  await pickOption(user, screen.getByLabelText("Движок: лёгкая"), "");
   await user.clear(input);
   await user.click(screen.getByRole("button", { name: "Сохранить правила" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
@@ -152,7 +153,7 @@ test("вид работы в проекте: изменить и добавит�
   const { calls } = api(view);
   const user = userEvent.setup();
   renderAt("/projects/1/edit?section=models");
-  await user.selectOptions(await screen.findByLabelText("Модель вида работы DOCS"), "claude-opus-5-5");
+  await pickOption(user, await screen.findByLabelText("Модель вида работы DOCS"), "claude-opus-5-5");
   await user.click(screen.getByRole("button", { name: "Добавить вид работы" }));
   const inputs = screen.getAllByLabelText("Вид работы");
   await user.type(inputs[inputs.length - 1]!, "web");
@@ -212,12 +213,12 @@ test("выбор агента: режим, правка роли, новая о�
   renderAt("/projects/1/edit?section=models");
   const block = await screen.findByRole("region", { name: "Выбор агента" });
   await user.click(await within(block).findByRole("radio", { name: /Чередование моделей/ }));
-  await user.selectOptions(within(block).getByLabelText("Роль для DOCS"), "backend");
+  await pickOption(user, within(block).getByLabelText("Роль для DOCS"), "backend");
   await user.click(within(block).getByRole("button", { name: "Убрать область SERVER" }));
   await user.click(within(block).getByRole("button", { name: "Добавить область" }));
   const areas = within(block).getAllByLabelText("Область");
   await user.type(areas.at(-1)!, "api");
-  await user.selectOptions(within(block).getByLabelText("Роль для API"), "writer");
+  await pickOption(user, within(block).getByLabelText("Роль для API"), "writer");
   await user.click(within(block).getByRole("button", { name: "Сохранить выбор агента" }));
   expect((await screen.findAllByText("Выбор агента сохранён")).length).toBeGreaterThan(0);
   const patch = calls.find((c) => c.method === "PATCH");
@@ -298,8 +299,8 @@ test("запасная цепочка: переключение на свою и
   expect((within(block).getByLabelText("Движок звена 1") as HTMLSelectElement).value).toBe("codex");
   expect((within(block).getByLabelText("Модель звена 1") as HTMLSelectElement).value).toBe("gpt-x");
   await user.click(within(block).getByRole("button", { name: "Убрать звено 1" }));
-  await user.selectOptions(within(block).getByLabelText("Модель звена 1"), "claude-opus-5-5");
-  await user.selectOptions(within(block).getByLabelText("Попыток на звено"), "3");
+  await pickOption(user, within(block).getByLabelText("Модель звена 1"), "claude-opus-5-5");
+  await pickOption(user, within(block).getByLabelText("Попыток на звено"), "3");
   await user.click(within(block).getByRole("button", { name: "Сохранить цепочку" }));
   expect((await screen.findAllByText("Цепочка сохранена")).length).toBeGreaterThan(0);
   expect(sent(calls, "PUT", "/api/projects/1/fallback").map((c) => c.body)).toEqual([
@@ -340,7 +341,7 @@ test("запасная цепочка: 400 от сервиса — текст в
   await user.click(within(block).getByRole("button", { name: "Сохранить цепочку" }));
   const alert = await within(block).findByRole("alert");
   expect(within(alert).getByText("звено 1: движка codex нет в сервисе")).toBeTruthy();
-  await user.selectOptions(within(block).getByLabelText("Движок звена 1"), "claude");
+  await pickOption(user, within(block).getByLabelText("Движок звена 1"), "claude");
   expect(within(block).queryByRole("alert")).toBeNull();
 });
 
@@ -353,7 +354,7 @@ test("запасная цепочка: повтор звеньев блокир�
   renderAt("/projects/1/edit?section=models");
   const block = await fallbackBlock();
   await within(block).findByLabelText("Движок звена 2");
-  await user.selectOptions(within(block).getByLabelText("Движок звена 2"), "claude");
+  await pickOption(user, within(block).getByLabelText("Движок звена 2"), "claude");
   const save = within(block).getByRole("button", { name: "Сохранить цепочку" }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
   await user.click(within(block).getByRole("radio", { name: /Как в общих настройках/ }));

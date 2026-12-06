@@ -5,6 +5,20 @@ import type { Exam, ExamItem } from "@sheberhana/shared";
 import { json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import { complexityUsage, engineInfo, model, project } from "../../test/fixtures.ts";
 import { examEstimate, examProgress } from "./exam-bits.ts";
+import { optionLabels, pickOption, selectedValue } from "../../test/select.ts";
+
+/** Пары [значение, подпись] пунктов выпадающего списка: открыть, прочитать, закрыть по Esc. */
+async function optionPairs(user: ReturnType<typeof userEvent.setup>, field: HTMLElement): Promise<[string, string][]> {
+  if (field.getAttribute("aria-expanded") !== "true") await user.click(field);
+  const list = document.getElementById(field.getAttribute("aria-controls") ?? "")!;
+  const pairs = within(list)
+    .getAllByRole("option")
+    .map((o): [string, string] => [o.getAttribute("data-option-value") ?? "", o.textContent?.trim() ?? ""]);
+  await user.keyboard("{Escape}");
+  return pairs;
+}
+const optionValues = async (user: ReturnType<typeof userEvent.setup>, field: HTMLElement) =>
+  (await optionPairs(user, field)).map(([v]) => v);
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const MODELS = [
@@ -116,7 +130,7 @@ test("рейтинг: список экзаменов проекта — мод�
   expect(line.textContent).toContain("$1.25");
   expect(within(line).getByRole("link").getAttribute("href")).toBe("/ratings/exams/3");
 
-  await user.selectOptions(within(block).getByLabelText("Проект экзаменов"), "beta");
+  await pickOption(user, within(block).getByLabelText("Проект экзаменов"), "beta");
   expect(await within(block).findByText("Экзаменов пока нет")).toBeTruthy();
   expect(sent(calls, "GET", "/api/projects/2/exams")).toHaveLength(1);
 });
@@ -149,16 +163,16 @@ test("форма: оценка «≈ N задач × средняя цена», 
   const f = within(form);
 
   // движки — только установленные; модели — выбранного движка
-  expect([...(f.getByLabelText("Движок") as HTMLSelectElement).options].map((o) => o.value)).toEqual(["claude", "codex"]);
-  expect([...(f.getByLabelText("Модель") as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(["Sonnet", "Haiku"]);
-  expect((f.getByLabelText("Проект") as HTMLSelectElement).value).toBe("1");
+  expect(await optionValues(user, f.getByLabelText("Движок"))).toEqual(["claude", "codex"]);
+  expect(await optionLabels(user, f.getByLabelText("Модель"))).toEqual(["Sonnet", "Haiku"]);
+  expect(selectedValue(f.getByLabelText("Проект"))).toBe("1");
 
   // оценка: 10 задач × ($1.50 / 4 задачи) = $3.75
   const estimate = f.getByRole("status", { name: "Оценка расхода" });
   await waitFor(() => expect(estimate.textContent).toContain("≈ 10 задач × $0.38 = $3.75"));
-  await user.selectOptions(f.getByLabelText("Сложность задач"), "hard");
+  await pickOption(user, f.getByLabelText("Сложность задач"), "hard");
   await waitFor(() => expect(estimate.textContent).toContain("Оценки нет"));
-  await user.selectOptions(f.getByLabelText("Сложность задач"), "normal");
+  await pickOption(user, f.getByLabelText("Сложность задач"), "normal");
   await user.clear(f.getByLabelText("Число задач"));
   await user.type(f.getByLabelText("Число задач"), "20");
   await waitFor(() => expect(estimate.textContent).toContain("≈ 20 задач × $0.38 = $7.50"));
@@ -175,7 +189,7 @@ test("форма: оценка «≈ N задач × средняя цена», 
 
   await user.clear(f.getByLabelText("Число задач"));
   await user.type(f.getByLabelText("Число задач"), "20");
-  await user.selectOptions(f.getByLabelText("Модель"), "claude-haiku-5-5");
+  await pickOption(user, f.getByLabelText("Модель"), "claude-haiku-5-5");
   await user.click(f.getByRole("button", { name: "Запустить экзамен" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/ratings/exams/9"));
   expect(sent(calls, "POST", "/api/projects/1/exams")[0]?.body).toEqual({

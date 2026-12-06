@@ -309,7 +309,7 @@ function Form({
             </Tabs>
           </div>
           <div className="flex min-w-0 flex-col gap-3">
-            <SelectField label="Вид" options={KIND_OPTIONS} value={v.kind} onChange={(e) => set("kind", e.target.value as KbPageKind)} />
+            <SelectField label="Вид" options={KIND_OPTIONS} value={v.kind} onValueChange={(v) => set("kind", v as KbPageKind)} />
             <SelectField
               label="Родитель"
               options={[
@@ -318,7 +318,7 @@ function Form({
               ]}
               hint={`глубина дерева — до ${KB_MAX_DEPTH}`}
               value={v.parent}
-              onChange={(e) => set("parent", e.target.value)}
+              onValueChange={(v) => set("parent", v)}
             />
             <div className="flex items-end gap-2">
               <div className="min-w-0 flex-1">

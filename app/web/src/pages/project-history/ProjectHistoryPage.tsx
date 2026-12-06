@@ -5,7 +5,7 @@ import type { FeedItem, FeedKind } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { EmptyState, ErrorState, LoadingState, PersonBadge, SwitchField, TaskId } from "@/components/app";
 import { getDashboardFeed, listAgents, qk, type FeedFilters } from "../../api.ts";
@@ -143,19 +143,13 @@ export function ProjectHistory({ pid }: { pid: number }) {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <NativeSelect
+        <Select
           size="sm"
           aria-label={t("Агент")}
           value={agent ?? ""}
-          onChange={(e) => setAgent(e.target.value === "" ? undefined : e.target.value)}
-        >
-          <NativeSelectOption value="">{t("Все агенты")}</NativeSelectOption>
-          {agentNames.map((n) => (
-            <NativeSelectOption key={n} value={n}>
-              {n}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onValueChange={(v) => setAgent(v === "" ? undefined : v)}
+          options={[{ value: "", label: t("Все агенты") }, ...agentNames.map((n) => ({ value: n, label: n }))]}
+        />
         <ToggleGroup
           type="single"
           variant="outline"

@@ -6,7 +6,7 @@ import type { KbQuestion, KbQuestionStatus } from "@sheberhana/shared";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -199,14 +199,12 @@ function NewQuestion({ pid, pages }: { pid: number; pages: { id: number; title: 
         rows={2}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <NativeSelect aria-label="Страница" value={pageId} onChange={(e) => setPageId(e.target.value)}>
-          <option value="">Без страницы</option>
-          {pages.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.title}
-            </option>
-          ))}
-        </NativeSelect>
+        <Select
+          aria-label="Страница"
+          value={pageId}
+          onValueChange={setPageId}
+          options={[{ value: "", label: "Без страницы" }, ...pages.map((p) => ({ value: String(p.id), label: p.title }))]}
+        />
         <Button type="submit" size="sm" disabled={create.isPending || !text.trim()}>
           Задать вопрос
         </Button>

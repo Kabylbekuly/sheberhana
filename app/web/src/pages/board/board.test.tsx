@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { connectEvents } from "../../events.ts";
 import { FakeSocket, json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { project, task } from "../../test/fixtures.ts";
+import { pickOption } from "../../test/select.ts";
 
 afterEach(() => {
   toast.dismiss();
@@ -315,17 +316,17 @@ test("фильтр: текст, область, исполнитель, спри
   await user.click(screen.getByRole("button", { name: "Сбросить" }));
   expect(router.state.location.search).toBe("");
 
-  await user.selectOptions(screen.getByLabelText("Область"), "API");
+  await pickOption(user, screen.getByLabelText("Область"), "API");
   expect(ids(col("Новые"))).toEqual(["SPR-1-API-N3"]);
   expect(router.state.location.search).toBe("?area=API");
-  await user.selectOptions(screen.getByLabelText("Область"), "");
+  await pickOption(user, screen.getByLabelText("Область"), "");
 
-  await user.selectOptions(screen.getByLabelText("Исполнитель"), "dev-2");
+  await pickOption(user, screen.getByLabelText("Исполнитель"), "dev-2");
   expect(heads()).toEqual(["Черновики0", "Новые0", "В работе0$0.00", "На проверке1", "На паузе0", "Готово0$0.00"]);
   expect(router.state.location.search).toBe("?owner=dev-2");
-  await user.selectOptions(screen.getByLabelText("Исполнитель"), "");
+  await pickOption(user, screen.getByLabelText("Исполнитель"), "");
 
-  await user.selectOptions(screen.getByLabelText("Спринт"), "Спринт 2");
+  await pickOption(user, screen.getByLabelText("Спринт"), "Спринт 2");
   expect(ids(col("Новые"))).toEqual(["SPR-2-WEB-S"]);
   expect(router.state.location.search).toBe("?sprint=2");
 });
@@ -671,10 +672,10 @@ test("сложность: фильтр в адресе; «обычная» вк�
   const { router } = renderAt("/p/1");
   await screen.findByText("Задача-1");
   const user = userEvent.setup();
-  await user.selectOptions(screen.getByLabelText("Сложность"), "hard");
+  await pickOption(user, screen.getByLabelText("Сложность"), "hard");
   expect(ids(col("Новые"))).toEqual(["SPR-1-WEB-CH"]);
   expect(router.state.location.search).toBe("?complexity=hard");
-  await user.selectOptions(screen.getByLabelText("Сложность"), "normal");
+  await pickOption(user, screen.getByLabelText("Сложность"), "normal");
   expect(ids(col("Новые"))).toEqual(["SPR-1-WEB-C0", "SPR-1-WEB-CN"]);
   await user.click(screen.getByRole("button", { name: "Сбросить" }));
   expect(router.state.location.search).toBe("");

@@ -7,6 +7,7 @@ import { renderLegacyAt as renderAt } from "../../../test/legacy-pages.tsx";
 import { agent, project } from "../../../test/fixtures.ts";
 import { attachmentKind } from "../message/MessageAttachments.tsx";
 import { leftText, secondsLeft } from "./CommandCode.tsx";
+import { pickOption } from "../../../test/select.ts";
 
 // SPR-45-WEB-TG_ROOM_SETTINGS: связь чата с группой Telegram, приглашения людей, источник и вложения сообщений.
 
@@ -170,7 +171,7 @@ test("Участники → «Пригласить человека»: имя �
 
   const form = within(dialog).getByRole("form", { name: "Пригласить человека" });
   await user.type(within(form).getByLabelText("Имя"), "Оля");
-  await user.selectOptions(within(form).getByLabelText("Роль человека"), "tester");
+  await pickOption(user, within(form).getByLabelText("Роль человека"), "tester");
   await user.click(within(form).getByRole("button", { name: "Пригласить человека" }));
   await waitFor(() => expect(sent(calls, "POST", `${R}/members/invite`)).toHaveLength(1));
   expect(sent(calls, "POST", `${R}/members/invite`)[0]!.body).toEqual({ name: "Оля", role: "tester" });

@@ -7,6 +7,7 @@ import { json, mockApi, newClient, sent } from "../../test/helpers.tsx";
 import { task } from "../../test/fixtures.ts";
 import { Automations } from "./Automations.tsx";
 import { describeRule, nextCron } from "./describe.ts";
+import { pickOption } from "../../test/select.ts";
 
 afterEach(() => {
   cleanup();
@@ -97,15 +98,15 @@ test.each(["task.status", "task.merged", "task.returned", "cron"] as const)("с�
   });
   const user = mount();
   await user.click(screen.getByRole("button", { name: "Добавить правило" }));
-  await user.selectOptions(screen.getByLabelText("Когда"), kind);
+  await pickOption(user, screen.getByLabelText("Когда"), kind);
   let expected: unknown;
   if (kind === "task.status") {
     await user.type(screen.getByLabelText("Область"), "WEB");
     expected = { when: { kind, status: "review", area: "WEB" }, then: { kind: "start_role", role: "reviewer" } };
   } else if (kind === "task.merged") {
-    await user.selectOptions(await screen.findByLabelText(/Задача A/), a);
+    await pickOption(user, await screen.findByLabelText(/Задача A/), a);
     expect(within(screen.getByLabelText(/Черновик B/)).queryByRole("option", { name: /Исходная/ })).toBeNull();
-    await user.selectOptions(screen.getByLabelText(/Черновик B/), b);
+    await pickOption(user, screen.getByLabelText(/Черновик B/), b);
     expected = { when: { kind, task_id: a }, then: { kind: "ready_task", task_id: b } };
   } else if (kind === "task.returned") {
     await user.clear(screen.getByLabelText(/Число возвратов/));
@@ -175,7 +176,7 @@ test("ошибка создания сохраняет введённые пол
   expect(screen.getByText(/только латинские заглавные буквы/)).toBeTruthy();
   expect(sent(calls, "POST", path)).toHaveLength(1);
 
-  await user.selectOptions(screen.getByLabelText("Когда"), "cron");
+  await pickOption(user, screen.getByLabelText("Когда"), "cron");
   await user.type(screen.getByLabelText(/Название задачи/), "Шаблон");
   await user.clear(screen.getByLabelText(/Cron/));
   await user.type(screen.getByLabelText(/Cron/), "99 * * * *");
@@ -195,7 +196,7 @@ test("task.merged: ошибка загрузки задач с повтором 
   });
   const user = mount();
   await user.click(screen.getByRole("button", { name: "Добавить правило" }));
-  await user.selectOptions(screen.getByLabelText("Когда"), "task.merged");
+  await pickOption(user, screen.getByLabelText("Когда"), "task.merged");
   expect(await screen.findByText("Сбой задач")).toBeTruthy();
   expect((screen.getByRole("button", { name: "Создать правило" }) as HTMLButtonElement).disabled).toBe(true);
 

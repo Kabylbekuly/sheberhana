@@ -121,21 +121,21 @@ export function AddPerson({ projects, onClose }: { projects: Project[]; onClose:
                 value={pid === null ? "" : String(pid)}
                 disabled={busy}
                 options={projects.map((p) => ({ value: String(p.id), label: p.name }))}
-                onChange={(e) => setPid(Number(e.target.value))}
+                onValueChange={(v) => setPid(Number(v))}
               />
               <SelectField
                 label="Роль в проекте"
                 value={role}
                 disabled={busy}
                 options={PROJECT_ROLES.map((r) => ({ value: r, label: PROJECT_ROLE_LABEL[r] }))}
-                onChange={(e) => setRole(e.target.value as ProjectMemberRole)}
+                onValueChange={(v) => setRole(v as ProjectMemberRole)}
               />
               <SelectField
                 label="Роль в чате"
                 value={chatRole}
                 disabled={busy}
                 options={INVITE_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
-                onChange={(e) => setChatRole(e.target.value as ChatRole)}
+                onValueChange={(v) => setChatRole(v as ChatRole)}
               />
             </div>
             {noBot ? (

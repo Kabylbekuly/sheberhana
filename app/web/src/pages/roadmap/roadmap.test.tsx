@@ -5,6 +5,7 @@ import type { RoadmapItem, RoadmapMilestoneNode, RoadmapStats, RoadmapTree, Road
 import { json, mockApi, sent } from "../../test/helpers.tsx";
 import { renderLegacyAt as renderAt } from "../../test/legacy-pages.tsx";
 import { dashboard, project, task } from "../../test/fixtures.ts";
+import { optionLabels, pickOption } from "../../test/select.ts";
 
 configure({ asyncUtilTimeout: 5000 });
 
@@ -475,8 +476,8 @@ test("страница задачи: строка «Веха» показыва�
   await user.click(within(row()).getByRole("button", { name: "Изменить" }));
   const select = await within(fields).findByRole("combobox", { name: "Веха" });
   // выпущенная версия в выборе не участвует
-  expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["не на карте", "v0.6 — вне вех", "Сервис карты", "Сайт карты"]);
-  await user.selectOptions(select, "Сервис карты");
+  expect(await optionLabels(user, select)).toEqual(["не на карте", "v0.6 — вне вех", "Сервис карты", "Сайт карты"]);
+  await pickOption(user, select, "Сервис карты");
   await waitFor(() => expect(row()?.textContent).toContain("v0.6 · Сервис карты"));
   // убрана из прежней вехи и добавлена к задачам новой
   expect(sent(calls, "PUT", `${R}/11/tasks`)[0]!.body).toEqual({ tasks: [] });

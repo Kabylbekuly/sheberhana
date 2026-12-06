@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
 import { CopyIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Complexity, Task } from "@sheberhana/shared";
 import { isHumanTask } from "@sheberhana/shared";
@@ -100,20 +100,14 @@ function ComplexityRow({ pid, task }: { pid: number; task: Task }) {
   return (
     <Row label={<label htmlFor={selectId}>{t("Сложность")}</label>}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <NativeSelect
+        <Select
           id={selectId}
           size="sm"
-          data-complexity={task.complexity ?? undefined}
           value={task.complexity ?? NONE}
           disabled={change.isPending}
-          onChange={(e) => change.mutate(e.target.value)}
-        >
-          {choices.map((o) => (
-            <NativeSelectOption key={o.value} value={o.value}>
-              {o.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onValueChange={(v) => change.mutate(v)}
+          options={choices}
+        />
         {task.complexity && task.complexity_auto ? (
           <span className="text-xs text-muted-foreground">{t("предложена автоматически")}</span>
         ) : null}

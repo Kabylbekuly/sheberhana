@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { Decision } from "@sheberhana/shared";
 import { mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import { kbPage, kbTree, project, task } from "../../test/fixtures.ts";
+import { pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 
@@ -75,9 +76,9 @@ test("список: статусы, источник-ссылка, област�
   expect(within(list).getByText("весь проект")).toBeTruthy();
   expect(within(list).getByText("app/server/src/db/")).toBeTruthy();
 
-  await user.selectOptions(screen.getByLabelText("Статус"), "accepted");
+  await pickOption(user, screen.getByLabelText("Статус"), "accepted");
   await waitFor(() => expect(calls.some((c) => c.url === "/api/projects/1/decisions?status=accepted")).toBe(true));
-  await user.selectOptions(screen.getByLabelText("Статус"), "all");
+  await pickOption(user, screen.getByLabelText("Статус"), "all");
   await user.type(screen.getByRole("textbox", { name: "Путь" }),"app/web/{Enter}");
   expect(await screen.findByText("Решений нет")).toBeTruthy();
   expect(calls.some((c) => c.url === `/api/projects/1/decisions?${SETTLED}&path=app%2Fweb%2F`)).toBe(true);

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RoadmapMilestoneNode, RoadmapTree } from "@sheberhana/shared";
 import { notifyError, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { getRoadmap, getTaskRoadmap, qk, setRoadmapTasks } from "../../api.ts";
 import { placeName, versionName } from "./labels.tsx";
 
@@ -67,27 +67,22 @@ export function TaskMilestone({ pid, taskId }: { pid: number; taskId: string }) 
             Невыпущенных версий нет — <Link to={link}>создайте версию</Link>
           </span>
         ) : (
-          <NativeSelect
+          <Select
             size="sm"
             aria-label="Веха"
             value={item ? String(item.id) : NONE}
             disabled={change.isPending}
-            onChange={(e) => change.mutate(e.target.value === NONE ? null : Number(e.target.value))}
-          >
-            <NativeSelectOption value={NONE}>не на карте</NativeSelectOption>
-            {tree.data.versions
-              .filter((v) => v.status !== "released")
-              .map((v) => (
-                <NativeSelectOptGroup key={v.id} label={versionName(v)}>
-                  <NativeSelectOption value={String(v.id)}>v{v.key} — вне вех</NativeSelectOption>
-                  {v.milestones.map((m) => (
-                    <NativeSelectOption key={m.id} value={String(m.id)}>
-                      {m.title}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelectOptGroup>
-              ))}
-          </NativeSelect>
+            onValueChange={(v) => change.mutate(v === NONE ? null : Number(v))}
+            options={[
+              { value: NONE, label: "не на карте" },
+              ...tree.data.versions
+                .filter((v) => v.status !== "released")
+                .flatMap((v) => [
+                  { value: String(v.id), label: `v${v.key} — вне вех`, group: versionName(v) },
+                  ...v.milestones.map((m) => ({ value: String(m.id), label: m.title, group: versionName(v) })),
+                ]),
+            ]}
+          />
         )}
         <Button type="button" variant="ghost" size="sm" disabled={change.isPending} onClick={() => setChoosing(false)}>
           Отмена

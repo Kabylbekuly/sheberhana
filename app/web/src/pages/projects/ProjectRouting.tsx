@@ -282,7 +282,7 @@ function AgentPickForm({ project, roles }: { project: Project; roles: Role[] }) 
                 value={r.role}
                 disabled={busy}
                 options={roleOptions(r.role)}
-                onChange={(e) => setRow(r.key, { role: e.target.value })}
+                onValueChange={(v) => setRow(r.key, { role: v })}
               />
               <Button
                 type="button"

@@ -284,18 +284,18 @@ export function UsagePage() {
             ))}
           </ToggleGroup>
         </div>
-        <div className="flex min-w-0 max-w-full gap-3 [&>div]:w-auto [&>div]:min-w-0 [&>div]:max-w-[280px] [&_[data-slot=native-select-wrapper]]:max-w-full [&_select]:w-full [&_select]:min-w-0">
+        <div className="flex min-w-0 max-w-full gap-3 [&>div]:w-auto [&>div]:min-w-0 [&>div]:max-w-[280px] [&_[data-slot=select-trigger]]:w-full [&_[data-slot=select-trigger]]:min-w-0">
           <SelectField
             label="Расход по проекту"
             value={project === undefined ? "all" : String(project)}
             options={options}
-            onChange={(e) => update({ project: e.target.value === "all" ? null : Number(e.target.value) })}
+            onValueChange={(v) => update({ project: v === "all" ? null : Number(v) })}
           />
           <SelectField
             label="Агент"
             value={agentId === undefined ? "all" : String(agentId)}
             options={agentOptions}
-            onChange={(e) => update({ agent: e.target.value === "all" ? null : Number(e.target.value) })}
+            onValueChange={(v) => update({ agent: v === "all" ? null : Number(v) })}
           />
         </div>
       </div>

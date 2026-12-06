@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { FakeSocket, json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import { engineInfo, model } from "../../test/fixtures.ts";
 import { toast } from "sonner";
+import { optionLabels, pickOption } from "../../test/select.ts";
 
 vi.mock("sonner", async (orig) => ({ ...(await orig<typeof import("sonner")>()), toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -96,12 +97,13 @@ test("проверка без модели и с выбранной; в спис
   renderAt("/engines");
   const user = userEvent.setup();
   const select = await screen.findByLabelText("Модель для claude");
-  await screen.findByRole("option", { name: "claude-sonnet-5-5" });
-  expect(screen.queryByRole("option", { name: "gpt-x" })).toBeNull();
+  const labels = await optionLabels(user, select);
+  expect(labels).toContain("claude-sonnet-5-5");
+  expect(labels).not.toContain("gpt-x");
   await user.click(screen.getByRole("button", { name: "Проверить подключение" }));
   expect(await screen.findByText("отвечает")).toBeTruthy();
   expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toMatch(/^claude отвечает · /);
-  await user.selectOptions(select, "claude-sonnet-5-5");
+  await pickOption(user, select, "claude-sonnet-5-5");
   await user.click(screen.getByRole("button", { name: "Проверить подключение" }));
   await vi.waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
   const posts = calls.filter((c) => c.method === "POST");

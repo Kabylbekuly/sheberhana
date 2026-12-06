@@ -134,7 +134,7 @@ export function RoleEditor({ orchestraId, role, model, onSaved, onRemoved }: Rol
         label="Часть"
         value={phase}
         options={PHASE_ORDER.map((p) => ({ value: p, label: PHASE_LABEL[p] }))}
-        onChange={(e) => setPhase(e.target.value as OrchestraPhase)}
+        onValueChange={(v) => setPhase(v as OrchestraPhase)}
       />
 
       <InlineError error={save.error} />

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select, type SelectProps } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -119,32 +119,25 @@ export function TextAreaField({ label, hint, error, required, id, className, row
   );
 }
 
-export interface SelectOption {
-  value: string;
-  label: ReactNode;
-}
+export type { SelectOption } from "@/components/ui/select";
 
-export type SelectFieldProps = FieldProps &
-  Omit<ComponentProps<"select">, "required" | "children" | "size"> & { options: SelectOption[]; size?: "sm" | "default" };
+export type SelectFieldProps<V extends string = string> = FieldProps &
+  Omit<SelectProps<V>, "required" | "aria-invalid" | "aria-label" | "aria-labelledby">;
 
-export function SelectField({ label, hint, error, required, id, options, ...rest }: SelectFieldProps) {
+/** Выпадающий список с подписью (единый `Select`): подсказка и ошибка под ним. */
+export function SelectField<V extends string = string>({ label, hint, error, required, id, className, ...rest }: SelectFieldProps<V>) {
   const ids = useFieldIds(id);
   return (
     <Box error={error} disabled={rest.disabled}>
       <Label ids={ids} label={label} required={required} />
-      <NativeSelect
+      <Select<V>
         {...rest}
         id={ids.id}
         required={required}
+        className={cn("w-full", className)}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(ids, hint, error, rest["aria-describedby"])}
-      >
-        {options.map((o) => (
-          <NativeSelectOption key={o.value} value={o.value}>
-            {o.label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      />
       <Notes ids={ids} hint={hint} error={error} />
     </Box>
   );

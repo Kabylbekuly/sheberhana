@@ -5,7 +5,7 @@ import type { Task, TaskStatus, TaskWaiting } from "@sheberhana/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select as UiSelect } from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -123,22 +123,15 @@ function Select({
   options: { value: string; label: string }[];
 }) {
   return (
-    <NativeSelect
+    <UiSelect
       size="sm"
       aria-label={label}
-      title={label}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      onValueChange={onChange}
+      // пустой выбор подписан названием фильтра — так строка короче
+      options={[{ value: "", label }, ...options]}
       className={cn("max-w-36 text-xs", value && "border-primary/60 text-foreground", !value && "text-muted-foreground")}
-    >
-      {/* пустой выбор подписан названием фильтра — так строка короче */}
-      <NativeSelectOption value="">{label}</NativeSelectOption>
-      {options.map((o) => (
-        <NativeSelectOption key={o.value} value={o.value}>
-          {o.label}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+    />
   );
 }
 

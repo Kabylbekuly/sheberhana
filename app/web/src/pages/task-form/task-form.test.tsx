@@ -5,6 +5,7 @@ import { json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import { engineInfo, project, task } from "../../test/fixtures.ts";
 import { toast } from "sonner";
 import { isMac } from "@/components/app";
+import { optionLabels, pickOption, selectedValue } from "../../test/select.ts";
 
 vi.mock("sonner", async (orig) => ({ ...(await orig<typeof import("sonner")>()), toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -91,8 +92,8 @@ test("создание: ID собирается, в POST только запол
   await fillNew(user);
   expect(screen.getByText("ID: SPR-2-WEB-ADD_FORM")).toBeTruthy();
   await user.type(screen.getByLabelText("Какие файлы можно менять"), "app/web/**");
-  await screen.findByRole("option", { name: "codex" });
-  await user.selectOptions(screen.getByLabelText("Движок"), "claude");
+  await waitFor(async () => expect(await optionLabels(user, screen.getByLabelText("Движок"))).toContain("codex"));
+  await pickOption(user, screen.getByLabelText("Движок"), "claude");
   await user.type(screen.getByLabelText("Потолок ходов"), "50");
   await user.click(screen.getByRole("button", { name: "Создать" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/1/tasks/SPR-2-WEB-ADD_FORM"));
@@ -271,26 +272,29 @@ test("правка шлёт только изменённое", async () => {
 });
 
 test("движки — из сервиса: неустановленный с причиной; движок задачи, которого нет в сервисе, остаётся", async () => {
+  const user = userEvent.setup();
   api({ "GET /api/projects/1/tasks/SPR-2-WEB-ADD_B": detail({ status: "new", engine: "oldcli" }) });
   renderAt("/p/1/tasks/SPR-2-WEB-ADD_B/edit");
-  const select = (await screen.findByLabelText("Движок")) as HTMLSelectElement;
-  await screen.findByRole("option", { name: "codex" });
-  expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
+  const select = await screen.findByLabelText("Движок");
+  await waitFor(async () => expect(await optionLabels(user, select)).toContain("codex"));
+  expect(await optionLabels(user, select)).toEqual([
     "по умолчанию",
     "claude",
     "codex",
     "antigravity — не найден в PATH",
     "oldcli (нет в сервисе)",
   ]);
-  expect(select.value).toBe("oldcli");
+  expect(selectedValue(select)).toBe("oldcli");
 });
 
 test("движки не загрузились: подсказка под полем, «по умолчанию» доступно", async () => {
+  const user = userEvent.setup();
   api({ "GET /api/engines": () => json({ error: "internal", message: "сбой" }, 500) });
   renderAt("/p/1/tasks/new");
   await screen.findByLabelText(/^Область/);
   expect(await screen.findByText(/Список движков не загрузился/, undefined, { timeout: 5000 })).toBeTruthy();
-  expect(Array.from((screen.getByLabelText("Движок") as HTMLSelectElement).options).map((o) => o.value)).toEqual([""]);
+  expect(await optionLabels(user, screen.getByLabelText("Движок"))).toEqual(["по умолчанию"]);
+  expect(selectedValue(screen.getByLabelText("Движок"))).toBe("");
 });
 
 test("очистка движка шлёт engine: \"\"", async () => {
@@ -300,7 +304,7 @@ test("очистка движка шлёт engine: \"\"", async () => {
     "PATCH /api/projects/1/tasks/SPR-2-WEB-ADD_B": task({ id: "SPR-2-WEB-ADD_B" }),
   });
   renderAt("/p/1/tasks/SPR-2-WEB-ADD_B/edit");
-  await user.selectOptions(await screen.findByLabelText("Движок"), "");
+  await pickOption(user, await screen.findByLabelText("Движок"), "");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
   expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ engine: "" });
@@ -333,9 +337,9 @@ test("сложность: подсказка с причиной, «Взять»
   renderAt("/p/1/tasks/new");
   await fillNew(user);
   expect(await screen.findByText(/затрагивает схему БД/)).toBeTruthy();
-  expect((screen.getByLabelText("Сложность") as HTMLSelectElement).value).toBe("");
+  expect(selectedValue(screen.getByLabelText("Сложность"))).toBe("");
   await user.click(screen.getByRole("button", { name: "Взять" }));
-  expect((screen.getByLabelText("Сложность") as HTMLSelectElement).value).toBe("hard");
+  expect(selectedValue(screen.getByLabelText("Сложность"))).toBe("hard");
   await user.click(screen.getByRole("button", { name: "Создать" }));
   await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/projects/1/tasks")).toBe(true));
   expect(calls.find((c) => c.method === "POST" && c.url === "/api/projects/1/tasks")?.body).toMatchObject({ complexity: "hard" });
@@ -367,9 +371,9 @@ test("сложность: правка — смена значения", async (
   });
   renderAt("/p/1/tasks/SPR-2-WEB-ADD_B/edit");
   const sel = await screen.findByLabelText("Сложность");
-  expect((sel as HTMLSelectElement).value).toBe("easy");
+  expect(selectedValue(sel)).toBe("easy");
   expect(screen.getByText("предложено автоматически")).toBeTruthy();
-  await user.selectOptions(sel, "normal");
+  await pickOption(user, sel, "normal");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
   expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ complexity: "normal" });
@@ -383,7 +387,7 @@ test("сложность: сброс выбора шлёт complexity: null", as
     "PATCH /api/projects/1/tasks/SPR-2-WEB-ADD_B": task({ id: "SPR-2-WEB-ADD_B" }),
   });
   renderAt("/p/1/tasks/SPR-2-WEB-ADD_B/edit");
-  await user.selectOptions(await screen.findByLabelText("Сложность"), "");
+  await pickOption(user, await screen.findByLabelText("Сложность"), "");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
   expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ complexity: null });
@@ -396,7 +400,7 @@ test("сложность: у задачи в работе поле недост�
   });
   renderAt("/p/1/tasks/SPR-2-WEB-ADD_B/edit");
   const sel = await screen.findByLabelText("Сложность");
-  expect((sel as HTMLSelectElement).disabled).toBe(true);
+  expect((sel as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByText("нельзя менять, пока задача в работе")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Взять" })).toBeNull();
   expect(calls.some((c) => c.url === "/api/routing/estimate")).toBe(false);
@@ -433,12 +437,12 @@ test("«Кто делает: человек» скрывает файлы, дв�
   });
   const { router } = renderAt("/p/1/tasks/new");
   await fillNew(user, "CHECK_STAND");
-  await user.selectOptions(screen.getByLabelText("Кто делает"), "human");
+  await pickOption(user, screen.getByLabelText("Кто делает"), "human");
   for (const label of ["Какие файлы можно менять", "Движок", "Модель", "Потолок ходов", "Проверка"]) expect(screen.queryByLabelText(label)).toBeNull();
   expect(screen.queryByRole("button", { name: "Создать и запустить" })).toBeNull();
-  await screen.findByRole("option", { name: "Борис" });
-  expect(screen.queryByRole("option", { name: "Гоша" })).toBeNull(); // наблюдатель
-  await user.selectOptions(screen.getByLabelText("Исполнитель"), "7");
+  await waitFor(async () => expect(await optionLabels(user, screen.getByLabelText("Исполнитель"))).toContain("Борис"));
+  expect(await optionLabels(user, screen.getByLabelText("Исполнитель"))).not.toContain("Гоша"); // наблюдатель
+  await pickOption(user, screen.getByLabelText("Исполнитель"), "7");
   await user.click(screen.getByRole("button", { name: "Создать" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/1/tasks/SPR-2-WEB-CHECK_STAND"));
   const post = sent(calls, "POST", "/api/projects/1/tasks")[0]!.body as Record<string, unknown>;
@@ -456,12 +460,12 @@ test("правка задачи для человека: вид не меняе�
     "POST /api/projects/1/tasks/SPR-2-WEB-ADD_B/assign": task({ id: "SPR-2-WEB-ADD_B", kind: "human", assignee_user_id: 1 }),
   });
   const { router } = renderAt("/p/1/tasks/SPR-2-WEB-ADD_B/edit");
-  const kind = (await screen.findByLabelText("Кто делает")) as HTMLSelectElement;
-  expect(kind.value).toBe("human");
+  const kind = (await screen.findByLabelText("Кто делает")) as HTMLButtonElement;
+  expect(selectedValue(kind)).toBe("human");
   expect(kind.disabled).toBe(true);
-  await screen.findByRole("option", { name: "Борис" });
-  expect((screen.getByLabelText("Исполнитель") as HTMLSelectElement).value).toBe("7");
-  await user.selectOptions(screen.getByLabelText("Исполнитель"), "1");
+  await waitFor(async () => expect(await optionLabels(user, screen.getByLabelText("Исполнитель"))).toContain("Борис"));
+  expect(selectedValue(screen.getByLabelText("Исполнитель"))).toBe("7");
+  await pickOption(user, screen.getByLabelText("Исполнитель"), "1");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/1/tasks/SPR-2-WEB-ADD_B"));
   expect(sent(calls, "POST", "/api/projects/1/tasks/SPR-2-WEB-ADD_B/assign").map((c) => c.body)).toEqual([{ user_id: 1 }]);

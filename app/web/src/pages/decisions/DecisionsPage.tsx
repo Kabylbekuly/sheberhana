@@ -7,7 +7,7 @@ import type { Decision, DecisionStatus } from "@sheberhana/shared";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader, errorText, notifyError, notifyOk } from "@/components/app";
 import { acceptDecision, listDecisions, qk, rejectDecision, updateDecision } from "../../api.ts";
@@ -121,13 +121,7 @@ export function DecisionsPage() {
     >
       <Proposals pid={pid} />
       <form onSubmit={apply} aria-label="Фильтры решений" className="mb-4 flex flex-wrap items-center gap-2">
-        <NativeSelect aria-label="Статус" value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)}>
-          {STATUS_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </NativeSelect>
+        <Select<StatusFilter> aria-label="Статус" value={status} onValueChange={setStatus} options={STATUS_OPTIONS} />
         <Input
           aria-label="Путь"
           value={pathDraft}

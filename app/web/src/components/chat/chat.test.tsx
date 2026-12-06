@@ -12,6 +12,7 @@ import {
   formatAuthor,
   mentionAt,
 } from "@/components/chat";
+import { optionLabels, pickOption, selectedValue } from "../../test/select.ts";
 
 afterEach(() => {
   cleanup();
@@ -320,12 +321,12 @@ describe("ChatComposer", () => {
 
     render(<ChatComposer onSend={vi.fn()} agents={AGENTS} agentId={1} onAgentChange={onAgentChange} />);
 
-    const select = screen.getByRole("combobox", { name: "Основная модель" }) as HTMLSelectElement;
-    const optionTexts = [...select.options].map((o) => o.textContent);
+    const select = screen.getByRole("combobox", { name: "Основная модель" });
+    const optionTexts = await optionLabels(user, select);
     expect(optionTexts).toEqual(["lead · claude opus", "codex-arch · codex gpt-5", "plain · claude"]);
-    expect(select.value).toBe("1");
+    expect(selectedValue(select)).toBe("1");
 
-    await user.selectOptions(select, "2");
+    await pickOption(user, select, "2");
     expect(onAgentChange).toHaveBeenCalledWith(2);
   });
 

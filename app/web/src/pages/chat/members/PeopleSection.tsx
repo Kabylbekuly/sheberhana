@@ -133,7 +133,7 @@ export function PeopleSection({ pid }: { pid: number }) {
               label={t("Роль человека")}
               value={role}
               options={INVITE_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
-              onChange={(e) => setRole(e.target.value as Exclude<MemberRole, "owner">)}
+              onValueChange={(v) => setRole(v as Exclude<MemberRole, "owner">)}
             />
             <Button type="submit" variant="outline" disabled={invite.isPending} aria-busy={invite.isPending || undefined}>
               {t("Пригласить человека")}

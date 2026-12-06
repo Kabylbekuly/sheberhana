@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router";
 import { json, mockApi, newClient, type ApiCall } from "../../../test/helpers.tsx";
 import { dashboard, dashboardProject, feedItem, feedPage } from "../../../test/fixtures.ts";
 import { DecisionFeed } from "./DecisionFeed.tsx";
+import { pickOption } from "../../../test/select.ts";
 
 afterEach(() => {
   cleanup();
@@ -142,9 +143,9 @@ test("фильтры проекта, агента и вида меняют па�
   const user = userEvent.setup();
   await screen.findByRole("list");
   expect(last(calls)).toBe("/api/dashboard/feed?limit=30");
-  await user.selectOptions(await screen.findByLabelText("Проект"), "2");
+  await pickOption(user, await screen.findByLabelText("Проект"), "2");
   await waitFor(() => expect(last(calls)).toContain("project=2"));
-  await user.selectOptions(screen.getByLabelText("Агент"), "dev-1");
+  await pickOption(user, screen.getByLabelText("Агент"), "dev-1");
   await waitFor(() => expect(last(calls)).toContain("agent=dev-1"));
   await user.click(screen.getByRole("radio", { name: "Решения" }));
   await waitFor(() => expect(last(calls)).toContain("kind=take,done,to_review,approve,reject,merged,bounced"));

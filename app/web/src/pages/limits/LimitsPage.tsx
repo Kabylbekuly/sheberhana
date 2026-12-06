@@ -193,7 +193,7 @@ function EngineCard({
             hint={`по умолчанию ${WEEKDAYS[DEFAULT_ENGINE_LIMIT.week_start.weekday - 1]}`}
             disabled={off}
             options={WEEKDAYS.map((label, i) => ({ value: String(i + 1), label }))}
-            onChange={(e) => onChange({ weekday: e.target.value })}
+            onValueChange={(v) => onChange({ weekday: v })}
           />
           <TextField
             label="Неделя начинается: время"

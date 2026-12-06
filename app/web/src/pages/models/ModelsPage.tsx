@@ -220,8 +220,8 @@ function ModelDialog({
                   options={engineOptions}
                   value={form.engine}
                   error={errors.engine}
-                  onChange={(e) => {
-                    const next = e.target.value;
+                  onValueChange={(v) => {
+                    const next = v;
                     setForm((f) => ({
                       ...f,
                       engine: next,
@@ -263,14 +263,14 @@ function ModelDialog({
                   label="Уровень"
                   options={TIER_OPTIONS}
                   value={form.tier}
-                  onChange={(e) => setForm((f) => ({ ...f, tier: e.target.value as "" | ModelTier }))}
+                  onValueChange={(v) => setForm((f) => ({ ...f, tier: v as "" | ModelTier }))}
                 />
                 <SelectField
                   label="Подключение"
                   value={form.connection}
                   options={CONNECTION_OPTIONS}
                   hint="Сам ключ API на сайте не вводится."
-                  onChange={(e) => setForm((f) => ({ ...f, connection: e.target.value as Connection }))}
+                  onValueChange={(v) => setForm((f) => ({ ...f, connection: v as Connection }))}
                 />
               </div>
             </>
@@ -289,7 +289,7 @@ function ModelDialog({
                   label="Уровень"
                   options={TIER_OPTIONS}
                   value={form.tier}
-                  onChange={(e) => setForm((f) => ({ ...f, tier: e.target.value as "" | ModelTier }))}
+                  onValueChange={(v) => setForm((f) => ({ ...f, tier: v as "" | ModelTier }))}
                 />
               </div>
               <SelectField
@@ -297,7 +297,7 @@ function ModelDialog({
                 value={form.connection}
                 options={CONNECTION_OPTIONS}
                 hint="Сам ключ API на сайте не вводится."
-                onChange={(e) => setForm((f) => ({ ...f, connection: e.target.value as Connection }))}
+                onValueChange={(v) => setForm((f) => ({ ...f, connection: v as Connection }))}
               />
             </>
           ) : null}

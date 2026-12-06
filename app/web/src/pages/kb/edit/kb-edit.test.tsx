@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockApi, renderAt } from "../../../test/helpers.tsx";
+import { optionLabels } from "../../../test/select.ts";
 import { agent, kbPage, kbTree, kbTreeItem, project, task } from "../../../test/fixtures.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
@@ -138,7 +139,7 @@ test("в списке родителей нет самой страницы и �
   api();
   renderAt("/p/1/kb/4/edit");
   const select = await screen.findByLabelText("Родитель");
-  const names = within(select).getAllByRole("option").map((o) => o.textContent?.trim());
+  const names = await optionLabels(userEvent.setup(), select);
   expect(names).toEqual(["— корень —", "Что строим", "Решения"]);
 });
 

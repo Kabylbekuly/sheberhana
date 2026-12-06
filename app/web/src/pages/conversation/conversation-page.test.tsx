@@ -5,6 +5,7 @@ import type { ChatLink, ChatLinkTask, ChatLinkView, ChatMessage, ChatRole, ChatT
 import { connectEvents } from "../../events.ts";
 import { FakeSocket, json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import { agent, model, project } from "../../test/fixtures.ts";
+import { pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const AT = "2026-12-03 10:00:00";
@@ -210,8 +211,8 @@ test("ход: шаги и текст по chat.step, очередь, сброс 
 
 test("смена модели шлёт updateChat({agent_id})", async () => {
   const { calls } = await open({ [`PATCH ${C}/5`]: () => json({ ...chatView({ agent_id: 4 }) }) });
-  const select = (await screen.findByRole("combobox", { name: "Основная модель" })) as HTMLSelectElement;
-  await userEvent.setup().selectOptions(select, "4");
+  const select = await screen.findByRole("combobox", { name: "Основная модель" });
+  await pickOption(userEvent.setup(), select, "4");
   await waitFor(() => expect(sent(calls, "PATCH", `${C}/5`)[0]?.body).toEqual({ agent_id: 4 }));
 });
 

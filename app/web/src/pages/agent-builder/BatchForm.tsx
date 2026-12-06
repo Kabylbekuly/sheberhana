@@ -9,7 +9,7 @@ import { CheckboxField, InlineError, TextAreaField, TextField, notifyOk } from "
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { RIGHTS_GROUP, RIGHTS_ORDER } from "../roles/RoleDialog.tsx";
 
 const MAX_INSTRUCTION = 4000;
@@ -154,30 +154,20 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
             <Label htmlFor="batch-role">
               Роль команды <span aria-hidden="true">*</span>
             </Label>
-            <NativeSelect
+            <Select
               id="batch-role"
+              className="w-full"
+              placeholder="выберите роль"
               value={roleId === null ? "" : String(roleId)}
               aria-invalid={errors.role ? true : undefined}
-              onChange={(e) => {
-                setRoleId(e.target.value ? Number(e.target.value) : null);
+              options={RIGHTS_ORDER.flatMap((g) =>
+                sorted.filter((r) => r.rights === g).map((r) => ({ value: String(r.id), label: r.title, group: RIGHTS_GROUP[g] })),
+              )}
+              onValueChange={(v) => {
+                setRoleId(v ? Number(v) : null);
                 setErrors((x) => ({ ...x, role: undefined }));
               }}
-            >
-              <NativeSelectOption value="">выберите роль</NativeSelectOption>
-              {RIGHTS_ORDER.map((g) => {
-                const group = sorted.filter((r) => r.rights === g);
-                if (group.length === 0) return null;
-                return (
-                  <NativeSelectOptGroup key={g} label={RIGHTS_GROUP[g]}>
-                    {group.map((r) => (
-                      <NativeSelectOption key={r.id} value={r.id}>
-                        {r.title}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelectOptGroup>
-                );
-              })}
-            </NativeSelect>
+            />
             {errors.role ? <p className="m-0 text-xs text-destructive">{errors.role}</p> : null}
           </div>
           {role && rights ? (

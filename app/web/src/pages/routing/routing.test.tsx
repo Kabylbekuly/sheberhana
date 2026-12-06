@@ -5,6 +5,7 @@ import { MODEL_PRECEDENCE, MODEL_SOURCE_LABEL, type ExamSummaryRow } from "@sheb
 import { json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import { complexityUsage, engineInfo, model, routingSettings } from "../../test/fixtures.ts";
 import { examHint } from "./exam-hint.ts";
+import { openList, pickOption, selectedValue } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const MODELS = [
@@ -34,7 +35,14 @@ function api(over: Record<string, unknown> = {}) {
 }
 
 const chainBlock = () => screen.findByRole("region", { name: "Запасная цепочка" });
-const select = (name: string) => screen.getByLabelText(name) as HTMLSelectElement;
+const select = (name: string) => screen.getByLabelText(name) as HTMLButtonElement;
+/** Значения пунктов списка: открывает его, читает `data-option-value` и закрывает по Esc. */
+async function optionValues(user: ReturnType<typeof userEvent.setup>, field: HTMLElement): Promise<(string | null)[]> {
+  await user.click(field);
+  const values = within(openList()).getAllByRole("option").map((o) => o.getAttribute("data-option-value"));
+  await user.keyboard("{Escape}");
+  return values;
+}
 
 const summary = (over: Partial<ExamSummaryRow>): ExamSummaryRow => ({
   engine: "claude",
@@ -99,11 +107,11 @@ test("объяснение видно до загрузки правил, заг
 test("показаны значения по умолчанию", async () => {
   api();
   renderAt("/routing");
-  const easy = (await screen.findByLabelText("Модель: лёгкая")) as HTMLSelectElement;
-  expect(easy.value).toBe("claude-haiku-5-5");
-  expect((screen.getByLabelText("Модель: обычная") as HTMLSelectElement).value).toBe("claude-sonnet-5-5");
-  expect((screen.getByLabelText("Модель: сложная") as HTMLSelectElement).value).toBe("claude-opus-5-5");
-  expect((screen.getByLabelText("Движок: лёгкая") as HTMLSelectElement).value).toBe("claude");
+  const easy = await screen.findByLabelText("Модель: лёгкая");
+  expect(selectedValue(easy)).toBe("claude-haiku-5-5");
+  expect(selectedValue(screen.getByLabelText("Модель: обычная"))).toBe("claude-sonnet-5-5");
+  expect(selectedValue(screen.getByLabelText("Модель: сложная"))).toBe("claude-opus-5-5");
+  expect(selectedValue(screen.getByLabelText("Движок: лёгкая"))).toBe("claude");
   expect((screen.getByLabelText(/Повышать после/) as HTMLInputElement).value).toBe("2");
 });
 
@@ -111,7 +119,7 @@ test("смена модели лёгкой и сохранение", async () =>
   const { calls } = api();
   const user = userEvent.setup();
   renderAt("/routing");
-  await user.selectOptions(await screen.findByLabelText("Модель: лёгкая"), "claude-sonnet-5-5");
+  await pickOption(user, await screen.findByLabelText("Модель: лёгкая"), "claude-sonnet-5-5");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   expect((await screen.findAllByText("Сохранено")).length).toBeGreaterThan(0);
   const put = calls.find((c) => c.method === "PUT");
@@ -139,7 +147,7 @@ test("вид работы: добавить, изменить и сохрани�
   renderAt("/routing");
   await user.click(await screen.findByRole("button", { name: "Добавить вид работы" }));
   await user.type(screen.getByLabelText("Вид работы"), "web");
-  await user.selectOptions(screen.getByLabelText("Модель вида работы WEB"), "claude-opus-5-5");
+  await pickOption(user, screen.getByLabelText("Модель вида работы WEB"), "claude-opus-5-5");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await screen.findAllByText("Сохранено");
   expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({
@@ -153,7 +161,7 @@ test("вид работы: пустое имя не уходит, удалени
   });
   const user = userEvent.setup();
   renderAt("/routing");
-  expect(((await screen.findByLabelText("Движок вида работы DOCS")) as HTMLSelectElement).value).toBe("claude");
+  expect(selectedValue(await screen.findByLabelText("Движок вида работы DOCS"))).toBe("claude");
   await user.click(screen.getByRole("button", { name: "Добавить вид работы" }));
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   expect((await screen.findByRole("alert")).textContent).toContain("Вид работы");
@@ -169,7 +177,7 @@ test("«нет правила» сохраняется как null", async () =>
   const { calls } = api();
   const user = userEvent.setup();
   renderAt("/routing");
-  await user.selectOptions(await screen.findByLabelText("Движок: обычная"), "");
+  await pickOption(user, await screen.findByLabelText("Движок: обычная"), "");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
   const put = calls.find((c) => c.method === "PUT");
@@ -180,8 +188,8 @@ test("смена движка сбрасывает модель на перву�
   api();
   const user = userEvent.setup();
   renderAt("/routing");
-  await user.selectOptions(await screen.findByLabelText("Движок: сложная"), "codex");
-  expect((screen.getByLabelText("Модель: сложная") as HTMLSelectElement).value).toBe("gpt-x");
+  await pickOption(user, await screen.findByLabelText("Движок: сложная"), "codex");
+  expect(selectedValue(screen.getByLabelText("Модель: сложная"))).toBe("gpt-x");
 });
 
 test("порог 0 или 11 не отправляется", async () => {
@@ -219,6 +227,7 @@ test("порядок выбора: 5 пунктов в порядке MODEL_PREC
 });
 
 test("запасная цепочка: звенья загружены и показаны по порядку", async () => {
+  const user = userEvent.setup();
   api({
     "GET /api/fallback": { links: [{ engine: "codex", model: "gpt-x" }, { engine: "claude" }], retries: 2 },
   });
@@ -233,11 +242,11 @@ test("запасная цепочка: звенья загружены и пок
   expect(select("Движок звена 2").value).toBe("claude");
   // модель не задана — «модель движка по умолчанию»
   expect(select("Модель звена 2").value).toBe("");
-  expect(select("Модель звена 2").selectedOptions[0]?.textContent).toBe("модель движка по умолчанию");
+  expect(select("Модель звена 2").textContent).toBe("модель движка по умолчанию");
   // модели — только своего движка
-  expect([...select("Модель звена 1").options].map((o) => o.value)).toEqual(["", "gpt-x"]);
+  expect(await optionValues(user, select("Модель звена 1"))).toEqual(["", "gpt-x"]);
   expect(select("Попыток на звено").value).toBe("2");
-  expect([...select("Попыток на звено").options].map((o) => o.value)).toEqual(["1", "2", "3"]);
+  expect(await optionValues(user, select("Попыток на звено"))).toEqual(["1", "2", "3"]);
   expect((screen.getByRole("button", { name: "Звено 1 выше" }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "Звено 2 ниже" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByRole("button", { name: "Убрать звено 2" })).toBeTruthy();
@@ -254,7 +263,7 @@ test("запасная цепочка: пустой список подписа�
     within(block).getByText(/по умолчанию: движки агентов-исполнителей, затем остальные движки сервиса/),
   ).toBeTruthy();
   expect(within(block).queryAllByRole("listitem")).toHaveLength(0);
-  await user.selectOptions(select("Попыток на звено"), "3");
+  await pickOption(user, select("Попыток на звено"), "3");
   await user.click(screen.getByRole("button", { name: "Сохранить цепочку" }));
   expect((await screen.findAllByText("Цепочка сохранена")).length).toBeGreaterThan(0);
   expect(sent(calls, "PUT", "/api/fallback").map((c) => c.body)).toEqual([{ links: [], retries: 3 }]);
@@ -271,8 +280,8 @@ test("запасная цепочка: добавить звено, поднят
   // новое звено — первый движок, которого с моделью по умолчанию ещё нет
   expect(select("Движок звена 2").value).toBe("claude");
   expect(select("Модель звена 2").value).toBe("");
-  await user.selectOptions(select("Движок звена 2"), "codex");
-  await user.selectOptions(select("Модель звена 2"), "gpt-x");
+  await pickOption(user, select("Движок звена 2"), "codex");
+  await pickOption(user, select("Модель звена 2"), "gpt-x");
   await user.click(screen.getByRole("button", { name: "Звено 2 выше" }));
   expect(select("Движок звена 1").value).toBe("codex");
   expect(select("Движок звена 2").value).toBe("claude");
@@ -302,7 +311,7 @@ test("запасная цепочка: 400 от сервиса — текст п
   await user.click(await within(block).findByRole("button", { name: "Сохранить цепочку" }));
   const alert = await within(block).findByRole("alert");
   expect(within(alert).getByText("звено 1: движка codex нет в сервисе")).toBeTruthy();
-  await user.selectOptions(select("Движок звена 1"), "claude");
+  await pickOption(user, select("Движок звена 1"), "claude");
   expect(within(block).queryByRole("alert")).toBeNull();
 });
 
@@ -314,7 +323,7 @@ test("запасная цепочка: повтор пары движок+мод
   renderAt("/routing");
   const block = await chainBlock();
   await within(block).findAllByRole("listitem");
-  await user.selectOptions(select("Движок звена 2"), "claude");
+  await pickOption(user, select("Движок звена 2"), "claude");
   const rows = within(block).getAllByRole("listitem");
   expect(rows.map((r) => r.getAttribute("data-duplicate"))).toEqual(["true", "true"]);
   expect(within(block).getAllByText("такое звено уже есть в цепочке")).toHaveLength(2);
@@ -324,7 +333,7 @@ test("запасная цепочка: повтор пары движок+мод
   await user.click(save);
   expect(sent(calls, "PUT", "/api/fallback")).toHaveLength(0);
   // другая модель у того же движка — уже не повтор
-  await user.selectOptions(select("Модель звена 2"), "claude-haiku-5-5");
+  await pickOption(user, select("Модель звена 2"), "claude-haiku-5-5");
   expect(within(block).queryByText("такое звено уже есть в цепочке")).toBeNull();
   expect(save.disabled).toBe(false);
 });

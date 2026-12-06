@@ -122,7 +122,7 @@ export function AuditPage() {
               label="Проект"
               size="sm"
               value={project}
-              onChange={(e) => setProject(e.target.value)}
+              onValueChange={(v) => setProject(v)}
               options={[
                 { value: "", label: "Все проекты" },
                 ...(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.name })),
@@ -134,7 +134,7 @@ export function AuditPage() {
               label="Кто"
               size="sm"
               value={actor}
-              onChange={(e) => setActor(e.target.value)}
+              onValueChange={(v) => setActor(v)}
               options={[
                 { value: "", label: "Все" },
                 ...[...ACTORS, ...seen].map((a) => ({ value: a, label: actorLabel(a) })),

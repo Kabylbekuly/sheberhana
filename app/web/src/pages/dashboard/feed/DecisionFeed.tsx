@@ -6,7 +6,7 @@ import type { FeedItem, FeedKind } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EmptyState, ErrorState, LoadingState, PersonBadge, TaskId } from "@/components/app";
@@ -202,32 +202,20 @@ export function DecisionFeed() {
         {t("Лента решений")}
       </h2>
       <div className="flex flex-wrap items-center gap-2">
-        <NativeSelect
+        <Select
           size="sm"
           aria-label={t("Проект")}
           value={project === undefined ? "" : String(project)}
-          onChange={(e) => setProject(e.target.value === "" ? undefined : Number(e.target.value))}
-        >
-          <NativeSelectOption value="">{t("Все проекты")}</NativeSelectOption>
-          {dash.data?.projects.map((p) => (
-            <NativeSelectOption key={p.id} value={String(p.id)}>
-              {p.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <NativeSelect
+          onValueChange={(v) => setProject(v === "" ? undefined : Number(v))}
+          options={[{ value: "", label: t("Все проекты") }, ...(dash.data?.projects ?? []).map((p) => ({ value: String(p.id), label: p.name }))]}
+        />
+        <Select
           size="sm"
           aria-label={t("Агент")}
           value={agent ?? ""}
-          onChange={(e) => setAgent(e.target.value === "" ? undefined : e.target.value)}
-        >
-          <NativeSelectOption value="">{t("Все агенты")}</NativeSelectOption>
-          {agentNames.map((n) => (
-            <NativeSelectOption key={n} value={n}>
-              {n}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onValueChange={(v) => setAgent(v === "" ? undefined : v)}
+          options={[{ value: "", label: t("Все агенты") }, ...agentNames.map((n) => ({ value: n, label: n }))]}
+        />
         <ToggleGroup
           type="single"
           variant="outline"

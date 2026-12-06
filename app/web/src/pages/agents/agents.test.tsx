@@ -5,6 +5,7 @@ import { connectEvents } from "../../events.ts";
 import { FakeSocket, json, mockApi, newClient, renderAt } from "../../test/helpers.tsx";
 import { agent, engineInfo, project, run, task } from "../../test/fixtures.ts";
 import { toast } from "sonner";
+import { optionLabels, pickOption } from "../../test/select.ts";
 
 vi.mock("sonner", async (orig) => ({ ...(await orig<typeof import("sonner")>()), toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
@@ -103,8 +104,8 @@ test("исполнители: область, движок и auto_merge отп�
   open();
   const user = userEvent.setup();
   await screen.findByText(/подходит задач: 5/);
-  await user.selectOptions(screen.getByLabelText("Область"), "WEB");
-  await user.selectOptions(screen.getByLabelText("Движок"), "codex");
+  await pickOption(user, screen.getByLabelText("Область"), "WEB");
+  await pickOption(user, screen.getByLabelText("Движок"), "codex");
   await user.click(screen.getByRole("button", { name: "Дополнительно" }));
   await user.click(screen.getByLabelText("Вливать сразу после закрытия"));
   await user.click(startButton());
@@ -118,9 +119,9 @@ test("пять новых задач, две WEB: область WEB — «по�
   open();
   const user = userEvent.setup();
   await screen.findByText("подходит задач: 5");
-  const select = screen.getByLabelText("Область") as HTMLSelectElement;
-  expect([...select.options].map((o) => o.textContent)).toEqual(["Все новые", "API", "DOC", "WEB"]);
-  await user.selectOptions(select, "WEB");
+  const select = screen.getByLabelText("Область");
+  expect(await optionLabels(user, select)).toEqual(["Все новые", "API", "DOC", "WEB"]);
+  await pickOption(user, select, "WEB");
   expect(screen.getByText("подходит задач: 2")).toBeTruthy();
 });
 
@@ -132,7 +133,7 @@ test("итог одной фразой", async () => {
   const count = screen.getByLabelText("Сколько");
   await user.clear(count);
   await user.type(count, "2");
-  await user.selectOptions(screen.getByLabelText("Область"), "WEB");
+  await pickOption(user, screen.getByLabelText("Область"), "WEB");
   await user.click(screen.getByRole("button", { name: "Дополнительно" }));
   await user.type(screen.getByLabelText("Потолок, $"), "10");
   await user.click(screen.getByLabelText("Вливать сразу после закрытия"));
@@ -168,10 +169,17 @@ test("движки из сервиса: не установленный неак
     "GET /api/engines": [engineInfo(), engineInfo({ name: "codex" }), engineInfo({ name: "antigravity", installed: false, message: "не найден в PATH" })],
   });
   open();
-  const agy = (await screen.findByRole("option", { name: /antigravity/ })) as HTMLOptionElement;
-  expect(agy.disabled).toBe(true);
+  const user = userEvent.setup();
+  const engine = await screen.findByLabelText("Движок");
+  await waitFor(async () => {
+    if (engine.getAttribute("aria-expanded") !== "true") await user.click(engine);
+    expect(screen.getByRole("option", { name: /antigravity/ })).toBeTruthy();
+  });
+  const agy = screen.getByRole("option", { name: /antigravity/ });
+  expect(agy.getAttribute("aria-disabled")).toBe("true");
   expect(agy.textContent).toContain("не найден в PATH");
-  expect((screen.getByRole("option", { name: "codex" }) as HTMLOptionElement).disabled).toBe(false);
+  expect(screen.getByRole("option", { name: "codex" }).getAttribute("aria-disabled")).not.toBe("true");
+  await user.keyboard("{Escape}");
 });
 
 const AGENTS = [
@@ -189,7 +197,7 @@ test("агент: тело startAgent, итог и warning", async () => {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("radio", { name: /ann/ }));
   await screen.findByText(/подходит задач/);
-  await user.selectOptions(screen.getByLabelText("Область"), "WEB");
+  await pickOption(user, screen.getByLabelText("Область"), "WEB");
   await user.click(screen.getByRole("button", { name: "Дополнительно" }));
   await user.click(screen.getByLabelText("Вливать сразу после закрытия"));
   await user.click(startButton());
@@ -237,7 +245,7 @@ test("больше шести агентов: фильтр по роли и ур
   const user = userEvent.setup();
   await screen.findByRole("radio", { name: "w0" });
   expect(screen.getByLabelText("Роль")).toBeTruthy();
-  await user.selectOptions(screen.getByLabelText("Уровень"), "senior");
+  await pickOption(user, screen.getByLabelText("Уровень"), "senior");
   expect(screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Исполнители по умолчанию", "w0", "w1"]);
 });
 

@@ -142,7 +142,7 @@ function CreateForm({ onCreated, onCancel }: { onCreated: (k: McpKeyCreated) => 
             value={level}
             disabled={busy}
             options={(["read", "write", "manage"] as const).map((v) => ({ value: v, label: LEVEL_LABEL[v] }))}
-            onChange={(e) => setLevel(e.target.value as McpLevel)}
+            onValueChange={(v) => setLevel(v as McpLevel)}
           />
           <SelectField
             label="Режим"
@@ -154,7 +154,7 @@ function CreateForm({ onCreated, onCancel }: { onCreated: (k: McpKeyCreated) => 
             value={mode}
             disabled={busy}
             options={(["ask", "auto"] as const).map((v) => ({ value: v, label: MODE_LABEL[v] }))}
-            onChange={(e) => setMode(e.target.value as McpMode)}
+            onValueChange={(v) => setMode(v as McpMode)}
           />
           <InlineError error={create.error} />
           <div className="flex gap-2">

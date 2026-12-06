@@ -109,8 +109,8 @@ function ExamForm({
           value={engine}
           disabled={busy}
           options={engineNames.map((e) => ({ value: e, label: e }))}
-          onChange={(e) => {
-            setEngineChoice(e.target.value);
+          onValueChange={(v) => {
+            setEngineChoice(v);
             setModelChoice(null);
           }}
         />
@@ -124,7 +124,7 @@ function ExamForm({
               ? modelList.map((m) => ({ value: m.model_id, label: m.name ?? m.model_id }))
               : [{ value: "", label: "нет моделей" }]
           }
-          onChange={(e) => setModelChoice(e.target.value)}
+          onValueChange={(v) => setModelChoice(v)}
         />
       </div>
       <SelectField
@@ -133,7 +133,7 @@ function ExamForm({
         value={String(pid)}
         disabled={busy}
         options={projects.map((p) => ({ value: String(p.id), label: p.name }))}
-        onChange={(e) => setPid(Number(e.target.value))}
+        onValueChange={(v) => setPid(Number(v))}
       />
       <div className="grid gap-3 sm:grid-cols-3">
         <TextField
@@ -150,7 +150,7 @@ function ExamForm({
           value={complexity}
           disabled={busy}
           options={[{ value: "", label: "Любая" }, ...COMPLEXITY_OPTIONS]}
-          onChange={(e) => setComplexity(e.target.value as Complexity | "")}
+          onValueChange={(v) => setComplexity(v as Complexity | "")}
         />
         <TextField
           label="Потолок расхода, $"
@@ -280,7 +280,7 @@ export function ExamsSection() {
                 label="Проект экзаменов"
                 value={String(pid)}
                 options={list.map((p) => ({ value: String(p.id), label: p.name }))}
-                onChange={(e) => setChosen(Number(e.target.value))}
+                onValueChange={(v) => setChosen(Number(v))}
               />
             </div>
           ) : null}

@@ -6,6 +6,7 @@ import type { Task, TaskDetail, TaskStatus } from "@sheberhana/shared";
 import { ME } from "../../api.ts";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { project, task } from "../../test/fixtures.ts";
+import { optionLabels, pickOption } from "../../test/select.ts";
 
 const ID = "SPR-1-WEB-ADD_X";
 const URL_ = `/p/1/tasks/${ID}`;
@@ -495,8 +496,8 @@ test("для человека: «Назначить…» — выбор из у�
   await ready();
   await user.click(actions().getByRole("button", { name: "Назначить…" }));
   const dialog = await screen.findByRole("dialog", { name: "Назначить человеку" });
-  await within(dialog).findByRole("option", { name: "Борис" });
-  await user.selectOptions(within(dialog).getByLabelText("Исполнитель"), "7");
+  await waitFor(async () => expect(await optionLabels(user, within(dialog).getByLabelText("Исполнитель"))).toContain("Борис"));
+  await pickOption(user, within(dialog).getByLabelText("Исполнитель"), "7");
   await user.click(within(dialog).getByRole("button", { name: "Назначить" }));
   await waitFor(() => expect(posts(calls)).toEqual([{ method: "POST", url: `${API}/assign`, body: { user_id: 7 } }]));
 });

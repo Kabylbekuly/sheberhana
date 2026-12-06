@@ -123,13 +123,13 @@ export function DutySection({ pid, members }: { pid: number; members: readonly R
             label={t("Роль")}
             value={role}
             options={roles.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
-            onChange={(e) => setRole(e.target.value as MemberRole)}
+            onValueChange={(v) => setRole(v as MemberRole)}
           />
           <SelectField
             label={t("Кто дежурит")}
             value={chosen}
             options={inRole.map((m) => ({ value: String(m.id), label: name(m.id) }))}
-            onChange={(e) => setMemberId(e.target.value)}
+            onValueChange={(v) => setMemberId(v)}
           />
           <TextField label={t("С")} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           <TextField label={t("По")} type="date" hint={t("пусто — без конца")} value={to} onChange={(e) => setTo(e.target.value)} />

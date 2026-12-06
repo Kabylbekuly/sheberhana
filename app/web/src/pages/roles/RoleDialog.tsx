@@ -149,7 +149,7 @@ export function RoleDialog({ role, onClose }: { role: Role | null; onClose: () =
               value={form.rights}
               options={RIGHTS_OPTIONS}
               hint={`${rights.label}: ${rights.text}.`}
-              onChange={(e) => set("rights", e.target.value as AgentRole)}
+              onValueChange={(v) => set("rights", v as AgentRole)}
             />
             <TextField
               label="Что делает"

@@ -5,6 +5,7 @@ import type { TaskDetail, TaskEvent } from "@sheberhana/shared";
 import { ME, qk } from "../../api.ts";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { project, task } from "../../test/fixtures.ts";
+import { pickOption, selectedValue } from "../../test/select.ts";
 
 const ID = "SPR-1-WEB-ADD_X";
 const URL_ = `/p/1/tasks/${ID}`;
@@ -329,7 +330,7 @@ test("сложность в работе: только значение — ур
   const f = within(await screen.findByRole("region", { name: "Поля задачи" }));
   const cell = f.getByText("Сложность").nextElementSibling!;
   expect(cell.querySelector("[data-complexity='hard']")?.textContent).toContain("авто");
-  expect(cell.querySelector("select")).toBeNull();
+  expect(cell.querySelector("[role=combobox]")).toBeNull();
   cleanup();
   api();
   renderAt(URL_);
@@ -341,13 +342,14 @@ test("сложность в работе: только значение — ур
 test("сложность, пока задачу можно менять: один список с подписью, без значка рядом", async () => {
   api({ [`GET ${API}`]: detail({ status: "new", complexity: "hard", complexity_auto: true }) });
   renderAt(URL_);
-  const select = (await screen.findByLabelText("Сложность")) as HTMLSelectElement;
-  expect(select.tagName).toBe("SELECT");
-  expect(select.value).toBe("hard");
+  const select = await screen.findByLabelText("Сложность");
+  expect(select.getAttribute("role")).toBe("combobox");
+  expect(selectedValue(select)).toBe("hard");
   const fields = screen.getByRole("region", { name: "Поля задачи" });
   expect(within(fields).getByText("предложена автоматически")).toBeTruthy();
   // значка уровня рядом со списком нет — поле одно
-  expect(fields.querySelectorAll("[data-complexity]")).toHaveLength(1);
+  expect(within(fields).getAllByRole("combobox")).toHaveLength(1);
+  expect(fields.querySelectorAll("[data-complexity]")).toHaveLength(0);
   expect(fields.querySelector("[data-slot='badge'][data-complexity]")).toBeNull();
 });
 
@@ -363,14 +365,15 @@ test.each<[string, Partial<TaskDetail>]>([
 });
 
 test("сложность: смена шлёт PATCH, в work выбора нет", async () => {
+  const user = userEvent.setup();
   const { calls } = api({
     [`GET ${API}`]: detail({ status: "new" }),
     [`PATCH ${API}`]: task({ id: ID, status: "new", complexity: "easy" }),
   });
   renderAt(URL_);
-  const select = (await screen.findByLabelText("Сложность")) as HTMLSelectElement;
-  expect(select.value).toBe("");
-  fireEvent.change(select, { target: { value: "easy" } });
+  const select = await screen.findByLabelText("Сложность");
+  expect(selectedValue(select)).toBe("");
+  await pickOption(user, select, "easy");
   await waitFor(() =>
     expect(calls.filter((c) => c.method === "PATCH")).toEqual([{ method: "PATCH", url: API, body: { complexity: "easy" } }]),
   );

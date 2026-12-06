@@ -434,14 +434,14 @@ export function AgentFormPage() {
                 { value: "", label: "без роли" },
                 ...teamRoles.map((r) => ({ value: String(r.id), label: r.title })),
               ]}
-              onChange={(e) => changeTeamRole(e.target.value)}
+              onValueChange={(v) => changeTeamRole(v)}
             />
             <SelectField
               label="Вид прав"
               value={form.role}
               disabled={teamRole !== undefined}
               options={(Object.keys(ROLE_RIGHTS) as AgentRole[]).map((r) => ({ value: r, label: ROLE_RIGHTS[r].label }))}
-              onChange={(e) => set("role", e.target.value as AgentRole)}
+              onValueChange={(v) => set("role", v as AgentRole)}
             />
             <p className="m-0 rounded-md border border-border bg-muted/50 px-3 py-2 text-ui text-foreground" data-testid="role-text">
               {rights.text}
@@ -455,7 +455,7 @@ export function AgentFormPage() {
                 { value: "", label: "не задан" },
                 ...AgentLevelSchema.options.map((l) => ({ value: l, label: `${LEVEL_LABELS[l]} — ${LEVEL_DESCRIPTIONS[l]}` })),
               ]}
-              onChange={(e) => changeLevel(e.target.value)}
+              onValueChange={(v) => changeLevel(v)}
             />
           </CardContent>
         </Card>
@@ -471,7 +471,7 @@ export function AgentFormPage() {
               value={form.engine}
               error={errors.engine}
               options={engineOptions}
-              onChange={(e) => changeEngine(e.target.value)}
+              onValueChange={(v) => changeEngine(v)}
             />
             <SelectField
               label="Модель"
@@ -484,8 +484,8 @@ export function AgentFormPage() {
                   label: m.connection === "api_key" ? `${m.model_id} (запуск по ключу API пока не поддерживается)` : m.model_id,
                 })),
               ]}
-              onChange={(e) => {
-                set("model", e.target.value);
+              onValueChange={(v) => {
+                set("model", v);
                 setAskModelFor(null);
               }}
             />

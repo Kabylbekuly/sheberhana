@@ -5,6 +5,7 @@ import { STARTUP_ROLES, type RatingRow, type RatingStats } from "@sheberhana/sha
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { task } from "../../test/fixtures.ts";
 import { bestKeys } from "./RatingsPage.tsx";
+import { pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const ROLES = STARTUP_ROLES.map((r, i) => ({ ...r, id: i + 1, builtin: true, position: i + 1 }));
@@ -91,11 +92,11 @@ test("фильтры периода и сложности уходят в зап
   renderAt("/ratings");
   await screen.findByRole("region", { name: "Техлид" });
   expect(calls.some((c) => c.url === "/api/ratings?days=30")).toBe(true);
-  await user.selectOptions(screen.getByLabelText("Период"), "7 дней");
+  await pickOption(user, screen.getByLabelText("Период"), "7 дней");
   await waitFor(() => expect(calls.some((c) => c.url === "/api/ratings?days=7")).toBe(true));
-  await user.selectOptions(screen.getByLabelText("Период"), "всё время");
+  await pickOption(user, screen.getByLabelText("Период"), "всё время");
   await waitFor(() => expect(calls.some((c) => c.url === "/api/ratings?days=0")).toBe(true));
-  await user.selectOptions(screen.getByLabelText("Сложность"), "сложные");
+  await pickOption(user, screen.getByLabelText("Сложность"), "сложные");
   await waitFor(() => expect(calls.some((c) => c.url === "/api/ratings?days=0&complexity=hard")).toBe(true));
 });
 

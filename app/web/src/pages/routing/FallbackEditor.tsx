@@ -112,15 +112,15 @@ export function FallbackChainFields({
                   disabled={disabled}
                   error={dupe ? "такое звено уже есть в цепочке" : undefined}
                   options={engineList.map((e) => ({ value: e, label: e }))}
-                  onChange={(e) => onChangeLinks(links.map((l, j) => (j === i ? { engine: e.target.value } : l)))}
+                  onValueChange={(v) => onChangeLinks(links.map((l, j) => (j === i ? { engine: v } : l)))}
                 />
                 <SelectField
                   label={`Модель звена ${n}`}
                   value={link.model ?? ""}
                   disabled={disabled}
                   options={[{ value: "", label: DEFAULT_MODEL_LABEL }, ...modelList.map((m) => ({ value: m, label: m }))]}
-                  onChange={(e) => {
-                    const model = e.target.value;
+                  onValueChange={(v) => {
+                    const model = v;
                     onChangeLinks(
                       links.map((l, j) => (j !== i ? l : model === "" ? { engine: l.engine } : { engine: l.engine, model })),
                     );
@@ -182,7 +182,7 @@ export function FallbackChainFields({
           disabled={disabled}
           hint={`От ${FALLBACK_RETRIES_MIN} до ${FALLBACK_RETRIES_MAX}: сколько раз задача запускается на звене, прежде чем уйти на следующее.`}
           options={RETRIES.map((r) => ({ value: r, label: r }))}
-          onChange={(e) => onChangeRetries(Number(e.target.value))}
+          onValueChange={(v) => onChangeRetries(Number(v))}
         />
       </div>
       {dupes.size > 0 ? (

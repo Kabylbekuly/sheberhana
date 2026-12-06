@@ -7,6 +7,7 @@ import type { McpKey } from "@sheberhana/shared";
 import { Toaster } from "@/components/ui/sonner";
 import { json, mockApi, newClient, sent } from "../../test/helpers.tsx";
 import { McpKeysPage, mcpConfig } from "./McpKeysPage.tsx";
+import { pickOption } from "../../test/select.ts";
 
 afterEach(() => {
   cleanup();
@@ -79,7 +80,7 @@ test("создание ключа показывает его один раз �
   expect(sent(calls, "POST", "/api/mcp-keys")).toHaveLength(0);
 
   await user.type(within(form).getByLabelText(/Имя/), "Claude Desktop");
-  await user.selectOptions(within(form).getByLabelText("Уровень"), "write");
+  await pickOption(user, within(form).getByLabelText("Уровень"), "write");
   await user.click(within(form).getByRole("button", { name: "Создать ключ" }));
   await waitFor(() => expect(sent(calls, "POST", "/api/mcp-keys")).toHaveLength(1));
   expect(sent(calls, "POST", "/api/mcp-keys")[0]!.body).toEqual({ name: "Claude Desktop", level: "write", mode: "ask" });

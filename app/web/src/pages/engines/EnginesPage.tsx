@@ -78,7 +78,7 @@ function EngineRow({ engine, models }: { engine: EngineInfo; models: Model[] }) 
         <SelectField
           label={<span className="sr-only">{`Модель для ${engine.name}`}</span>}
           value={model}
-          onChange={(e) => setModel(e.target.value)}
+          onValueChange={(v) => setModel(v)}
           options={options}
         />
       </TableCell>

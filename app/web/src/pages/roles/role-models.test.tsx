@@ -1,9 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { STARTUP_ROLES, type Role, type RoleModel } from "@sheberhana/shared";
 import { json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import { model } from "../../test/fixtures.ts";
+import { optionLabels, pickOption, selectedValue } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 15 } };
 const ROLES: Role[] = STARTUP_ROLES.map((r, i) => ({ ...r, id: i + 1, builtin: true, position: i + 1 }));
@@ -36,14 +37,13 @@ function api(over: Record<string, unknown> = {}) {
 }
 
 test("строки с ролями и текущими моделями; моделей не Claude в выборе нет", async () => {
+  const user = userEvent.setup();
   api();
   renderAt("/roles");
-  const architect = (await screen.findByLabelText("Модель для роли Архитектор")) as HTMLSelectElement;
-  expect(architect.value).toBe("claude-opus-5-5");
-  expect((screen.getByLabelText("Модель для роли Бэкенд-разработчик") as HTMLSelectElement).value).toBe(
-    "claude-sonnet-5-5",
-  );
-  const labels = within(architect).getAllByRole("option").map((o) => o.textContent);
+  const architect = await screen.findByLabelText("Модель для роли Архитектор");
+  expect(selectedValue(architect)).toBe("claude-opus-5-5");
+  expect(selectedValue(screen.getByLabelText("Модель для роли Бэкенд-разработчик"))).toBe("claude-sonnet-5-5");
+  const labels = await optionLabels(user, architect);
   expect(labels).toEqual(["Opus", "Sonnet"]);
   expect(screen.getByText(/в чате её можно сменить для одного чата/)).toBeTruthy();
 });
@@ -61,11 +61,11 @@ test("смена модели шлёт PUT с телом и перечитыва
   const user = userEvent.setup();
   renderAt("/roles");
   const select = await screen.findByLabelText("Модель для роли Архитектор");
-  await user.selectOptions(select, "claude-sonnet-5-5");
+  await pickOption(user, select, "claude-sonnet-5-5");
   await waitFor(() => expect(sent(calls, "PUT", "/api/role-models/architect")).toHaveLength(1));
   expect(sent(calls, "PUT", "/api/role-models/architect")[0]!.body).toEqual({ model: "claude-sonnet-5-5" });
   await waitFor(() =>
-    expect((screen.getByLabelText("Модель для роли Архитектор") as HTMLSelectElement).value).toBe("claude-sonnet-5-5"),
+    expect(selectedValue(screen.getByLabelText("Модель для роли Архитектор"))).toBe("claude-sonnet-5-5"),
   );
 });
 
@@ -73,7 +73,7 @@ test("ошибка 400 видна под таблицей", async () => {
   api({ "PUT /api/role-models/architect": () => json({ error: "bad_request", message: "модель не из Claude" }, 400) });
   const user = userEvent.setup();
   renderAt("/roles");
-  await user.selectOptions(await screen.findByLabelText("Модель для роли Архитектор"), "claude-sonnet-5-5");
+  await pickOption(user, await screen.findByLabelText("Модель для роли Архитектор"), "claude-sonnet-5-5");
   expect(await screen.findByText(/модель не из Claude/)).toBeTruthy();
 });
 

@@ -4,6 +4,18 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { json, mockApi, renderAt, type ApiCall } from "../../test/helpers.tsx";
 import { dirListing, inspection, kitImportResult, project, projectOverview, readiness, tryCheckResult } from "../../test/fixtures.ts";
+import { optionLabels, pickOption, selectedValue } from "../../test/select.ts";
+
+/** Пары [значение, подпись] пунктов выпадающего списка: открыть, прочитать, закрыть по Esc. */
+async function optionPairs(user: ReturnType<typeof userEvent.setup>, field: HTMLElement): Promise<[string, string][]> {
+  if (field.getAttribute("aria-expanded") !== "true") await user.click(field);
+  const list = document.getElementById(field.getAttribute("aria-controls") ?? "")!;
+  const pairs = within(list)
+    .getAllByRole("option")
+    .map((o): [string, string] => [o.getAttribute("data-option-value") ?? "", o.textContent?.trim() ?? ""]);
+  await user.keyboard("{Escape}");
+  return pairs;
+}
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 
@@ -571,20 +583,20 @@ test("линзы проверки: показывает флажки и слож
   const sec = within(group).getByRole("checkbox", { name: "Безопасность" });
   const err = within(group).getByRole("checkbox", { name: "Ошибки" });
   const tst = within(group).getByRole("checkbox", { name: "Тесты" });
-  const from = within(group).getByLabelText("С какой сложности") as HTMLSelectElement;
+  const from = within(group).getByLabelText("С какой сложности");
 
   expect(sec.getAttribute("aria-checked")).toBe("true");
   expect(err.getAttribute("aria-checked")).toBe("false");
   expect(tst.getAttribute("aria-checked")).toBe("true");
-  expect(from.value).toBe("normal");
-  expect(Array.from(from.options).map((o) => [o.value, o.textContent])).toEqual([
+  expect(selectedValue(from)).toBe("normal");
+  expect(await optionPairs(user, from)).toEqual([
     ["normal", "обычная"],
     ["hard", "сложная"],
   ]);
 
   await user.click(err);
   await user.click(tst);
-  await user.selectOptions(from, "hard");
+  await pickOption(user, from, "hard");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() =>
     expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
@@ -781,10 +793,10 @@ test("правка: «Слияние: локально / через PR на GitH
     },
   );
   await section(user, /^Как работать/);
-  const select = screen.getByLabelText("Слияние") as HTMLSelectElement;
-  expect(select.value).toBe("local");
-  expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["локально", "через PR на GitHub"]);
-  await user.selectOptions(select, "pr");
+  const select = screen.getByLabelText("Слияние");
+  expect(selectedValue(select)).toBe("local");
+  expect(await optionLabels(user, select)).toEqual(["локально", "через PR на GitHub"]);
+  await pickOption(user, select, "pr");
   await section(user, /^О проекте/);
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ merge_mode: "pr" }));
@@ -794,7 +806,7 @@ test("правка: «Слияние: локально / через PR на GitH
   await waitFor(() => expect(document.activeElement).toBe(select));
   expect(screen.queryByRole("alert")).toBeNull();
   // смена значения снимает ошибку с поля
-  await user.selectOptions(select, "local");
+  await pickOption(user, select, "local");
   expect(select.getAttribute("aria-invalid")).toBeNull();
 });
 
@@ -810,7 +822,7 @@ test("мастер: выбор режима PR уходит в POST /api/project
   await screen.findByLabelText(/^Название/);
   await user.click(screen.getByRole("button", { name: /^Как работать/ }));
   const select = screen.getByLabelText("Слияние") as HTMLSelectElement;
-  await user.selectOptions(select, "pr");
+  await pickOption(user, select, "pr");
   await user.click(screen.getByRole("button", { name: "Подключить" }));
   await waitFor(() => expect(posts(calls, "/api/projects")[0]?.body).toMatchObject({ merge_mode: "pr" }));
   expect(await screen.findByText(/Режим PR недоступен/)).toBeTruthy();

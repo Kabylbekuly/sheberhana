@@ -32,14 +32,14 @@ export function ModelPicker({
         value={value.engine}
         disabled={disabled}
         options={withEmpty(engineNames)}
-        onChange={(e) => onChange({ engine: e.target.value, id: "" })}
+        onValueChange={(v) => onChange({ engine: v, id: "" })}
       />
       <SelectField
         label="Модель"
         value={value.id}
         disabled={disabled || !value.engine}
         options={withEmpty(modelIds)}
-        onChange={(e) => onChange({ engine: value.engine, id: e.target.value })}
+        onValueChange={(v) => onChange({ engine: value.engine, id: v })}
       />
     </div>
   );

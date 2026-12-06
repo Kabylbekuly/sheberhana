@@ -106,13 +106,13 @@ export function MembersDialog({
               label={t("Агент")}
               value={agentId}
               options={active.map((a) => ({ value: String(a.id), label: a.model ? `${a.name} · ${a.model}` : a.name }))}
-              onChange={(e) => setAgentId(e.target.value)}
+              onValueChange={(v) => setAgentId(v)}
             />
             <SelectField
               label={t("Роль")}
               value={role}
               options={AGENT_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
-              onChange={(e) => setRole(e.target.value as Row["role"])}
+              onValueChange={(v) => setRole(v as Row["role"])}
             />
             <Button
               variant="outline"

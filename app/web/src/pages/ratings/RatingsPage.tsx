@@ -7,7 +7,7 @@ import { getRatings, listRoles, qk, type RatingFilters } from "../../api.ts";
 import { duration, money } from "../../format.ts";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { ExamsSection } from "./Exams.tsx";
 import { StarsValue } from "./Stars.tsx";
 
@@ -184,42 +184,30 @@ export function RatingsPage() {
         <div className="flex flex-wrap items-end gap-4">
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Период
-            <NativeSelect value={String(days)} onChange={(e) => setDays(Number(e.target.value))} aria-label="Период">
-              {PERIODS.map((p) => (
-                <NativeSelectOption key={p.days} value={p.days}>
-                  {p.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <Select
+              value={String(days)}
+              onValueChange={(v) => setDays(Number(v))}
+              aria-label="Период"
+              options={PERIODS.map((p) => ({ value: String(p.days), label: p.label }))}
+            />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Сложность
-            <NativeSelect
+            <Select
               value={complexity}
-              onChange={(e) => setComplexity(e.target.value as typeof complexity)}
+              onValueChange={(v) => setComplexity(v as typeof complexity)}
               aria-label="Сложность"
-            >
-              {COMPLEXITIES.map((c) => (
-                <NativeSelectOption key={c.value} value={c.value}>
-                  {c.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              options={COMPLEXITIES.map((c) => ({ value: c.value as string, label: c.label }))}
+            />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground md:hidden">
             Сортировка
-            <NativeSelect
+            <Select
               value={sort.key ?? ""}
-              onChange={(e) => setSort({ key: (e.target.value || null) as SortKey | null, dir: e.target.value === "label" ? 1 : -1 })}
+              onValueChange={(v) => setSort({ key: (v || null) as SortKey | null, dir: v === "label" ? 1 : -1 })}
               aria-label="Сортировка карточек"
-            >
-              <NativeSelectOption value="">как есть</NativeSelectOption>
-              {COLUMNS.map((c) => (
-                <NativeSelectOption key={c.key} value={c.key}>
-                  {c.title}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              options={[{ value: "", label: "как есть" }, ...COLUMNS.map((c) => ({ value: c.key as string, label: c.title }))]}
+            />
           </label>
         </div>
 

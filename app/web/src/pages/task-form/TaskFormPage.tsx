@@ -619,7 +619,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                 onKind={(k) => set("kind", k)}
                 onAssignee={(a) => set("assignee", a)}
               />
-              <SelectField label={t("Приоритет")} options={PRIORITIES} value={v.priority} onChange={(e) => set("priority", e.target.value)} />
+              <SelectField label={t("Приоритет")} options={PRIORITIES} value={v.priority} onValueChange={(v) => set("priority", v)} />
               <SelectField
                 label={t("Сложность")}
                 options={COMPLEXITIES}
@@ -632,7 +632,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                       ? t("предложено автоматически")
                       : undefined
                 }
-                onChange={(e) => set("complexity", e.target.value)}
+                onValueChange={(v) => set("complexity", v)}
               />
               {!inWork && estimate.data ? (
                 <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="complexity-hint">
@@ -654,8 +654,8 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
               />
               {human ? null : (
                 <>
-                  <SelectField label={t("Движок")} options={engineOptions} hint={engineHint} value={v.engine} onChange={(e) => set("engine", e.target.value)} />
-                  <SelectField label={t("Модель")} options={MODELS} value={v.model} onChange={(e) => set("model", e.target.value)} />
+                  <SelectField label={t("Движок")} options={engineOptions} hint={engineHint} value={v.engine} onValueChange={(v) => set("engine", v)} />
+                  <SelectField label={t("Модель")} options={MODELS} value={v.model} onValueChange={(v) => set("model", v)} />
                   <TextField
                     label={t("Потолок ходов")}
                     inputMode="numeric"

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { mockApi, type ApiCall } from "../../test/helpers.tsx";
 import { renderLegacyAt as renderAt } from "../../test/legacy-pages.tsx";
 import { agent, dashboard, feedItem, feedPage, project } from "../../test/fixtures.ts";
+import { pickOption } from "../../test/select.ts";
 
 vi.mock("../project-overview/Summary.tsx", () => ({ Summary: () => <h2>сводка</h2> }));
 
@@ -53,7 +54,7 @@ test("история: фильтр по виду события и по аген
   await waitFor(() => expect(feedUrls(calls).at(-1)).toContain("kind=hold,hold_owner,hold_auto,resume"));
   expect(feedUrls(calls).at(-1)).toContain("project=1");
 
-  await user.selectOptions(screen.getByRole("combobox", { name: "Агент" }), "rev-1");
+  await pickOption(user, screen.getByRole("combobox", { name: "Агент" }), "rev-1");
   await waitFor(() => expect(feedUrls(calls).at(-1)).toContain("agent=rev-1"));
   expect(feedUrls(calls).at(-1)).toContain("project=1");
 });

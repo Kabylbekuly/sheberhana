@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 
@@ -27,7 +27,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
+import { pickOption, selectedValue } from "../../test/select.ts";
 import {
   Sidebar,
   SidebarContent,
@@ -252,19 +253,42 @@ test("Toaster + toast показывает текст", async () => {
   expect(await screen.findByText("Задача сохранена")).toBeTruthy();
 });
 
-test("NativeSelect работает с user.selectOptions", async () => {
+test("Select: щелчок открывает список, выбор пункта вызывает onValueChange", async () => {
   const user = userEvent.setup();
-  const onChange = vi.fn();
+  const onValueChange = vi.fn();
   render(
-    <NativeSelect aria-label="Тема" defaultValue="system" onChange={(e) => onChange(e.target.value)}>
-      <NativeSelectOption value="system">Как в системе</NativeSelectOption>
-      <NativeSelectOption value="light">Светлая</NativeSelectOption>
-      <NativeSelectOption value="dark">Тёмная</NativeSelectOption>
-    </NativeSelect>,
+    <Select
+      aria-label="Тема"
+      value="system"
+      onValueChange={onValueChange}
+      options={[
+        { value: "system", label: "Как в системе" },
+        { value: "light", label: "Светлая" },
+        { value: "dark", label: "Тёмная" },
+      ]}
+    />,
   );
 
-  const select = screen.getByRole("combobox", { name: "Тема" }) as HTMLSelectElement;
-  await user.selectOptions(select, "dark");
-  expect(select.value).toBe("dark");
-  expect(onChange).toHaveBeenCalledWith("dark");
+  const field = screen.getByRole("combobox", { name: "Тема" });
+  expect(field.textContent).toContain("Как в системе");
+  expect(selectedValue(field)).toBe("system");
+  await pickOption(user, field, "Тёмная");
+  expect(onValueChange).toHaveBeenCalledWith("dark");
+  expect(field.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("Select: пустое значение допустимо, длинный список — с поиском", async () => {
+  const user = userEvent.setup();
+  const onValueChange = vi.fn();
+  const options = [{ value: "", label: "Все" }, ...Array.from({ length: 12 }, (_, i) => ({ value: `m${i}`, label: `Модель ${i}` }))];
+  render(<Select aria-label="Модель" value="" onValueChange={onValueChange} options={options} />);
+
+  const field = screen.getByRole("combobox", { name: "Модель" });
+  expect(field.textContent).toContain("Все");
+  await user.click(field);
+  await user.type(screen.getByRole("combobox", { name: "Поиск в списке" }), "11");
+  const shown = within(screen.getByRole("listbox")).getAllByRole("option");
+  expect(shown.map((o) => o.textContent)).toEqual(["Модель 11"]);
+  await user.keyboard("{Enter}");
+  expect(onValueChange).toHaveBeenCalledWith("m11");
 });

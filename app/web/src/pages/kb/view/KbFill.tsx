@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
+import { Select } from "@/components/ui/select";
 import { ErrorState, InlineError, LoadingState, notifyError, notifyOk } from "@/components/app";
 import {
   acceptAllKbProposals,
@@ -148,14 +148,16 @@ function Setup({ pid, initial, onStarted }: { pid: number; initial: readonly KbF
           <label htmlFor="kb-fill-model" className="text-xs font-medium">
             Модель
           </label>
-          <NativeSelect id="kb-fill-model" value={modelKey} onChange={(ev) => setModelKey(ev.target.value)}>
-            <option value="">по умолчанию</option>
-            {(models.data ?? []).map((m) => (
-              <option key={m.id} value={String(m.id)}>
-                {m.name ?? m.model_id}
-              </option>
-            ))}
-          </NativeSelect>
+          <Select
+            id="kb-fill-model"
+            className="w-full"
+            value={modelKey}
+            onValueChange={setModelKey}
+            options={[
+              { value: "", label: "по умолчанию" },
+              ...(models.data ?? []).map((m) => ({ value: String(m.id), label: m.name ?? m.model_id })),
+            ]}
+          />
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor="kb-fill-budget" className="text-xs font-medium">

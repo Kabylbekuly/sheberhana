@@ -5,6 +5,7 @@ import type { OrchestraDetail } from "@sheberhana/shared";
 import { FakeSocket, json, mockApi, renderAt } from "../../../test/helpers.tsx";
 import { kbTree, orchestra, orchestraBuild, orchestraDetail, planDetail, project, task } from "../../../test/fixtures.ts";
 import { planErrors, summaryAccess, swarmTaskCount } from "./summary-rules.ts";
+import { pickOption, selectedValue } from "../../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const BASE = {
@@ -134,7 +135,9 @@ test("пересобрать «с нуля»: новая сборка после
   await user.click(within(dialog).getByRole("button", { name: "Пересобрать" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/1/orchestras/7"));
   expect(calls.find((c) => c.url === `${O}/rebuild`)?.body).toEqual({ mode: "fresh", text: "" });
-  expect(await screen.findByRole("option", { name: "Сборка 2 (последняя)", selected: true })).toBeTruthy();
+  const build = await screen.findByRole("combobox", { name: "Сборка" });
+  await waitFor(() => expect(selectedValue(build)).toBe("2"));
+  expect(build.textContent).toBe("Сборка 2 (последняя)");
 });
 
 test("рой: подтверждение с числом задач и исполнителей, переход на страницу оркестра", async () => {
@@ -194,7 +197,7 @@ test("сравнение сборок: итоги и ТЗ двух сборок 
   expect(within(right).getByText("Итог второй сборки")).toBeTruthy();
   expect(within(right).getByText("ТЗ два")).toBeTruthy();
 
-  await user.selectOptions(within(right).getByLabelText("Справа"), "1");
+  await pickOption(user, within(right).getByLabelText("Справа"), "1");
   expect(await within(compare).findByRole("region", { name: "Справа: сборка 1" })).toBeTruthy();
   cleanup();
 

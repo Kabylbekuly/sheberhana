@@ -60,7 +60,7 @@ function ProjectRole({ user, project, role }: { user: User; project: Project; ro
         value={role ?? ""}
         disabled={save.isPending}
         options={[{ value: "", label: "не участник" }, ...PROJECT_ROLES.map((r) => ({ value: r, label: PROJECT_ROLE_LABEL[r] }))]}
-        onChange={(e) => save.mutate(e.target.value === "" ? null : (e.target.value as ProjectMemberRole))}
+        onValueChange={(v) => save.mutate(v === "" ? null : (v as ProjectMemberRole))}
       />
       <InlineError error={save.error} title="Роль не сохранена" />
     </li>

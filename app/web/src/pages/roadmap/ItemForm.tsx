@@ -149,7 +149,7 @@ export function ItemForm({
                 label="Статус"
                 options={STATUS_OPTIONS}
                 value={status === "released" ? "active" : status}
-                onChange={(e) => setStatus(e.target.value as RoadmapStatus)}
+                onValueChange={(v) => setStatus(v as RoadmapStatus)}
               />
             )}
           </div>

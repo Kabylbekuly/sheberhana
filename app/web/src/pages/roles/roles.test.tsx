@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { STARTUP_ROLES, type Role } from "@sheberhana/shared";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { agent, model } from "../../test/fixtures.ts";
+import { pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 15 } };
 
@@ -140,7 +141,7 @@ test("добавление роли: тело запроса; ошибка пр�
 
   await user.type(within(dialog).getByLabelText(/Ключ/), "legal");
   await user.type(within(dialog).getByLabelText(/Название/), "Юрист");
-  await user.selectOptions(within(dialog).getByLabelText(/Права/), "reviewer");
+  await pickOption(user, within(dialog).getByLabelText(/Права/), "reviewer");
   await user.type(within(dialog).getByLabelText(/Что делает/), "договоры");
   await user.type(within(dialog).getByLabelText(/Инструкция/), "Проверяй");
   await user.click(within(dialog).getByRole("button", { name: "Добавить" }));

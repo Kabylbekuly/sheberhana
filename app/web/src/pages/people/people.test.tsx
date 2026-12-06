@@ -6,6 +6,7 @@ import { json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import { project } from "../../test/fixtures.ts";
 import type { Me, UserSession } from "../../api.ts";
 import { lastSeen, telegramText } from "./labels.ts";
+import { pickOption } from "../../test/select.ts";
 
 // SPR-46-WEB-PEOPLE: «Люди» — список, добавление с кодом /join, роли по проектам, отключение, «Выйти везде».
 
@@ -182,9 +183,9 @@ test("«Добавить человека»: имя, проект, роль в �
   expect(sent(calls, "POST", "/api/projects/1/room/members/invite")).toHaveLength(0);
 
   await ue.type(within(form).getByRole("textbox", { name: /Имя/ }), "Вера");
-  await ue.selectOptions(within(form).getByRole("combobox", { name: "Проект" }), "2");
-  await ue.selectOptions(within(form).getByRole("combobox", { name: "Роль в проекте" }), "viewer");
-  await ue.selectOptions(within(form).getByRole("combobox", { name: "Роль в чате" }), "analyst");
+  await pickOption(ue, within(form).getByRole("combobox", { name: "Проект" }), "2");
+  await pickOption(ue, within(form).getByRole("combobox", { name: "Роль в проекте" }), "viewer");
+  await pickOption(ue, within(form).getByRole("combobox", { name: "Роль в чате" }), "analyst");
   await ue.click(within(form).getByRole("button", { name: "Получить код" }));
 
   expect(await screen.findByLabelText("Команда для Вера")).toBeTruthy();
@@ -232,12 +233,12 @@ test("карточка: роль в проекте меняется и сним�
   await waitFor(() => expect(alpha.value).toBe("member"));
   expect(beta.value).toBe("viewer");
 
-  await ue.selectOptions(alpha, "owner");
+  await pickOption(ue, alpha, "owner");
   await waitFor(() => expect(sent(calls, "PUT", "/api/projects/1/members")).toHaveLength(1));
   expect(sent(calls, "PUT", "/api/projects/1/members")[0]!.body).toEqual({ members: [{ user_id: 2, role: "owner" }] });
   await waitFor(() => expect(alpha.value).toBe("owner"));
 
-  await ue.selectOptions(beta, "");
+  await pickOption(ue, beta, "");
   await waitFor(() => expect(sent(calls, "PUT", "/api/projects/2/members")).toHaveLength(1));
   expect(sent(calls, "PUT", "/api/projects/2/members")[0]!.body).toEqual({ members: [{ user_id: 3, role: "member" }] });
   await waitFor(() => expect(beta.value).toBe(""));

@@ -155,8 +155,8 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
         <SelectField
           label="Когда"
           value={kind}
-          onChange={(e) => {
-            setKind(e.target.value as AutomationWhenKind);
+          onValueChange={(v) => {
+            setKind(v as AutomationWhenKind);
             setError(null);
             save.reset();
           }}
@@ -171,7 +171,7 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
           <SelectField
             label="Статус"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onValueChange={(v) => setStatus(v)}
             options={Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }))}
           />
         )}
@@ -207,9 +207,9 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
                 label="Задача A"
                 required
                 value={source}
-                onChange={(e) => {
-                  setSource(e.target.value);
-                  if (e.target.value === target) setTarget("");
+                onValueChange={(v) => {
+                  setSource(v);
+                  if (v === target) setTarget("");
                 }}
                 options={options(false)}
               />
@@ -248,7 +248,7 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
           <SelectField
             label="Роль"
             value={role}
-            onChange={(e) => setRole(e.target.value)}
+            onValueChange={(v) => setRole(v)}
             options={[
               { value: "worker", label: "Исполнитель" },
               { value: "reviewer", label: "Проверяющий" },
@@ -262,7 +262,7 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
               label="Черновик B"
               required
               value={target}
-              onChange={(e) => setTarget(e.target.value)}
+              onValueChange={(v) => setTarget(v)}
               options={options(true)}
             />
             {options(true).length === 1 && (

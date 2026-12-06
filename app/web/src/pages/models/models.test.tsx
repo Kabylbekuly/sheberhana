@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { model } from "../../test/fixtures.ts";
+import { pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const ENGINES = [
@@ -129,7 +130,7 @@ test("добавление из пустого раздела: движок вы
   expect((screen.getByLabelText(/Провайдер/) as HTMLInputElement).value).toBe("google");
   await user.type(screen.getByLabelText(/Идентификатор/), "gemini-4-neon-high");
   await user.type(screen.getByLabelText(/Имя/), "Gemini 4 Neon");
-  await user.selectOptions(screen.getByLabelText("Уровень"), "strong");
+  await pickOption(user, screen.getByLabelText("Уровень"), "strong");
   await user.type(screen.getByLabelText(/Цена входа/), "1,5");
   await user.click(screen.getByRole("button", { name: "Добавить" }));
   expect(await screen.findByText("Gemini 4 Neon")).toBeTruthy();
@@ -178,8 +179,8 @@ test("правка шлёт имя, уровень, подключение и ц
   expect((screen.getByLabelText("Уровень") as HTMLSelectElement).value).toBe("mid");
   await user.clear(name);
   await user.type(name, "Sonnet 5");
-  await user.selectOptions(screen.getByLabelText("Уровень"), "strong");
-  await user.selectOptions(screen.getByLabelText("Подключение"), "api_key");
+  await pickOption(user, screen.getByLabelText("Уровень"), "strong");
+  await pickOption(user, screen.getByLabelText("Подключение"), "api_key");
   const input = screen.getByLabelText(/Цена входа/);
   await user.clear(input);
   await user.type(input, "4");
@@ -204,7 +205,7 @@ test("правка: уровень «без уровня» шлёт null", async
   renderAt("/models");
   await screen.findByText("Sonnet");
   await user.click(screen.getByRole("button", { name: "Изменить claude-sonnet-5-5" }));
-  await user.selectOptions(screen.getByLabelText("Уровень"), "");
+  await pickOption(user, screen.getByLabelText("Уровень"), "");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(calls.find((c) => c.method === "PATCH")?.body).toMatchObject({ tier: null });

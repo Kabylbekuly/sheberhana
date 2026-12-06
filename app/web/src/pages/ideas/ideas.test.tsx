@@ -6,6 +6,7 @@ import { json, mockApi, sent } from "../../test/helpers.tsx";
 import { renderLegacyAt as renderAt } from "../../test/legacy-pages.tsx";
 import { orchestra, plan, project } from "../../test/fixtures.ts";
 import { ideaArchivedDate, ideaArchivedLine, ideaBadge, ideaGroup, ideaLine, ideaStep, ideaUrl } from "./labels.ts";
+import { pickOption } from "../../test/select.ts";
 
 vi.mock("../chats/ChatPage.tsx", () => ({ ChatPage: () => <h2>стр:chat</h2> }));
 vi.mock("../orchestra/detail/OrchestraPage.tsx", () => ({ OrchestraPage: () => <h2>стр:orchestra</h2> }));
@@ -139,12 +140,12 @@ test("фильтры по проекту и виду хранятся в адр�
   expect(screen.getByText("Экспорт в CSV")).toBeTruthy();
   expect(filter("Проект").value).toBe("2");
 
-  await user.selectOptions(filter("Вид"), "plan");
+  await pickOption(user, filter("Вид"), "plan");
   expect(router.state.location.search).toBe("?project=2&kind=plan");
   expect(screen.queryByText("Тёмная тема")).toBeNull();
   expect(screen.getByText("Экспорт в CSV")).toBeTruthy();
 
-  await user.selectOptions(filter("Проект"), "1");
+  await pickOption(user, filter("Проект"), "1");
   expect(router.state.location.search).toBe("?project=1&kind=plan");
   expect(screen.getByText("Под эти фильтры идей нет")).toBeTruthy();
 
@@ -346,7 +347,7 @@ test("«Список: Архив»: приглушённые строки с д�
   await screen.findByRole("list", { name: "Ждёт вас" });
   expect(screen.queryByText("Поиск по базе")).toBeNull();
 
-  await user.selectOptions(filter("Список"), "archive");
+  await pickOption(user, filter("Список"), "archive");
   expect(router.state.location.search).toBe("?show=archive");
   const list = await screen.findByRole("list", { name: "В архиве" });
   const row = rowsOf(list)[0]!;

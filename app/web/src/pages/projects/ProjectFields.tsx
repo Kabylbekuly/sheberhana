@@ -744,7 +744,7 @@ export function ProjectFields(props: {
             value={form.review_lenses_from}
             options={lensFromOptions}
             hint={t("На задачах этой сложности и выше запускаются выбранные линзы.")}
-            onChange={(e) => set("review_lenses_from", e.target.value as Complexity)}
+            onValueChange={(v) => set("review_lenses_from", v as Complexity)}
           />
         </fieldset>
         <SelectField
@@ -760,7 +760,7 @@ export function ProjectFields(props: {
                 )
               : t("Ветка задачи вливается в основную локально в папке репозитория.")
           }
-          onChange={(e) => set("merge_mode", e.target.value as MergeMode)}
+          onValueChange={(v) => set("merge_mode", v as MergeMode)}
         />
         <SwitchField
           label={t("Вливать без владельца")}

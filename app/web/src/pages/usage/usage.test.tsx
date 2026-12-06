@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { agent, complexityUsage, project, task, usageLimit } from "../../test/fixtures.ts";
+import { optionLabels, pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const PROJECTS = [project({ id: 1, name: "alpha" }), project({ id: 2, name: "beta", path: "/work/beta" })];
@@ -197,12 +198,12 @@ test("смена разреза и проекта отражается в зап
   await waitFor(() => expect(usageUrls(calls)).toContain("/api/usage?by=model"));
   expect(router.state.location.search).toBe("?by=model&project=all");
 
-  await within(screen.getByLabelText("Расход по проекту")).findByRole("option", { name: "alpha" });
-  await user.selectOptions(screen.getByLabelText("Расход по проекту"), "1");
+  await waitFor(async () => expect(await optionLabels(user, screen.getByLabelText("Расход по проекту"))).toContain("alpha"));
+  await pickOption(user, screen.getByLabelText("Расход по проекту"), "1");
   await waitFor(() => expect(usageUrls(calls)).toContain("/api/usage?by=model&project=1"));
   expect(router.state.location.search).toBe("?by=model&project=1");
 
-  await user.selectOptions(screen.getByLabelText("Расход по проекту"), "all");
+  await pickOption(user, screen.getByLabelText("Расход по проекту"), "all");
   await waitFor(() => expect(router.state.location.search).toBe("?by=model&project=all"));
   expect(usageUrls(calls).at(-1)).toBe("/api/usage?by=model");
 });
@@ -390,12 +391,12 @@ test("выбор агента уходит в запрос и адрес", async
   expect(usageUrls(calls)).toEqual(["/api/usage?by=task"]);
   expect(screen.queryByText(/Расход агента/)).toBeNull();
 
-  await within(screen.getByLabelText("Агент")).findByRole("option", { name: "coder" });
-  await user.selectOptions(screen.getByLabelText("Агент"), "4");
+  await waitFor(async () => expect(await optionLabels(user, screen.getByLabelText("Агент"))).toContain("coder"));
+  await pickOption(user, screen.getByLabelText("Агент"), "4");
   await waitFor(() => expect(usageUrls(calls)).toContain("/api/usage?by=task&agent=4"));
   expect(router.state.location.search).toBe("?by=task&project=all&agent=4");
 
-  await user.selectOptions(screen.getByLabelText("Агент"), "all");
+  await pickOption(user, screen.getByLabelText("Агент"), "all");
   await waitFor(() => expect(router.state.location.search).toBe("?by=task&project=all"));
   expect(usageUrls(calls).at(-1)).toBe("/api/usage?by=task");
 });
@@ -511,12 +512,12 @@ test("«По сложности»: смена проекта меняет зап
   await screen.findByRole("table", { name: "По сложности" });
   expect(complexityUrls(calls)).toEqual(["/api/usage/complexity"]);
 
-  await within(screen.getByLabelText("Расход по проекту")).findByRole("option", { name: "alpha" });
-  await user.selectOptions(screen.getByLabelText("Расход по проекту"), "1");
+  await waitFor(async () => expect(await optionLabels(user, screen.getByLabelText("Расход по проекту"))).toContain("alpha"));
+  await pickOption(user, screen.getByLabelText("Расход по проекту"), "1");
   await waitFor(() => expect(complexityUrls(calls)).toContain("/api/usage/complexity?project=1"));
 
-  await within(screen.getByLabelText("Агент")).findByRole("option", { name: "coder" });
-  await user.selectOptions(screen.getByLabelText("Агент"), "4");
+  await waitFor(async () => expect(await optionLabels(user, screen.getByLabelText("Агент"))).toContain("coder"));
+  await pickOption(user, screen.getByLabelText("Агент"), "4");
   await waitFor(() => expect(usageUrls(calls)).toContain("/api/usage?by=task&project=1&agent=4"));
   expect(complexityUrls(calls)).toEqual(["/api/usage/complexity", "/api/usage/complexity?project=1"]);
 });

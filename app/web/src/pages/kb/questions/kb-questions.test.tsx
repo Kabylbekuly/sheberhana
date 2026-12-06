@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockApi, renderAt } from "../../../test/helpers.tsx";
 import { kbQuestion, kbTree, project } from "../../../test/fixtures.ts";
+import { pickOption } from "../../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 
@@ -70,7 +71,7 @@ test("«Задать вопрос» шлёт text и page_id", async () => {
   renderAt("/p/1/kb/questions");
   await screen.findByText("Нужен ли вход по паролю?");
   await user.type(screen.getByLabelText("Текст вопроса"), "Что с деплоем?");
-  await user.selectOptions(screen.getByLabelText("Страница"), "3");
+  await pickOption(user, screen.getByLabelText("Страница"), "3");
   await user.click(screen.getByRole("button", { name: "Задать вопрос" }));
   await waitFor(() =>
     expect(calls.find((c) => c.method === "POST")).toMatchObject({
