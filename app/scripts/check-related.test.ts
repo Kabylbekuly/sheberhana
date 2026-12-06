@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { showStep } from "./check-affected.ts";
-import { diskTree, expandTestGlob, EXTRA_TEST_RULES, HUB_TESTS, planRelated, type Tree } from "./check-related.ts";
+import { diskTree, expandTestGlob, EXTRA_TEST_RULES, HUB_CAP, HUB_TESTS, planRelated, type Tree } from "./check-related.ts";
 
 // Дерево app/ в памяти: путь от app/ → текст.
 function fakeTree(files: Record<string, string>): Tree {
@@ -67,6 +67,42 @@ test("сервер: через общий узел (его импортирую�
   const own = cmds(["app/server/src/api/app.ts"], files);
   assert.equal(own.length, 2);
   assert.ok(own[1]!.includes(`test/api-${HUB_TESTS}.test.ts`));
+});
+
+// узел: N прямых тестов, M тестов через один файл (через промежуточный модуль), один тест с тем же именем
+function hubTree(direct: number, viaMid: number): Record<string, string> {
+  const files: Record<string, string> = {
+    "server/src/core/board.ts": "export const x = 1;",
+    "server/src/core/mid.ts": imp("./board.ts"),
+    "server/test/board-stem.test.ts": "// то же имя",
+  };
+  for (let i = 0; i < direct; i++) files[`server/test/d-${i}.test.ts`] = imp("../src/core/board.ts");
+  for (let i = 0; i < viaMid; i++) files[`server/test/m-${i}.test.ts`] = imp("../src/core/mid.ts");
+  return files;
+}
+const testsIn = (step: string) => step.match(/test\/[\w.-]+\.test\.ts/g) ?? [];
+
+test("узел выше порога: только прямые и тот же stem, в выводе «взято N из M»", () => {
+  const plan = planRelated(["app/server/src/core/board.ts"], fakeTree(hubTree(HUB_CAP, HUB_TESTS)));
+  const picked = testsIn(showStep(plan.steps[1]!));
+  assert.equal(picked.length, HUB_CAP + 1);
+  assert.ok(picked.includes("test/board-stem.test.ts") && picked.includes("test/d-0.test.ts"));
+  assert.ok(!picked.some((t) => t.startsWith("test/m-")));
+  assert.ok(plan.reasons.includes(`узел app/server/src/core/board.ts: взято ${HUB_CAP + 1} из ${HUB_CAP + HUB_TESTS + 1} тестов, остальное — полный прогон / CI`));
+});
+
+test("узел ниже порога: подбор как раньше, строки «узел» нет", () => {
+  const plan = planRelated(["app/server/src/core/board.ts"], fakeTree(hubTree(5, 10)));
+  assert.equal(testsIn(showStep(plan.steps[1]!)).length, 16);
+  assert.ok(!plan.reasons.some((r) => r.startsWith("узел ")));
+});
+
+test("узел выше порога + правило сценариев: ближние и scenarios-*, без дальних", () => {
+  const files = { ...hubTree(15, HUB_TESTS), "server/test/scenarios-a.test.ts": "// сценарий" };
+  const withRule = planRelated(["app/server/src/core/board.ts", "app/server/src/runner/x.ts"], fakeTree({ ...files, "server/src/runner/x.ts": "" }));
+  const got = testsIn(showStep(withRule.steps[1]!));
+  assert.ok(got.includes("test/scenarios-a.test.ts") && !got.some((t) => t.startsWith("test/m-")));
+  assert.ok(withRule.reasons.some((r) => r.startsWith("узел app/server/src/core/board.ts: взято 17 из")));
 });
 
 test("короткое имя (db.ts) не тянет тесты по совпадению имени", () => {

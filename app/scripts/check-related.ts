@@ -20,6 +20,22 @@ export const WORKERS = 2;
 /** Файл, который напрямую импортируют больше стольких тестов, — общий узел (app.ts, index.ts). */
 export const HUB_TESTS = 30;
 
+/**
+ * Порог узла: если у изменённого файла больше стольких зависимых тестов (импорт на глубину 2 плюс то же имя),
+ * берём только ближних — прямых импортёров и тесты с тем же именем (плюс EXTRA_TEST_RULES); остальное — полный прогон / CI.
+ * Узлы вроде db/index.ts тянут сотни тестов, а правка одной строки не стоит минут прогона под нагрузкой.
+ */
+export const HUB_CAP = 40;
+
+/** Узловой файл, для которого подбор урезан до ближних тестов. */
+export interface HubNote {
+  file: string;
+  /** Ближние тесты узла (до добавления правил EXTRA_TEST_RULES). */
+  near: string[];
+  /** Сколько тестов зависело бы от узла без урезания. */
+  total: number;
+}
+
 export interface ExtraTestRule {
   /** Маска изменённого файла (путь от app/, поддерживаются *, ** и ?). */
   when: string;
@@ -124,7 +140,15 @@ function isScanner(text: string): boolean {
 }
 
 /** Тесты области (node --test) рядом с изменёнными файлами: импорт на глубину 2, то же имя, сам тест. */
-function nodeRelated(tree: Tree, area: string, testDir: string, changed: string[], scanners: boolean): string[] {
+function nodeRelated(
+  tree: Tree,
+  area: string,
+  testDir: string,
+  changed: string[],
+  scanners: boolean,
+  hubCap = HUB_CAP,
+): { tests: string[]; hubs: HubNote[] } {
+  const hubs: HubNote[] = [];
   const files = tree.list(area).filter((f) => /\.tsx?$/.test(f));
   const importers = new Map<string, string[]>();
   for (const f of files) {
@@ -138,17 +162,27 @@ function nodeRelated(tree: Tree, area: string, testDir: string, changed: string[
   const testFiles = files.filter(inTests);
   for (const c of changed) {
     if (inTests(c) && tree.exists(c)) tests.add(c);
+    const direct = new Set((importers.get(c) ?? []).filter(inTests));
     const near = new Set(importers.get(c) ?? []);
     for (const n of [...near]) if (!isHub(n)) for (const m of importers.get(n) ?? []) near.add(m);
-    for (const n of near) if (inTests(n)) tests.add(n);
+    const mine = new Set([...near].filter(inTests));
     // то же имя: merge-queue.ts → merge-queue.test.ts, runner-merge-queue.test.ts; короткие имена (db, ws) не берём
     const name = stem(c);
-    if (!isTest(c) && name !== "index" && name.length >= 4) for (const t of testFiles) if (stem(t).includes(name)) tests.add(t);
+    const same = new Set<string>();
+    if (!isTest(c) && name !== "index" && name.length >= 4) for (const t of testFiles) if (stem(t).includes(name)) same.add(t);
+    const all = new Set([...mine, ...same]);
+    if (all.size > hubCap) {
+      const closest = [...new Set([...direct, ...same])].sort();
+      hubs.push({ file: c, near: closest, total: all.size });
+      for (const t of closest) tests.add(t);
+    } else {
+      for (const t of all) tests.add(t);
+    }
   }
   if (scanners && changed.some((c) => c.startsWith(`${area}/src/`))) {
     for (const t of testFiles) if (isScanner(tree.read(t))) tests.add(t);
   }
-  return [...tests].sort();
+  return { tests: [...tests].sort(), hubs };
 }
 
 /** Папка «рядом» для файла сайта: pages/<экран>/, components/<часть>/ и т. п.; корень src/ — null. */
@@ -210,9 +244,13 @@ export function planRelated(
     const mine = files.filter((f) => f.startsWith(`${area}/`));
     const areaExtra = extra.filter((t) => t.startsWith(testDir));
     if (mine.length === 0 && areaExtra.length === 0) continue;
-    const related = mine.length > 0 ? nodeRelated(tree, area, testDir, mine, scanners) : [];
-    const tests = [...new Set([...related, ...areaExtra])].sort();
+    const related = mine.length > 0 ? nodeRelated(tree, area, testDir, mine, scanners) : { tests: [], hubs: [] };
+    const tests = [...new Set([...related.tests, ...areaExtra])].sort();
     reasons.push(mine.length > 0 ? `app/${area} (${mine.length} файл.) — тестов рядом: ${tests.length}` : `app/${area} — по правилам: ${tests.length}`);
+    for (const h of related.hubs) {
+      const taken = new Set([...h.near, ...areaExtra]).size;
+      reasons.push(`узел ${prefix}${h.file}: взято ${taken} из ${h.total} тестов, остальное — полный прогон / CI`);
+    }
     if (tests.length > 0) steps.push(nodeStep(cwd, tests, workers));
   }
   const web = files.filter((f) => f.startsWith("web/"));
