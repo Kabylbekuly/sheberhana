@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import {
   FILE_MIGRATIONS,
   LATEST_SCHEMA_VERSION,
@@ -44,7 +44,15 @@ const pragma = (db: DatabaseSync, name: string) => (db.prepare(`PRAGMA ${name}`)
 /** Свежая база, проигранная миграциями: свой массив файлов (не FILE_MIGRATIONS) снимок не берёт. */
 const freshDb = () => openDb(":memory:", { migrationFiles: [...FILE_MIGRATIONS] });
 
-test("первое открытие делает снимок, повторное берёт копию с той же схемой и данными", (t) => {
+/** serialize/deserialize у node:sqlite — с Node 24.16; на старом Node openDb идёт миграциями, снимка нет. */
+const NO_SNAPSHOT = (() => {
+  const d = new DatabaseSync(":memory:") as unknown as { serialize?: unknown; close(): void };
+  const has = typeof d.serialize === "function";
+  d.close();
+  return has ? false : "node:sqlite без serialize/deserialize (нужен Node 24.16+)";
+})();
+
+test("первое открытие делает снимок, повторное берёт копию с той же схемой и данными", { skip: NO_SNAPSHOT }, (t) => {
   forgetMemorySnapshot();
   assert.equal(hasMemorySnapshot(), false);
   const first = openDb(":memory:");
@@ -106,7 +114,7 @@ test("свои файловые миграции и база в файле ид�
   assert.equal(pragma(file, "journal_mode"), "wal");
 });
 
-test("повторное открытие в разы быстрее первого", (t) => {
+test("повторное открытие в разы быстрее первого", { skip: NO_SNAPSHOT }, (t) => {
   const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)]!;
   const time = (open: () => DatabaseSync) => {
     const t0 = performance.now();
