@@ -54,6 +54,7 @@ import { THEME_LABEL, THEME_ORDER, applyTheme, loadTheme, useTheme } from "./the
 import type { ThemeChoice } from "./theme.ts";
 import { LANGUAGES, language, setLanguage, t } from "../i18n/index.ts";
 import type { Lang } from "../i18n/index.ts";
+import { AssistantBar } from "../components/assistant/AssistantBar.tsx";
 
 const THEME_ICON: Record<ThemeChoice, typeof SunIcon> = { dark: MoonIcon, light: SunIcon, system: MonitorIcon };
 
@@ -441,6 +442,8 @@ function Shell({ viewer }: { viewer: Viewer }) {
             {person && !personPath(pathname) ? <OwnerOnlyPage /> : <Outlet />}
           </PageChromeContext>
         </SidebarInset>
+        {/* помощник внизу страниц проекта (не в чате проекта и не у человека со своим входом) */}
+        {pid !== null && !person ? <AssistantBar pid={pid} pathname={pathname} /> : null}
       </div>
       <CommandPalette open={paletteOpen} onOpenChange={onPaletteChange} pid={menuPid} person={person !== null} />
       <Toaster theme={resolved} position="bottom-right" />
