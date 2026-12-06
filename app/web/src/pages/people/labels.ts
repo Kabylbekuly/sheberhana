@@ -1,4 +1,5 @@
 import type { ProjectMemberRole, User } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import type { UserSession } from "../../api.ts";
 
 // Подписи страницы «Люди» (SPR-46, docs/TEAM-CHAT.md «Участники и роли»).
@@ -10,9 +11,9 @@ export const personUrl = (id: number) => `${PEOPLE_URL}/${id}`;
 
 /** Роль в проекте: управляет, работает, только смотрит. */
 export const PROJECT_ROLE_LABEL: Record<ProjectMemberRole, string> = {
-  owner: "владелец проекта",
-  member: "участник",
-  viewer: "наблюдатель",
+  owner: t("владелец проекта"),
+  member: t("участник"),
+  viewer: t("наблюдатель"),
 };
 
 /** Роли в проекте по порядку для выбора. */
@@ -21,7 +22,7 @@ export const PROJECT_ROLES: ProjectMemberRole[] = ["member", "viewer", "owner"];
 /** Telegram человека: `@username`, привязан без имени — «привязан», иначе «не привязан». */
 export function telegramText(u: Pick<User, "telegram_user_id" | "telegram_username">): string {
   if (u.telegram_username) return `@${u.telegram_username}`;
-  return u.telegram_user_id !== null ? "привязан" : "не привязан";
+  return u.telegram_user_id !== null ? t("привязан") : t("не привязан");
 }
 
 /** Последнее время на сайте по действующим сессиям (самое позднее `last_seen`); сессий нет — `null`. */

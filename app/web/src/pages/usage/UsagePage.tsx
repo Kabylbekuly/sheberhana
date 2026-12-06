@@ -9,26 +9,27 @@ import { loadLastProject } from "../../layout/project.ts";
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader, SelectField, TaskRef } from "@/components/app";
 import { Card } from "@/components/ui/card";
+import { t } from "@/i18n";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ComplexityReport } from "./ComplexityReport.tsx";
 import { UsageReconcile } from "./UsageReconcile.tsx";
 
 const CUTS: { by: UsageCut; label: string }[] = [
-  { by: "run", label: "Запуски" },
-  { by: "task", label: "Задачи" },
-  { by: "feature", label: "Фичи" },
-  { by: "project", label: "Проекты" },
-  { by: "agent", label: "Агенты и исполнители" },
-  { by: "model", label: "Модели" },
-  { by: "engine", label: "Движки" },
-  { by: "day", label: "Дни" },
+  { by: "run", label: t("Запуски") },
+  { by: "task", label: t("Задачи") },
+  { by: "feature", label: t("Фичи") },
+  { by: "project", label: t("Проекты") },
+  { by: "agent", label: t("Агенты и исполнители") },
+  { by: "model", label: t("Модели") },
+  { by: "engine", label: t("Движки") },
+  { by: "day", label: t("Дни") },
 ];
 
 const PERIODS: { period: UsagePeriod; label: string }[] = [
-  { period: "week", label: "Эта неделя" },
-  { period: "prev_week", label: "Прошлая неделя" },
-  { period: "all", label: "Всё время" },
+  { period: "week", label: t("Эта неделя") },
+  { period: "prev_week", label: t("Прошлая неделя") },
+  { period: "all", label: t("Всё время") },
 ];
 
 type SortKey = "key" | "runs" | "tokens" | "output" | "week_pct" | "seconds";
@@ -36,23 +37,23 @@ type Sort = { key: SortKey; desc: boolean } | null;
 
 /** Заголовок первого столбца зависит от разреза: в «Задачах» это задача, в «Днях» — день. */
 const KEY_LABEL: Record<UsageCut, string> = {
-  run: "Запуск",
-  task: "Задача",
-  feature: "Фича",
-  project: "Проект",
-  agent: "Агент",
-  engine: "Движок",
-  model: "Модель",
-  day: "День",
+  run: t("Запуск", "usage"),
+  task: t("Задача"),
+  feature: t("Фича"),
+  project: t("Проект"),
+  agent: t("Агент"),
+  engine: t("Движок"),
+  model: t("Модель"),
+  day: t("День"),
 };
 
 const COLUMNS: { key: SortKey; label: string }[] = [
-  { key: "key", label: "Ключ" },
-  { key: "runs", label: "Запусков" },
-  { key: "week_pct", label: "% недели" },
-  { key: "tokens", label: "Токены" },
-  { key: "output", label: "Выход" },
-  { key: "seconds", label: "Время" },
+  { key: "key", label: t("Ключ") },
+  { key: "runs", label: t("Запусков") },
+  { key: "week_pct", label: t("% недели") },
+  { key: "tokens", label: t("Токены") },
+  { key: "output", label: t("Выход") },
+  { key: "seconds", label: t("Время") },
 ];
 
 /** Порядок по умолчанию: «Дни» — новые сверху, остальное — по доле недели, больше сверху. */
@@ -81,7 +82,7 @@ export function sortRows(rows: UsageRow[], by: UsageCut, sort: Sort): UsageRow[]
   return out;
 }
 
-const WEEKDAY = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+const WEEKDAY = [t("вс"), t("пн"), t("вт"), t("ср"), t("чт"), t("пт"), t("сб")];
 
 /** «пт 17:00» — когда сбросится лимит. */
 function resetLabel(at: string): string {
@@ -96,21 +97,21 @@ const engineName = (e: string) => e.charAt(0).toUpperCase() + e.slice(1);
 /** Недельный лимит по движкам: «Claude: за неделю использовано 66%, осталось 34%, сброс пт 17:00». */
 function LimitsBlock({ limits }: { limits: UsageLimit[] }) {
   return (
-    <section aria-label="Лимит недели" className="flex flex-col gap-3">
+    <section aria-label={t("Лимит недели")} className="flex flex-col gap-3">
       {limits.map((l) => {
         const name = engineName(l.engine);
         const used = l.used_pct === null ? null : Math.min(100, l.used_pct);
         const text =
           l.used_pct === null
-            ? `${name}: лимит недели не известен`
-            : `${name}: за неделю использовано ${pct(l.used_pct)}` +
-              (l.left_pct === null ? "" : `, осталось ${pct(l.left_pct)}`) +
-              (l.resets_at ? `, сброс ${resetLabel(l.resets_at)}` : "");
+            ? t("{name}: лимит недели не известен", { name })
+            : t("{name}: за неделю использовано {used}", { name, used: pct(l.used_pct) }) +
+              (l.left_pct === null ? "" : t(", осталось {left}", { left: pct(l.left_pct) })) +
+              (l.resets_at ? t(", сброс {when}", { when: resetLabel(l.resets_at) }) : "");
         return (
           <div key={l.engine} data-engine={l.engine} className="flex flex-col gap-1">
             <p className="m-0 text-sm">
               {text}
-              {l.source === "estimate" && used !== null ? <span className="text-muted-foreground"> (оценка)</span> : null}
+              {l.source === "estimate" && used !== null ? <span className="text-muted-foreground">{t(" (оценка)")}</span> : null}
             </p>
             {used !== null ? (
               <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-muted">
@@ -119,7 +120,7 @@ function LimitsBlock({ limits }: { limits: UsageLimit[] }) {
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Math.round(used)}
-                  aria-label={`${name}: использовано за неделю`}
+                  aria-label={t("{name}: использовано за неделю", { name })}
                   className={
                     used >= 100
                       ? "h-full rounded-full bg-destructive"
@@ -141,7 +142,7 @@ function LimitsBlock({ limits }: { limits: UsageLimit[] }) {
 /** ID → задача; ID, встреченный в нескольких проектах, — `null` (непонятно, чья). */
 function tasksById(list: Task[] | undefined): Map<string, Task | null> {
   const out = new Map<string, Task | null>();
-  for (const t of list ?? []) out.set(t.id, out.has(t.id) ? null : t);
+  for (const task of list ?? []) out.set(task.id, out.has(task.id) ? null : task);
   return out;
 }
 
@@ -212,12 +213,12 @@ export function UsagePage() {
   };
 
   const options = [
-    { value: "all", label: "Все проекты" },
+    { value: "all", label: t("Все проекты") },
     ...(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.name })),
   ];
 
   const agentOptions = [
-    { value: "all", label: "Все" },
+    { value: "all", label: t("Все") },
     ...(agents.data ?? []).map((a) => ({ value: String(a.id), label: a.name })),
   ];
   const agentByName = new Map((agents.data ?? []).map((a) => [a.name, a]));
@@ -236,12 +237,12 @@ export function UsagePage() {
 
   const totals = data
     ? [
-        { label: "Запусков", value: String(data.total.runs) },
-        { label: "Неудачных", value: String(data.failed) },
-        { label: "% недели", value: pctText(data.total.week_pct, data.total.estimate) },
-        { label: "Токенов", value: tokens(data.total.tokens) },
-        { label: "Выход", value: tokens(data.total.output) },
-        { label: "Время", value: duration(data.total.seconds) },
+        { label: t("Запусков"), value: String(data.total.runs) },
+        { label: t("Неудачных"), value: String(data.failed) },
+        { label: t("% недели"), value: pctText(data.total.week_pct, data.total.estimate) },
+        { label: t("Токенов"), value: tokens(data.total.tokens) },
+        { label: t("Выход"), value: tokens(data.total.output) },
+        { label: t("Время"), value: duration(data.total.seconds) },
       ]
     : [];
 
@@ -253,7 +254,7 @@ export function UsagePage() {
             type="single"
             variant="outline"
             size="sm"
-            aria-label="Разрез"
+            aria-label={t("Разрез")}
             value={by}
             onValueChange={(v) => {
               if (v) update({ by: v as UsageCut });
@@ -271,7 +272,7 @@ export function UsagePage() {
             type="single"
             variant="outline"
             size="sm"
-            aria-label="Период"
+            aria-label={t("Период")}
             value={period}
             onValueChange={(v) => {
               if (v) update({ period: v as UsagePeriod });
@@ -286,13 +287,13 @@ export function UsagePage() {
         </div>
         <div className="flex min-w-0 max-w-full gap-3 [&>div]:w-auto [&>div]:min-w-0 [&>div]:max-w-[280px] [&_[data-slot=select-trigger]]:w-full [&_[data-slot=select-trigger]]:min-w-0">
           <SelectField
-            label="Расход по проекту"
+            label={t("Расход по проекту")}
             value={project === undefined ? "all" : String(project)}
             options={options}
             onValueChange={(v) => update({ project: v === "all" ? null : Number(v) })}
           />
           <SelectField
-            label="Агент"
+            label={t("Агент")}
             value={agentId === undefined ? "all" : String(agentId)}
             options={agentOptions}
             onValueChange={(v) => update({ agent: v === "all" ? null : Number(v) })}
@@ -302,7 +303,7 @@ export function UsagePage() {
 
       {usage.isPending ? <LoadingState /> : null}
       {usage.error ? (
-        <ErrorState error={usage.error} title="Не удалось загрузить расход" onRetry={() => void usage.refetch()} />
+        <ErrorState error={usage.error} title={t("Не удалось загрузить расход")} onRetry={() => void usage.refetch()} />
       ) : null}
 
       {data ? (
@@ -310,29 +311,29 @@ export function UsagePage() {
           {data.limits && data.limits.length > 0 ? <LimitsBlock limits={data.limits} /> : null}
           {agentId !== undefined ? (
             <p className="m-0 flex items-center gap-2">
-              <span>Расход агента {selectedAgent ? selectedAgent.name : `#${agentId}`}</span>
+              <span>{t("Расход агента {name}", { name: selectedAgent ? selectedAgent.name : `#${agentId}` })}</span>
               <Link to={`/agents/${agentId}`} className="text-primary underline-offset-4 hover:underline">
-                Открыть агента
+                {t("Открыть агента")}
               </Link>
             </p>
           ) : null}
           <dl className="m-0 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            {totals.map((t) => (
-              <Card key={t.label} className="flex flex-col gap-1 px-4 py-3">
-                <dd className="m-0 text-xl font-semibold tabular-nums">{t.value}</dd>
-                <dt className="text-xs text-muted-foreground">{t.label}</dt>
+            {totals.map((tile) => (
+              <Card key={tile.label} className="flex flex-col gap-1 px-4 py-3">
+                <dd className="m-0 text-xl font-semibold tabular-nums">{tile.value}</dd>
+                <dt className="text-xs text-muted-foreground">{tile.label}</dt>
               </Card>
             ))}
           </dl>
           <p className="m-0 text-xs text-muted-foreground">
-            Расход запусков приложения, включая планирование, без задач старой доски.
+            {t("Расход запусков приложения, включая планирование, без задач старой доски.")}
           </p>
           <p className="m-0 text-xs text-muted-foreground">
-            % недели — доля недельного лимита подписки; «≈» — оценка, когда снимка лимита от движка нет.
+            {t("% недели — доля недельного лимита подписки; «≈» — оценка, когда снимка лимита от движка нет.")}
           </p>
 
           {data.rows.length === 0 ? (
-            <EmptyState title="расхода пока нет" />
+            <EmptyState title={t("расхода пока нет")} />
           ) : (
             <div className="max-h-[70vh] shrink-0 overflow-auto rounded-md border border-border">
               <table className="w-full caption-bottom border-collapse text-ui max-md:block">
@@ -358,7 +359,7 @@ export function UsagePage() {
                         </TableHead>
                       );
                     })}
-                    <TableHead>Доля недели</TableHead>
+                    <TableHead>{t("Доля недели")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody className="max-md:block max-md:space-y-3 max-md:p-3">
@@ -370,13 +371,13 @@ export function UsagePage() {
                       <TableRow key={r.key} className="max-md:grid max-md:grid-cols-2 max-md:rounded-md max-md:border max-md:p-2">
                         <TableCell className={`max-md:col-span-2 max-md:min-w-0 max-md:whitespace-normal max-md:break-words ${taskLike ? "max-w-[28rem]" : "font-mono text-xs"}`}>
                           {taskLike && r.key === "" ? (
-                            <span className="text-muted-foreground">без задачи (планирование)</span>
+                            <span className="text-muted-foreground">{t("без задачи (планирование)")}</span>
                           ) : taskLike ? (
                             <UsageTaskRef id={r.key} task={taskById.get(r.key)} project={project} />
                           ) : by === "run" ? (
-                            `Запуск #${r.key}`
+                            t("Запуск #{id}", { id: r.key })
                           ) : by === "project" ? (
-                            (projectName.get(r.key) ?? `Проект #${r.key}`)
+                            (projectName.get(r.key) ?? t("Проект #{id}", { id: r.key }))
                           ) : by === "agent" && agentByName.has(r.key) ? (
                             <Link to={`/agents/${agentByName.get(r.key)!.id}`}>{r.key}</Link>
                           ) : (
@@ -384,11 +385,11 @@ export function UsagePage() {
                           )}
                         </TableCell>
                         {[
-                          ["Запусков", String(r.runs), ""],
-                          ["% недели", pctText(r.week_pct, r.estimate), "font-medium"],
-                          ["Токены", tokens(r.tokens), "text-xs text-muted-foreground"],
-                          ["Выход", tokens(r.output), "text-xs text-muted-foreground"],
-                          ["Время", duration(r.seconds), ""],
+                          [t("Запусков"), String(r.runs), ""],
+                          [t("% недели"), pctText(r.week_pct, r.estimate), "font-medium"],
+                          [t("Токены"), tokens(r.tokens), "text-xs text-muted-foreground"],
+                          [t("Выход"), tokens(r.output), "text-xs text-muted-foreground"],
+                          [t("Время"), duration(r.seconds), ""],
                         ].map(([label, value, cls]) => (
                           <TableCell key={label} className="text-right tabular-nums max-md:min-w-0 max-md:text-left max-md:whitespace-normal max-md:break-words">
                             <span className="block text-xs text-muted-foreground md:hidden">{label}</span>

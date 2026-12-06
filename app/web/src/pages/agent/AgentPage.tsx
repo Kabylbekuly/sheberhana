@@ -6,6 +6,7 @@ import { LEVEL_LABELS, ROLE_RIGHTS } from "@sheberhana/shared";
 import type { Agent, EnginePingResult, Role, UsageSummary } from "@sheberhana/shared";
 import { ApiError, archiveAgent, getAgent, getUsage, listModels, listRoles, pingEngine, qk, restoreAgent, updateAgent } from "../../api.ts";
 import { Select } from "@/components/ui/select";
+import { t } from "@/i18n";
 import { sortRoles } from "../agent-builder/BatchForm.tsx";
 import { duration, money, tokens } from "../../format.ts";
 import { ConfirmDialog, EmptyState, ErrorState, InlineError, LoadingState, Page, PageHeader, notifyError, notifyOk } from "@/components/app";
@@ -16,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { AgentRatingBlock } from "./AgentRatingBlock.tsx";
 import { LevelBadge } from "../agent-builder/LevelBadge.tsx";
 
-const yesNo = (v: boolean) => (v ? "да" : "нет");
+const yesNo = (v: boolean) => (v ? t("да", "yesno") : t("нет", "yesno"));
 const INSTRUCTION_LINES = 6;
 
 function archivedDate(at: string): string {
@@ -34,11 +35,11 @@ function UsageTable({ title, data }: { title: string; data: UsageSummary }) {
         <Table aria-label={title}>
           <TableHeader>
             <TableRow>
-              <TableHead>Ключ</TableHead>
-              <TableHead className="text-right">Запусков</TableHead>
-              <TableHead className="text-right">Токены</TableHead>
-              <TableHead className="text-right">Цена</TableHead>
-              <TableHead className="text-right">Время</TableHead>
+              <TableHead>{t("Ключ")}</TableHead>
+              <TableHead className="text-right">{t("Запусков")}</TableHead>
+              <TableHead className="text-right">{t("Токены")}</TableHead>
+              <TableHead className="text-right">{t("Цена")}</TableHead>
+              <TableHead className="text-right">{t("Время")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -80,43 +81,51 @@ function AgentUsage({ agent }: { agent: Agent }) {
   const failure = byDay.error ?? byModel.error;
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="m-0 text-sm font-semibold">Расход</h3>
+      <h3 className="m-0 text-sm font-semibold">{t("Расход")}</h3>
       {byDay.isPending ? <LoadingState rows={2} /> : null}
       {failure ? (
         <ErrorState
           error={failure}
-          title="Не удалось загрузить расход"
+          title={t("Не удалось загрузить расход")}
           onRetry={() => {
             void byDay.refetch();
             void byModel.refetch();
           }}
         />
       ) : null}
-      {empty ? <EmptyState title="расхода пока нет" description="агент ещё не запускался" /> : null}
+      {empty ? <EmptyState title={t("расхода пока нет")} description={t("агент ещё не запускался")} /> : null}
       {data && !empty ? (
         <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <Tile label="Запусков" value={data.total.runs} />
-            <Tile label="Неудачных" value={data.failed} />
-            <Tile label="Токенов" value={tokens(data.total.tokens)} />
-            <Tile label="Цена" value={money(data.total.cost_usd)} />
-            <Tile label="Время" value={duration(data.total.seconds)} />
+            <Tile label={t("Запусков")} value={data.total.runs} />
+            <Tile label={t("Неудачных")} value={data.failed} />
+            <Tile label={t("Токенов")} value={tokens(data.total.tokens)} />
+            <Tile label={t("Цена")} value={money(data.total.cost_usd)} />
+            <Tile label={t("Время")} value={duration(data.total.seconds)} />
           </div>
           {agent.budget_usd !== undefined ? (
             <p className="m-0 text-xs">
-              {`Потолок по цене: ${Math.round((data.total.cost_usd / agent.budget_usd) * 100)}% (${money(data.total.cost_usd)} из ${money(agent.budget_usd)})`}
+              {t("Потолок по цене: {pct}% ({spent} из {cap})", {
+                pct: Math.round((data.total.cost_usd / agent.budget_usd) * 100),
+                spent: money(data.total.cost_usd),
+                cap: money(agent.budget_usd),
+              })}
             </p>
           ) : null}
           {agent.budget_tokens !== undefined ? (
             <p className="m-0 text-xs">
-              {`Потолок по токенам: ${Math.round((data.total.tokens / agent.budget_tokens) * 100)}% (${tokens(data.total.tokens)} из ${tokens(agent.budget_tokens)})`}
+              {t("Потолок по токенам: {pct}% ({spent} из {cap})", {
+                pct: Math.round((data.total.tokens / agent.budget_tokens) * 100),
+                spent: tokens(data.total.tokens),
+                cap: tokens(agent.budget_tokens),
+              })}
             </p>
           ) : null}
           <p className="m-0 text-xs text-muted-foreground">
-            Цена при входе по подписке расчётная — по тарифам API, а не реальный счёт.
+            {t("Цена при входе по подписке расчётная — по тарифам API, а не реальный счёт.")}
           </p>
-          <UsageTable title="По дням" data={data} />
-          {byModel.data ? <UsageTable title="По моделям" data={byModel.data} /> : null}
+          <UsageTable title={t("По дням")} data={data} />
+          {byModel.data ? <UsageTable title={t("По моделям")} data={byModel.data} /> : null}
         </>
       ) : null}
     </section>
@@ -127,25 +136,28 @@ function PingResult({ ping }: { ping: Ping }) {
   const r = ping.data;
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="m-0 text-sm font-semibold">Подключение</h3>
-      {ping.isPending ? <p className="m-0 text-xs text-muted-foreground">проверка может идти до 2 минут</p> : null}
-      <InlineError error={ping.error} title="Не удалось проверить" />
+      <h3 className="m-0 text-sm font-semibold">{t("Подключение")}</h3>
+      {ping.isPending ? <p className="m-0 text-xs text-muted-foreground">{t("проверка может идти до 2 минут")}</p> : null}
+      <InlineError error={ping.error} title={t("Не удалось проверить")} />
       {r ? (
         <p role="status" className="m-0 flex flex-wrap items-center gap-2 text-xs">
-          <Badge variant={r.ok ? "secondary" : "destructive"}>{r.ok ? "ок" : "ошибка"}</Badge>
+          <Badge variant={r.ok ? "secondary" : "destructive"}>{r.ok ? t("ок") : t("ошибка")}</Badge>
           <span>
             {r.ok
-              ? `отвечает (${duration(r.seconds)}${r.usage ? `, расход ${money(r.usage.cost_usd)}` : ""})`
-              : `не отвечает: ${r.message}`}
+              ? t("отвечает ({time}{cost})", {
+                  time: duration(r.seconds),
+                  cost: r.usage ? t(", расход {cost}", { cost: money(r.usage.cost_usd) }) : "",
+                })
+              : t("не отвечает: {message}", { message: r.message })}
           </span>
           {r.ok && r.usage ? (
             <span className="text-muted-foreground">
-              {`токены: ${tokens(r.usage.input + r.usage.output + r.usage.cache_read + r.usage.cache_write)}`}
+              {t("токены: {n}", { n: tokens(r.usage.input + r.usage.output + r.usage.cache_read + r.usage.cache_write) })}
             </span>
           ) : null}
         </p>
       ) : (
-        <p className="m-0 text-xs text-muted-foreground">Проверка ещё не запускалась.</p>
+        <p className="m-0 text-xs text-muted-foreground">{t("Проверка ещё не запускалась.")}</p>
       )}
     </section>
   );
@@ -168,7 +180,7 @@ function Instruction({ text }: { text: string }) {
       </pre>
       {long ? (
         <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? "Свернуть" : "Показать полностью"}
+          {open ? t("Свернуть") : t("Показать полностью")}
         </Button>
       ) : null}
     </div>
@@ -191,7 +203,7 @@ function RoleSwitch({ agent, roles, disabled }: { agent: Agent; roles: Role[]; d
     mutationFn: (value: string) => updateAgent(agent.id, { role_id: value ? Number(value) : null }),
     onSuccess: async (a) => {
       await Promise.all([client.invalidateQueries({ queryKey: qk.agents() }), client.invalidateQueries({ queryKey: qk.agent(a.id) })]);
-      notifyOk("Роль изменена");
+      notifyOk(t("Роль изменена"));
     },
   });
   const sorted = sortRoles(roles);
@@ -199,14 +211,14 @@ function RoleSwitch({ agent, roles, disabled }: { agent: Agent; roles: Role[]; d
   return (
     <div className="flex flex-col gap-1">
       <Select
-        aria-label="Роль команды"
+        aria-label={t("Роль команды")}
         value={current}
         disabled={disabled || change.isPending}
         onValueChange={(v) => change.mutate(v)}
-        options={[{ value: "", label: "без роли" }, ...sorted.map((r) => ({ value: String(r.id), label: r.title }))]}
+        options={[{ value: "", label: t("без роли") }, ...sorted.map((r) => ({ value: String(r.id), label: r.title }))]}
       />
-      {agent.role_id === undefined ? <span className="text-muted-foreground">Назначьте роль, чтобы агент попал в команду.</span> : null}
-      <InlineError error={change.error} title="Не удалось изменить роль" />
+      {agent.role_id === undefined ? <span className="text-muted-foreground">{t("Назначьте роль, чтобы агент попал в команду.")}</span> : null}
+      <InlineError error={change.error} title={t("Не удалось изменить роль")} />
     </div>
   );
 }
@@ -231,7 +243,7 @@ function Shell({ name, children, actions, meta }: { name?: string; children: Rea
 
 const toAgents = (
   <Button asChild variant="outline" size="sm">
-    <Link to="/agents">К агентам</Link>
+    <Link to="/agents">{t("К агентам")}</Link>
   </Button>
 );
 
@@ -247,14 +259,14 @@ export function AgentPage() {
   const ping = useMutation({
     mutationFn: () => {
       const a = agentQ.data;
-      if (!a) throw new Error("агент не загружен");
+      if (!a) throw new Error(t("агент не загружен"));
       return pingEngine(a.engine, a.model === undefined ? {} : { model: a.model });
     },
     onSuccess: (r) => {
-      if (r.ok) notifyOk("Агент отвечает", duration(r.seconds));
-      else notifyError(r.message, "Не отвечает");
+      if (r.ok) notifyOk(t("Агент отвечает"), duration(r.seconds));
+      else notifyError(r.message, t("Не отвечает"));
     },
-    onError: (e) => notifyError(e, "Не удалось проверить"),
+    onError: (e) => notifyError(e, t("Не удалось проверить")),
   });
   const archive = useMutation({
     mutationFn: () => archiveAgent(id),
@@ -265,7 +277,7 @@ export function AgentPage() {
         client.invalidateQueries({ queryKey: qk.agents() }),
         client.invalidateQueries({ queryKey: qk.agentPresets() }),
       ]);
-      notifyOk("Агент убран в архив", a.name);
+      notifyOk(t("Агент убран в архив"), a.name);
     },
   });
   const restore = useMutation({
@@ -276,14 +288,14 @@ export function AgentPage() {
         client.invalidateQueries({ queryKey: qk.agents() }),
         client.invalidateQueries({ queryKey: qk.agentPresets() }),
       ]);
-      notifyOk("Агент возвращён", a.name);
+      notifyOk(t("Агент возвращён"), a.name);
     },
   });
 
   if (!valid) {
     return (
       <Shell>
-        <EmptyState title="агент не найден" action={toAgents} />
+        <EmptyState title={t("агент не найден")} action={toAgents} />
       </Shell>
     );
   }
@@ -299,9 +311,9 @@ export function AgentPage() {
     return (
       <Shell>
         {e instanceof ApiError && e.status === 404 ? (
-          <EmptyState title="агент не найден" action={toAgents} />
+          <EmptyState title={t("агент не найден")} action={toAgents} />
         ) : (
-          <ErrorState error={e} title="Не удалось загрузить агента" onRetry={() => void agentQ.refetch()} />
+          <ErrorState error={e} title={t("Не удалось загрузить агента")} onRetry={() => void agentQ.refetch()} />
         )}
       </Shell>
     );
@@ -318,8 +330,8 @@ export function AgentPage() {
       name={agent.name}
       meta={
         <>
-          {isArchived ? <Badge variant="secondary">в архиве</Badge> : null}
-          <Badge variant="secondary">{rights.label}</Badge>
+          {isArchived ? <Badge variant="secondary">{t("в архиве")}</Badge> : null}
+          <Badge variant="secondary">{t(rights.label)}</Badge>
           <LevelBadge level={agent.level} />
           <Badge variant="outline">{agent.engine}</Badge>
           {agent.model ? <Badge variant="outline">{agent.model}</Badge> : null}
@@ -338,10 +350,10 @@ export function AgentPage() {
               aria-busy={ping.isPending || undefined}
             >
               {ping.isPending ? <Loader2Icon aria-hidden="true" className="animate-spin" /> : null}
-              Проверить подключение
+              {t("Проверить подключение")}
             </Button>
             <Button asChild size="sm">
-              <Link to={`/agents/${agent.id}/edit`}>Изменить</Link>
+              <Link to={`/agents/${agent.id}/edit`}>{t("Изменить")}</Link>
             </Button>
             <Button
               type="button"
@@ -353,7 +365,7 @@ export function AgentPage() {
                 setConfirmDelete(true);
               }}
             >
-              Удалить
+              {t("Удалить")}
             </Button>
           </>
         )
@@ -370,14 +382,14 @@ export function AgentPage() {
               <span className="flex items-center gap-2 text-sm font-medium">
                 <ArchiveIcon aria-hidden="true" className="size-4 text-muted-foreground" />
                 <span>
-                  В архиве с{" "}
+                  {t("В архиве с")}{" "}
                   <time dateTime={agent.archived_at} title={agent.archived_at}>
                     {archivedDate(agent.archived_at!)}
                   </time>
                 </span>
               </span>
               <span className="text-xs text-muted-foreground">
-                Агент не берёт новые задачи. Запуски, рейтинг и расход сохранены.
+                {t("Агент не берёт новые задачи. Запуски, рейтинг и расход сохранены.")}
               </span>
             </div>
             <Button
@@ -392,10 +404,10 @@ export function AgentPage() {
               }}
             >
               <RotateCcwIcon aria-hidden="true" />
-              Вернуть
+              {t("Вернуть")}
             </Button>
           </div>
-          <InlineError error={restore.error} title="Не удалось вернуть" />
+          <InlineError error={restore.error} title={t("Не удалось вернуть")} />
         </div>
       ) : null}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -405,21 +417,21 @@ export function AgentPage() {
         </div>
         <aside className="flex flex-col gap-5 lg:sticky lg:top-0">
           <section className="flex flex-col gap-1">
-            <h3 className="m-0 text-sm font-semibold">Настройки</h3>
+            <h3 className="m-0 text-sm font-semibold">{t("Настройки")}</h3>
             <dl className="m-0 divide-y divide-border">
-              <Prop label="Имя">{agent.name}</Prop>
-              <Prop label="Роль команды">
+              <Prop label={t("Имя")}>{agent.name}</Prop>
+              <Prop label={t("Роль команды")}>
                 {rolesQ.data ? <RoleSwitch agent={agent} roles={rolesQ.data} disabled={isArchived} /> : "…"}
               </Prop>
-              <Prop label="Права">{rights.label}</Prop>
-              <Prop label="Движок">{agent.engine}</Prop>
-              <Prop label="Уровень">{agent.level ? LEVEL_LABELS[agent.level] : "не задан"}</Prop>
-              <Prop label="Модель">
-                {agent.model ?? "по умолчанию движка"}
-                {unsupported ? <span className="text-amber-600"> — запуск по ключу API пока не поддерживается</span> : null}
+              <Prop label={t("Права")}>{t(rights.label)}</Prop>
+              <Prop label={t("Движок")}>{agent.engine}</Prop>
+              <Prop label={t("Уровень")}>{agent.level ? t(LEVEL_LABELS[agent.level]) : t("не задан")}</Prop>
+              <Prop label={t("Модель")}>
+                {agent.model ?? t("по умолчанию движка")}
+                {unsupported ? <span className="text-amber-600">{t(" — запуск по ключу API пока не поддерживается")}</span> : null}
               </Prop>
-              <Prop label="Инструкция">{agent.instruction ? <Instruction text={agent.instruction} /> : "нет"}</Prop>
-              <Prop label="Разрешённые команды">
+              <Prop label={t("Инструкция")}>{agent.instruction ? <Instruction text={agent.instruction} /> : t("нет")}</Prop>
+              <Prop label={t("Разрешённые команды")}>
                 {agent.allowed_commands.length > 0 ? (
                   <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
                     {agent.allowed_commands.map((c) => (
@@ -429,24 +441,24 @@ export function AgentPage() {
                     ))}
                   </ul>
                 ) : (
-                  "нет"
+                  t("нет")
                 )}
-                {!rights.commands ? <span className="block text-muted-foreground">не используются для этой роли</span> : null}
+                {!rights.commands ? <span className="block text-muted-foreground">{t("не используются для этой роли")}</span> : null}
               </Prop>
-              <Prop label="Потолок, $">{agent.budget_usd === undefined ? "без потолка" : money(agent.budget_usd)}</Prop>
-              <Prop label="Потолок, токены">{agent.budget_tokens === undefined ? "без потолка" : tokens(agent.budget_tokens)}</Prop>
+              <Prop label={t("Потолок, $")}>{agent.budget_usd === undefined ? t("без потолка") : money(agent.budget_usd)}</Prop>
+              <Prop label={t("Потолок, токены")}>{agent.budget_tokens === undefined ? t("без потолка") : tokens(agent.budget_tokens)}</Prop>
             </dl>
           </section>
 
           <section className="flex flex-col gap-2">
-            <h3 className="m-0 text-sm font-semibold">Права роли</h3>
-            <p className="m-0 text-xs">{rights.text}</p>
-            {!rights.launch ? <p className="m-0 text-xs text-amber-600">пока не запускается из приложения</p> : null}
+            <h3 className="m-0 text-sm font-semibold">{t("Права роли")}</h3>
+            <p className="m-0 text-xs">{t(rights.text)}</p>
+            {!rights.launch ? <p className="m-0 text-xs text-amber-600">{t("пока не запускается из приложения")}</p> : null}
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              <Right ok={rights.edit}>{`правит код: ${yesNo(rights.edit)}`}</Right>
-              <Right ok={rights.commands}>{`команды проекта и свои: ${yesNo(rights.commands)}`}</Right>
-              <Right ok={rights.decide}>{`решение проверки: ${yesNo(rights.decide)}`}</Right>
-              <Right ok={rights.create_tasks}>{`заводит задачи: ${yesNo(rights.create_tasks)}`}</Right>
+              <Right ok={rights.edit}>{t("правит код: {v}", { v: yesNo(rights.edit) })}</Right>
+              <Right ok={rights.commands}>{t("команды проекта и свои: {v}", { v: yesNo(rights.commands) })}</Right>
+              <Right ok={rights.decide}>{t("решение проверки: {v}", { v: yesNo(rights.decide) })}</Right>
+              <Right ok={rights.create_tasks}>{t("заводит задачи: {v}", { v: yesNo(rights.create_tasks) })}</Right>
             </ul>
           </section>
 
@@ -455,9 +467,9 @@ export function AgentPage() {
       </div>
       <ConfirmDialog
         open={confirmDelete}
-        title={`Удалить агента ${agent.name}?`}
-        text="Агент больше не будет брать задачи. Запуски, рейтинг и расход сохранятся; вернуть можно из «Архива»."
-        confirmLabel="Удалить"
+        title={t("Удалить агента {name}?", { name: agent.name })}
+        text={t("Агент больше не будет брать задачи. Запуски, рейтинг и расход сохранятся; вернуть можно из «Архива».")}
+        confirmLabel={t("Удалить")}
         danger
         busy={archive.isPending}
         error={archive.error}

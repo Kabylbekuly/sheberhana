@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import { SquareIcon } from "lucide-react";
 import type { Exam, ExamItem } from "@sheberhana/shared";
 import { getExam, listModels, listProjects, qk, stopExam } from "../../api.ts";
+import { t } from "@/i18n";
 import { ago, duration, money } from "../../format.ts";
 import {
   ComplexityBadge,
@@ -25,26 +26,28 @@ import { EXAM_STATUS_LABEL, examProgress, modelLabel } from "./exam-bits.ts";
 function itemResult(i: ExamItem): { label: string; tone: "default" | "secondary" | "destructive" | "outline"; why?: string } {
   switch (i.status) {
     case "pending":
-      return { label: "ждёт", tone: "outline" };
+      return { label: t("ждёт"), tone: "outline" };
     case "running":
-      return { label: "идёт", tone: "default" };
+      return { label: t("идёт"), tone: "default" };
     case "skipped":
-      return { label: "не запускалась", tone: "outline", why: "экзамен остановлен раньше" };
+      return { label: t("не запускалась"), tone: "outline", why: t("экзамен остановлен раньше") };
     case "error":
-      return { label: "сбой", tone: "destructive", why: i.error || undefined };
+      return { label: t("сбой"), tone: "destructive", why: i.error || undefined };
     case "done":
-      if (i.passed) return { label: "прошла", tone: "secondary" };
+      if (i.passed) return { label: t("прошла"), tone: "secondary" };
       return {
-        label: "не прошла",
+        label: t("не прошла"),
         tone: "destructive",
         why:
           i.outcome === "hold"
-            ? `модель поставила задачу на паузу${i.outcome_text ? `: ${i.outcome_text}` : ""}`
+            ? i.outcome_text
+              ? t("модель поставила задачу на паузу: {text}", { text: i.outcome_text })
+              : t("модель поставила задачу на паузу")
             : i.outcome === "none"
-              ? "модель не закрыла задачу"
+              ? t("модель не закрыла задачу")
               : i.check_ok === false
-                ? "check упал"
-                : "изменений нет",
+                ? t("check упал")
+                : t("изменений нет"),
       };
   }
 }
@@ -52,32 +55,36 @@ function itemResult(i: ExamItem): { label: string; tone: "default" | "secondary"
 const ran = (i: ExamItem) => i.status === "done" || i.status === "error";
 
 function checkText(i: ExamItem): string {
-  if (i.check_ok === null) return ran(i) ? "не запускался" : "—";
-  return i.check_ok ? "прошёл" : "упал";
+  if (i.check_ok === null) return ran(i) ? t("не запускался") : "—";
+  return i.check_ok ? t("прошёл") : t("упал");
 }
 
 function filesText(i: ExamItem): string {
   if (!ran(i) || i.file_match === null) return "—";
-  return `${Math.round(i.file_match * 100)}% · ${i.files_matched} из ${i.files_expected}`;
+  return t("{pct}% · {matched} из {expected}", {
+    pct: Math.round(i.file_match * 100),
+    matched: i.files_matched,
+    expected: i.files_expected,
+  });
 }
 
 function Summary({ exam }: { exam: Exam }) {
   return (
-    <section aria-label="Сводка по сложности" className="flex flex-col gap-2">
-      <h3 className="m-0 text-sm font-semibold">Сводка по сложности</h3>
+    <section aria-label={t("Сводка по сложности")} className="flex flex-col gap-2">
+      <h3 className="m-0 text-sm font-semibold">{t("Сводка по сложности")}</h3>
       {exam.summary.length === 0 ? (
         <p className="m-0 text-sm text-muted-foreground">
-          {exam.status === "running" ? "Появится, когда закончится первая задача." : "Ни одна задача не была прогнана."}
+          {exam.status === "running" ? t("Появится, когда закончится первая задача.") : t("Ни одна задача не была прогнана.")}
         </p>
       ) : (
         <div className="max-w-2xl overflow-auto rounded-md border border-border">
-          <table aria-label="Сводка по сложности" className="w-full caption-bottom border-collapse text-ui">
+          <table aria-label={t("Сводка по сложности")} className="w-full caption-bottom border-collapse text-ui">
             <TableHeader>
               <TableRow>
-                <TableHead>Сложность</TableHead>
-                <TableHead className="text-right">Прошло</TableHead>
-                <TableHead className="text-right">Средняя цена</TableHead>
-                <TableHead className="text-right">Среднее время</TableHead>
+                <TableHead>{t("Сложность")}</TableHead>
+                <TableHead className="text-right">{t("Прошло")}</TableHead>
+                <TableHead className="text-right">{t("Средняя цена")}</TableHead>
+                <TableHead className="text-right">{t("Среднее время")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -87,7 +94,7 @@ function Summary({ exam }: { exam: Exam }) {
                     <ComplexityBadge level={s.complexity} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {s.passed} из {s.total}
+                    {t("{done} из {total}", { done: s.passed, total: s.total })}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{money(s.avg_cost_usd)}</TableCell>
                   <TableCell className="text-right tabular-nums">{duration(s.avg_seconds)}</TableCell>
@@ -103,22 +110,25 @@ function Summary({ exam }: { exam: Exam }) {
 
 function Items({ exam }: { exam: Exam }) {
   return (
-    <section aria-label="Задачи экзамена" className="flex flex-col gap-2">
-      <h3 className="m-0 text-sm font-semibold">Задачи</h3>
+    <section aria-label={t("Задачи экзамена")} className="flex flex-col gap-2">
+      <h3 className="m-0 text-sm font-semibold">{t("Задачи")}</h3>
       {exam.items.length === 0 ? (
-        <EmptyState title="В экзамене нет задач" description={exam.reason || "Подходящих влитых задач в проекте не нашлось."} />
+        <EmptyState
+          title={t("В экзамене нет задач")}
+          description={exam.reason || t("Подходящих влитых задач в проекте не нашлось.")}
+        />
       ) : (
         <div className="overflow-auto rounded-md border border-border">
-          <table aria-label="Задачи экзамена" className="w-full caption-bottom border-collapse text-ui">
+          <table aria-label={t("Задачи экзамена")} className="w-full caption-bottom border-collapse text-ui">
             <TableHeader>
               <TableRow>
-                <TableHead>Задача</TableHead>
-                <TableHead>Сложность</TableHead>
-                <TableHead>Итог</TableHead>
+                <TableHead>{t("Задача")}</TableHead>
+                <TableHead>{t("Сложность")}</TableHead>
+                <TableHead>{t("Итог", "exam")}</TableHead>
                 <TableHead>Check</TableHead>
-                <TableHead className="text-right">Совпадение файлов</TableHead>
-                <TableHead className="text-right">Цена</TableHead>
-                <TableHead className="text-right">Время</TableHead>
+                <TableHead className="text-right">{t("Совпадение файлов")}</TableHead>
+                <TableHead className="text-right">{t("Цена")}</TableHead>
+                <TableHead className="text-right">{t("Время")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -143,7 +153,15 @@ function Items({ exam }: { exam: Exam }) {
                     </TableCell>
                     <TableCell
                       className="text-right tabular-nums"
-                      title={ran(i) ? `Файлов во влитом: ${i.files_expected}, у модели: ${i.files_actual}, общих: ${i.files_matched}` : undefined}
+                      title={
+                        ran(i)
+                          ? t("Файлов во влитом: {expected}, у модели: {actual}, общих: {matched}", {
+                              expected: i.files_expected,
+                              actual: i.files_actual,
+                              matched: i.files_matched,
+                            })
+                          : undefined
+                      }
                     >
                       {filesText(i)}
                     </TableCell>
@@ -171,17 +189,17 @@ function ExamView({ exam }: { exam: Exam }) {
   );
   return (
     <div className="flex flex-col gap-5">
-      <dl aria-label="Экзамен" className="m-0 flex flex-wrap gap-x-8 gap-y-3">
-        {fact("Проект", <Link to={`/p/${exam.project_id}`}>{project?.name ?? `Проект ${exam.project_id}`}</Link>)}
-        {fact("Движок", exam.engine)}
-        {fact("Ход", examProgress(exam))}
-        {fact("Потрачено", `${money(exam.cost_usd)} из ${money(exam.budget_usd)}`)}
-        {fact("Запущен", <span title={exam.started}>{ago(exam.started)}</span>)}
-        {exam.finished ? fact("Закончен", <span title={exam.finished}>{ago(exam.finished)}</span>) : null}
+      <dl aria-label={t("Экзамен")} className="m-0 flex flex-wrap gap-x-8 gap-y-3">
+        {fact(t("Проект"), <Link to={`/p/${exam.project_id}`}>{project?.name ?? t("Проект {id}", { id: exam.project_id })}</Link>)}
+        {fact(t("Движок"), exam.engine)}
+        {fact(t("Ход"), examProgress(exam))}
+        {fact(t("Потрачено"), t("{spent} из {cap}", { spent: money(exam.cost_usd), cap: money(exam.budget_usd) }))}
+        {fact(t("Запущен"), <span title={exam.started}>{ago(exam.started)}</span>)}
+        {exam.finished ? fact(t("Закончен"), <span title={exam.finished}>{ago(exam.finished)}</span>) : null}
       </dl>
       {exam.reason ? (
         <p className="m-0 text-sm text-muted-foreground">
-          {exam.status === "failed" ? "Сбой: " : "Остановлен: "}
+          {exam.status === "failed" ? t("Сбой: ") : t("Остановлен: ")}
           {exam.reason}
         </p>
       ) : null}
@@ -212,12 +230,12 @@ export function ExamPage() {
       setStopping(false);
       client.setQueryData(qk.exam(saved.id), saved);
       await client.invalidateQueries({ queryKey: qk.exams(saved.project_id) });
-      notifyOk("Экзамен остановлен");
+      notifyOk(t("Экзамен остановлен"));
     },
   });
 
   const data = exam.data;
-  const name = data ? `Экзамен №${data.id} · ${modelLabel(models.data, data.model)}` : undefined;
+  const name = data ? t("Экзамен №{id} · {model}", { id: data.id, model: modelLabel(models.data, data.model) }) : undefined;
 
   return (
     <Page
@@ -235,7 +253,7 @@ export function ExamPage() {
             data?.status === "running" ? (
               <Button type="button" variant="outline" size="sm" onClick={() => setStopping(true)}>
                 <SquareIcon aria-hidden="true" />
-                Остановить
+                {t("Остановить")}
               </Button>
             ) : undefined
           }
@@ -244,22 +262,22 @@ export function ExamPage() {
     >
       {id === null ? (
         <EmptyState
-          title="Экзамен не найден"
-          description="В адресе нет номера экзамена."
-          action={<Link to="/ratings">К рейтингу</Link>}
+          title={t("Экзамен не найден")}
+          description={t("В адресе нет номера экзамена.")}
+          action={<Link to="/ratings">{t("К рейтингу")}</Link>}
         />
       ) : exam.isPending ? (
-        <LoadingState rows={4} text="загрузка экзамена…" />
+        <LoadingState rows={4} text={t("загрузка экзамена…")} />
       ) : exam.isError ? (
-        <ErrorState error={exam.error} title="Не удалось загрузить экзамен:" onRetry={() => void exam.refetch()} />
+        <ErrorState error={exam.error} title={t("Не удалось загрузить экзамен:")} onRetry={() => void exam.refetch()} />
       ) : (
         <ExamView exam={exam.data} />
       )}
       <ConfirmDialog
         open={stopping}
-        title="Остановить экзамен?"
-        text="Задача, которая идёт сейчас, прервётся, остальные не запустятся. Уже полученные итоги останутся."
-        confirmLabel="Остановить"
+        title={t("Остановить экзамен?")}
+        text={t("Задача, которая идёт сейчас, прервётся, остальные не запустятся. Уже полученные итоги останутся.")}
+        confirmLabel={t("Остановить")}
         danger
         busy={stop.isPending}
         error={stop.error}

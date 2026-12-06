@@ -1,5 +1,6 @@
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
 import { SettingsIcon } from "lucide-react";
+import { t } from "@/i18n";
 import { useIsOwner } from "../people/owner.ts";
 import { SETTINGS_GROUPS, settingsTabUrl, visibleSettingsTabs } from "./tabs.ts";
 
@@ -23,26 +24,26 @@ export function SettingsLayout() {
       >
         <span className="flex items-center gap-1.5 px-2.5 pb-3 font-display text-[13px] font-semibold text-foreground max-md:hidden">
           <SettingsIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-          Настройки
+          {t("Настройки")}
         </span>
         <nav
-          aria-label="Вкладки настроек"
+          aria-label={t("Вкладки настроек")}
           className="max-md:overflow-x-auto max-md:px-4 max-md:py-1.5 max-md:[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)] max-md:[scrollbar-width:none]"
         >
           {/* без <ul>/<li>: списки страницы раздела (роли, агенты) не смешиваются с разделами */}
           <div className="inline-flex items-center gap-0.5 max-md:pr-8 md:flex md:flex-col md:items-stretch md:gap-4">
             {SETTINGS_GROUPS.map((g) => {
-              const items = tabs.filter((t) => t.group === g.id);
+              const items = tabs.filter((tab) => tab.group === g.id);
               if (items.length === 0) return null;
               return (
                 <div key={g.id} role="group" aria-label={g.label} className="contents md:flex md:flex-col md:gap-0.5">
                   <span aria-hidden="true" className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase max-md:hidden">
                     {g.label}
                   </span>
-                  {items.map((t) => (
-                    <Link key={t.id} to={t.to} aria-current={t.active(pathname) ? "page" : undefined} className={ITEM}>
-                      <t.icon aria-hidden="true" />
-                      {t.label}
+                  {items.map((tab) => (
+                    <Link key={tab.id} to={tab.to} aria-current={tab.active(pathname) ? "page" : undefined} className={ITEM}>
+                      <tab.icon aria-hidden="true" />
+                      {tab.label}
                     </Link>
                   ))}
                 </div>

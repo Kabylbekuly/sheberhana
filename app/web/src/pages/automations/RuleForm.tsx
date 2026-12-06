@@ -11,15 +11,16 @@ import {
   TextField,
 } from "@/components/app";
 import { Button } from "@/components/ui/button";
+import { locale, t } from "@/i18n";
 import { createAutomation, listTasks, qk, type CreateAutomationInput } from "../../api.ts";
 import { STATUS_LABEL } from "../../format.ts";
 import { nextCron } from "./describe.ts";
 
 const ACTIONS: Record<AutomationWhenKind, string> = {
-  "task.status": "Запустить роль",
-  "task.merged": "Перевести черновик в «Новые»",
-  "task.returned": "Попросить техлида разрезать или дополнить",
-  cron: "Создать задачу по шаблону",
+  "task.status": t("Запустить роль"),
+  "task.merged": t("Перевести черновик в «Новые»"),
+  "task.returned": t("Попросить техлида разрезать или дополнить"),
+  cron: t("Создать задачу по шаблону"),
 };
 
 const AREA_RE = /^[A-Z]+$/;
@@ -59,10 +60,10 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
   });
 
   const options = (draftOnly: boolean) => [
-    { value: "", label: "Выберите задачу" },
+    { value: "", label: t("Выберите задачу") },
     ...(tasks.data ?? [])
-      .filter((t) => !draftOnly || (t.status === "draft" && t.id !== source))
-      .map((t) => ({ value: t.id, label: `${t.id} — ${t.title}` })),
+      .filter((task) => !draftOnly || (task.status === "draft" && task.id !== source))
+      .map((task) => ({ value: task.id, label: `${task.id} — ${task.title}` })),
   ];
 
   function submit(e: FormEvent) {
@@ -71,37 +72,37 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
 
     const trimmedArea = area.trim();
     if ((kind === "task.status" || kind === "task.returned") && trimmedArea && !AREA_RE.test(trimmedArea)) {
-      setError(new Error("Область — только латинские заглавные буквы (например, WEB или SERVER)"));
+      setError(new Error(t("Область — только латинские заглавные буквы (например, WEB или SERVER)")));
       return;
     }
     if (kind === "task.merged") {
       if (
-        !tasks.data?.some((t) => t.id === source) ||
-        !tasks.data.some((t) => t.id === target && t.status === "draft") ||
+        !tasks.data?.some((task) => task.id === source) ||
+        !tasks.data.some((task) => task.id === target && task.status === "draft") ||
         source === target
       ) {
-        setError(new Error("Выберите задачу A и другой черновик B из этого проекта"));
+        setError(new Error(t("Выберите задачу A и другой черновик B из этого проекта")));
         return;
       }
     }
     if (kind === "task.returned") {
       const n = Number(times);
       if (!Number.isInteger(n) || n < 1 || n > 100) {
-        setError(new Error("Число возвратов должно быть целым от 1 до 100"));
+        setError(new Error(t("Число возвратов должно быть целым от 1 до 100")));
         return;
       }
     }
     if (kind === "cron") {
       if (!cron.ok) {
-        setError(new Error(`Неверное расписание cron: ${cron.error}`));
+        setError(new Error(t("Неверное расписание cron: {error}", { error: cron.error })));
         return;
       }
       if (!title.trim()) {
-        setError(new Error("Укажите название задачи"));
+        setError(new Error(t("Укажите название задачи")));
         return;
       }
       if (!AREA_RE.test(taskArea.trim())) {
-        setError(new Error("Область задачи — только латинские заглавные буквы (например, ALL или WEB)"));
+        setError(new Error(t("Область задачи — только латинские заглавные буквы (например, ALL или WEB)")));
         return;
       }
     }
@@ -148,12 +149,12 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
       onSubmit={submit}
       noValidate
       className="flex max-w-2xl flex-col gap-4 rounded-lg border border-border p-4"
-      aria-label="Новое правило"
+      aria-label={t("Новое правило")}
     >
-      <h3 className="m-0 font-medium">Новое правило</h3>
+      <h3 className="m-0 font-medium">{t("Новое правило")}</h3>
       <fieldset disabled={save.isPending} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
         <SelectField
-          label="Когда"
+          label={t("Когда")}
           value={kind}
           onValueChange={(v) => {
             setKind(v as AutomationWhenKind);
@@ -161,15 +162,15 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
             save.reset();
           }}
           options={[
-            { value: "task.status", label: "Задача переходит в статус" },
-            { value: "task.merged", label: "Задача A влита" },
-            { value: "task.returned", label: "Задача возвращена несколько раз" },
-            { value: "cron", label: "По расписанию" },
+            { value: "task.status", label: t("Задача переходит в статус") },
+            { value: "task.merged", label: t("Задача A влита") },
+            { value: "task.returned", label: t("Задача возвращена несколько раз") },
+            { value: "cron", label: t("По расписанию") },
           ]}
         />
         {kind === "task.status" && (
           <SelectField
-            label="Статус"
+            label={t("Статус")}
             value={status}
             onValueChange={(v) => setStatus(v)}
             options={Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }))}
@@ -177,8 +178,8 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
         )}
         {(kind === "task.status" || kind === "task.returned") && (
           <TextField
-            label="Область"
-            hint="Например WEB или SERVER; пусто — все области"
+            label={t("Область")}
+            hint={t("Например WEB или SERVER; пусто — все области")}
             value={area}
             onChange={(e) => setArea(e.target.value.toUpperCase())}
             pattern="[A-Z]*"
@@ -186,7 +187,7 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
         )}
         {kind === "task.returned" && (
           <TextField
-            label="Число возвратов"
+            label={t("Число возвратов")}
             type="number"
             required
             min={1}
@@ -197,14 +198,14 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
         )}
         {kind === "task.merged" &&
           (tasks.isPending ? (
-            <LoadingState text="Загрузка задач…" rows={2} />
+            <LoadingState text={t("Загрузка задач…")} rows={2} />
           ) : tasks.isError ? (
             <ErrorState error={tasks.error} onRetry={() => void tasks.refetch()} />
           ) : (
             <>
-              {tasks.data.length === 0 && <p className="m-0 text-sm text-muted-foreground">В проекте пока нет задач.</p>}
+              {tasks.data.length === 0 && <p className="m-0 text-sm text-muted-foreground">{t("В проекте пока нет задач.")}</p>}
               <SelectField
-                label="Задача A"
+                label={t("Задача A")}
                 required
                 value={source}
                 onValueChange={(v) => {
@@ -224,13 +225,17 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
             error={!cron.ok ? cron.error : undefined}
             hint={
               <>
-                <span>Минуты, часы, день месяца, месяц, день недели. Например: 0 3 * * * — ежедневно в 03:00.</span>
+                <span>{t("Минуты, часы, день месяца, месяц, день недели. Например: 0 3 * * * — ежедневно в 03:00.")}</span>
                 <br />
                 {cron.ok && (
                   <span>
-                    Следующий запуск: {next ? next.toLocaleString("ru-RU") : "нет даты в ближайшие 8 лет"}. Расчёт в
-                    часовом поясе браузера ({Intl.DateTimeFormat().resolvedOptions().timeZone}); сервис использует свой
-                    местный часовой пояс.
+                    {t(
+                      "Следующий запуск: {when}. Расчёт в часовом поясе браузера ({zone}); сервис использует свой местный часовой пояс.",
+                      {
+                        when: next ? next.toLocaleString(locale()) : t("нет даты в ближайшие 8 лет"),
+                        zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                      },
+                    )}
                   </span>
                 )}
               </>
@@ -238,28 +243,28 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
           />
         )}
         <SelectField
-          label="То"
+          label={t("То")}
           value={kind}
           options={[{ value: kind, label: ACTIONS[kind] }]}
           disabled
-          hint="Для каждого события доступно своё действие."
+          hint={t("Для каждого события доступно своё действие.")}
         />
         {kind === "task.status" && (
           <SelectField
-            label="Роль"
+            label={t("Роль")}
             value={role}
             onValueChange={(v) => setRole(v)}
             options={[
-              { value: "worker", label: "Исполнитель" },
-              { value: "reviewer", label: "Проверяющий" },
+              { value: "worker", label: t("Исполнитель") },
+              { value: "reviewer", label: t("Проверяющий") },
             ]}
-            hint="Исполнитель берёт задачи из «Новые», проверяющий — из «На проверке»."
+            hint={t("Исполнитель берёт задачи из «Новые», проверяющий — из «На проверке».")}
           />
         )}
         {kind === "task.merged" && tasks.data && (
           <>
             <SelectField
-              label="Черновик B"
+              label={t("Черновик B")}
               required
               value={target}
               onValueChange={(v) => setTarget(v)}
@@ -267,48 +272,48 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
             />
             {options(true).length === 1 && (
               <p className="m-0 text-sm text-muted-foreground">
-                Нет доступных черновиков. Сначала создайте черновик B в проекте.
+                {t("Нет доступных черновиков. Сначала создайте черновик B в проекте.")}
               </p>
             )}
           </>
         )}
         {kind === "task.returned" && (
-          <TextAreaField label="Указание техлиду" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+          <TextAreaField label={t("Указание техлиду")} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
         )}
         {kind === "cron" && (
           <>
             <TextField
-              label="Название задачи"
+              label={t("Название задачи")}
               required
               maxLength={300}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
             <TextAreaField
-              label="Описание задачи"
+              label={t("Описание задачи")}
               maxLength={20000}
               value={body}
               onChange={(e) => setBody(e.target.value)}
             />
             <TextField
-              label="Область задачи"
+              label={t("Область задачи")}
               required
               pattern="[A-Z]+"
               value={taskArea}
               onChange={(e) => setTaskArea(e.target.value.toUpperCase())}
             />
             <TextAreaField
-              label="Пути задачи"
-              hint="По одному пути на строку"
+              label={t("Пути задачи")}
+              hint={t("По одному пути на строку")}
               mono
               value={scope}
               onChange={(e) => setScope(e.target.value)}
             />
             <CheckboxField
-              label="Создавать черновиком"
+              label={t("Создавать черновиком")}
               checked={draft}
               onCheckedChange={setDraft}
-              hint="Без отметки задача попадёт сразу в «Новые»."
+              hint={t("Без отметки задача попадёт сразу в «Новые».")}
             />
           </>
         )}
@@ -320,10 +325,10 @@ export function RuleForm({ pid, onClose }: { pid: number; onClose: () => void })
           disabled={save.isPending || (kind === "task.merged" && (!tasks.data || tasks.isError))}
           aria-busy={save.isPending}
         >
-          {save.isPending ? "Сохранение…" : "Создать правило"}
+          {save.isPending ? t("Сохранение…") : t("Создать правило")}
         </Button>
         <Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>
-          Отмена
+          {t("Отмена")}
         </Button>
       </div>
     </form>

@@ -1,19 +1,20 @@
+import { t } from "@/i18n";
 import type { Complexity, ComplexityUsage, Exam, ExamItem, ExamStatus, Model } from "@sheberhana/shared";
 
 // Общее для блока экзаменов на «Рейтинге», страницы экзамена и подсказок на «Модели по сложности».
 
 export const EXAM_STATUS_LABEL: Record<ExamStatus, string> = {
-  running: "идёт",
-  finished: "закончен",
-  stopped: "остановлен",
-  failed: "сбой",
+  running: t("идёт"),
+  finished: t("закончен"),
+  stopped: t("остановлен"),
+  failed: t("сбой"),
 };
 
 /** «9 из 10 обычных»: сложность во множественном числе родительного падежа. */
 export const COMPLEXITY_OF_MANY: Record<Complexity, string> = {
-  easy: "лёгких",
-  normal: "обычных",
-  hard: "сложных",
+  easy: t("лёгких"),
+  normal: t("обычных"),
+  hard: t("сложных"),
 };
 
 /** Имя модели для человека: название из справочника моделей, иначе её идентификатор. */
@@ -27,7 +28,7 @@ export const ranItems = (exam: Pick<Exam, "items">): ExamItem[] =>
 
 /** Ход экзамена: «7 из 20». */
 export function examProgress(exam: Pick<Exam, "items">): string {
-  return `${ranItems(exam).length} из ${exam.items.length}`;
+  return t("{done} из {total}", { done: ranItems(exam).length, total: exam.items.length });
 }
 
 export interface ExamEstimate {

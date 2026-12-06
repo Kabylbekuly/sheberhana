@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { engineProvider, type EngineInfo, type EnginePingResult, type Model } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { listEngines, listModels, pingEngine, qk } from "../../api.ts";
 import { duration, money, tokens } from "../../format.ts";
 import { EmptyState, ErrorState, InlineError, LoadingState, Page, PageHeader, SelectField, notifyError, notifyOk } from "@/components/app";
@@ -26,14 +27,14 @@ function PingResult({ r }: { r: EnginePingResult }) {
   if (!r.ok) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="destructive">не отвечает</Badge>
+        <Badge variant="destructive">{t("не отвечает")}</Badge>
         <span className="break-words text-destructive">{r.message}</span>
       </div>
     );
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Badge className="bg-success text-success-foreground">отвечает</Badge>
+      <Badge className="bg-success text-success-foreground">{t("отвечает")}</Badge>
       <span className="font-mono text-xs text-muted-foreground">{pingParts(r).join(" · ")}</span>
     </div>
   );
@@ -44,14 +45,14 @@ function EngineRow({ engine, models }: { engine: EngineInfo; models: Model[] }) 
   const ping = useMutation({
     mutationFn: () => pingEngine(engine.name, model ? { model } : {}),
     onSuccess: (r) => {
-      if (r.ok) notifyOk(`${engine.name} ${["отвечает", ...pingParts(r)].join(" · ")}`);
-      else notifyError(`${engine.name} не отвечает: ${r.message}`);
+      if (r.ok) notifyOk(`${engine.name} ${[t("отвечает"), ...pingParts(r)].join(" · ")}`);
+      else notifyError(t("{engine} не отвечает: {message}", { engine: engine.name, message: r.message }));
     },
-    onError: (e) => notifyError(e, `${engine.name}: проверка не удалась`),
+    onError: (e) => notifyError(e, t("{engine}: проверка не удалась", { engine: engine.name })),
   });
   const provider = engineProvider(engine.name);
   const options = [
-    { value: "", label: "по умолчанию движка" },
+    { value: "", label: t("по умолчанию движка") },
     ...models.filter((m) => m.provider === provider).map((m) => ({ value: m.model_id, label: m.model_id })),
   ];
   return (
@@ -61,13 +62,13 @@ function EngineRow({ engine, models }: { engine: EngineInfo; models: Model[] }) 
         <div className="flex flex-wrap items-center gap-2">
           {engine.installed ? (
             <>
-              <Badge className="bg-success text-success-foreground">установлен</Badge>
+              <Badge className="bg-success text-success-foreground">{t("установлен")}</Badge>
               {engine.version ? <span className="font-mono text-xs text-muted-foreground">{engine.version}</span> : null}
             </>
           ) : (
             <>
               <Badge variant="outline" className="border-warning text-warning">
-                не установлен
+                {t("не установлен")}
               </Badge>
               {engine.message ? <span className="break-words text-muted-foreground">{engine.message}</span> : null}
             </>
@@ -76,7 +77,7 @@ function EngineRow({ engine, models }: { engine: EngineInfo; models: Model[] }) 
       </TableCell>
       <TableCell className="align-top">
         <SelectField
-          label={<span className="sr-only">{`Модель для ${engine.name}`}</span>}
+          label={<span className="sr-only">{t("Модель для {engine}", { engine: engine.name })}</span>}
           value={model}
           onValueChange={(v) => setModel(v)}
           options={options}
@@ -88,11 +89,11 @@ function EngineRow({ engine, models }: { engine: EngineInfo; models: Model[] }) 
           size="sm"
           disabled={!engine.installed || ping.isPending}
           aria-busy={ping.isPending || undefined}
-          title={engine.installed ? undefined : "движок не установлен"}
+          title={engine.installed ? undefined : t("движок не установлен")}
           onClick={() => ping.mutate()}
         >
           {ping.isPending ? <Spinner aria-hidden="true" /> : null}
-          Проверить подключение
+          {t("Проверить подключение")}
         </Button>
       </TableCell>
       <TableCell className="whitespace-normal align-top">
@@ -108,23 +109,23 @@ export function EnginesPage() {
   const models = useQuery({ queryKey: qk.models(), queryFn: listModels });
 
   return (
-    <Page header={<PageHeader actions={<Link to="/models">Каталог моделей</Link>} />}>
-      <p className="m-0 text-muted-foreground">Проверка идёт до 2 минут и тратит немного токенов.</p>
+    <Page header={<PageHeader actions={<Link to="/models">{t("Каталог моделей")}</Link>} />}>
+      <p className="m-0 text-muted-foreground">{t("Проверка идёт до 2 минут и тратит немного токенов.")}</p>
       {engines.isPending ? (
         <LoadingState />
       ) : engines.isError ? (
         <ErrorState error={engines.error} onRetry={() => void engines.refetch()} />
       ) : engines.data.length === 0 ? (
-        <EmptyState title="у сервиса нет движков" />
+        <EmptyState title={t("у сервиса нет движков")} />
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Движок</TableHead>
-              <TableHead>Состояние</TableHead>
-              <TableHead>Модель</TableHead>
-              <TableHead>Проверка</TableHead>
-              <TableHead>Результат</TableHead>
+              <TableHead>{t("Движок")}</TableHead>
+              <TableHead>{t("Состояние")}</TableHead>
+              <TableHead>{t("Модель")}</TableHead>
+              <TableHead>{t("Проверка")}</TableHead>
+              <TableHead>{t("Результат")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

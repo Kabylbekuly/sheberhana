@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import type { RatingRow } from "@sheberhana/shared";
 import { getRatings, listRoles, qk, type RatingFilters } from "../../api.ts";
+import { t } from "@/i18n";
 import { duration, money } from "../../format.ts";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
@@ -12,15 +13,15 @@ import { ExamsSection } from "./Exams.tsx";
 import { StarsValue } from "./Stars.tsx";
 
 const PERIODS = [
-  { days: 7, label: "7 дней" },
-  { days: 30, label: "30 дней" },
-  { days: 0, label: "всё время" },
+  { days: 7, label: t("7 дней") },
+  { days: 30, label: t("30 дней") },
+  { days: 0, label: t("всё время") },
 ] as const;
 const COMPLEXITIES = [
-  { value: "", label: "все" },
-  { value: "easy", label: "лёгкие" },
-  { value: "normal", label: "обычные" },
-  { value: "hard", label: "сложные" },
+  { value: "", label: t("все") },
+  { value: "easy", label: t("лёгкие") },
+  { value: "normal", label: t("обычные") },
+  { value: "hard", label: t("сложные") },
 ] as const;
 
 /** Лучшим в группе считаем только тех, у кого хватает влитых задач. */
@@ -28,13 +29,13 @@ export const BEST_MIN_TASKS = 3;
 
 type SortKey = "label" | "owner" | "first" | "tasks" | "returns" | "seconds" | "cost";
 const COLUMNS: { key: SortKey; title: string; align?: "right" }[] = [
-  { key: "label", title: "Агент · модель" },
-  { key: "owner", title: "Звёзды владельца", align: "right" },
-  { key: "first", title: "С первого раза", align: "right" },
-  { key: "tasks", title: "Влито", align: "right" },
-  { key: "returns", title: "Возвратов на задачу", align: "right" },
-  { key: "seconds", title: "Среднее время", align: "right" },
-  { key: "cost", title: "Средняя цена", align: "right" },
+  { key: "label", title: t("Агент · модель") },
+  { key: "owner", title: t("Звёзды владельца"), align: "right" },
+  { key: "first", title: t("С первого раза"), align: "right" },
+  { key: "tasks", title: t("Влито"), align: "right" },
+  { key: "returns", title: t("Возвратов на задачу"), align: "right" },
+  { key: "seconds", title: t("Среднее время"), align: "right" },
+  { key: "cost", title: t("Средняя цена"), align: "right" },
 ];
 
 /** Доля влитых с первого раза; нет влитых — null. */
@@ -113,20 +114,20 @@ function RatingLine({ row, best }: { row: RatingRow; best: boolean }) {
       <div role="rowheader" className="flex min-w-0 flex-wrap items-center gap-2">
         {name}
         {best ? (
-          <Badge variant="secondary" title="Больше всего влито с первого раза в группе">
-            лучший
+          <Badge variant="secondary" title={t("Больше всего влито с первого раза в группе")}>
+            {t("лучший")}
           </Badge>
         ) : null}
       </div>
       <div role="cell" className="flex items-center justify-between gap-2 md:justify-end">
-        <span className="text-xs text-muted-foreground md:hidden">Звёзды владельца</span>
-        <StarsValue value={row.owner_stars} count={row.owner_count} label="Звёзды владельца" />
+        <span className="text-xs text-muted-foreground md:hidden">{t("Звёзды владельца")}</span>
+        <StarsValue value={row.owner_stars} count={row.owner_count} label={t("Звёзды владельца")} />
       </div>
-      {cell("С первого раза", pct(first))}
-      {cell("Влито", row.tasks)}
-      {cell("Возвратов на задачу", row.tasks > 0 ? row.avg_returns.toFixed(1) : "—")}
-      {cell("Среднее время", row.tasks > 0 ? duration(row.avg_seconds) : "—")}
-      {cell("Средняя цена", row.tasks > 0 ? money(row.avg_cost_usd) : "—")}
+      {cell(t("С первого раза"), pct(first))}
+      {cell(t("Влито"), row.tasks)}
+      {cell(t("Возвратов на задачу"), row.tasks > 0 ? row.avg_returns.toFixed(1) : "—")}
+      {cell(t("Среднее время"), row.tasks > 0 ? duration(row.avg_seconds) : "—")}
+      {cell(t("Средняя цена"), row.tasks > 0 ? money(row.avg_cost_usd) : "—")}
     </li>
   );
 }
@@ -165,9 +166,9 @@ export function RatingsPage() {
       mine.forEach((r) => used.add(r.key));
     }
     const other = rows.filter((r) => r.kind === "agent" && !used.has(r.key));
-    if (other.length) out.push({ id: "no-role", title: "Без роли", rows: other });
+    if (other.length) out.push({ id: "no-role", title: t("Без роли"), rows: other });
     const anon = rows.filter((r) => r.kind === "model");
-    if (anon.length) out.push({ id: "anonymous", title: "Без агента", rows: anon });
+    if (anon.length) out.push({ id: "anonymous", title: t("Без агента"), rows: anon });
     return out;
   }, [ratings.data, roles.data]);
 
@@ -183,46 +184,48 @@ export function RatingsPage() {
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-4">
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            Период
+            {t("Период")}
             <Select
               value={String(days)}
               onValueChange={(v) => setDays(Number(v))}
-              aria-label="Период"
+              aria-label={t("Период")}
               options={PERIODS.map((p) => ({ value: String(p.days), label: p.label }))}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            Сложность
+            {t("Сложность")}
             <Select
               value={complexity}
               onValueChange={(v) => setComplexity(v as typeof complexity)}
-              aria-label="Сложность"
+              aria-label={t("Сложность")}
               options={COMPLEXITIES.map((c) => ({ value: c.value as string, label: c.label }))}
             />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground md:hidden">
-            Сортировка
+            {t("Сортировка")}
             <Select
               value={sort.key ?? ""}
               onValueChange={(v) => setSort({ key: (v || null) as SortKey | null, dir: v === "label" ? 1 : -1 })}
-              aria-label="Сортировка карточек"
-              options={[{ value: "", label: "как есть" }, ...COLUMNS.map((c) => ({ value: c.key as string, label: c.title }))]}
+              aria-label={t("Сортировка карточек")}
+              options={[{ value: "", label: t("как есть") }, ...COLUMNS.map((c) => ({ value: c.key as string, label: c.title }))]}
             />
           </label>
         </div>
 
         {ratings.isPending ? <LoadingState rows={4} /> : null}
         {ratings.isError ? (
-          <ErrorState error={ratings.error} title="Не удалось загрузить рейтинг:" onRetry={() => void ratings.refetch()} />
+          <ErrorState error={ratings.error} title={t("Не удалось загрузить рейтинг:")} onRetry={() => void ratings.refetch()} />
         ) : null}
         {ratings.data && groups.length === 0 ? (
           <EmptyState
-            title="Оценок пока нет"
-            description="Агенты появятся в рейтинге, когда исполнителя запускают как агента (страница «Исполнители»); анонимные исполнители — в группе «Без агента»."
+            title={t("Оценок пока нет")}
+            description={t(
+              "Агенты появятся в рейтинге, когда исполнителя запускают как агента (страница «Исполнители»); анонимные исполнители — в группе «Без агента».",
+            )}
           />
         ) : null}
         {groups.length > 0 ? (
-          <div role="table" aria-label="Рейтинг агентов" className="flex flex-col gap-5">
+          <div role="table" aria-label={t("Рейтинг агентов")} className="flex flex-col gap-5">
             <div role="row" className={`hidden border-b px-3 pb-1 text-xs text-muted-foreground ${GRID}`}>
               {COLUMNS.map((c) => (
                 <div key={c.key} role="columnheader" aria-sort={ariaSort(c.key)} className={c.align ? "text-right" : ""}>

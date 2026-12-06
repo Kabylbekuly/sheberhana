@@ -1,4 +1,5 @@
 import { cronMatches, parseCron, type Automation } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { STATUS_LABEL } from "../../format.ts";
 
 /** Человекочитаемое описание правила одной строкой. */
@@ -6,13 +7,17 @@ export function describeRule({ when, then }: Pick<Automation, "when" | "then">):
   let trigger: string;
   switch (when.kind) {
     case "task.status":
-      trigger = `Когда задача${when.area ? ` области ${when.area}` : ""} переходит в «${STATUS_LABEL[when.status]}»`;
+      trigger = when.area
+        ? t("Когда задача области {area} переходит в «{status}»", { area: when.area, status: STATUS_LABEL[when.status] })
+        : t("Когда задача переходит в «{status}»", { status: STATUS_LABEL[when.status] });
       break;
     case "task.merged":
-      trigger = `Когда задача ${when.task_id} влита`;
+      trigger = t("Когда задача {id} влита", { id: when.task_id });
       break;
     case "task.returned":
-      trigger = `Когда задача${when.area ? ` области ${when.area}` : ""} возвращена ${when.times}-й раз`;
+      trigger = when.area
+        ? t("Когда задача области {area} возвращена {n}-й раз", { area: when.area, n: when.times })
+        : t("Когда задача возвращена {n}-й раз", { n: when.times });
       break;
     case "cron": {
       const daily = /^(\d+)\s+(\d+)\s+\*\s+\*\s+\*$/.exec(when.expr.trim());
@@ -20,24 +25,27 @@ export function describeRule({ when, then }: Pick<Automation, "when" | "then">):
       const hour = daily ? Number(daily[2]) : -1;
       trigger =
         daily && min <= 59 && hour <= 23
-          ? `Каждый день в ${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`
-          : `По расписанию ${when.expr}`;
+          ? t("Каждый день в {time}", { time: `${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}` })
+          : t("По расписанию {expr}", { expr: when.expr });
       break;
     }
   }
   let action: string;
   switch (then.kind) {
     case "start_role":
-      action = `запустить роль ${then.role === "reviewer" ? "проверяющего" : "исполнителя"}`;
+      action =
+        then.role === "reviewer" ? t("запустить роль проверяющего") : t("запустить роль исполнителя");
       break;
     case "ready_task":
-      action = `перевести черновик ${then.task_id} в «Новые»`;
+      action = t("перевести черновик {id} в «Новые»", { id: then.task_id });
       break;
     case "lead_split":
-      action = "попросить техлида разрезать задачу или дополнить контекст";
+      action = t("попросить техлида разрезать задачу или дополнить контекст");
       break;
     case "create_task":
-      action = `${then.draft ? "черновик" : "задача"} «${then.title}»`;
+      action = then.draft
+        ? t("черновик «{title}»", { title: then.title })
+        : t("задача «{title}»", { title: then.title });
       break;
   }
   return `${trigger} → ${action}`;

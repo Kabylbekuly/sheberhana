@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
+import { t } from "@/i18n";
 import type { Agent, Model, Role } from "@sheberhana/shared";
 import { listAgents, listModels, listRoles, qk } from "../../api.ts";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
@@ -29,25 +30,25 @@ function RoleRow({ role, agents, models, onOpen }: { role: Role; agents: Agent[]
         <button
           type="button"
           onClick={onOpen}
-          aria-label={`Открыть роль ${role.title}`}
+          aria-label={t("Открыть роль {title}", { title: role.title })}
           className="w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-sm font-medium text-foreground hover:underline"
         >
           {role.title}
         </button>
-        <span className="text-sm text-muted-foreground">{role.summary || "Описания нет"}</span>
+        <span className="text-sm text-muted-foreground">{role.summary || t("Описания нет")}</span>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 sm:max-w-[45%] sm:justify-end">
         {agents.length === 0 ? (
           <>
-            <span className="text-xs text-muted-foreground">нет агентов</span>
+            <span className="text-xs text-muted-foreground">{t("нет агентов")}</span>
             <Link to={`/agents/new?role=${role.id}`} className="text-xs">
-              Создать агентов
+              {t("Создать агентов")}
             </Link>
           </>
         ) : (
           agents.map((a) => (
             <Badge key={a.id} variant="secondary" asChild>
-              <Link to={`/agents/${a.id}`} title={`Агент ${a.name}`} className="text-xs no-underline">
+              <Link to={`/agents/${a.id}`} title={t("Агент {name}", { name: a.name })} className="text-xs no-underline">
                 {agentChip(a, role, models)}
               </Link>
             </Badge>
@@ -73,14 +74,14 @@ export function RolesPage() {
         <PageHeader
           actions={
             <Button size="sm" onClick={add}>
-              Добавить роль
+              {t("Добавить роль")}
             </Button>
           }
         />
       }
     >
       <p className="m-0 max-w-3xl text-muted-foreground">
-        Команда стартапа: что делает каждая роль и какие агенты (на каких моделях) её занимают.
+        {t("Команда стартапа: что делает каждая роль и какие агенты (на каких моделях) её занимают.")}
       </p>
       <RoleModelsTable />
       {roles.isPending ? (
@@ -89,10 +90,10 @@ export function RolesPage() {
         <ErrorState error={roles.error} onRetry={() => void roles.refetch()} />
       ) : all.length === 0 ? (
         <EmptyState
-          title="Ролей нет."
+          title={t("Ролей нет.")}
           action={
             <Button size="sm" onClick={add}>
-              Добавить роль
+              {t("Добавить роль")}
             </Button>
           }
         />

@@ -18,16 +18,17 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { t } from "@/i18n";
 import { ago } from "../../format.ts";
 import { createMcpKey, listMcpKeys, qk, revokeMcpKey } from "../../api.ts";
 
-export const LEVEL_LABEL: Record<McpLevel, string> = { read: "Чтение", write: "Запись", manage: "Управление" };
-export const MODE_LABEL: Record<McpMode, string> = { auto: "Сам", ask: "Спросить владельца" };
+export const LEVEL_LABEL: Record<McpLevel, string> = { read: t("Чтение"), write: t("Запись"), manage: t("Управление") };
+export const MODE_LABEL: Record<McpMode, string> = { auto: t("Сам"), ask: t("Спросить владельца") };
 
 const LEVEL_HINT: Record<McpLevel, string> = {
-  read: "только смотреть: проекты, задачи, база знаний",
-  write: "ещё заводить задачи, заметки и страницы базы знаний",
-  manage: "ещё планы, исполнители, архив и проекты",
+  read: t("только смотреть: проекты, задачи, база знаний"),
+  write: t("ещё заводить задачи, заметки и страницы базы знаний"),
+  manage: t("ещё планы, исполнители, архив и проекты"),
 };
 
 /** Фрагмент конфигурации MCP-клиента (Claude Desktop, Cursor и т. п.) для выданного ключа. */
@@ -45,9 +46,9 @@ function CopyButton({ text, label }: { text: string; label: string }) {
     navigator.clipboard.writeText(text).then(
       () => {
         setDone(true);
-        notifyOk("Скопировано");
+        notifyOk(t("Скопировано"));
       },
-      () => notifyError("Не удалось скопировать — выделите текст и скопируйте вручную"),
+      () => notifyError(t("Не удалось скопировать — выделите текст и скопируйте вручную")),
     );
   return (
     <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
@@ -61,9 +62,9 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 function CreatedKey({ created, onDone }: { created: McpKeyCreated; onDone: () => void }) {
   const config = mcpConfig(created.key, window.location.origin);
   return (
-    <Card data-slot="mcp-key-created" role="region" aria-label="Новый ключ">
+    <Card data-slot="mcp-key-created" role="region" aria-label={t("Новый ключ")}>
       <CardHeader>
-        <CardTitle>Ключ «{created.name}» создан</CardTitle>
+        <CardTitle>{t("Ключ «{name}» создан", { name: created.name })}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <p
@@ -71,25 +72,25 @@ function CreatedKey({ created, onDone }: { created: McpKeyCreated; onDone: () =>
           className="m-0 flex items-start gap-2 rounded-md border border-warning/60 bg-warning/10 px-3 py-1.5 text-sm text-warning"
         >
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>Ключ показывается один раз. Скопируйте его сейчас — потом его не увидеть, только выпустить новый.</span>
+          <span>{t("Ключ показывается один раз. Скопируйте его сейчас — потом его не увидеть, только выпустить новый.")}</span>
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <code data-key className="min-w-0 rounded-md bg-muted px-2 py-1 font-mono text-sm break-all">
             {created.key}
           </code>
-          <CopyButton text={created.key} label="Скопировать" />
+          <CopyButton text={created.key} label={t("Скопировать")} />
         </div>
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-medium">Конфигурация MCP</span>
-            <CopyButton text={config} label="Скопировать конфигурацию" />
+            <span className="text-sm font-medium">{t("Конфигурация MCP")}</span>
+            <CopyButton text={config} label={t("Скопировать конфигурацию")} />
           </div>
           <pre data-config className="m-0 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
             {config}
           </pre>
         </div>
         <Button className="self-start" onClick={onDone}>
-          Готово, ключ сохранён
+          {t("Готово, ключ сохранён")}
         </Button>
       </CardContent>
     </Card>
@@ -122,22 +123,22 @@ function CreateForm({ onCreated, onCancel }: { onCreated: (k: McpKeyCreated) => 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Новый ключ</CardTitle>
+        <CardTitle>{t("Новый ключ")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <form aria-label="Новый ключ MCP" noValidate className="flex flex-col gap-3" onSubmit={submit}>
+        <form aria-label={t("Новый ключ MCP")} noValidate className="flex flex-col gap-3" onSubmit={submit}>
           <TextField
-            label="Имя"
-            hint="Кому выдаёте: «Claude Desktop», «Cursor на ноутбуке»"
+            label={t("Имя")}
+            hint={t("Кому выдаёте: «Claude Desktop», «Cursor на ноутбуке»")}
             required
             maxLength={100}
             value={name}
             disabled={busy}
-            error={empty ? "Заполните поле" : undefined}
+            error={empty ? t("Заполните поле") : undefined}
             onChange={(e) => setName(e.target.value)}
           />
           <SelectField
-            label="Уровень"
+            label={t("Уровень")}
             hint={LEVEL_HINT[level]}
             value={level}
             disabled={busy}
@@ -145,11 +146,11 @@ function CreateForm({ onCreated, onCancel }: { onCreated: (k: McpKeyCreated) => 
             onValueChange={(v) => setLevel(v as McpLevel)}
           />
           <SelectField
-            label="Режим"
+            label={t("Режим")}
             hint={
               mode === "ask"
-                ? "действия уровня «Управление» ждут вашего «Разрешить» в «Ждёт меня»"
-                : "все разрешённые уровнем действия выполняются сразу"
+                ? t("действия уровня «Управление» ждут вашего «Разрешить» в «Ждёт меня»")
+                : t("все разрешённые уровнем действия выполняются сразу")
             }
             value={mode}
             disabled={busy}
@@ -159,10 +160,10 @@ function CreateForm({ onCreated, onCancel }: { onCreated: (k: McpKeyCreated) => 
           <InlineError error={create.error} />
           <div className="flex gap-2">
             <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
-              Создать ключ
+              {t("Создать ключ")}
             </Button>
             <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
-              Отмена
+              {t("Отмена")}
             </Button>
           </div>
         </form>
@@ -178,7 +179,7 @@ function KeyRow({ k }: { k: McpKey }) {
     mutationFn: () => revokeMcpKey(k.id),
     onSuccess: async () => {
       setRevoking(false);
-      notifyOk("Ключ отозван", k.name);
+      notifyOk(t("Ключ отозван"), k.name);
       await client.invalidateQueries({ queryKey: qk.mcpKeys() });
     },
   });
@@ -189,7 +190,7 @@ function KeyRow({ k }: { k: McpKey }) {
       <Badge variant={k.level === "manage" ? "default" : "secondary"}>{LEVEL_LABEL[k.level]}</Badge>
       <Badge variant="outline">{MODE_LABEL[k.mode]}</Badge>
       <span className="text-xs whitespace-nowrap text-muted-foreground">
-        {k.last_used ? `последний вызов ${ago(k.last_used)}` : "ещё не вызывался"}
+        {k.last_used ? t("последний вызов {when}", { when: ago(k.last_used) }) : t("ещё не вызывался")}
       </span>
       <Button
         variant="ghost"
@@ -199,13 +200,13 @@ function KeyRow({ k }: { k: McpKey }) {
           setRevoking(true);
         }}
       >
-        Отозвать
+        {t("Отозвать")}
       </Button>
       <ConfirmDialog
         open={revoking}
-        title="Отозвать ключ?"
-        text={`Внешний ИИ с ключом «${k.name}» больше не подключится. Вернуть ключ нельзя — только выпустить новый.`}
-        confirmLabel="Отозвать ключ"
+        title={t("Отозвать ключ?")}
+        text={t("Внешний ИИ с ключом «{name}» больше не подключится. Вернуть ключ нельзя — только выпустить новый.", { name: k.name })}
+        confirmLabel={t("Отозвать ключ")}
         danger
         busy={revoke.isPending}
         error={revoke.error}
@@ -228,7 +229,7 @@ export function McpKeysPage() {
         <PageHeader
           actions={
             <Button size="sm" disabled={adding || created !== null} onClick={() => setAdding(true)}>
-              Создать ключ
+              {t("Создать ключ")}
             </Button>
           }
         />
@@ -236,8 +237,9 @@ export function McpKeysPage() {
     >
       <div className="flex max-w-3xl flex-col gap-4">
         <p className="m-0 text-sm text-muted-foreground">
-          Ключ даёт внешнему ИИ (Claude Desktop, Cursor и т. п.) доступ к доске через MCP с выбранным уровнем прав. Всё,
-          что он делает, видно во вкладке «Журнал».
+          {t(
+            "Ключ даёт внешнему ИИ (Claude Desktop, Cursor и т. п.) доступ к доске через MCP с выбранным уровнем прав. Всё, что он делает, видно во вкладке «Журнал».",
+          )}
         </p>
         {created ? <CreatedKey created={created} onDone={() => setCreated(null)} /> : null}
         {adding && !created ? (
@@ -250,17 +252,17 @@ export function McpKeysPage() {
           />
         ) : null}
         {keys.isError ? (
-          <ErrorState error={keys.error} title="Не удалось загрузить ключи" onRetry={() => void keys.refetch()} />
+          <ErrorState error={keys.error} title={t("Не удалось загрузить ключи")} onRetry={() => void keys.refetch()} />
         ) : keys.isPending ? (
-          <LoadingState text="Загрузка ключей…" />
+          <LoadingState text={t("Загрузка ключей…")} />
         ) : keys.data.length === 0 ? (
           <EmptyState
             className="rounded-md border border-dashed border-border"
-            title="Ключей пока нет"
-            description="Создайте ключ, чтобы подключить внешний ИИ к доске."
+            title={t("Ключей пока нет")}
+            description={t("Создайте ключ, чтобы подключить внешний ИИ к доске.")}
           />
         ) : (
-          <ul aria-label="Ключи MCP" className="m-0 list-none divide-y divide-border rounded-lg border border-border p-0">
+          <ul aria-label={t("Ключи MCP")} className="m-0 list-none divide-y divide-border rounded-lg border border-border p-0">
             {keys.data.map((k) => (
               <KeyRow key={k.id} k={k} />
             ))}

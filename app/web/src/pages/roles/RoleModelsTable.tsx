@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Model, RoleModel } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { listModels, listRoleModels, qk, setRoleModel } from "../../api.ts";
 import { ErrorState, InlineError, LoadingState } from "@/components/app";
 import { Select } from "@/components/ui/select";
@@ -28,7 +29,7 @@ function Row({
       <Select
         size="sm"
         className="min-w-32"
-        aria-label={`Модель для роли ${row.title}`}
+        aria-label={t("Модель для роли {title}", { title: row.title })}
         value={row.model}
         disabled={pending}
         onValueChange={(v) => onPick(row.role_key, v)}
@@ -57,17 +58,17 @@ export function RoleModelsTable() {
   return (
     <section aria-labelledby="role-models-title" className="flex flex-col gap-1.5">
       <h3 id="role-models-title" className="m-0 text-sm font-semibold">
-        Роль → модель в чате
+        {t("Роль → модель в чате")}
       </h3>
       <p className="m-0 text-xs text-muted-foreground">
-        Модель, на которой роль отвечает в чатах; в чате её можно сменить для одного чата.
+        {t("Модель, на которой роль отвечает в чатах; в чате её можно сменить для одного чата.")}
       </p>
       {rows.isPending ? (
         <LoadingState />
       ) : rows.isError ? (
         <ErrorState error={rows.error} onRetry={() => void rows.refetch()} />
       ) : rows.data.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">Ролей для чатов нет.</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Ролей для чатов нет.")}</p>
       ) : (
         <ul className="m-0 list-none rounded-lg border p-0">
           {rows.data.map((r) => (

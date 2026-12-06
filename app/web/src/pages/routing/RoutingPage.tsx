@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MODEL_PRECEDENCE, MODEL_SOURCE_LABEL } from "@sheberhana/shared";
 import type { Model, ModelSource, RoutingSettings } from "@sheberhana/shared";
 import { Link } from "react-router";
+import { t, tNodes } from "@/i18n";
 import { getComplexityUsage, getRouting, listEngines, listModels, qk, updateRouting } from "../../api.ts";
 import { ErrorState, InlineError, LoadingState, Page, PageHeader, TextField, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -13,14 +14,14 @@ import { examHint } from "./exam-hint.ts";
 import { ByAreaEditor, byAreaBody, byAreaError, rowsOfByArea } from "./ByAreaEditor.tsx";
 
 const SOURCE_HINT: Record<ModelSource, string> = {
-  agent: "если модель задана у самого агента, она главнее всего",
-  task: "модель, выбранная в задаче",
-  project_rule: "правило проекта для сложности задачи",
-  global_rule: "правило с этой страницы для сложности задачи",
-  engine_default: "если ни одного правила нет, движок берёт свою модель",
+  agent: t("если модель задана у самого агента, она главнее всего"),
+  task: t("модель, выбранная в задаче"),
+  project_rule: t("правило проекта для сложности задачи"),
+  global_rule: t("правило с этой страницы для сложности задачи"),
+  engine_default: t("если ни одного правила нет, движок берёт свою модель"),
 };
 
-const emptyLabel = () => "модель движка по умолчанию";
+const emptyLabel = () => t("модель движка по умолчанию");
 
 function Form({ initial, engines, models }: { initial: RoutingSettings; engines: string[]; models: Model[] }) {
   const client = useQueryClient();
@@ -37,7 +38,7 @@ function Form({ initial, engines, models }: { initial: RoutingSettings; engines:
     onSuccess: async (saved) => {
       client.setQueryData(qk.routing(), saved);
       await client.invalidateQueries({ queryKey: qk.routing() });
-      notifyOk("Сохранено");
+      notifyOk(t("Сохранено"));
     },
   });
 
@@ -46,7 +47,7 @@ function Form({ initial, engines, models }: { initial: RoutingSettings; engines:
     const text = after.trim();
     const n = Number(text);
     if (text === "" || !Number.isInteger(n) || n < 1 || n > 10) {
-      setError("Число от 1 до 10");
+      setError(t("Число от 1 до 10"));
       return;
     }
     setError(undefined);
@@ -68,11 +69,13 @@ function Form({ initial, engines, models }: { initial: RoutingSettings; engines:
         hint={(level, rule) => examHint(exams.data?.exams, level, rule, models)}
       />
       {exams.isError ? (
-        <p className="m-0 text-xs text-muted-foreground">Итоги экзаменов моделей не загрузились — подсказок у строк нет.</p>
+        <p className="m-0 text-xs text-muted-foreground">{t("Итоги экзаменов моделей не загрузились — подсказок у строк нет.")}</p>
       ) : exams.data && !exams.data.exams?.length ? (
         <p className="m-0 text-xs text-muted-foreground">
-          Экзаменов моделей ещё не было: запустите на странице <Link to="/ratings">«Рейтинг»</Link> — у строк появятся подсказки,
-          какая модель справляется и за сколько.
+          {tNodes(
+            "Экзаменов моделей ещё не было: запустите на странице {link} — у строк появятся подсказки, какая модель справляется и за сколько.",
+            { link: <Link to="/ratings">{t("«Рейтинг»")}</Link> },
+          )}
         </p>
       ) : null}
       <ByAreaEditor
@@ -85,18 +88,18 @@ function Form({ initial, engines, models }: { initial: RoutingSettings; engines:
         error={areaError}
       />
       <TextField
-        label="Повышать после N неудач подряд"
+        label={t("Повышать после N неудач подряд")}
         inputMode="numeric"
         value={after}
         error={error}
-        hint="От 1 до 10."
+        hint={t("От 1 до 10.")}
         onChange={(e) => setAfter(e.target.value)}
       />
       <InlineError error={save.error} />
       <div>
         <Button type="submit" disabled={save.isPending} aria-busy={save.isPending || undefined}>
           {save.isPending ? <Spinner aria-hidden="true" /> : null}
-          Сохранить
+          {t("Сохранить")}
         </Button>
       </div>
     </form>
@@ -111,18 +114,19 @@ export function RoutingPage() {
 
   return (
     <Page header={<PageHeader />}>
-      <section aria-label="Как выбирается модель" className="flex max-w-3xl flex-col gap-2">
-        <h3 className="m-0">Как выбирается модель</h3>
-        <ol aria-label="Порядок выбора модели" className="m-0 flex flex-col gap-1 pl-5">
+      <section aria-label={t("Как выбирается модель")} className="flex max-w-3xl flex-col gap-2">
+        <h3 className="m-0">{t("Как выбирается модель")}</h3>
+        <ol aria-label={t("Порядок выбора модели")} className="m-0 flex flex-col gap-1 pl-5">
           {MODEL_PRECEDENCE.map((source) => (
             <li key={source}>
-              <strong>{MODEL_SOURCE_LABEL[source]}</strong> — {SOURCE_HINT[source]}
+              <strong>{t(MODEL_SOURCE_LABEL[source])}</strong> — {SOURCE_HINT[source]}
             </li>
           ))}
         </ol>
         <p className="m-0 text-muted-foreground">
-          Правило с другим движком пропускается. После N неудач подряд на модели из правила — уровень выше; выше
-          сложной — задача встаёт на паузу.
+          {t(
+            "Правило с другим движком пропускается. После N неудач подряд на модели из правила — уровень выше; выше сложной — задача встаёт на паузу.",
+          )}
         </p>
       </section>
       {failed ? (
@@ -135,7 +139,7 @@ export function RoutingPage() {
           }}
         />
       ) : !routing.data || !engines.data || !models.data ? (
-        <LoadingState rows={2} text="загрузка правил…" />
+        <LoadingState rows={2} text={t("загрузка правил…")} />
       ) : (
         <>
           <Form initial={routing.data} engines={engines.data.map((e) => e.name)} models={models.data} />

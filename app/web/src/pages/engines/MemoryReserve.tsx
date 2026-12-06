@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MIN_FREE_MB_MAX, MIN_FREE_MB_MIN, SMALL_MACHINE_GB, type MemorySettings } from "@sheberhana/shared";
 import { getMemorySettings, updateMemorySettings } from "../../api/engines.ts";
 import { qk } from "../../api.ts";
+import { t } from "@/i18n";
 import { ErrorState, InlineError, LoadingState, TextField, notifyOk } from "@/components/app";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,10 +12,10 @@ import { Spinner } from "@/components/ui/spinner";
 // Раздел «Память машины» страницы «Движки»: сколько памяти на машине, запас для допуска исполнителя
 // (runner/capacity.ts) и его настройка. Сюда ведёт отказ «ждёт памяти» («Настройки → Движки → Память машины»).
 
-const gb = (mb: number) => `${(mb / 1024).toFixed(1)} ГБ`;
+const gb = (mb: number) => t("{n} ГБ", { n: (mb / 1024).toFixed(1) });
 const gbOfBytes = (bytes: number) => gb(bytes / 2 ** 20);
 const totalGb = (bytes: number) => Math.round(bytes / 2 ** 30);
-const RANGE = `от ${MIN_FREE_MB_MIN / 1024} до ${MIN_FREE_MB_MAX / 1024} ГБ`;
+const range = () => t("от {from} до {to} ГБ", { from: MIN_FREE_MB_MIN / 1024, to: MIN_FREE_MB_MAX / 1024 });
 
 function Fact({ label, value, hint }: { label: string; value: string; hint?: string | undefined }) {
   return (
@@ -32,17 +33,17 @@ function Facts({ view }: { view: MemorySettings }) {
   const short = needMb - freeMb;
   return (
     <dl className="m-0 grid gap-3 sm:grid-cols-4">
-      <Fact label="Память машины" value={`${totalGb(view.total_bytes)} ГБ`} />
-      <Fact label="Свободно сейчас" value={gbOfBytes(view.available_bytes)} />
+      <Fact label={t("Память машины")} value={t("{n} ГБ", { n: totalGb(view.total_bytes) })} />
+      <Fact label={t("Свободно сейчас")} value={gbOfBytes(view.available_bytes)} />
       <Fact
-        label="Запас"
+        label={t("Запас")}
         value={gb(view.min_free_mb)}
-        hint={view.custom ? `свой; по умолчанию ${gb(view.auto_min_free_mb)}` : "по умолчанию для этой машины"}
+        hint={view.custom ? t("свой; по умолчанию {gb}", { gb: gb(view.auto_min_free_mb) }) : t("по умолчанию для этой машины")}
       />
       <Fact
-        label="Нужно для исполнителя"
+        label={t("Нужно для исполнителя")}
         value={gb(needMb)}
-        hint={short > 0 ? `сейчас не хватает ${gb(short)}` : "сейчас хватает"}
+        hint={short > 0 ? t("сейчас не хватает {gb}", { gb: gb(short) }) : t("сейчас хватает")}
       />
     </dl>
   );
@@ -56,7 +57,7 @@ function ReserveForm({ view }: { view: MemorySettings }) {
     mutationFn: updateMemorySettings,
     onSuccess: (next, body) => {
       client.setQueryData(qk.memory(), next);
-      notifyOk(body.min_free_mb === null ? "Запас по умолчанию" : "Запас сохранён");
+      notifyOk(body.min_free_mb === null ? t("Запас по умолчанию") : t("Запас сохранён"));
     },
   });
 
@@ -65,7 +66,7 @@ function ReserveForm({ view }: { view: MemorySettings }) {
     const n = Number(value.replace(",", "."));
     const mb = Math.round(n * 1024);
     if (value.trim() === "" || !Number.isFinite(n) || mb < MIN_FREE_MB_MIN || mb > MIN_FREE_MB_MAX) {
-      setLocal(`введите число ${RANGE}`);
+      setLocal(t("введите число {range}", { range: range() }));
       return;
     }
     setLocal(null);
@@ -75,18 +76,18 @@ function ReserveForm({ view }: { view: MemorySettings }) {
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <div className="max-w-xs">
-        <TextField label="Запас, ГБ" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+        <TextField label={t("Запас, ГБ")} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
       </div>
       {local ? <InlineError error={local} /> : null}
-      <InlineError error={save.error} title="Запас не сохранён" />
+      <InlineError error={save.error} title={t("Запас не сохранён")} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={save.isPending} aria-busy={save.isPending || undefined}>
           {save.isPending ? <Spinner aria-hidden="true" /> : null}
-          Сохранить запас
+          {t("Сохранить запас")}
         </Button>
         {view.custom ? (
           <Button type="button" variant="outline" disabled={save.isPending} onClick={() => save.mutate({ min_free_mb: null })}>
-            {`Вернуть по умолчанию (${gb(view.auto_min_free_mb)})`}
+            {t("Вернуть по умолчанию ({gb})", { gb: gb(view.auto_min_free_mb) })}
           </Button>
         ) : null}
       </div>
@@ -101,12 +102,12 @@ export function MemoryReserve() {
   return (
     <section className="flex flex-col gap-3" aria-labelledby="engines-memory">
       <h2 id="engines-memory" className="m-0 text-lg font-semibold">
-        Память машины
+        {t("Память машины")}
       </h2>
       <p className="m-0 text-muted-foreground">
-        Исполнитель запускается, только если свободной памяти не меньше запаса плюс около 0,5 ГБ на каждого агента. По умолчанию
-        запас — восьмая часть памяти машины, от 1 до 4 ГБ. Меньший запас пускает исполнителей при меньшей свободной памяти, но
-        машина чаще уходит в подкачку и тормозит.
+        {t(
+          "Исполнитель запускается, только если свободной памяти не меньше запаса плюс около 0,5 ГБ на каждого агента. По умолчанию запас — восьмая часть памяти машины, от 1 до 4 ГБ. Меньший запас пускает исполнителей при меньшей свободной памяти, но машина чаще уходит в подкачку и тормозит.",
+        )}
       </p>
       {q.isPending ? (
         <LoadingState />
@@ -116,10 +117,11 @@ export function MemoryReserve() {
         <>
           {totalGb(v.total_bytes) <= SMALL_MACHINE_GB ? (
             <Alert>
-              <AlertTitle>{`На машине всего ${totalGb(v.total_bytes)} ГБ памяти`}</AlertTitle>
+              <AlertTitle>{t("На машине всего {n} ГБ памяти", { n: totalGb(v.total_bytes) })}</AlertTitle>
               <AlertDescription>
-                Если исполнители ждут памяти, закройте лишние программы или уменьшите запас ниже. Одновременно лучше держать одного-двух
-                исполнителей.
+                {t(
+                  "Если исполнители ждут памяти, закройте лишние программы или уменьшите запас ниже. Одновременно лучше держать одного-двух исполнителей.",
+                )}
               </AlertDescription>
             </Alert>
           ) : null}

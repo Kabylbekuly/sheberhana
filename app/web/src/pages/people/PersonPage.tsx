@@ -17,6 +17,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { t } from "@/i18n";
 import { ago } from "../../format.ts";
 import {
   getMe,
@@ -49,7 +50,10 @@ function ProjectRole({ user, project, role }: { user: User; project: Project; ro
     },
     onSuccess: (members, next) => {
       client.setQueryData(qk.projectMembers(project.id), members);
-      notifyOk(next === null ? `${user.name} больше не в проекте` : `Роль: ${PROJECT_ROLE_LABEL[next]}`, project.name);
+      notifyOk(
+        next === null ? t("{name} больше не в проекте", { name: user.name }) : t("Роль: {role}", { role: PROJECT_ROLE_LABEL[next] }),
+        project.name,
+      );
     },
   });
   return (
@@ -59,10 +63,10 @@ function ProjectRole({ user, project, role }: { user: User; project: Project; ro
         size="sm"
         value={role ?? ""}
         disabled={save.isPending}
-        options={[{ value: "", label: "не участник" }, ...PROJECT_ROLES.map((r) => ({ value: r, label: PROJECT_ROLE_LABEL[r] }))]}
+        options={[{ value: "", label: t("не участник") }, ...PROJECT_ROLES.map((r) => ({ value: r, label: PROJECT_ROLE_LABEL[r] }))]}
         onValueChange={(v) => save.mutate(v === "" ? null : (v as ProjectMemberRole))}
       />
-      <InlineError error={save.error} title="Роль не сохранена" />
+      <InlineError error={save.error} title={t("Роль не сохранена")} />
     </li>
   );
 }
@@ -73,21 +77,22 @@ function Roles({ user, projects }: { user: User; projects: Project[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Проекты и роли</CardTitle>
+        <CardTitle>{t("Проекты и роли")}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
         {user.is_owner ? (
-          <p className="m-0 text-sm text-muted-foreground">Владелец видит все проекты и управляет ими.</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("Владелец видит все проекты и управляет ими.")}</p>
         ) : projects.length === 0 ? (
-          <p className="m-0 text-sm text-muted-foreground">Проектов нет.</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("Проектов нет.")}</p>
         ) : (
           <>
             <p className="m-0 text-sm text-muted-foreground">
-              Участник работает в чате и над своими задачами, наблюдатель только смотрит, владелец проекта управляет им. Проекты,
-              где человек не участник, ему не видны.
+              {t(
+                "Участник работает в чате и над своими задачами, наблюдатель только смотрит, владелец проекта управляет им. Проекты, где человек не участник, ему не видны.",
+              )}
             </p>
-            {error ? <InlineError error={error} title="Участники проектов не загрузились" /> : null}
-            <ul aria-label="Роли по проектам" className="m-0 flex list-none flex-wrap gap-3 p-0">
+            {error ? <InlineError error={error} title={t("Участники проектов не загрузились")} /> : null}
+            <ul aria-label={t("Роли по проектам")} className="m-0 flex list-none flex-wrap gap-3 p-0">
               {projects.map((p) => (
                 <ProjectRole key={p.id} user={user} project={p} role={mine.find((m) => m.project.id === p.id)?.member.role ?? null} />
               ))}
@@ -106,7 +111,7 @@ function Sessions({ user }: { user: User }) {
   const all = useMutation({
     mutationFn: () => revokeAllUserSessions(user.id),
     onSuccess: async (n) => {
-      notifyOk(n > 0 ? `Закрыто сессий: ${n}` : "Открытых сессий не было", user.name);
+      notifyOk(n > 0 ? t("Закрыто сессий: {n}", { n }) : t("Открытых сессий не было"), user.name);
       await refresh();
     },
   });
@@ -118,33 +123,33 @@ function Sessions({ user }: { user: User }) {
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>Сессии</CardTitle>
+        <CardTitle>{t("Сессии")}</CardTitle>
         <Button size="sm" variant="outline" disabled={all.isPending || list.length === 0} aria-busy={all.isPending || undefined} onClick={() => all.mutate()}>
-          Выйти везде
+          {t("Выйти везде")}
         </Button>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
-        <InlineError error={all.error ?? one.error} title="Сессия не закрыта" />
+        <InlineError error={all.error ?? one.error} title={t("Сессия не закрыта")} />
         {sessions.isError ? (
-          <ErrorState error={sessions.error} title="Сессии не загрузились" onRetry={() => void sessions.refetch()} />
+          <ErrorState error={sessions.error} title={t("Сессии не загрузились")} onRetry={() => void sessions.refetch()} />
         ) : sessions.isPending ? (
-          <LoadingState text="Загрузка сессий…" rows={2} />
+          <LoadingState text={t("Загрузка сессий…")} rows={2} />
         ) : list.length === 0 ? (
           <p className="m-0 text-sm text-muted-foreground">
-            Открытых сессий нет. Войти на сайт можно по ссылке: написать боту в личку /login.
+            {t("Открытых сессий нет. Войти на сайт можно по ссылке: написать боту в личку /login.")}
           </p>
         ) : (
-          <ul aria-label="Сессии" className="m-0 list-none divide-y divide-border p-0">
+          <ul aria-label={t("Сессии")} className="m-0 list-none divide-y divide-border p-0">
             {list.map((s) => (
               <li key={s.id} data-session-id={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
                 <span className="min-w-0 flex-1 truncate" title={s.user_agent}>
-                  {s.user_agent || "браузер неизвестен"}
+                  {s.user_agent || t("браузер неизвестен")}
                 </span>
                 <span className="text-xs whitespace-nowrap text-muted-foreground">
-                  вход {s.created}, последний раз {ago(s.last_seen)}
+                  {t("вход {created}, последний раз {last}", { created: s.created, last: ago(s.last_seen) })}
                 </span>
                 <Button size="sm" variant="ghost" disabled={one.isPending} onClick={() => one.mutate(s.id)}>
-                  Закрыть
+                  {t("Закрыть")}
                 </Button>
               </li>
             ))}
@@ -162,20 +167,20 @@ function Actions({ user }: { user: User }) {
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>Последние действия</CardTitle>
+        <CardTitle>{t("Последние действия")}</CardTitle>
         <Link to="/audit" className="text-sm">
-          Весь журнал
+          {t("Весь журнал")}
         </Link>
       </CardHeader>
       <CardContent>
         {audit.isError ? (
-          <ErrorState error={audit.error} title="Журнал не загрузился" onRetry={() => void audit.refetch()} />
+          <ErrorState error={audit.error} title={t("Журнал не загрузился")} onRetry={() => void audit.refetch()} />
         ) : audit.isPending ? (
-          <LoadingState text="Загрузка журнала…" rows={3} />
+          <LoadingState text={t("Загрузка журнала…")} rows={3} />
         ) : audit.data.items.length === 0 ? (
-          <p className="m-0 text-sm text-muted-foreground">Действий пока нет.</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("Действий пока нет.")}</p>
         ) : (
-          <ul aria-label="Последние действия" className="m-0 list-none divide-y divide-border p-0">
+          <ul aria-label={t("Последние действия")} className="m-0 list-none divide-y divide-border p-0">
             {audit.data.items.map((e) => {
               const to = targetUrl(e.target, e.project_id);
               return (
@@ -203,7 +208,7 @@ function DisableButton({ user }: { user: User }) {
     mutationFn: (disabled: boolean) => patchUser(user.id, { disabled }),
     onSuccess: async (u) => {
       setConfirm(false);
-      notifyOk(u.disabled ? "Отключён" : "Включён", u.name);
+      notifyOk(u.disabled ? t("Отключён") : t("Включён"), u.name);
       await client.invalidateQueries({ queryKey: qk.users() });
     },
   });
@@ -211,7 +216,7 @@ function DisableButton({ user }: { user: User }) {
   if (user.disabled) {
     return (
       <Button size="sm" variant="outline" disabled={toggle.isPending} onClick={() => toggle.mutate(false)}>
-        Включить
+        {t("Включить")}
       </Button>
     );
   }
@@ -225,13 +230,15 @@ function DisableButton({ user }: { user: User }) {
           setConfirm(true);
         }}
       >
-        Отключить
+        {t("Отключить", "person")}
       </Button>
       <ConfirmDialog
         open={confirm}
-        title={`Отключить ${user.name}?`}
-        text="Человек больше не войдёт на сайт, его сессии закроются, сообщения из Telegram перестанут приниматься. История и подписи в журнале останутся; включить можно в любой момент."
-        confirmLabel="Отключить"
+        title={t("Отключить {name}?", { name: user.name })}
+        text={t(
+          "Человек больше не войдёт на сайт, его сессии закроются, сообщения из Telegram перестанут приниматься. История и подписи в журнале останутся; включить можно в любой момент.",
+        )}
+        confirmLabel={t("Отключить", "person")}
         danger
         busy={toggle.isPending}
         error={toggle.error}
@@ -257,7 +264,7 @@ export function PersonPage() {
   if (notOwner) {
     return (
       <Page header={<PageHeader />}>
-        <EmptyState title="Раздел только для владельца" description="Людьми и их входами управляет владелец sheberhana." />
+        <EmptyState title={t("Раздел только для владельца")} description={t("Людьми и их входами управляет владелец sheberhana.")} />
       </Page>
     );
   }
@@ -267,25 +274,25 @@ export function PersonPage() {
       header={
         <PageHeader
           {...(user ? { object: user.name } : {})}
-          meta={user?.disabled ? <Badge variant="destructive">отключён</Badge> : null}
+          meta={user?.disabled ? <Badge variant="destructive">{t("отключён", "person")}</Badge> : null}
           actions={user ? <DisableButton user={user} /> : null}
         />
       }
     >
       {users.isError ? (
-        <ErrorState error={users.error} title="Не удалось загрузить людей" onRetry={() => void users.refetch()} />
+        <ErrorState error={users.error} title={t("Не удалось загрузить людей")} onRetry={() => void users.refetch()} />
       ) : users.isPending ? (
-        <LoadingState text="Загрузка…" />
+        <LoadingState text={t("Загрузка…")} />
       ) : !user ? (
-        <EmptyState title="Такого человека нет" action={<Link to={PEOPLE_URL}>Ко всем людям</Link>} />
+        <EmptyState title={t("Такого человека нет")} action={<Link to={PEOPLE_URL}>{t("Ко всем людям")}</Link>} />
       ) : (
         <div className="flex max-w-4xl flex-col gap-4">
           <p className="m-0 text-sm">
             Telegram: <span className={user.telegram_user_id === null ? "text-muted-foreground" : undefined}>{telegramText(user)}</span>
-            {user.telegram_user_id === null && !user.is_owner ? " — привяжется, когда человек напишет /join с кодом приглашения" : null}
+            {user.telegram_user_id === null && !user.is_owner ? t(" — привяжется, когда человек напишет /join с кодом приглашения") : null}
           </p>
           {projects.isError ? (
-            <ErrorState error={projects.error} title="Проекты не загрузились" onRetry={() => void projects.refetch()} />
+            <ErrorState error={projects.error} title={t("Проекты не загрузились")} onRetry={() => void projects.refetch()} />
           ) : projects.data ? (
             <Roles user={user} projects={projects.data.filter((p) => !p.archived)} />
           ) : null}
