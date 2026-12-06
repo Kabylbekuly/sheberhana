@@ -55,19 +55,19 @@ export function DecisionPage() {
           </div>
           {d.superseded_by !== null ? (
             <p role="status" className="m-0 text-sm">
-              {tNodes("заменено {link}", { link: <DecisionLink pid={pid} num={d.superseded_by} /> })}
+              {tNodes("заменено {link}", { link: <DecisionLink key="link" pid={pid} num={d.superseded_by} /> })}
             </p>
           ) : null}
           <p className="m-0 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
             <span>
               {tNodes("записано {time}, {author}", {
-                time: <time title={d.created}>{ago(d.created)}</time>,
+                time: <time key="time" title={d.created}>{ago(d.created)}</time>,
                 author: d.author === "owner" ? t("владелец") : d.author,
               })}
             </span>
             {d.decided ? (
               <span>
-                {tNodes("решено {time}", { time: <time title={d.decided}>{ago(d.decided)}</time> })}
+                {tNodes("решено {time}", { time: <time key="time" title={d.decided}>{ago(d.decided)}</time> })}
               </span>
             ) : null}
             <DecisionSource pid={pid} d={d} />

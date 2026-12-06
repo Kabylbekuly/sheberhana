@@ -61,7 +61,11 @@ export function SwarmLaunch({ pid, detail }: { pid: number; detail: OrchestraDet
         text={
           <span data-part="swarm-confirm-text">
             {tNodes("Задач: {count}, одновременно — до {parallel} исполнителей. После запуска итог не пересобрать.", {
-              count: <span className="tabular-nums">{count}</span>,
+              count: (
+                <span key="count" className="tabular-nums">
+                  {count}
+                </span>
+              ),
               parallel: ORCHESTRA_SWARM_PARALLEL,
             })}
           </span>
