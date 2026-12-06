@@ -34,7 +34,7 @@ export function flakyNote(failed: string[] = []): string {
   return `нестабильные тесты: ${failed.length ? failed.join("; ") : "имена тестов не выделены"} — merge_check упал при слиянии и прошёл при повторе`;
 }
 
-// Полная проверка — не после каждой задачи, а раз в N слитых (настройка full_check_every, по умолчанию 20):
+// Полная проверка — не после каждой задачи, а раз в N слитых (настройка full_check_every, по умолчанию 20, 0 — выкл):
 // задача проверяет своё (npm run check:affected), слияние того же дерева не гоняет ничего, а полный прогон идёт
 // в фоне на основной ветке. Упал — заводится задача на починку (один сбой с тем же списком тестов — одна задача).
 
@@ -101,11 +101,12 @@ export async function runFullCheckParts(o: {
   return { ok, skipped: ok && !ran, output: outputs.join("\n\n"), ...(failed.length ? { failed } : {}) };
 }
 
-/** Раз в сколько слияний идёт полный прогон: full_check_every, целое от 1. */
+/** Раз в сколько слияний идёт полный прогон: full_check_every, целое от 0 (0 — выключен). */
 export function getFullCheckEvery(db: DatabaseSync): number {
   const raw = getSetting(db, "full_check_every");
+  if (raw === undefined || raw.trim() === "") return DEFAULT_FULL_CHECK_EVERY;
   const n = Number(raw);
-  return raw !== undefined && Number.isInteger(n) && n >= 1 ? n : DEFAULT_FULL_CHECK_EVERY;
+  return Number.isInteger(n) && n >= 0 && !Object.is(n, -0) ? n : DEFAULT_FULL_CHECK_EVERY;
 }
 
 /** Хэш дерева коммита HEAD в каталоге; нет git или коммита — пустая строка. */
