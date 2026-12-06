@@ -200,6 +200,11 @@ test("done отказывает без «Итога», с упавшей check, 
   s.mk("SPR-1-A-D");
   s.board.take(s.pid, "SPR-1-A-D", "dev");
   await assert.rejects(s.board.done(s.pid, "SPR-1-A-D", { review: false, guards: guards() }), /заполни раздел «Итог»/);
+  // отказ подсказывает, что критерий «проверка проходит» отмечают до прогона: done прогонит её сам (№ 27)
+  await assert.rejects(
+    s.board.done(s.pid, "SPR-1-A-D", { review: false, guards: guards() }),
+    /Критерий о том, что проверка проходит, тоже отметь: done прогонит её сам/,
+  );
   s.board.update(s.pid, "SPR-1-A-D", { body: DONE_BODY });
   await assert.rejects(
     s.board.done(s.pid, "SPR-1-A-D", { review: false, guards: guards(false) }),
