@@ -3,6 +3,7 @@ import { ChevronDownIcon, ChevronRightIcon, FileTextIcon, FolderIcon, FolderOpen
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { t } from "@/i18n";
 import {
   LARGE_FILE_LINES,
   formatBytes,
@@ -68,8 +69,8 @@ export const DirRow = memo(function DirRow({
       <Checkbox
         checked={checked}
         disabled={covered}
-        aria-label={`Выбрать папку ${node.scopePath}`}
-        title={covered ? "Входит в выбранную родительскую папку" : `Добавить ${node.scopePath} в задачу`}
+        aria-label={t("Выбрать папку {path}", { path: node.scopePath })}
+        title={covered ? t("Входит в выбранную родительскую папку") : t("Добавить {path} в задачу", { path: node.scopePath })}
         onCheckedChange={() => onToggleSelect(node.scopePath, true)}
       />
       <button
@@ -90,8 +91,8 @@ export const DirRow = memo(function DirRow({
         <span className="truncate font-mono text-xs font-medium">{node.name}/</span>
         {hasSelectedInside && !checked ? (
           <span
-            aria-label="Внутри есть выбранные файлы"
-            title="Внутри есть выбранные файлы"
+            aria-label={t("Внутри есть выбранные файлы")}
+            title={t("Внутри есть выбранные файлы")}
             className="size-1.5 shrink-0 rounded-full bg-primary"
           />
         ) : null}
@@ -102,25 +103,25 @@ export const DirRow = memo(function DirRow({
       >
         {stats.activeFiles > 0 ? (
           <Badge variant="outline" className="h-5 border-warning/60 bg-warning/10 px-1.5 text-[11px] font-normal text-warning">
-            занято {stats.activeFiles}
+            {t("занято {n}", { n: stats.activeFiles })}
           </Badge>
         ) : null}
         {layer === "now" && stats.newFiles > 0 ? (
-          <span className="text-[11px] opacity-75">новых: {stats.newFiles}</span>
+          <span className="text-[11px] opacity-75">{t("новых: {n}", { n: stats.newFiles })}</span>
         ) : null}
         {stats.historyChanges > 0 ? (
           <span>
-            меняли {stats.historyChanges} {plural(stats.historyChanges, "раз", "раза", "раз")}
+            {t("меняли {n} {times}", { n: stats.historyChanges, times: plural(stats.historyChanges, "раз", "раза", "раз") })}
           </span>
         ) : null}
         {layer === "zones" && stats.conflictFiles > 0 ? (
           <Badge variant="outline" className="h-5 border-destructive/60 bg-destructive/10 px-1.5 text-[11px] font-normal text-destructive">
-            конфликт: {stats.conflictFiles}
+            {t("конфликт: {n}", { n: stats.conflictFiles })}
           </Badge>
         ) : null}
         {layer === "zones" && stats.appendOnlyFiles > 0 ? (
           <Badge variant="outline" className="h-5 border-info/60 bg-info/10 px-1.5 text-[11px] font-normal text-info">
-            дописывать: {stats.appendOnlyFiles}
+            {t("дописывать: {n}", { n: stats.appendOnlyFiles })}
           </Badge>
         ) : null}
         {layer === "size" && stats.largeFiles > 0 ? (
@@ -206,8 +207,8 @@ export const FileRow = memo(function FileRow({
       <Checkbox
         checked={checked}
         disabled={covered}
-        aria-label={`Выбрать файл ${file.path}`}
-        title={covered ? "Входит в выбранную родительскую папку" : `Добавить ${file.path} в задачу`}
+        aria-label={t("Выбрать файл {path}", { path: file.path })}
+        title={covered ? t("Входит в выбранную родительскую папку") : t("Добавить {path} в задачу", { path: file.path })}
         onCheckedChange={() => onToggleSelect(file.path, false)}
       />
       <button
@@ -231,35 +232,35 @@ export const FileRow = memo(function FileRow({
       <span data-slot="file-meta" className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs tabular-nums">
         {layer === "now" ? (
           <>
-            {active.slice(0, 2).map((t) => (
+            {active.slice(0, 2).map((task) => (
               <Badge
-                key={t.id}
+                key={task.id}
                 variant="outline"
                 data-task-kind="active"
-                title={t.owner ? `${t.id} (${t.owner})` : t.id}
+                title={task.owner ? `${task.id} (${task.owner})` : task.id}
                 className="h-5 border-warning/60 bg-warning/15 px-1.5 font-mono text-[11px] font-medium text-warning"
               >
-                {t.id}
+                {task.id}
               </Badge>
             ))}
             {active.length > 2 ? (
-              <span className="text-[11px] text-warning" title={active.map((t) => t.id).join(", ")}>
+              <span className="text-[11px] text-warning" title={active.map((task) => task.id).join(", ")}>
                 +{active.length - 2}
               </span>
             ) : null}
-            {planned.slice(0, active.length > 0 ? 1 : 2).map((t) => (
+            {planned.slice(0, active.length > 0 ? 1 : 2).map((task) => (
               <Badge
-                key={t.id}
+                key={task.id}
                 variant="outline"
                 data-task-kind="new"
-                title={`Новая задача: ${t.id}`}
+                title={t("Новая задача: {id}", { id: task.id })}
                 className="h-5 border-border/70 px-1.5 font-mono text-[11px] font-normal text-muted-foreground opacity-65"
               >
-                {t.id}
+                {task.id}
               </Badge>
             ))}
             {planned.length > (active.length > 0 ? 1 : 2) ? (
-              <span className="text-[11px] text-muted-foreground opacity-65" title={planned.map((t) => t.id).join(", ")}>
+              <span className="text-[11px] text-muted-foreground opacity-65" title={planned.map((task) => task.id).join(", ")}>
                 +{planned.length - (active.length > 0 ? 1 : 2)}
               </span>
             ) : null}
@@ -270,7 +271,7 @@ export const FileRow = memo(function FileRow({
           file.history.count > 0 ? (
             <span
               className="text-foreground"
-              title={file.history.last ? `Последнее слияние: ${formatIsoDate(file.history.last)}` : undefined}
+              title={file.history.last ? t("Последнее слияние: {date}", { date: formatIsoDate(file.history.last) }) : undefined}
             >
               {file.history.count} {plural(file.history.count, "задача", "задачи", "задач")}
             </span>
@@ -288,7 +289,7 @@ export const FileRow = memo(function FileRow({
                   data-zone="conflict_zone"
                   className="h-5 border-destructive/60 bg-destructive/10 px-1.5 text-[11px] font-normal text-destructive"
                 >
-                  Конфликтная
+                  {t("Конфликтная")}
                 </Badge>
               ) : null}
               {isAppendOnly ? (
@@ -297,7 +298,7 @@ export const FileRow = memo(function FileRow({
                   data-zone="append_only"
                   className="h-5 border-info/60 bg-info/10 px-1.5 text-[11px] font-normal text-info"
                 >
-                  Только дописывать
+                  {t("Только дописывать")}
                 </Badge>
               ) : null}
             </>
@@ -310,13 +311,13 @@ export const FileRow = memo(function FileRow({
           file.lines !== null ? (
             <span
               className={cn("inline-flex items-center gap-1", isLarge ? "font-medium text-warning" : "text-muted-foreground")}
-              title={isLarge ? `Файл длиннее ${LARGE_FILE_LINES} строк (${formatBytes(file.size)})` : formatBytes(file.size)}
+              title={isLarge ? t("Файл длиннее {n} строк ({size})", { n: LARGE_FILE_LINES, size: formatBytes(file.size) }) : formatBytes(file.size)}
             >
               {isLarge ? <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" /> : null}
               {file.lines} {plural(file.lines, "строка", "строки", "строк")}
             </span>
           ) : (
-            <span className="text-muted-foreground" title="Число строк не посчитано (двоичный, > 1 МБ или симлинк)">
+            <span className="text-muted-foreground" title={t("Число строк не посчитано (двоичный, > 1 МБ или симлинк)")}>
               {formatBytes(file.size)}
             </span>
           )

@@ -5,6 +5,7 @@ import { Trash2Icon } from "lucide-react";
 import { ErrorState, LoadingState, Page, PageHeader, isMac } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { t } from "@/i18n";
 import { isPerson, useViewer } from "../../auth/viewer.ts";
 import { useDiscussInChat } from "./discuss/useDiscussInChat.ts";
 import { useParaFocus } from "./discuss/useParaFocus.ts";
@@ -50,7 +51,7 @@ export function DocPage() {
   if (!validId) {
     return (
       <Page header={<PageHeader />}>
-        <ErrorState error="Неверный номер документа" title="Документ не найден" />
+        <ErrorState error={t("Неверный номер документа")} title={t("Документ не найден")} />
       </Page>
     );
   }
@@ -58,7 +59,7 @@ export function DocPage() {
   if (editor.isError) {
     return (
       <Page header={<PageHeader />}>
-        <ErrorState error={editor.error} title="Не удалось загрузить документ" onRetry={editor.refetch} />
+        <ErrorState error={editor.error} title={t("Не удалось загрузить документ")} onRetry={editor.refetch} />
       </Page>
     );
   }
@@ -66,7 +67,7 @@ export function DocPage() {
   if (editor.isPending || !editor.doc) {
     return (
       <Page header={<PageHeader />}>
-        <LoadingState text="Загрузка документа…" />
+        <LoadingState text={t("Загрузка документа…")} />
       </Page>
     );
   }
@@ -76,14 +77,14 @@ export function DocPage() {
   return (
     <Page header={<PageHeader object={doc.title} actions={!editor.readOnly && (
       <>
-        <Button variant="outline" title="для абзаца под курсором"
+        <Button variant="outline" title={t("для абзаца под курсором")}
           onMouseDown={(event) => event.preventDefault()} onClick={suggest.suggestHere}>
-          Предложить задачу <Kbd>{isMac() ? "⌘K" : "Ctrl+K"}</Kbd>
+          {t("Предложить задачу")} <Kbd>{isMac() ? "⌘K" : "Ctrl+K"}</Kbd>
         </Button>
         {isOwner ? (
           <Button variant="outline" onClick={() => setToDelete({ id: doc.id, title: doc.title, view: "doc" })}>
             <Trash2Icon className="size-4" aria-hidden="true" />
-            В корзину
+            {t("В корзину")}
           </Button>
         ) : null}
       </>
@@ -98,7 +99,7 @@ export function DocPage() {
             </DocContextMenu>
             <DocHint key={doc.id} editor={editor} panelOpen={suggest.open !== null} />
           </div>
-          <aside data-slot="doc-margin" aria-label="Поля документа" className="min-w-0">
+          <aside data-slot="doc-margin" aria-label={t("Поля документа")} className="min-w-0">
             <DocMargin pid={pid} editor={editor} margin={margin} />
           </aside>
         </div>

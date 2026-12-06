@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ErrorState, InlineError, LoadingState, notifyError, notifyOk } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import {
   acceptAllKbProposals,
   acceptKbProposal,
@@ -28,12 +29,12 @@ import { planUrl } from "../../plans/labels.tsx";
 import { KbRoleBadge } from "../labels.tsx";
 
 const STATUS_LABEL: Record<KbFillSectionStatus, string> = {
-  pending: "ждёт очереди",
-  running: "пишется",
-  done: "готово",
-  failed: "сбой",
-  skipped: "пропущен",
-  stopped: "остановлен",
+  pending: t("ждёт очереди"),
+  running: t("пишется"),
+  done: t("готово"),
+  failed: t("сбой"),
+  skipped: t("пропущен"),
+  stopped: t("остановлен"),
 };
 
 /** Раздел заполнения, который обновляет страницу: по названию, иначе по роли. */
@@ -47,17 +48,17 @@ export function fillSectionFor(page: { title: string; role?: string | null | und
 /** Призыв «Наполнить базу»: что напишут роли. */
 export function KbFillCall({ onOpen }: { onOpen: () => void }) {
   return (
-    <section aria-label="Наполнить базу" className="flex flex-col gap-2 rounded-lg border border-border p-4">
-      <h2 className="m-0 text-sm font-medium">Наполнить базу по репозиторию</h2>
+    <section aria-label={t("Наполнить базу")} className="flex flex-col gap-2 rounded-lg border border-border p-4">
+      <h2 className="m-0 text-sm font-medium">{t("Наполнить базу по репозиторию")}</h2>
       <p className="m-0 text-xs text-muted-foreground">
-        Одним нажатием роли напишут разделы базы знаний по коду проекта: архитектор — «Архитектуру» и «Данные», бэкенд —
-        «API», фронтенд — «Сайт и экраны», девопс — «Сборку и проверки», техлид — «Решения», писатель — «Глоссарий».
-        Вы увидите оценку цены до запуска и примете страницы по одной или все сразу.
+        {t(
+          "Одним нажатием роли напишут разделы базы знаний по коду проекта: архитектор — «Архитектуру» и «Данные», бэкенд — «API», фронтенд — «Сайт и экраны», девопс — «Сборку и проверки», техлид — «Решения», писатель — «Глоссарий». Вы увидите оценку цены до запуска и примете страницы по одной или все сразу.",
+        )}
       </p>
       <div>
         <Button size="sm" onClick={onOpen}>
           <SparklesIcon aria-hidden="true" />
-          Наполнить базу
+          {t("Наполнить базу")}
         </Button>
       </div>
     </section>
@@ -65,9 +66,9 @@ export function KbFillCall({ onOpen }: { onOpen: () => void }) {
 }
 
 function parseBudget(text: string): number | undefined | "bad" {
-  const t = text.trim().replace(",", ".");
-  if (t === "") return undefined;
-  const n = Number(t);
+  const raw = text.trim().replace(",", ".");
+  if (raw === "") return undefined;
+  const n = Number(raw);
   return Number.isFinite(n) && n > 0 && n <= 1000 ? n : "bad";
 }
 
@@ -101,11 +102,11 @@ function Setup({ pid, initial, onStarted }: { pid: number; initial: readonly KbF
         ...(model ? { model: model.model_id } : {}),
       }),
     onSuccess: (plan) => {
-      notifyOk("Роли пишут разделы базы знаний");
+      notifyOk(t("Роли пишут разделы базы знаний"));
       void qc.invalidateQueries({ queryKey: qk.plans(pid) });
       onStarted(plan);
     },
-    onError: (e) => notifyError(e, "Не удалось запустить"),
+    onError: (e) => notifyError(e, t("Не удалось запустить")),
   });
 
   const toggle = (k: KbFillSectionKey, on: boolean) => {
@@ -118,7 +119,7 @@ function Setup({ pid, initial, onStarted }: { pid: number; initial: readonly KbF
   const e = estimate.data;
   return (
     <form
-      aria-label="Запуск «Наполнить базу»"
+      aria-label={t("Запуск «Наполнить базу»")}
       className="flex flex-col gap-3"
       onSubmit={(ev) => {
         ev.preventDefault();
@@ -126,7 +127,7 @@ function Setup({ pid, initial, onStarted }: { pid: number; initial: readonly KbF
       }}
     >
       <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-        <legend className="mb-1 text-sm font-medium">Разделы и роли</legend>
+        <legend className="mb-1 text-sm font-medium">{t("Разделы и роли")}</legend>
         {KB_FILL_SECTIONS.map((s) => {
           const id = `kb-fill-${s.key}`;
           return (
@@ -137,7 +138,7 @@ function Setup({ pid, initial, onStarted }: { pid: number; initial: readonly KbF
                   {s.title}
                   <KbRoleBadge role={s.role} />
                 </span>
-                <span className="text-xs text-muted-foreground">{s.about}</span>
+                <span className="text-xs text-muted-foreground">{t(s.about)}</span>
               </label>
             </div>
           );
@@ -146,7 +147,7 @@ function Setup({ pid, initial, onStarted }: { pid: number; initial: readonly KbF
       <div className="flex flex-wrap gap-3">
         <div className="flex flex-col gap-1">
           <label htmlFor="kb-fill-model" className="text-xs font-medium">
-            Модель
+            {t("Модель")}
           </label>
           <Select
             id="kb-fill-model"
@@ -154,49 +155,50 @@ function Setup({ pid, initial, onStarted }: { pid: number; initial: readonly KbF
             value={modelKey}
             onValueChange={setModelKey}
             options={[
-              { value: "", label: "по умолчанию" },
+              { value: "", label: t("по умолчанию") },
               ...(models.data ?? []).map((m) => ({ value: String(m.id), label: m.name ?? m.model_id })),
             ]}
           />
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor="kb-fill-budget" className="text-xs font-medium">
-            Потолок расхода, $
+            {t("Потолок расхода, $")}
           </label>
           <Input
             id="kb-fill-budget"
             inputMode="decimal"
             className="w-32"
-            placeholder={e?.default_budget_usd != null ? `по умолчанию ${e.default_budget_usd}` : "без потолка"}
+            placeholder={e?.default_budget_usd != null ? t("по умолчанию {n}", { n: e.default_budget_usd }) : t("без потолка")}
             value={budget}
             aria-invalid={bud === "bad"}
             onChange={(ev) => setBudget(ev.target.value)}
           />
         </div>
       </div>
-      {bud === "bad" ? <p className="m-0 text-xs text-destructive">Потолок — число больше 0 и не больше 1000.</p> : null}
+      {bud === "bad" ? <p className="m-0 text-xs text-destructive">{t("Потолок — число больше 0 и не больше 1000.")}</p> : null}
       <div aria-live="polite" data-part="estimate" className="text-sm">
         {keys.length === 0 ? (
-          <span className="text-muted-foreground">Выберите хотя бы один раздел.</span>
+          <span className="text-muted-foreground">{t("Выберите хотя бы один раздел.")}</span>
         ) : estimate.isPending ? (
-          <span className="text-muted-foreground">считаем цену…</span>
+          <span className="text-muted-foreground">{t("считаем цену…")}</span>
         ) : estimate.isError ? (
-          <span className="text-muted-foreground">Оценку цены получить не удалось — запуск всё равно возможен.</span>
+          <span className="text-muted-foreground">{t("Оценку цены получить не удалось — запуск всё равно возможен.")}</span>
         ) : e && e.total_usd !== null ? (
           <span>
-            Оценка цены: ≈ {money(e.total_usd)}
-            {e.per_section_usd !== null ? ` (${money(e.per_section_usd)} за раздел)` : ""}
-            {e.source === "history" ? " — по прошлым запускам" : " — по ценам каталога"}
+            {e.per_section_usd !== null
+              ? t("Оценка цены: ≈ {total} ({each} за раздел)", { total: money(e.total_usd), each: money(e.per_section_usd) })
+              : t("Оценка цены: ≈ {total}", { total: money(e.total_usd) })}
+            {e.source === "history" ? t(" — по прошлым запускам") : t(" — по ценам каталога")}
           </span>
         ) : (
-          <span className="text-muted-foreground">У модели нет цен в каталоге — оценки цены нет.</span>
+          <span className="text-muted-foreground">{t("У модели нет цен в каталоге — оценки цены нет.")}</span>
         )}
       </div>
-      {start.isError ? <InlineError error={start.error} title="Не удалось запустить" /> : null}
+      {start.isError ? <InlineError error={start.error} title={t("Не удалось запустить")} /> : null}
       <DialogFooter>
         <Button type="submit" disabled={keys.length === 0 || bud === "bad" || start.isPending}>
           <SparklesIcon aria-hidden="true" />
-          Запустить
+          {t("Запустить")}
         </Button>
       </DialogFooter>
     </form>
@@ -224,19 +226,19 @@ function Progress({ pid, planId }: { pid: number; planId: number }) {
     mutationFn: () => acceptAllKbProposals(pid, planId),
     onSuccess: (r) => {
       if (r.failed.length > 0) {
-        notifyError(new Error(r.failed.map((f) => `№${f.id}: ${f.error}`).join("; ")), `Принято ${r.accepted.length}, не удалось ${r.failed.length}`);
+        notifyError(new Error(r.failed.map((f) => `№${f.id}: ${f.error}`).join("; ")), t("Принято {accepted}, не удалось {failed}", { accepted: r.accepted.length, failed: r.failed.length }));
       } else {
-        notifyOk(`Принято страниц: ${r.accepted.length}`);
+        notifyOk(t("Принято страниц: {n}", { n: r.accepted.length }));
       }
       refresh();
     },
-    onError: (e) => notifyError(e, "Не удалось принять"),
+    onError: (e) => notifyError(e, t("Не удалось принять")),
   });
   const decide = useMutation({
     mutationFn: ({ id, accept }: { id: number; accept: boolean }) =>
       accept ? acceptKbProposal(pid, id) : rejectKbProposal(pid, id),
     onSuccess: refresh,
-    onError: (e) => notifyError(e, "Не удалось применить решение"),
+    onError: (e) => notifyError(e, t("Не удалось применить решение")),
   });
 
   if (plan.isPending) return <LoadingState rows={2} />;
@@ -248,14 +250,25 @@ function Progress({ pid, planId }: { pid: number; planId: number }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="m-0 text-sm">
-        План №{p.id}: <b className="font-medium">{PLAN_STATUS_LABEL[p.status]}</b>
-        {p.budget_usd ? ` · потолок ${money(p.budget_usd)}` : ""} · потрачено {money(spent)}{" "}
-        <Link to={planUrl(pid, p.id)} className="text-foreground! underline-offset-2 hover:underline">
-          страница плана
-        </Link>
+        {tNodes(
+          p.budget_usd
+            ? "План №{id}: {status} · потолок {budget} · потрачено {spent} {link}"
+            : "План №{id}: {status} · потрачено {spent} {link}",
+          {
+            id: p.id,
+            status: <b key="status" className="font-medium">{t(PLAN_STATUS_LABEL[p.status])}</b>,
+            budget: p.budget_usd ? money(p.budget_usd) : "",
+            spent: money(spent),
+            link: (
+              <Link key="link" to={planUrl(pid, p.id)} className="text-foreground! underline-offset-2 hover:underline">
+                {t("страница плана")}
+              </Link>
+            ),
+          },
+        )}
       </p>
       {p.error ? <p className="m-0 text-sm text-destructive">{p.error}</p> : null}
-      <ul aria-label="Ход плана" className="m-0 flex list-none flex-col gap-1 p-0">
+      <ul aria-label={t("Ход плана")} className="m-0 flex list-none flex-col gap-1 p-0">
         {(p.fill ?? []).map((s) => {
           const sec = KB_FILL_SECTIONS.find((x) => x.key === s.key);
           return (
@@ -263,22 +276,22 @@ function Progress({ pid, planId }: { pid: number; planId: number }) {
               <span className="font-medium">{sec?.title ?? s.key}</span>
               <KbRoleBadge role={s.role} />
               <Badge variant={s.status === "failed" ? "destructive" : "secondary"}>{STATUS_LABEL[s.status]}</Badge>
-              {s.proposals > 0 ? <span className="text-xs text-muted-foreground">страниц: {s.proposals}</span> : null}
+              {s.proposals > 0 ? <span className="text-xs text-muted-foreground">{t("страниц: {n}", { n: s.proposals })}</span> : null}
               <span className="text-xs text-muted-foreground">{money(s.cost_usd)}</span>
               {s.error ? <span className="text-xs text-destructive">{s.error}</span> : null}
             </li>
           );
         })}
       </ul>
-      <section aria-label="Предложенные страницы" className="flex flex-col gap-2">
+      <section aria-label={t("Предложенные страницы")} className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="m-0 text-sm font-medium">Предложенные страницы</h3>
+          <h3 className="m-0 text-sm font-medium">{t("Предложенные страницы")}</h3>
           <Button
             size="sm"
             disabled={pending.length === 0 || acceptAll.isPending}
             onClick={() => acceptAll.mutate()}
           >
-            Принять всё{pending.length > 0 ? ` (${pending.length})` : ""}
+            {pending.length > 0 ? t("Принять всё ({n})", { n: pending.length }) : t("Принять всё")}
           </Button>
         </div>
         {proposals.isPending ? (
@@ -287,7 +300,7 @@ function Progress({ pid, planId }: { pid: number; planId: number }) {
           <ErrorState error={proposals.error} onRetry={() => void proposals.refetch()} />
         ) : proposals.data.length === 0 ? (
           <p className="m-0 text-sm text-muted-foreground">
-            {running ? "Пока ничего не предложено — роли ещё пишут." : "Роли ничего не предложили."}
+            {running ? t("Пока ничего не предложено — роли ещё пишут.") : t("Роли ничего не предложили.")}
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
@@ -295,30 +308,30 @@ function Progress({ pid, planId }: { pid: number; planId: number }) {
               <li key={x.id} data-proposal={x.id} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{x.title}</span>
                 {x.role ? <KbRoleBadge role={x.role} /> : null}
-                {x.stale ? <Badge variant="outline">страница изменилась</Badge> : null}
+                {x.stale ? <Badge variant="outline">{t("страница изменилась")}</Badge> : null}
                 {x.status === "pending" ? (
                   <>
                     <Button
                       size="sm"
                       variant="outline"
-                      aria-label={`Принять «${x.title}»`}
+                      aria-label={t("Принять «{title}»", { title: x.title })}
                       disabled={decide.isPending}
                       onClick={() => decide.mutate({ id: x.id, accept: true })}
                     >
-                      Принять
+                      {t("Принять")}
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
-                      aria-label={`Отклонить «${x.title}»`}
+                      aria-label={t("Отклонить «{title}»", { title: x.title })}
                       disabled={decide.isPending}
                       onClick={() => decide.mutate({ id: x.id, accept: false })}
                     >
-                      Отклонить
+                      {t("Отклонить")}
                     </Button>
                   </>
                 ) : (
-                  <span className="text-xs text-muted-foreground">{x.status === "accepted" ? "принято" : "отклонено"}</span>
+                  <span className="text-xs text-muted-foreground">{x.status === "accepted" ? t("принято") : t("отклонено")}</span>
                 )}
               </li>
             ))}
@@ -351,9 +364,9 @@ export function KbFillDialog({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Наполнить базу</DialogTitle>
+          <DialogTitle>{t("Наполнить базу")}</DialogTitle>
           <DialogDescription>
-            Роли напишут выбранные разделы по репозиторию проекта; страницы придут предложениями на ваше решение.
+            {t("Роли напишут выбранные разделы по репозиторию проекта; страницы придут предложениями на ваше решение.")}
           </DialogDescription>
         </DialogHeader>
         {planId === null ? (

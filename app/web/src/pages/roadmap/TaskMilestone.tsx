@@ -5,6 +5,7 @@ import type { RoadmapMilestoneNode, RoadmapTree } from "@sheberhana/shared";
 import { notifyError, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { t, tNodes } from "@/i18n";
 import { getRoadmap, getTaskRoadmap, qk, setRoadmapTasks } from "../../api.ts";
 import { placeName, versionName } from "./labels.tsx";
 
@@ -34,22 +35,22 @@ export function TaskMilestone({ pid, taskId }: { pid: number; taskId: string }) 
       const map = await client.fetchQuery({ queryKey: qk.roadmap(pid), queryFn: () => getRoadmap(pid) });
       const from = place.data?.item ? findNode(map, place.data.item.id) : undefined;
       // задача лежит только в одном месте: сначала убрать из прежнего, потом положить в новое
-      if (from) await setRoadmapTasks(pid, from.id, from.tasks.filter((t) => t !== taskId));
+      if (from) await setRoadmapTasks(pid, from.id, from.tasks.filter((x) => x !== taskId));
       if (to !== null) {
         const target = findNode(map, to);
-        if (!target) throw new Error("Этой вехи уже нет на карте");
-        await setRoadmapTasks(pid, to, [...target.tasks.filter((t) => t !== taskId), taskId]);
+        if (!target) throw new Error(t("Этой вехи уже нет на карте"));
+        await setRoadmapTasks(pid, to, [...target.tasks.filter((x) => x !== taskId), taskId]);
       }
     },
     onSuccess: (_r, to) => {
-      notifyOk(to === null ? "Задача убрана с карты" : "Веха изменена", taskId);
+      notifyOk(to === null ? t("Задача убрана с карты") : t("Веха изменена"), taskId);
       setChoosing(false);
     },
-    onError: (e) => notifyError(e, "Веха не изменена"),
+    onError: (e) => notifyError(e, t("Веха не изменена")),
     onSettled: () => client.invalidateQueries({ queryKey: qk.roadmap(pid) }),
   });
 
-  if (place.isError) return <span className="text-muted-foreground">не загрузилась</span>;
+  if (place.isError) return <span className="text-muted-foreground">{t("не загрузилась")}</span>;
   if (!place.data) return <span className="text-muted-foreground">…</span>;
   const { item, version } = place.data;
   const released = version?.status === "released";
@@ -59,45 +60,45 @@ export function TaskMilestone({ pid, taskId }: { pid: number; taskId: string }) 
     return (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {tree.isError ? (
-          <span className="text-muted-foreground">Дорожная карта не загрузилась</span>
+          <span className="text-muted-foreground">{t("Дорожная карта не загрузилась")}</span>
         ) : !tree.data ? (
-          <span className="text-muted-foreground">дорожная карта…</span>
+          <span className="text-muted-foreground">{t("дорожная карта…")}</span>
         ) : tree.data.versions.every((v) => v.status === "released") && !item ? (
           <span className="text-muted-foreground">
-            Невыпущенных версий нет — <Link to={link}>создайте версию</Link>
+            {tNodes("Невыпущенных версий нет — {link}", { link: <Link key="link" to={link}>{t("создайте версию")}</Link> })}
           </span>
         ) : (
           <Select
             size="sm"
-            aria-label="Веха"
+            aria-label={t("Веха")}
             value={item ? String(item.id) : NONE}
             disabled={change.isPending}
             onValueChange={(v) => change.mutate(v === NONE ? null : Number(v))}
             options={[
-              { value: NONE, label: "не на карте" },
+              { value: NONE, label: t("не на карте") },
               ...tree.data.versions
                 .filter((v) => v.status !== "released")
                 .flatMap((v) => [
-                  { value: String(v.id), label: `v${v.key} — вне вех`, group: versionName(v) },
+                  { value: String(v.id), label: t("v{key} — вне вех", { key: v.key }), group: versionName(v) },
                   ...v.milestones.map((m) => ({ value: String(m.id), label: m.title, group: versionName(v) })),
                 ]),
             ]}
           />
         )}
         <Button type="button" variant="ghost" size="sm" disabled={change.isPending} onClick={() => setChoosing(false)}>
-          Отмена
+          {t("Отмена")}
         </Button>
       </div>
     );
   }
   return (
     <div data-part="task-milestone" className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      {item ? <Link to={link}>{placeName(item, version)}</Link> : <span className="text-muted-foreground">не на карте</span>}
+      {item ? <Link to={link}>{placeName(item, version)}</Link> : <span className="text-muted-foreground">{t("не на карте")}</span>}
       {released ? (
-        <span className="text-xs text-muted-foreground">версия выпущена</span>
+        <span className="text-xs text-muted-foreground">{t("версия выпущена")}</span>
       ) : (
         <Button type="button" variant="ghost" size="sm" onClick={() => setChoosing(true)}>
-          {item ? "Изменить" : "Выбрать"}
+          {item ? t("Изменить") : t("Выбрать")}
         </Button>
       )}
     </div>

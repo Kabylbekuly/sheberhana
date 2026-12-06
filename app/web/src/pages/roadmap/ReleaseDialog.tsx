@@ -6,6 +6,7 @@ import { CheckboxField, InlineError, notifyOk } from "@/components/app";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { t, tNodes } from "@/i18n";
 import { qk, releaseRoadmapVersion } from "../../api.ts";
 import { copyText, versionTasks } from "./labels.tsx";
 
@@ -14,11 +15,11 @@ export function Changelog({ text, tag }: { text: string; tag: string }) {
   return (
     <div data-part="changelog" className="flex min-w-0 flex-col gap-1.5">
       <pre className="m-0 max-h-[40vh] overflow-auto rounded-md border border-border bg-muted/40 px-2 py-1.5 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
-        {text.trim() || "Список изменений пуст"}
+        {text.trim() || t("Список изменений пуст")}
       </pre>
-      <Button type="button" variant="outline" size="sm" className="self-start" disabled={!text.trim()} onClick={() => copyText(text, `список изменений ${tag}`)}>
+      <Button type="button" variant="outline" size="sm" className="self-start" disabled={!text.trim()} onClick={() => copyText(text, t("список изменений {tag}", { tag }))}>
         <CopyIcon aria-hidden="true" />
-        Скопировать список изменений
+        {t("Скопировать список изменений")}
       </Button>
     </div>
   );
@@ -43,16 +44,16 @@ export function ReleaseDialog({
   const [force, setForce] = useState(false);
   const tag = `v${version.key}`;
 
-  const byId = new Map((tasks.data ?? []).map((t) => [t.id, t]));
+  const byId = new Map((tasks.data ?? []).map((x) => [x.id, x]));
   const ids = versionTasks(version);
-  const known = ids.map((id) => byId.get(id)).filter((t): t is Task => t !== undefined);
-  const merged = known.filter((t) => t.merged);
-  const unmerged = known.filter((t) => !t.merged && t.status !== "old");
+  const known = ids.map((id) => byId.get(id)).filter((x): x is Task => x !== undefined);
+  const merged = known.filter((x) => x.merged);
+  const unmerged = known.filter((x) => !x.merged && x.status !== "old");
 
   const release = useMutation({
     mutationFn: () => releaseRoadmapVersion(pid, version.id, force),
     onSuccess: async (r) => {
-      notifyOk(`Версия ${version.key} выпущена`, `тег ${r.tag}`);
+      notifyOk(t("Версия {key} выпущена", { key: version.key }), t("тег {tag}", { tag: r.tag }));
       await client.invalidateQueries({ queryKey: qk.roadmap(pid) });
     },
   });
@@ -71,44 +72,48 @@ export function ReleaseDialog({
         {done ? (
           <>
             <DialogHeader>
-              <DialogTitle>Версия {version.key} выпущена</DialogTitle>
+              <DialogTitle>{t("Версия {key} выпущена", { key: version.key })}</DialogTitle>
               <DialogDescription>
-                Тег <code className="font-mono text-xs">{done.tag}</code> поставлен {done.item.released_at ?? ""}. Отправить тег во внешний репозиторий — отдельной
-                командой git.
+                {tNodes("Тег {tag} поставлен {date}. Отправить тег во внешний репозиторий — отдельной командой git.", {
+                  tag: <code key="tag" className="font-mono text-xs">{done.tag}</code>,
+                  date: done.item.released_at ?? "",
+                })}
               </DialogDescription>
             </DialogHeader>
             {done.forced.length > 0 ? (
-              <p className="m-0 text-sm text-muted-foreground">Выпущена без невлитых задач: {done.forced.join(", ")}</p>
+              <p className="m-0 text-sm text-muted-foreground">{t("Выпущена без невлитых задач: {list}", { list: done.forced.join(", ") })}</p>
             ) : null}
             <Changelog text={done.item.changelog} tag={done.tag} />
             <DialogFooter>
               <Button type="button" onClick={onClose}>
-                Закрыть
+                {t("Закрыть")}
               </Button>
             </DialogFooter>
           </>
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Выпустить версию {version.key}</DialogTitle>
+              <DialogTitle>{t("Выпустить версию {key}", { key: version.key })}</DialogTitle>
               <DialogDescription>
-                На основную ветку проекта будет поставлен тег <code className="font-mono text-xs">{tag}</code> со списком изменений. Выпущенная версия больше
-                не меняет состав задач.
+                {tNodes(
+                  "На основную ветку проекта будет поставлен тег {tag} со списком изменений. Выпущенная версия больше не меняет состав задач.",
+                  { tag: <code key="tag" className="font-mono text-xs">{tag}</code> },
+                )}
               </DialogDescription>
             </DialogHeader>
-            <section aria-label="Список изменений" className="flex min-w-0 flex-col gap-1.5">
-              <h4 className="m-0 text-sm font-semibold">Список изменений</h4>
+            <section aria-label={t("Список изменений")} className="flex min-w-0 flex-col gap-1.5">
+              <h4 className="m-0 text-sm font-semibold">{t("Список изменений")}</h4>
               {tasks.isError ? (
-                <p className="m-0 text-sm text-muted-foreground">Задачи проекта не загрузились — состав проверит сервис при релизе.</p>
+                <p className="m-0 text-sm text-muted-foreground">{t("Задачи проекта не загрузились — состав проверит сервис при релизе.")}</p>
               ) : !tasks.data ? (
-                <p className="m-0 text-sm text-muted-foreground">задачи…</p>
+                <p className="m-0 text-sm text-muted-foreground">{t("задачи…")}</p>
               ) : merged.length === 0 ? (
-                <p className="m-0 text-sm text-muted-foreground">Влитых задач нет.</p>
+                <p className="m-0 text-sm text-muted-foreground">{t("Влитых задач нет.")}</p>
               ) : (
                 <ul className="m-0 flex max-h-[30vh] list-disc flex-col gap-0.5 overflow-y-auto pl-5 text-sm">
-                  {merged.map((t) => (
-                    <li key={t.id} className="[overflow-wrap:anywhere]">
-                      {t.title} <span className="font-mono text-xs text-muted-foreground">({t.id})</span>
+                  {merged.map((x) => (
+                    <li key={x.id} className="[overflow-wrap:anywhere]">
+                      {x.title} <span className="font-mono text-xs text-muted-foreground">({x.id})</span>
                     </li>
                   ))}
                 </ul>
@@ -118,28 +123,28 @@ export function ReleaseDialog({
               <>
                 <Alert className="border-warning/60 text-warning">
                   <TriangleAlertIcon aria-hidden="true" />
-                  <AlertTitle>Не влито задач: {unmerged.length}</AlertTitle>
+                  <AlertTitle>{t("Не влито задач: {n}", { n: unmerged.length })}</AlertTitle>
                   <AlertDescription>
                     <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-                      {unmerged.map((t) => (
-                        <li key={t.id} className="[overflow-wrap:anywhere]">
-                          {t.title} <span className="font-mono text-xs">({t.id})</span>
+                      {unmerged.map((x) => (
+                        <li key={x.id} className="[overflow-wrap:anywhere]">
+                          {x.title} <span className="font-mono text-xs">({x.id})</span>
                         </li>
                       ))}
                     </ul>
-                    <span>В список изменений они не попадут.</span>
+                    <span>{t("В список изменений они не попадут.")}</span>
                   </AlertDescription>
                 </Alert>
-                <CheckboxField label="Выпустить без невлитых задач" checked={force} disabled={busy} onCheckedChange={setForce} />
+                <CheckboxField label={t("Выпустить без невлитых задач")} checked={force} disabled={busy} onCheckedChange={setForce} />
               </>
             ) : null}
-            <InlineError error={release.error} title="Версия не выпущена" />
+            <InlineError error={release.error} title={t("Версия не выпущена")} />
             <DialogFooter>
               <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-                Отмена
+                {t("Отмена")}
               </Button>
               <Button type="button" disabled={busy || (unmerged.length > 0 && !force)} aria-busy={busy || undefined} onClick={() => release.mutate()}>
-                Выпустить
+                {t("Выпустить")}
                 {busy ? " …" : ""}
               </Button>
             </DialogFooter>

@@ -4,12 +4,13 @@ import type { Passport } from "@sheberhana/shared";
 import { PencilIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TextAreaField, errorText } from "@/components/app";
+import { t } from "@/i18n";
 import { qk, updateProject } from "../../api.ts";
 import { FIELD_LABEL, fieldPatch, fieldText, type EditableField } from "./text.ts";
 
 const HINT: Partial<Record<EditableField, string>> = {
-  stack: "Через запятую или с новой строки",
-  links: "По одной на строку: «Название https://…»",
+  stack: t("Через запятую или с новой строки"),
+  links: t("По одной на строку: «Название https://…»"),
 };
 
 /** Поле паспорта: просмотр и правка на месте; сохраняется по кнопке, ошибка — под полем. */
@@ -61,7 +62,7 @@ export function PassportField({
   };
 
   if (editing) {
-    const error = inputError ?? (save.isError ? `Не сохранено: ${errorText(save.error) ?? "ошибка"}` : null);
+    const error = inputError ?? (save.isError ? t("Не сохранено: {error}", { error: errorText(save.error) ?? t("ошибка") }) : null);
     return (
       <div data-field={field} className="flex flex-col gap-2">
         <TextAreaField
@@ -76,10 +77,10 @@ export function PassportField({
         />
         <div className="flex gap-2">
           <Button size="sm" onClick={submit} disabled={save.isPending}>
-            {save.isPending ? "Сохраняю…" : "Сохранить"}
+            {save.isPending ? t("Сохраняю…") : t("Сохранить")}
           </Button>
           <Button size="sm" variant="ghost" onClick={onClose} disabled={save.isPending}>
-            Отмена
+            {t("Отмена")}
           </Button>
         </div>
       </div>
@@ -94,7 +95,7 @@ export function PassportField({
           variant="ghost"
           className="h-6 px-1.5 text-xs text-muted-foreground"
           onClick={start}
-          aria-label={`Изменить: ${label}`}
+          aria-label={t("Изменить: {label}", { label })}
         >
           <PencilIcon aria-hidden="true" className="size-3" />
         </Button>

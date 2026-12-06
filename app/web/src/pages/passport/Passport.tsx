@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { ErrorState, InlineError } from "@/components/app";
+import { t } from "@/i18n";
 import { getPassport, getPassportDraft, qk, startPassportDraft } from "../../api.ts";
 import { Block, Loading } from "../project-overview/Block.tsx";
 import { PassportDraftCompare } from "./PassportDraft.tsx";
@@ -13,7 +14,7 @@ import { PassportField } from "./PassportField.tsx";
 import { STALE_MERGED, freshnessText, isEmptyPassport, isStale, type EditableField } from "./text.ts";
 
 const LIST = "m-0 flex list-none flex-col gap-1 p-0";
-const NONE = <span className="text-sm text-muted-foreground">не задано</span>;
+const NONE = <span className="text-sm text-muted-foreground">{t("не задано")}</span>;
 
 function Text({ value }: { value: string }) {
   return value.trim() ? <p className="m-0 text-sm whitespace-pre-wrap">{value}</p> : NONE;
@@ -35,14 +36,14 @@ function Part({ id, title, note, children }: { id: string; title: string; note?:
 /** Команды проверки и подготовки. */
 function Commands({ p }: { p: PassportData }) {
   const rows = [
-    ["Проверка", p.commands.check],
-    ["Быстрая проверка", p.commands.check_fast],
-    ["Подготовка", p.commands.setup],
+    [t("Проверка"), p.commands.check],
+    [t("Быстрая проверка"), p.commands.check_fast],
+    [t("Подготовка"), p.commands.setup],
   ].filter(([, v]) => v);
   return (
-    <Part id="commands" title="Команды проверки">
+    <Part id="commands" title={t("Команды проверки")}>
       {rows.length === 0 ? (
-        <span className="text-sm text-muted-foreground">не заданы — задайте в форме проекта</span>
+        <span className="text-sm text-muted-foreground">{t("не заданы — задайте в форме проекта")}</span>
       ) : (
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
           {rows.map(([k, v]) => (
@@ -62,16 +63,18 @@ function Commands({ p }: { p: PassportData }) {
 /** «Готово, когда» и защищённые пути — только чтение, из WORKFLOW.md главной ветки. */
 function Workflow({ p }: { p: PassportData }) {
   const w = p.workflow;
-  const note = "из .sheberhana/WORKFLOW.md";
+  const note = t("из .sheberhana/WORKFLOW.md");
   return (
     <div data-slot="passport-workflow" className="flex flex-col gap-3">
       {!w.exists ? (
         <p className="m-0 text-sm text-muted-foreground">
-          Файла .sheberhana/WORKFLOW.md в ветке {w.branch} нет — «Готово, когда» и защищённые пути не заданы.
+          {t("Файла .sheberhana/WORKFLOW.md в ветке {branch} нет — «Готово, когда» и защищённые пути не заданы.", {
+            branch: w.branch,
+          })}
         </p>
       ) : (
         <>
-          <Part id="done" title="Готово, когда" note={note}>
+          <Part id="done" title={t("Готово, когда")} note={note}>
             {w.done.length === 0 ? (
               NONE
             ) : (
@@ -82,7 +85,7 @@ function Workflow({ p }: { p: PassportData }) {
               </ul>
             )}
           </Part>
-          <Part id="protected" title="Защищённые пути" note={note}>
+          <Part id="protected" title={t("Защищённые пути")} note={note}>
             {w.protected.length === 0 ? (
               NONE
             ) : (
@@ -132,14 +135,14 @@ export function Passport({ pid }: { pid: number }) {
 
   if (q.isError) {
     return (
-      <Block id="passport" title="Паспорт проекта">
+      <Block id="passport" title={t("Паспорт проекта")}>
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       </Block>
     );
   }
   if (!q.data) {
     return (
-      <Block id="passport" title="Паспорт проекта">
+      <Block id="passport" title={t("Паспорт проекта")}>
         <Loading />
       </Block>
     );
@@ -149,17 +152,17 @@ export function Passport({ pid }: { pid: number }) {
 
   const runButton = (
     <Button size="sm" variant="outline" onClick={() => run.mutate()} disabled={run.isPending}>
-      {run.isPending ? "Модель читает репозиторий…" : "Черновик от модели"}
+      {run.isPending ? t("Модель читает репозиторий…") : t("Черновик от модели")}
     </Button>
   );
   const running = run.isPending ? (
     <p role="status" data-slot="draft-running" className="m-0 flex items-center gap-2 text-sm text-muted-foreground">
-      <Spinner aria-hidden="true" /> Модель читает репозиторий и составляет черновик — это может занять несколько минут.
+      <Spinner aria-hidden="true" /> {t("Модель читает репозиторий и составляет черновик — это может занять несколько минут.")}
     </p>
   ) : null;
   const draftView = hasDraft ? (
     draft.isError ? (
-      <ErrorState title="Не удалось загрузить черновик" error={draft.error} onRetry={() => void draft.refetch()} />
+      <ErrorState title={t("Не удалось загрузить черновик")}error={draft.error} onRetry={() => void draft.refetch()} />
     ) : draft.data ? (
       <PassportDraftCompare key={draft.data.created} pid={pid} passport={p} draft={draft.data} />
     ) : (
@@ -189,11 +192,12 @@ export function Passport({ pid }: { pid: number }) {
     return (
       <Card className="gap-0 py-3">
         <CardContent className="px-4">
-          <Block id="passport" title="Паспорт проекта" aside={fresh}>
+          <Block id="passport" title={t("Паспорт проекта")} aside={fresh}>
             <div data-slot="passport-empty" className="flex flex-col gap-3 rounded-md border border-dashed border-border p-4">
               <p className="m-0 text-sm">
-                Паспорт пуст. Описание, стек, цель и правила из паспорта идут в каждое задание агента — без них
-                исполнители угадывают, что за проект и как в нём принято работать.
+                {t(
+                  "Паспорт пуст. Описание, стек, цель и правила из паспорта идут в каждое задание агента — без них исполнители угадывают, что за проект и как в нём принято работать.",
+                )}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -203,12 +207,12 @@ export function Passport({ pid }: { pid: number }) {
                     setEditing("description");
                   }}
                 >
-                  Заполнить
+                  {t("Заполнить")}
                 </Button>
                 {runButton}
               </div>
               {running}
-              <InlineError error={run.error} title="Черновик не составлен" />
+              <InlineError error={run.error} title={t("Черновик не составлен")} />
             </div>
           </Block>
         </CardContent>
@@ -219,7 +223,7 @@ export function Passport({ pid }: { pid: number }) {
   return (
     <Card className="gap-0 py-3">
       <CardContent className="px-4">
-        <Block id="passport" title="Паспорт проекта" aside={fresh}>
+        <Block id="passport" title={t("Паспорт проекта")} aside={fresh}>
           {isStale(p) && !hasDraft && !run.isPending ? (
             <div
               role="status"
@@ -228,14 +232,14 @@ export function Passport({ pid }: { pid: number }) {
             >
               <span>
                 {empty
-                  ? "Обновить паспорт: он пуст, агенты получают задание без описания проекта."
-                  : `Обновить паспорт: с последней правки влито больше ${STALE_MERGED} задач.`}
+                  ? t("Обновить паспорт: он пуст, агенты получают задание без описания проекта.")
+                  : t("Обновить паспорт: с последней правки влито больше {n} задач.", { n: STALE_MERGED })}
               </span>
               <span className="ml-auto">{runButton}</span>
             </div>
           ) : null}
           {running}
-          <InlineError error={run.error} title="Черновик не составлен" />
+          <InlineError error={run.error} title={t("Черновик не составлен")} />
           {draftView}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-3">
@@ -276,7 +280,7 @@ export function Passport({ pid }: { pid: number }) {
             <div className="flex min-w-0 flex-col gap-3">
               <Commands p={p} />
               <Workflow p={p} />
-              <Part id="conflict-zones" title="Конфликтные зоны">
+              <Part id="conflict-zones" title={t("Конфликтные зоны")}>
                 {p.conflict_zones.length === 0 ? (
                   NONE
                 ) : (

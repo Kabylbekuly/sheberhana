@@ -1,5 +1,6 @@
 import { KB_PAGE_KIND_LABEL, WORK_DOC_INBOX_TITLE } from "@sheberhana/shared";
 import type { DocEntry, WorkDoc, WorkDocListItem } from "@sheberhana/shared";
+import { plural, t } from "@/i18n";
 import { kbEditUrl, kbPageUrl } from "../../kb/labels.tsx";
 
 export const docsUrl = (pid: number) => `/p/${pid}/docs`;
@@ -28,9 +29,9 @@ export function entryUrl(pid: number, entry: Pick<DocEntry, "id" | "view">, isOw
 
 /** Вид записи: «Документ» или «База знаний · <вид страницы>». */
 export function entryViewLabel(entry: Pick<DocEntry, "view" | "kind">): string {
-  if (entry.view === "doc") return "Документ";
-  const kind = Object.hasOwn(KB_PAGE_KIND_LABEL, entry.kind) ? KB_PAGE_KIND_LABEL[entry.kind] : entry.kind;
-  return `База знаний · ${kind}`;
+  if (entry.view === "doc") return t("Документ");
+  const kind = Object.hasOwn(KB_PAGE_KIND_LABEL, entry.kind) ? t(KB_PAGE_KIND_LABEL[entry.kind]) : entry.kind;
+  return t("База знаний · {kind}", { kind });
 }
 
 /** «Входящие» первыми, дальше по `updated` от новых (при равенстве — больший id). */
@@ -48,27 +49,19 @@ export function orderEntries(entries: readonly DocEntry[]): DocEntry[] {
 export function docAuthorLabel(doc: Pick<WorkDoc, "updated_by" | "updated_by_name">): string {
   const name = doc.updated_by_name.trim();
   if (name) return name;
-  return doc.updated_by === "owner" ? "владелец" : doc.updated_by;
-}
-
-function plural(n: number, one: string, few: string, many: string): string {
-  const d = n % 10;
-  const dd = n % 100;
-  if (d === 1 && dd !== 11) return one;
-  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
-  return many;
+  return doc.updated_by === "owner" ? t("владелец") : doc.updated_by;
 }
 
 export function docLinksLabel(count: number): string {
-  if (count <= 0) return "нет меток";
+  if (count <= 0) return t("нет меток");
   return `${count} ${plural(count, "метка", "метки", "меток")}`;
 }
 
 /** Задачи из абзацев документа одной строкой: «задач из текста: 3 · в работе 1 · готово 2»; задач нет — пустая строка. */
 export function docTasksLabel(tasks: Pick<WorkDocListItem, "tasks">["tasks"]): string {
   if (tasks.total <= 0) return "";
-  const parts = [`задач из текста: ${tasks.total}`];
-  if (tasks.work > 0) parts.push(`в работе ${tasks.work}`);
-  if (tasks.done > 0) parts.push(`готово ${tasks.done}`);
+  const parts = [t("задач из текста: {n}", { n: tasks.total })];
+  if (tasks.work > 0) parts.push(t("в работе {n}", { n: tasks.work }));
+  if (tasks.done > 0) parts.push(t("готово {n}", { n: tasks.done }));
   return parts.join(" · ");
 }

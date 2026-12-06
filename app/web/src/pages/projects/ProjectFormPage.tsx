@@ -223,7 +223,7 @@ function EditProject({ pid }: { pid: number }) {
             {section === "repo" ? (
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-ui">Сторож git</CardTitle>
+                  <CardTitle className="text-ui">{t("Сторож git")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <GitGuardPanel pid={pid} />

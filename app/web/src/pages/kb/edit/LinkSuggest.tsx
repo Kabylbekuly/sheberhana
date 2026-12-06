@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { cn } from "@/lib/utils";
 import { TextAreaField } from "@/components/app";
+import { t } from "@/i18n";
 import { getKbTree, listAgents, listTasks, qk, searchKb } from "../../../api.ts";
 
 /** Сколько вариантов показывать. */
@@ -39,8 +40,8 @@ export function insertLink(text: string, caret: number, start: number, insert: s
 function useSuggestions(pid: number, query: string, active: boolean): Suggestion[] {
   const [q, setQ] = useState(query);
   useEffect(() => {
-    const t = setTimeout(() => setQ(query), DELAY);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setQ(query), DELAY);
+    return () => clearTimeout(timer);
   }, [query]);
   const agentMode = query.startsWith("@");
   const taskMode = /^spr/i.test(query);
@@ -59,23 +60,23 @@ function useSuggestions(pid: number, query: string, active: boolean): Suggestion
     return (agents.data ?? [])
       .filter((a) => a.name.toLowerCase().includes(needle))
       .slice(0, MAX_ITEMS)
-      .map((a) => ({ key: `a${a.id}`, insert: `@${a.name}`, title: `@${a.name}`, hint: `агент · ${a.role}` }));
+      .map((a) => ({ key: `a${a.id}`, insert: `@${a.name}`, title: `@${a.name}`, hint: t("агент · {role}", { role: a.role }) }));
   }
   if (taskMode) {
     const needle = query.trim().toLowerCase();
     return (tasks.data ?? [])
-      .filter((t) => t.id.toLowerCase().includes(needle))
+      .filter((task) => task.id.toLowerCase().includes(needle))
       .slice(0, MAX_ITEMS)
-      .map((t) => ({ key: `t${t.id}`, insert: t.id, title: t.id, hint: `задача · ${t.title}` }));
+      .map((task) => ({ key: `t${task.id}`, insert: task.id, title: task.id, hint: t("задача · {title}", { title: task.title }) }));
   }
   if (query.trim() === "") {
     return (tree.data?.pages ?? [])
       .slice(0, MAX_ITEMS)
-      .map((p) => ({ key: `p${p.id}`, insert: p.title, title: p.title, hint: "страница" }));
+      .map((p) => ({ key: `p${p.id}`, insert: p.title, title: p.title, hint: t("страница") }));
   }
   return (search.data ?? [])
     .slice(0, MAX_ITEMS)
-    .map((r) => ({ key: `p${r.page_id}`, insert: r.title, title: r.title, hint: "страница" }));
+    .map((r) => ({ key: `p${r.page_id}`, insert: r.title, title: r.title, hint: t("страница") }));
 }
 
 export interface LinkTextAreaProps {
@@ -173,7 +174,7 @@ export function LinkTextArea({ pid, label, value, onValueChange, rows, className
         <ul
           id={listId}
           role="listbox"
-          aria-label="Подсказка ссылок"
+          aria-label={t("Подсказка ссылок")}
           className="absolute top-16 left-3 z-20 m-0 flex max-h-64 w-[min(24rem,calc(100%-1.5rem))] list-none flex-col overflow-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
         >
           {items.map((s, i) => (

@@ -7,27 +7,29 @@ import { AreaBadge, InlineError, PriorityBadge } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
+import { plural, t, tNodes } from "@/i18n";
 import { quoteOf, type SuggestEntry, type SuggestHandle } from "./useSuggest.ts";
 
 function tasksWord(n: number): string {
-  const d = n % 10;
-  const h = n % 100;
-  if (d === 1 && h !== 11) return `${n} задача`;
-  if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return `${n} задачи`;
-  return `${n} задач`;
+  return `${n} ${plural(n, "задача", "задачи", "задач")}`;
 }
 
 function kindLabel(v: DocVariant): string {
-  if (v.kind === "clarify") return "Уточнить";
-  if (v.kind === "append") return v.task_id ? `Дописать к ${v.task_id}` : "Дописать к задаче";
-  return "Задача";
+  if (v.kind === "clarify") return t("Уточнить");
+  if (v.kind === "append") return v.task_id ? t("Дописать к {id}", { id: v.task_id }) : t("Дописать к задаче");
+  return t("Задача");
 }
 
 function waitingLabel(entry: SuggestEntry): string {
-  if (entry.choosing) return "создаю задачу";
-  if (entry.status === "ready") return "варианты готовы";
-  if (entry.status === "error") return "варианты не получены";
-  return "техлид думает";
+  if (entry.choosing) return t("создаю задачу");
+  if (entry.status === "ready") return t("варианты готовы");
+  if (entry.status === "error") return t("варианты не получены");
+  return t("техлид думает");
+}
+
+/** Цитата куска в кавычках языка интерфейса. */
+function quoted(text: string): string {
+  return t("«{quote}»", { quote: quoteOf(text) });
 }
 
 function ReadyAction({ entry, reopen }: { entry: SuggestEntry; reopen: SuggestHandle["reopen"] }) {
@@ -42,11 +44,11 @@ function ReadyAction({ entry, reopen }: { entry: SuggestEntry; reopen: SuggestHa
       highlight && "ring-2 ring-primary",
     )}>
       <Button type="button" size="sm" variant="outline"
-        aria-label={`Показать варианты для «${quoteOf(entry.text)}»`}
+        aria-label={t("Показать варианты для «{quote}»", { quote: quoteOf(entry.text) })}
         onClick={() => reopen(entry.key)}>
-        Показать варианты
+        {t("Показать варианты")}
       </Button>
-      <span className="min-w-0 break-words">«{quoteOf(entry.text)}»</span>
+      <span className="min-w-0 break-words">{quoted(entry.text)}</span>
     </div>
   );
 }
@@ -91,14 +93,14 @@ function Variant({
           {variant.area ? <AreaBadge area={variant.area} /> : null}
           {variant.priority ? <PriorityBadge priority={variant.priority} /> : null}
           {variant.estimate_min !== undefined ? (
-            <span className="text-xs text-muted-foreground">{variant.estimate_min} мин</span>
+            <span className="text-xs text-muted-foreground">{t("{n} мин", { n: variant.estimate_min })}</span>
           ) : null}
           {variant.tasks !== undefined && variant.tasks > 1 ? (
             <span className="text-xs text-muted-foreground">{tasksWord(variant.tasks)}</span>
           ) : null}
         </div>
         {text ? <p className="m-0 text-xs break-words text-muted-foreground">{text}</p> : null}
-        {draft ? <p className="m-0 text-xs text-warning">уйдёт черновиком на утверждение</p> : null}
+        {draft ? <p className="m-0 text-xs text-warning">{t("уйдёт черновиком на утверждение")}</p> : null}
       </div>
     </div>
   );
@@ -159,7 +161,7 @@ export function SuggestPanel({
       ) : null}
 
       {waiting.length > 0 ? (
-        <ul data-slot="doc-suggest-waiting" aria-label="Запросы техлиду" className="m-0 flex list-none flex-col gap-1 p-0">
+        <ul data-slot="doc-suggest-waiting" aria-label={t("Запросы техлиду")} className="m-0 flex list-none flex-col gap-1 p-0">
           {waiting.map((entry) => (
             <li
               key={entry.key}
@@ -177,7 +179,7 @@ export function SuggestPanel({
               >
                 {entry.status === "pending" || entry.choosing ? <Spinner className="size-3" aria-hidden="true" /> : null}
                 <span className="min-w-0 break-words">
-                  {waitingLabel(entry)}: «{quoteOf(entry.text)}»
+                  {waitingLabel(entry)}: {quoted(entry.text)}
                 </span>
               </button>}
               {entry.choosing ? null : (
@@ -186,7 +188,7 @@ export function SuggestPanel({
                   variant="ghost"
                   size="icon-sm"
                   className="size-6"
-                  aria-label="Убрать варианты"
+                  aria-label={t("Убрать варианты")}
                   onClick={() => suggest.dismiss(entry.key)}
                 >
                   <XIcon aria-hidden="true" />
@@ -200,13 +202,15 @@ export function SuggestPanel({
       {open ? (
         <section
           data-slot="doc-suggest"
-          aria-label="Варианты техлида"
+          aria-label={t("Варианты техлида")}
           onKeyDown={onPanelKey}
           className="flex flex-col gap-2 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg"
         >
           <div className="flex items-start justify-between gap-2">
             <p className="m-0 min-w-0 text-xs break-words text-muted-foreground">
-              Техлид о куске: <span className="text-foreground">«{quoteOf(open.text)}»</span>
+              {tNodes("Техлид о куске: {quote}", {
+                quote: <span key="quote" className="text-foreground">{quoted(open.text)}</span>,
+              })}
             </p>
             <div className="flex shrink-0 items-center gap-1">
               {onDiscuss ? (
@@ -215,13 +219,13 @@ export function SuggestPanel({
                   variant="outline"
                   size="sm"
                   className="h-6 px-2 text-xs"
-                  title="Новый чат проекта с этим абзацем в поле ввода"
+                  title={t("Новый чат проекта с этим абзацем в поле ввода")}
                   disabled={discussBusy || open.paraText.trim() === ""}
                   aria-busy={discussBusy || undefined}
                   onClick={() => onDiscuss(open)}
                 >
                   {discussBusy ? <Spinner className="size-3" aria-hidden="true" /> : <MessageSquareIcon aria-hidden="true" />}
-                  Обсудить в чате
+                  {t("Обсудить в чате")}
                 </Button>
               ) : null}
               <Button
@@ -229,7 +233,7 @@ export function SuggestPanel({
                 variant="ghost"
                 size="icon-sm"
                 className="size-6 shrink-0"
-                aria-label="Закрыть варианты"
+                aria-label={t("Закрыть варианты")}
                 onClick={suggest.close}
               >
                 <XIcon aria-hidden="true" />
@@ -240,13 +244,13 @@ export function SuggestPanel({
           {open.status === "pending" ? (
             <p role="status" className="m-0 flex items-center gap-2 text-sm text-muted-foreground">
               <Spinner aria-hidden="true" />
-              <span>техлид думает… можно писать дальше — варианты не пропадут</span>
+              <span>{t("техлид думает… можно писать дальше — варианты не пропадут")}</span>
             </p>
           ) : open.status === "error" ? (
             <div className="flex flex-col items-start gap-2">
-              <InlineError error={open.error} title="Варианты не получены" />
+              <InlineError error={open.error} title={t("Варианты не получены")} />
               <Button type="button" variant="outline" size="sm" onClick={suggest.retry}>
-                Повторить
+                {t("Повторить")}
               </Button>
             </div>
           ) : (
@@ -255,7 +259,7 @@ export function SuggestPanel({
                 ref={suggest.listRef}
                 role="listbox"
                 tabIndex={0}
-                aria-label="Варианты"
+                aria-label={t("Варианты")}
                 aria-activedescendant={`doc-suggest-option-${active}`}
                 aria-busy={open.choosing || undefined}
                 onKeyDown={onListKey}
@@ -278,16 +282,21 @@ export function SuggestPanel({
               {open.choosing ? (
                 <p role="status" className="m-0 flex items-center gap-2 text-xs text-muted-foreground">
                   <Spinner className="size-3" aria-hidden="true" />
-                  <span>создаю задачу…</span>
+                  <span>{t("создаю задачу…")}</span>
                 </p>
               ) : null}
-              {open.chooseError !== null ? <InlineError error={open.chooseError} title="Задача не создана" /> : null}
+              {open.chooseError !== null ? <InlineError error={open.chooseError} title={t("Задача не создана")} /> : null}
               <p className="m-0 text-xs text-muted-foreground">
-                Перейти к вариантам: ⌘/Ctrl+K или ⌘/Ctrl+Enter в том же абзаце, либо Tab.
+                {t("Перейти к вариантам: ⌘/Ctrl+K или ⌘/Ctrl+Enter в том же абзаце, либо Tab.")}
               </p>
               <p className="m-0 text-xs text-muted-foreground">
-                <Kbd>1</Kbd>–<Kbd>{open.variants.length}</Kbd> сразу · <Kbd>↑↓</Kbd> выбрать · <Kbd>Enter</Kbd> создать ·{" "}
-                <Kbd>Esc</Kbd> закрыть
+                {tNodes("{first}–{last} сразу · {arrows} выбрать · {enter} создать · {esc} закрыть", {
+                  first: <Kbd key="first">1</Kbd>,
+                  last: <Kbd key="last">{open.variants.length}</Kbd>,
+                  arrows: <Kbd key="arrows">↑↓</Kbd>,
+                  enter: <Kbd key="enter">Enter</Kbd>,
+                  esc: <Kbd key="esc">Esc</Kbd>,
+                })}
               </p>
             </>
           )}

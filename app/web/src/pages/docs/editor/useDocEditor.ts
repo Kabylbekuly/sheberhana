@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WorkDoc } from "@sheberhana/shared";
 
 import { errorText } from "@/components/app";
+import { t } from "@/i18n";
 import { ApiError, getWorkDoc, qk, saveWorkDoc } from "../../../api.ts";
 import { useCanWrite } from "../../../auth/viewer.ts";
 import { subscribeEvents } from "../../../events.ts";
@@ -273,7 +274,7 @@ export function useDocEditor(pid: number, docId: number): DocEditorHandle {
         }
       } catch (err) {
         if (session.active) {
-          const message = errorText(err) ?? "неизвестная ошибка";
+          const message = errorText(err) ?? t("неизвестная ошибка");
           setView((prev) => ({ ...prev, status: { kind: "error", message } }));
         }
       } finally {

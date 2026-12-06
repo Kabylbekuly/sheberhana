@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { docQuoteChatTitle, docQuoteDraft } from "@sheberhana/shared";
 
 import { notifyError } from "@/components/app";
+import { t } from "@/i18n";
 import { createChat, qk } from "../../../api.ts";
 
 /** Что обсуждать: номер абзаца (null — вне абзаца) и текст абзаца или выделения. */
@@ -67,11 +68,11 @@ export function useDiscussInChat(pid: number, docId: number, title: string): Dis
           return chat;
         });
       } catch (err) {
-        notifyError(err, "Чат не создан");
+        notifyError(err, t("Чат не создан"));
         finish();
         return;
       }
-      void creating.catch((err: unknown) => notifyError(err, "Чат не создан")).finally(finish);
+      void creating.catch((err: unknown) => notifyError(err, t("Чат не создан"))).finally(finish);
     },
     [pid, docId, title, docKey, client, navigate],
   );

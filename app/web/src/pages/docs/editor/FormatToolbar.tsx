@@ -4,18 +4,19 @@ import { isMac } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { t } from "@/i18n";
 import { applyFormatTo, type FormatKind } from "./format.ts";
 
 const formats = [
-  { kind: "h1", label: "Заголовок 1", icon: Heading1Icon },
-  { kind: "h2", label: "Заголовок 2", icon: Heading2Icon },
-  { kind: "bold", label: "Жирный", icon: BoldIcon, key: "B" },
-  { kind: "italic", label: "Курсив", icon: ItalicIcon, key: "I" },
-  { kind: "bullet", label: "Список", icon: ListIcon },
-  { kind: "numbered", label: "Нумерованный список", icon: ListOrderedIcon },
-  { kind: "checklist", label: "Чек-лист", icon: ListChecksIcon },
-  { kind: "code", label: "Код", icon: CodeIcon },
-  { kind: "link", label: "Ссылка", icon: LinkIcon },
+  { kind: "h1", label: t("Заголовок 1"), icon: Heading1Icon },
+  { kind: "h2", label: t("Заголовок 2"), icon: Heading2Icon },
+  { kind: "bold", label: t("Жирный"), icon: BoldIcon, key: "B" },
+  { kind: "italic", label: t("Курсив"), icon: ItalicIcon, key: "I" },
+  { kind: "bullet", label: t("Список"), icon: ListIcon },
+  { kind: "numbered", label: t("Нумерованный список"), icon: ListOrderedIcon },
+  { kind: "checklist", label: t("Чек-лист"), icon: ListChecksIcon },
+  { kind: "code", label: t("Код"), icon: CodeIcon },
+  { kind: "link", label: t("Ссылка"), icon: LinkIcon },
 ] satisfies { kind: FormatKind; label: string; icon: typeof BoldIcon; key?: string }[];
 
 export function FormatToolbar({ textareaRef, setText }: {
@@ -27,7 +28,7 @@ export function FormatToolbar({ textareaRef, setText }: {
   const mod = isMac() ? "⌘" : "Ctrl+";
 
   return (
-    <div role="toolbar" aria-label="Форматирование" className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b bg-background py-1">
+    <div role="toolbar" aria-label={t("Форматирование")} className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b bg-background py-1">
       {formats.map(({ kind, label, icon: Icon, key }, index) => (
         <Tooltip key={kind}>
           <TooltipTrigger asChild>

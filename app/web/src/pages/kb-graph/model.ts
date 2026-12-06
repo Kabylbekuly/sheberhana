@@ -5,34 +5,35 @@ import type {
   GraphFullNodeKind,
   GraphHubKind,
 } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { kbPageUrl } from "../kb/labels.tsx";
 
 // Чистые помощники графа: поиск, соседи, размеры, адреса узлов.
 
 export const KIND_LABEL: Record<GraphFullNodeKind, string> = {
-  page: "Страницы",
-  task: "Задачи",
-  agent: "Агенты",
-  ghost: "Призраки",
-  idea: "Идеи",
-  plan: "Планы",
-  milestone: "Вехи",
-  file: "Каталоги",
-  sprint: "Спринты",
-  area: "Области",
+  page: t("Страницы"),
+  task: t("Задачи"),
+  agent: t("Агенты"),
+  ghost: t("Призраки"),
+  idea: t("Идеи"),
+  plan: t("Планы"),
+  milestone: t("Вехи"),
+  file: t("Каталоги"),
+  sprint: t("Спринты"),
+  area: t("Области"),
 };
 
 export const KIND_ONE: Record<GraphFullNodeKind, string> = {
-  page: "страница",
-  task: "задача",
-  agent: "агент",
-  ghost: "пустая ссылка",
-  idea: "идея",
-  plan: "план",
-  milestone: "веха",
-  file: "каталог",
-  sprint: "спринт",
-  area: "область",
+  page: t("страница"),
+  task: t("задача"),
+  agent: t("агент"),
+  ghost: t("пустая ссылка"),
+  idea: t("идея"),
+  plan: t("план"),
+  milestone: t("веха"),
+  file: t("каталог"),
+  sprint: t("спринт"),
+  area: t("область"),
 };
 
 const HUBS: ReadonlySet<string> = new Set(GRAPH_HUB_KINDS);
@@ -148,5 +149,5 @@ export function nodeUrl(pid: number, n: Pick<GraphNode, "kind" | "id">): string 
 
 /** Подпись узла для экранного чтеца. */
 export function nodeAriaLabel(n: Pick<GraphNode, "kind" | "label" | "degree">): string {
-  return `${KIND_ONE[n.kind]} «${n.label}», связей: ${n.degree}`;
+  return t("{kind} «{label}», связей: {n}", { kind: KIND_ONE[n.kind], label: n.label, n: n.degree });
 }

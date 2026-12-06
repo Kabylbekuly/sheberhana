@@ -31,6 +31,7 @@ import {
   notifyError,
   notifyOk,
 } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import {
   ApiError,
   createKbStarter,
@@ -109,7 +110,7 @@ function hintOf(body: string): string {
 }
 
 function authorLabel(p: Pick<KbPageData, "updated_by" | "updated_by_kind">): string {
-  return p.updated_by_kind === "owner" ? "владелец" : p.updated_by;
+  return p.updated_by_kind === "owner" ? t("владелец") : p.updated_by;
 }
 
 // --- дерево
@@ -135,11 +136,11 @@ function TreeList({ pid, nodes, current }: { pid: number; nodes: Node[]; current
               {n.page.title}
               {n.page.stale_by ? (
                 <span data-part="stale" className="ml-1.5 text-xs text-warning">
-                  устарела
+                  {t("устарела")}
                 </span>
               ) : null}
               {n.page.role ? (
-                <span data-part="role" className="ml-1.5 text-xs text-muted-foreground" title={`Ведёт роль: ${kbRoleLabel(n.page.role)}`}>
+                <span data-part="role" className="ml-1.5 text-xs text-muted-foreground" title={t("Ведёт роль: {role}", { role: kbRoleLabel(n.page.role) })}>
                   · {kbRoleLabel(n.page.role)}
                 </span>
               ) : null}
@@ -154,11 +155,11 @@ function TreeList({ pid, nodes, current }: { pid: number; nodes: Node[]; current
 
 function SearchResults({ pid, q }: { pid: number; q: string }) {
   const res = useQuery({ queryKey: qk.kbSearch(pid, q), queryFn: () => searchKb(pid, q) });
-  if (res.isPending) return <LoadingState rows={2} text="ищем…" />;
-  if (res.isError) return <ErrorState error={res.error} title="Поиск не удался" />;
-  if (res.data.length === 0) return <p className="m-0 px-2 py-1 text-sm text-muted-foreground">Ничего не нашлось</p>;
+  if (res.isPending) return <LoadingState rows={2} text={t("ищем…")} />;
+  if (res.isError) return <ErrorState error={res.error} title={t("Поиск не удался")} />;
+  if (res.data.length === 0) return <p className="m-0 px-2 py-1 text-sm text-muted-foreground">{t("Ничего не нашлось")}</p>;
   return (
-    <ul aria-label="Результаты поиска" className="m-0 flex list-none flex-col gap-1 p-0">
+    <ul aria-label={t("Результаты поиска")} className="m-0 flex list-none flex-col gap-1 p-0">
       {res.data.map((r) => (
         <li key={r.page_id} data-page={r.page_id}>
           <Link
@@ -203,14 +204,14 @@ function Sidebar({
   });
   const proposedCount = proposals.data?.length ?? 0;
   useEffect(() => {
-    const t = setTimeout(() => setQ(text.trim()), SEARCH_DELAY);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setQ(text.trim()), SEARCH_DELAY);
+    return () => clearTimeout(timer);
   }, [text]);
   const searching = text.trim() !== "";
 
   return (
     <aside
-      aria-label="Страницы базы знаний"
+      aria-label={t("Страницы базы знаний")}
       className="flex shrink-0 flex-col gap-2 border-b border-border p-3 md:w-[260px] md:border-r md:border-b-0"
     >
       <div className="relative">
@@ -220,8 +221,8 @@ function Sidebar({
         />
         <Input
           type="search"
-          aria-label="Поиск по базе знаний"
-          placeholder="Поиск"
+          aria-label={t("Поиск по базе знаний")}
+          placeholder={t("Поиск")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -238,14 +239,14 @@ function Sidebar({
         <Button asChild size="sm" variant="outline" className={LINK_BTN}>
           <Link to={kbNewUrl(pid)}>
             <PlusIcon aria-hidden="true" />
-            Новая страница
+            {t("Новая страница")}
           </Link>
         </Button>
         <Button asChild size="sm" variant="ghost" className={LINK_BTN}>
           <Link to={kbQuestionsUrl(pid)}>
-            Вопросы
+            {t("Вопросы")}
             {openQuestions > 0 ? (
-              <Badge variant="secondary" aria-label={`открытых: ${openQuestions}`}>
+              <Badge variant="secondary" aria-label={t("открытых: {n}", { n: openQuestions })}>
                 {openQuestions}
               </Badge>
             ) : null}
@@ -253,9 +254,9 @@ function Sidebar({
         </Button>
         <Button asChild size="sm" variant="ghost" className={LINK_BTN}>
           <Link to={decisionsUrl(pid)}>
-            Решения
+            {t("Решения")}
             {proposedCount > 0 ? (
-              <Badge variant="secondary" aria-label={`предложено: ${proposedCount}`}>
+              <Badge variant="secondary" aria-label={t("предложено: {n}", { n: proposedCount })}>
                 {proposedCount}
               </Badge>
             ) : null}
@@ -263,15 +264,15 @@ function Sidebar({
         </Button>
         <Button size="sm" variant="outline" onClick={onFill}>
           <SparklesIcon aria-hidden="true" />
-          Наполнить базу
+          {t("Наполнить базу")}
         </Button>
         {journalId !== null ? (
           <Button asChild size="sm" variant="ghost" className={LINK_BTN}>
-            <Link to={kbPageUrl(pid, journalId)}>Журнал задач</Link>
+            <Link to={kbPageUrl(pid, journalId)}>{t("Журнал задач")}</Link>
           </Button>
         ) : null}
         <Button asChild size="sm" variant="ghost" className={LINK_BTN}>
-          <Link to={kbTrashUrl(pid)}>Корзина</Link>
+          <Link to={kbTrashUrl(pid)}>{t("Корзина")}</Link>
         </Button>
       </div>
       <ScrollArea className="min-h-0 md:flex-1">
@@ -279,10 +280,10 @@ function Sidebar({
           q ? (
             <SearchResults pid={pid} q={q} />
           ) : (
-            <LoadingState rows={0} text="ищем…" />
+            <LoadingState rows={0} text={t("ищем…")} />
           )
         ) : (
-          <nav aria-label="Дерево страниц">
+          <nav aria-label={t("Дерево страниц")}>
             <TreeList pid={pid} nodes={nodes} current={current} />
           </nav>
         )}
@@ -317,7 +318,7 @@ function PageView({
     mutationFn: () => deleteKbPage(pid, id),
     onSuccess: () => {
       setConfirm(false);
-      notifyOk("Страница в корзине");
+      notifyOk(t("Страница в корзине"));
       void navigate(kbUrl(pid));
       qc.removeQueries({ queryKey: qk.kbPage(pid, id), exact: true });
       void qc.invalidateQueries({ queryKey: qk.kbTree(pid) });
@@ -329,7 +330,7 @@ function PageView({
   if (page.isPending) return <LoadingState />;
   if (page.isError) {
     if (page.error instanceof ApiError && page.error.status === 404) {
-      return <EmptyState title="Страница не найдена" description="Возможно, её удалили в корзину." />;
+      return <EmptyState title={t("Страница не найдена")} description={t("Возможно, её удалили в корзину.")} />;
     }
     return <ErrorState error={page.error} onRetry={() => void page.refetch()} />;
   }
@@ -349,20 +350,26 @@ function PageView({
           {p.stale_by ? <KbStaleBadge by={p.stale_by} /> : null}
         </div>
         <p className="m-0 text-xs text-muted-foreground">
-          изменено: {authorLabel(p)}, <time title={p.updated}>{ago(p.updated)}</time> · версия {p.version}
+          {tNodes("изменено: {who}, {time} · версия {n}", {
+            who: authorLabel(p),
+            time: <time key="time" title={p.updated}>{ago(p.updated)}</time>,
+            n: p.version,
+          })}
         </p>
         {p.kind === "decisions" ? (
           <p data-part="adr-note" className="m-0 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground">
-            Решения со статусом, областью и заменой ведутся в{" "}
-            <Link to={decisionsUrl(pid)} className="text-foreground underline">
-              журнале решений
-            </Link>
-            ; эта страница — прежний свободный текст.
+            {tNodes("Решения со статусом, областью и заменой ведутся в {link}; эта страница — прежний свободный текст.", {
+              link: (
+                <Link key="link" to={decisionsUrl(pid)} className="text-foreground underline">
+                  {t("журнале решений")}
+                </Link>
+              ),
+            })}
           </p>
         ) : null}
         {p.sources && p.sources.length > 0 ? (
           <p data-part="sources" className="m-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-            источники: {p.sources.join(", ")}
+            {t("источники: {list}", { list: p.sources.join(", ") })}
           </p>
         ) : null}
         {p.stale_by ? (
@@ -372,20 +379,22 @@ function PageView({
             className="flex flex-wrap items-center gap-2 rounded-md border border-warning px-3 py-2 text-xs"
           >
             <span>
-              Страница устарела: задача{" "}
-              <Link to={`/p/${pid}/tasks/${encodeURIComponent(p.stale_by)}`} className="text-foreground! underline">
-                {p.stale_by}
-              </Link>{" "}
-              изменила её источники, а страницу не поправила.
+              {tNodes("Страница устарела: задача {task} изменила её источники, а страницу не поправила.", {
+                task: (
+                  <Link key="task" to={`/p/${pid}/tasks/${encodeURIComponent(p.stale_by)}`} className="text-foreground! underline">
+                    {p.stale_by}
+                  </Link>
+                ),
+              })}
             </span>
             {fillSectionFor(p) !== null ? (
               <Button size="sm" variant="outline" onClick={() => onFill([fillSectionFor(p)!])}>
                 <RefreshCwIcon aria-hidden="true" />
-                Обновить
+                {t("Обновить")}
               </Button>
             ) : (
               <Button asChild size="sm" variant="outline" className={LINK_BTN}>
-                <Link to={kbEditUrl(pid, p.id)}>Править вручную</Link>
+                <Link to={kbEditUrl(pid, p.id)}>{t("Править вручную")}</Link>
               </Button>
             )}
           </div>
@@ -394,26 +403,26 @@ function PageView({
           <Button asChild size="sm" variant="outline" className={LINK_BTN}>
             <Link to={kbEditUrl(pid, p.id)}>
               <PencilIcon aria-hidden="true" />
-              Править
+              {t("Править")}
             </Link>
           </Button>
           <Button asChild size="sm" variant="ghost" className={LINK_BTN}>
             <Link to={kbHistoryUrl(pid, p.id)}>
               <HistoryIcon aria-hidden="true" />
-              История
+              {t("История")}
             </Link>
           </Button>
           {depth < KB_MAX_DEPTH ? (
             <Button asChild size="sm" variant="ghost" className={LINK_BTN}>
               <Link to={kbNewUrl(pid, p.id)}>
                 <PlusIcon aria-hidden="true" />
-                Подстраница
+                {t("Подстраница")}
               </Link>
             </Button>
           ) : null}
           <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
             <Trash2Icon aria-hidden="true" />
-            В корзину
+            {t("В корзину")}
           </Button>
         </div>
       </header>
@@ -421,9 +430,9 @@ function PageView({
         {blank ? (
           <div data-part="hint" className="flex flex-col items-start gap-3">
             {hint ? <p className="m-0 whitespace-pre-line text-muted-foreground">{hint}</p> : null}
-            {!hint ? <p className="m-0 text-muted-foreground">Страница пока пустая.</p> : null}
+            {!hint ? <p className="m-0 text-muted-foreground">{t("Страница пока пустая.")}</p> : null}
             <Button asChild size="sm" className="text-primary-foreground! no-underline">
-              <Link to={kbEditUrl(pid, p.id)}>Написать</Link>
+              <Link to={kbEditUrl(pid, p.id)}>{t("Написать")}</Link>
             </Button>
           </div>
         ) : (
@@ -435,13 +444,16 @@ function PageView({
       <LocalGraph pid={pid} center={`page:${p.id}`} />
       <ConfirmDialog
         open={confirm}
-        title="Убрать страницу в корзину?"
+        title={t("Убрать страницу в корзину?")}
         text={
           subCount > 0
-            ? `Страница «${p.title}» уйдёт в корзину вместе с подстраницами (${subCount}). Вернуть можно из корзины.`
-            : `Страница «${p.title}» уйдёт в корзину. Вернуть можно из корзины.`
+            ? t("Страница «{title}» уйдёт в корзину вместе с подстраницами ({n}). Вернуть можно из корзины.", {
+                title: p.title,
+                n: subCount,
+              })
+            : t("Страница «{title}» уйдёт в корзину. Вернуть можно из корзины.", { title: p.title })
         }
-        confirmLabel="В корзину"
+        confirmLabel={t("В корзину")}
         danger
         busy={remove.isPending}
         error={remove.error}
@@ -462,10 +474,10 @@ function EmptyBase({ pid, onFill }: { pid: number; onFill: () => void }) {
   const starter = useMutation({
     mutationFn: () => createKbStarter(pid),
     onSuccess: () => {
-      notifyOk("Стартовые страницы созданы");
+      notifyOk(t("Стартовые страницы созданы"));
       void qc.invalidateQueries({ queryKey: qk.kbTree(pid) });
     },
-    onError: (e) => notifyError(e, "Не удалось создать страницы"),
+    onError: (e) => notifyError(e, t("Не удалось создать страницы")),
   });
   const stepNo =
     "flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground";
@@ -473,7 +485,7 @@ function EmptyBase({ pid, onFill }: { pid: number; onFill: () => void }) {
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4">
       <KbIntro />
       <KbFillCall onOpen={onFill} />
-      <ol aria-label="Первые шаги" className="m-0 flex list-none flex-col gap-4 p-0">
+      <ol aria-label={t("Первые шаги")} className="m-0 flex list-none flex-col gap-4 p-0">
         <li className="flex gap-3">
           <span aria-hidden="true" className={stepNo}>
             1
@@ -485,10 +497,11 @@ function EmptyBase({ pid, onFill }: { pid: number; onFill: () => void }) {
             2
           </span>
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="m-0 text-sm font-medium">Проверьте черновик</h2>
+            <h2 className="m-0 text-sm font-medium">{t("Проверьте черновик")}</h2>
             <p className="m-0 text-xs text-muted-foreground">
-              Lead предложит страницы и вопросы к вам — они придут на страницу плана. Каждую правку можно принять или
-              отклонить, вопросы собираются в разделе «Вопросы».
+              {t(
+                "Lead предложит страницы и вопросы к вам — они придут на страницу плана. Каждую правку можно принять или отклонить, вопросы собираются в разделе «Вопросы».",
+              )}
             </p>
           </div>
         </li>
@@ -497,20 +510,20 @@ function EmptyBase({ pid, onFill }: { pid: number; onFill: () => void }) {
             3
           </span>
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="m-0 text-sm font-medium">Дальше агенты работают по базе</h2>
+            <h2 className="m-0 text-sm font-medium">{t("Дальше агенты работают по базе")}</h2>
             <p className="m-0 text-xs text-muted-foreground">
-              Перед каждой задачей страницы выгружаются в папку рядом с заданием, и lead с исполнителями читают их.
+              {t("Перед каждой задачей страницы выгружаются в папку рядом с заданием, и lead с исполнителями читают их.")}
             </p>
           </div>
         </li>
       </ol>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        <span className="text-xs text-muted-foreground">Или без черновика:</span>
+        <span className="text-xs text-muted-foreground">{t("Или без черновика:")}</span>
         <Button size="sm" variant="outline" disabled={starter.isPending} onClick={() => starter.mutate()}>
-          Создать стартовые страницы
+          {t("Создать стартовые страницы")}
         </Button>
         <Button asChild size="sm" variant="outline" className={LINK_BTN}>
-          <Link to={kbNewUrl(pid)}>Новая страница</Link>
+          <Link to={kbNewUrl(pid)}>{t("Новая страница")}</Link>
         </Button>
       </div>
       <KbWriteHint />
@@ -542,7 +555,7 @@ function saveHintHidden(hidden: boolean): void {
 function KbIntro() {
   return (
     <p className="m-0 text-sm text-muted-foreground">
-      Своя у каждого проекта. Её читают lead и исполнители перед каждой задачей.
+      {t("Своя у каждого проекта. Её читают lead и исполнители перед каждой задачей.")}
     </p>
   );
 }
@@ -555,7 +568,7 @@ function KbWriteHint() {
     setHidden(!hidden);
   };
   return (
-    <section aria-label="Что сюда писать" className="rounded-lg border border-border text-sm">
+    <section aria-label={t("Что сюда писать")} className="rounded-lg border border-border text-sm">
       <button
         type="button"
         aria-expanded={!hidden}
@@ -568,25 +581,33 @@ function KbWriteHint() {
         ) : (
           <ChevronDownIcon aria-hidden="true" className="size-4" />
         )}
-        Что сюда писать
+        {t("Что сюда писать")}
       </button>
       {hidden ? null : (
         <div id="kb-write-hint" className="flex flex-col gap-2 px-3 pb-3 text-muted-foreground">
           <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
             <li>
-              <b className="font-medium text-foreground">Что строим</b> — для кого продукт и зачем он нужен.
+              {tNodes("{name} — для кого продукт и зачем он нужен.", {
+                name: <b key="name" className="font-medium text-foreground">{t("Что строим")}</b>,
+              })}
             </li>
             <li>
-              <b className="font-medium text-foreground">Требования</b> — что система обязана уметь.
+              {tNodes("{name} — что система обязана уметь.", {
+                name: <b key="name" className="font-medium text-foreground">{t("Требования")}</b>,
+              })}
             </li>
             <li>
-              <b className="font-medium text-foreground">Решения</b> — что выбрали и почему.
+              {tNodes("{name} — что выбрали и почему.", {
+                name: <b key="name" className="font-medium text-foreground">{t("Решения")}</b>,
+              })}
             </li>
             <li>
-              <b className="font-medium text-foreground">Открытые вопросы</b> — что ещё не решено.
+              {tNodes("{name} — что ещё не решено.", {
+                name: <b key="name" className="font-medium text-foreground">{t("Открытые вопросы")}</b>,
+              })}
             </li>
           </ul>
-          <p className="m-0 text-xs">Не нужно переписывать то, что уже есть в коде: его агенты прочитают сами.</p>
+          <p className="m-0 text-xs">{t("Не нужно переписывать то, что уже есть в коде: его агенты прочитают сами.")}</p>
         </div>
       )}
     </section>
@@ -598,16 +619,19 @@ function KbStatusLine({ pid, pages, openQuestions }: { pid: number; pages: reado
   const last = pages.reduce<KbTreeItem | null>((a, p) => (a === null || p.updated > a.updated ? p : a), null);
   return (
     <p data-part="status" className="m-0 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <span>страниц: {pages.length}</span>
+      <span>{t("страниц: {n}", { n: pages.length })}</span>
       <span aria-hidden="true">·</span>
       <Link to={kbQuestionsUrl(pid)} className="text-foreground! underline-offset-2 hover:underline">
-        вопросов: {openQuestions}
+        {t("вопросов: {n}", { n: openQuestions })}
       </Link>
       {last ? (
         <>
           <span aria-hidden="true">·</span>
           <span>
-            последняя правка: <time title={last.updated}>{ago(last.updated)}</time>, {authorLabel(last)}
+            {tNodes("последняя правка: {time}, {who}", {
+              time: <time key="time" title={last.updated}>{ago(last.updated)}</time>,
+              who: authorLabel(last),
+            })}
           </span>
         </>
       ) : null}
@@ -635,7 +659,7 @@ export function KbPage() {
         <Button asChild size="sm" variant="outline" className={LINK_BTN}>
           <Link to={kbGraphUrl(pid)}>
             <NetworkIcon aria-hidden="true" />
-            Граф проекта
+            {t("Граф проекта")}
           </Link>
         </Button>
       }
@@ -691,7 +715,7 @@ export function KbPage() {
         onFill={() => openFill()}
       />
       {dialog}
-      <section aria-label="Страница" className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:overflow-auto">
+      <section aria-label={t("Страница")} className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:overflow-auto">
         <KbIntro />
         <KbStatusLine pid={pid} pages={tree.data.pages} openQuestions={tree.data.open_questions} />
         <KbWriteHint />
@@ -699,7 +723,7 @@ export function KbPage() {
         {tree.data.blank ? <KbFillCall onOpen={() => openFill()} /> : null}
         {tree.data.blank ? <KbIdeaForm pid={pid} /> : null}
         {current === null || !Number.isInteger(current) ? (
-          <EmptyState title="Страница не найдена" />
+          <EmptyState title={t("Страница не найдена")} />
         ) : (
           <PageView key={current} pid={pid} id={current} tree={nodes} onFill={openFill} />
         )}
