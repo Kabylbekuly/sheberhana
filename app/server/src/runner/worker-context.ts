@@ -194,6 +194,15 @@ function defaultReviewHelp(job: EngineJob): string {
 }
 
 /**
+ * Правило о точечных тестах: весь набор агент сам не гоняет — его прогоняет CI, а done проверит связанные.
+ * check:related называется, только если проверка проекта его упоминает.
+ */
+function targetedTestsRule(check: string): string {
+  const related = check.includes("check:related") ? " или npm run check:related" : "";
+  return `- проверяй себя тестовыми файлами рядом с изменёнными (node --test app/server/test/<файл>.test.ts, npx vitest run <файл>)${related}; весь набор (npm test без файла) не запускай: его прогоняет GitHub CI, а done сам проверит связанные тесты;`;
+}
+
+/**
  * Задание исполнителя; profile — блок «О проекте», kb — блок базы знаний, map — «Карта scope»
  * (пустые не добавляются).
  */
@@ -217,6 +226,7 @@ export function workerPrompt(job: EngineJob, help: string, check: string, kb = "
   if (check.trim() !== "") {
     if (checkRunnable(check, cmds)) lines.push(`- проверяй себя командой из поля check задачи: ${check}`);
     else lines.push(`- команды из поля check задачи (${check}) нет среди разрешённых: не запускай её вручную — её запустит done. Критерий о том, что проверка или тесты проходят, отметь [x] вместе с остальными: done прогонит проверку и не закроет задачу, если она не проходит, — тогда исправь по её выводу и снова done;`);
+    lines.push(targetedTestsRule(check));
   }
   lines.push(`- если движок отказал в команде — не сдавайся: вызови нужное отдельным простым вызовом. Команда hold доступна всегда.`);
   lines.push(
