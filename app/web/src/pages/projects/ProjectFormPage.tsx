@@ -243,7 +243,7 @@ function EditProject({ pid }: { pid: number }) {
             {section === "models" ? (
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-ui">{t("Модель по сложности")}</CardTitle>
+                  <CardTitle className="text-ui">{t("Выбор модели")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <ProjectRouting pid={pid} />

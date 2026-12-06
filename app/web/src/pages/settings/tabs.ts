@@ -50,9 +50,9 @@ export const SETTINGS_URL = "/settings";
  */
 export const SETTINGS_TABS: SettingsTab[] = [
   { id: "roles", label: "Роли", to: "/roles", icon: UsersIcon, active: under("/roles"), group: "ai" },
-  { id: "agents", label: "Агенты", to: "/agents", icon: BotIcon, active: under("/agents"), group: "ai" },
+  { id: "agents", label: "Шаблоны агентов", to: "/agents", icon: BotIcon, active: under("/agents"), group: "ai" },
   { id: "models", label: "Модели", to: "/models", icon: SparklesIcon, active: under("/models"), group: "ai" },
-  { id: "routing", label: "Модель по сложности", to: "/routing", icon: GaugeIcon, active: under("/routing"), group: "ai" },
+  { id: "routing", label: "Выбор модели", to: "/routing", icon: GaugeIcon, active: under("/routing"), group: "ai" },
   { id: "engines", label: "Движки", to: "/engines", icon: CpuIcon, active: under("/engines"), group: "ai" },
   { id: "limits", label: "Лимиты", to: "/limits", icon: BatteryMediumIcon, active: under("/limits"), group: "work" },
   // `/notifications/all` — лента уведомлений, а не настройка

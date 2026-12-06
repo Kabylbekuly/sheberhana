@@ -87,7 +87,7 @@ test("список: строки, ссылки, потолки и «по умо�
   expect(rev.getByText(/одобряет или возвращает/)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Новый агент" }).getAttribute("href")).toBe("/agents/new");
   expect(screen.getByRole("tab", { name: "Мои агенты" }).getAttribute("aria-selected")).toBe("true");
-  expect(document.title).toBe("Агенты — SHEBERHANA");
+  expect(document.title).toBe("Шаблоны агентов — SHEBERHANA");
 });
 
 test("«Мои агенты»: уровень плашкой и три действия", async () => {
@@ -150,7 +150,7 @@ test("пустой список — открыта «Готовые», девя�
   expect(await screen.findAllByRole("button", { name: "Добавить" })).toHaveLength(9);
   expect(screen.getByRole("button", { name: "Добавить всех" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Новый агент" }).getAttribute("href")).toBe("/agents/new");
-  expect(document.title).toBe("Агенты — SHEBERHANA");
+  expect(document.title).toBe("Шаблоны агентов — SHEBERHANA");
 });
 
 test("«Готовые»: карточки по ролям, уровень, модель, потолок, «когда брать», раскрытие инструкции", async () => {

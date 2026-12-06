@@ -206,7 +206,7 @@ export default {
   Сохранено: "Saved",
   Сохранить: "Save",
   "Доска kit": "Kit board",
-  "Модель по сложности": "Model by complexity",
+  "Выбор модели": "Model choice",
   "Что нашли": "What we found",
   "Шаг {n} из {total} · {title}": "Step {n} of {total} · {title}",
   "Папки {path} нет": "Folder {path} does not exist",

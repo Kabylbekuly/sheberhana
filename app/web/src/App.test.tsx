@@ -518,12 +518,12 @@ test("«Настройки» — одна страница со вкладкам
   expect(settingsTabs()).toEqual([
     ["Роли", "/roles"],
     ["Модели", "/models"],
-    ["Модель по сложности", "/routing"],
+    ["Выбор модели", "/routing"],
     ["Движки", "/engines"],
     ["Лимиты", "/limits"],
     ["Уведомления", "/notifications"],
     ["Резервная копия", "/backup"],
-    ["Агенты", "/agents"],
+    ["Шаблоны агентов", "/agents"],
     ["Рейтинг", "/ratings"],
     ["Внешние ИИ", "/mcp-keys"],
     ["Журнал", "/audit"],
@@ -537,11 +537,11 @@ test("«Настройки» — одна страница со вкладкам
   expect(current(screen.getByRole("navigation", { name: "Вкладки настроек" }))).toEqual(["Рейтинг"]);
 });
 
-test("«Настройки»: страницы агента — вкладка «Агенты»; лента уведомлений — вне настроек", async () => {
+test("«Настройки»: страницы агента — вкладка «Шаблоны агентов»; лента уведомлений — вне настроек", async () => {
   api();
   const { unmount } = renderAt("/agents/3");
   await screen.findByRole("heading", { level: 1, name: "стр:agent" });
-  expect(current(screen.getByRole("navigation", { name: "Вкладки настроек" }))).toEqual(["Агенты"]);
+  expect(current(screen.getByRole("navigation", { name: "Вкладки настроек" }))).toEqual(["Шаблоны агентов"]);
   expect(current(footerNav())).toEqual(["Настройки"]);
   unmount();
   renderAt("/notifications/all");
@@ -629,12 +629,12 @@ test("все адреса из routes.tsx доступны из меню или 
     "Настройки",
     "Роли",
     "Модели",
-    "Модель по сложности",
+    "Выбор модели",
     "Движки",
     "Лимиты",
     "Уведомления",
     "Резервная копия",
-    "Агенты",
+    "Шаблоны агентов",
     "Рейтинг",
     "Подключить проект",
     "Новая задача",

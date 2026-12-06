@@ -78,12 +78,12 @@ test("блок есть на правке и нет в мастере", async ()
   renderAt("/projects/1/edit?section=models");
   // пункт меню называется так же, поэтому ищем заголовок блока
   const title = { selector: "[data-slot=card-title]" };
-  expect(await screen.findByText("Модель по сложности", title)).toBeTruthy();
+  expect(await screen.findByText("Выбор модели", title)).toBeTruthy();
   expect(await screen.findByRole("link", { name: "Общие правила" })).toBeTruthy();
   cleanup();
   renderAt("/projects/new");
   await screen.findByText(/Выберите корень/);
-  expect(screen.queryByText("Модель по сложности", title)).toBeNull();
+  expect(screen.queryByText("Выбор модели", title)).toBeNull();
 });
 
 test("«как в общих» показывает общую модель и источник", async () => {

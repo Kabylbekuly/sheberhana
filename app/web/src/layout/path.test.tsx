@@ -12,7 +12,7 @@ type Link = [label: string, to?: string];
 const PROJECT: Link = ["sheberhana", "/p/7/overview"];
 const BOARD: Link = ["Доска", "/p/7"];
 const KB: Link = ["База знаний", "/p/7/kb"];
-const AGENTS: Link = ["Агенты", "/agents"];
+const AGENTS: Link = ["Шаблоны агентов", "/agents"];
 /** Чаты, оркестры и планы — в общем разделе «Идеи»: звено ведёт на «Идеи» с фильтром по проекту. */
 const IDEAS: Link = ["Идеи", "/ideas?project=7"];
 
@@ -90,12 +90,12 @@ const EXPECTED: Record<string, { url: string; crumbs: Link[]; title: string; red
   "p/:pid/agents": { url: "/p/7/agents", crumbs: [PROJECT], title: "Исполнители" },
   roles: { url: "/roles", crumbs: [], title: "Роли" },
   models: { url: "/models", crumbs: [], title: "Модели" },
-  routing: { url: "/routing", crumbs: [], title: "Модель по сложности" },
+  routing: { url: "/routing", crumbs: [], title: "Выбор модели" },
   limits: { url: "/limits", crumbs: [], title: "Лимиты движков" },
   backup: { url: "/backup", crumbs: [], title: "Резервная копия" },
   notifications: { url: "/notifications", crumbs: [], title: "Уведомления" },
   "notifications/all": { url: "/notifications/all", crumbs: [["Уведомления", "/notifications"]], title: "Все уведомления" },
-  agents: { url: "/agents", crumbs: [], title: "Агенты" },
+  agents: { url: "/agents", crumbs: [], title: "Шаблоны агентов" },
   "agents/new": { url: "/agents/new", crumbs: [AGENTS], title: "Новый агент" },
   "agents/:id/edit": { url: "/agents/3/edit", crumbs: [AGENTS, ["Объект", "/agents/3"]], title: "Правка" },
   "agents/:id": { url: "/agents/3", crumbs: [AGENTS], title: "Объект" },

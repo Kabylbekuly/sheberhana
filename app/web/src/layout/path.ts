@@ -109,7 +109,7 @@ const GLOBAL_TITLES: Record<string, string> = {
   board: t("Общая доска"),
   roles: t("Роли"),
   models: t("Модели"),
-  routing: t("Модель по сложности"),
+  routing: t("Выбор модели"),
   limits: t("Лимиты движков"),
   ratings: t("Рейтинг"),
   engines: t("Движки"),
@@ -260,8 +260,8 @@ export function pagePath(pathname: string, names: PathNames = {}): PagePath {
   }
 
   if (first === "agents") {
-    const agents: PathCrumb = { label: t("Агенты"), to: "/agents" };
-    if (a === undefined) return top(t("Агенты"));
+    const agents: PathCrumb = { label: t("Шаблоны агентов"), to: "/agents" };
+    if (a === undefined) return top(t("Шаблоны агентов"));
     if (b === undefined) return a === "new" ? top(t("Новый агент"), [agents]) : top(names.object ?? t("Агент"), [agents]);
     if (b === "edit") return top(t("Правка"), [agents, { label: names.object ?? t("Агент"), to: `/agents/${a}` }]);
     return NOT_FOUND;

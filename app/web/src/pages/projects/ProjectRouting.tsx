@@ -359,7 +359,7 @@ function AgentPickBlock({ pid }: { pid: number }) {
   );
 }
 
-/** Блок «Модель по сложности» в настройках проекта: правила проекта поверх общих, затем выбор агента. */
+/** Блок «Выбор модели» в настройках проекта: правила проекта поверх общих, затем выбор агента. */
 export function ProjectRouting({ pid }: { pid: number }) {
   const view = useQuery({ queryKey: qk.projectRouting(pid), queryFn: () => getProjectRouting(pid) });
   const global = useQuery({ queryKey: qk.routing(), queryFn: getRouting });
