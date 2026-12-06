@@ -39,6 +39,21 @@ test("reportOk", () => {
   assert.equal(reportOk(body("сделано", "- [x] a\n- [x] b")), true);
 });
 
+test("English review headings accept completed criteria and reject open criteria or empty summaries", () => {
+  for (const criteria of ["Done when", "ACCEPTANCE CRITERIA", "definition of done"]) {
+    for (const summary of ["Summary", "RESULT"]) {
+      const body = (item: string, result: string) => `## Goal\nShip.\n## ${criteria}\n${item}\n## ${summary}\n${result}\n## Other\nUnrelated.`;
+      assert.equal(reportOk(body("- [x] tested", "Done.")), true);
+      assert.equal(reportOk(body("- [ ] tested", "Done.")), false);
+      for (const empty of ["", "<!-- template -->", "<!--\ntemplate\n-->"]) {
+        assert.equal(reportOk(body("- [x] tested", empty)), false);
+      }
+      assert.equal(draftReady(["a"], body("- [ ] tested", "")), true);
+      assert.equal(draftReady(["a"], body("- [x] tested", "")), false);
+    }
+  }
+});
+
 test("draftReady", () => {
   assert.equal(draftReady(["a"], body("", "- [ ] a")), true);
   assert.equal(draftReady(["-"], body("", "- [ ] a")), true);
