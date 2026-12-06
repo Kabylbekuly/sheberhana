@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 import { ErrorState, LoadingState, StatusBadge, TaskId } from "@/components/app";
 import { LINK_STATUS_TEXT, useChatLinks } from "@/components/chat";
+import { t } from "@/i18n";
 import { useTaskPanelState } from "../task/panel-navigation.tsx";
 
 /** Ссылка на задачу: обычный клик — панель поверх чата, Cmd/Ctrl+клик — новая вкладка. */
@@ -29,7 +30,7 @@ function QuestionMark({ question }: { question?: ChatLinkTask["question"] }) {
       className="inline-flex items-center gap-1 rounded-full border border-amber-500/50 px-1.5 py-px text-[11px] text-amber-700 dark:text-amber-400"
     >
       <CircleHelpIcon aria-hidden="true" className="size-3" />
-      вопрос
+      {t("вопрос")}
     </span>
   );
 }
@@ -62,14 +63,14 @@ function Pending({ link }: { link: ChatLinkView }) {
   return (
     <p data-part="chat-link-pending" className="flex items-center gap-1.5 text-xs text-muted-foreground">
       {link.status !== "linked" ? <Spinner aria-hidden="true" role="presentation" className="size-3" /> : null}
-      {link.status === "linked" ? (link.kind === "plan" ? "План удалён" : "Задача удалена") : LINK_STATUS_TEXT[link.status]}
+      {link.status === "linked" ? (link.kind === "plan" ? t("План удалён") : t("Задача удалена")) : LINK_STATUS_TEXT[link.status]}
     </p>
   );
 }
 
 function LinkItem({ pid, link }: { pid: number; link: ChatLinkView }) {
   const Icon = link.kind === "plan" ? ListTreeIcon : SquareCheckBigIcon;
-  const label = link.kind === "plan" ? "План" : "Задача";
+  const label = link.kind === "plan" ? t("План") : t("Задача");
   return (
     <li data-part="chat-link" data-id={link.id} data-kind={link.kind} data-status={link.status} className="flex flex-col gap-1.5 border-b border-border/60 py-2.5 last:border-b-0">
       <span className="flex items-center gap-1 text-[11px] text-muted-foreground uppercase">
@@ -88,29 +89,29 @@ function LinkItem({ pid, link }: { pid: number; link: ChatLinkView }) {
 }
 
 function PlanBlock({ pid, plan }: { pid: number; plan: NonNullable<ChatLinkView["plan"]> }) {
-  const merged = plan.tasks.filter((t) => !!t.merged).length;
-  const asked = plan.tasks.find((t) => t.question)?.question;
+  const merged = plan.tasks.filter((task) => !!task.merged).length;
+  const asked = plan.tasks.find((task) => task.question)?.question;
   return (
     <div data-part="chat-plan" data-plan={plan.id} className="flex min-w-0 flex-col gap-1.5">
       <span className="truncate text-sm font-medium" title={plan.title}>
-        {plan.title || `План ${plan.id}`}
+        {plan.title || t("План {id}", { id: plan.id })}
       </span>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
         <span data-part="chat-plan-status" data-status={plan.status}>
-          {PLAN_STATUS_LABEL[plan.status] ?? plan.status}
+          {Object.hasOwn(PLAN_STATUS_LABEL, plan.status) ? t(PLAN_STATUS_LABEL[plan.status]) : plan.status}
         </span>
         {plan.tasks.length > 0 ? (
           <span data-part="chat-plan-merged">
-            влито {merged} из {plan.tasks.length}
+            {t("влито {merged} из {total}", { merged, total: plan.tasks.length })}
           </span>
         ) : null}
         <QuestionMark question={asked} />
       </div>
       {plan.tasks.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-1.5 border-l border-border pl-2.5">
-          {plan.tasks.map((t) => (
-            <li key={t.id}>
-              <TaskRow pid={pid} task={t} />
+          {plan.tasks.map((task) => (
+            <li key={task.id}>
+              <TaskRow pid={pid} task={task} />
             </li>
           ))}
         </ul>
@@ -130,7 +131,7 @@ export function ChatTasksPanel({ pid, chatId, onOpenTask, className }: { pid: nu
 
   return (
     <section
-      aria-label="Задачи чата"
+      aria-label={t("Задачи чата")}
       data-slot="chat-tasks"
       className={cn("flex min-h-0 flex-col", className)}
       onClick={(e) => {
@@ -139,15 +140,15 @@ export function ChatTasksPanel({ pid, chatId, onOpenTask, className }: { pid: nu
         if (plain && (e.target as Element).closest("a[data-panel-task]")) onOpenTask?.();
       }}
     >
-      <h2 className="px-3 pt-3 pb-1 text-xs font-semibold text-muted-foreground">Задачи чата</h2>
+      <h2 className="px-3 pt-3 pb-1 text-xs font-semibold text-muted-foreground">{t("Задачи чата")}</h2>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {view.isPending ? (
-          <LoadingState rows={2} text="Загрузка задач чата…" />
+          <LoadingState rows={2} text={t("Загрузка задач чата…")} />
         ) : view.isError ? (
-          <ErrorState error={view.error} title="Не удалось загрузить задачи чата" onRetry={() => void view.refetch()} />
+          <ErrorState error={view.error} title={t("Не удалось загрузить задачи чата")} onRetry={() => void view.refetch()} />
         ) : links.length === 0 ? (
           <p data-part="chat-tasks-empty" className="py-2 text-xs text-muted-foreground">
-            Выделите сообщения → Создать задачу
+            {t("Выделите сообщения → Создать задачу")}
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col p-0">

@@ -3,6 +3,7 @@ import { engineProvider } from "@sheberhana/shared";
 import type { OrchestraTeamModel } from "@sheberhana/shared";
 
 import { SelectField } from "@/components/app";
+import { t } from "@/i18n";
 import { listEngines, listModels, qk } from "../../../../api.ts";
 
 /** Выбор модели роли: движок и модель этого движка из каталога. */
@@ -24,18 +25,18 @@ export function ModelPicker({
   const modelIds = (models.data ?? []).filter((m) => m.provider === provider).map((m) => m.model_id);
   if (value.id && !modelIds.includes(value.id)) modelIds.push(value.id);
 
-  const withEmpty = (list: string[]) => [{ value: "", label: "— выберите —" }, ...list.map((v) => ({ value: v, label: v }))];
+  const withEmpty = (list: string[]) => [{ value: "", label: t("— выберите —") }, ...list.map((v) => ({ value: v, label: v }))];
   return (
     <div className="grid grid-cols-2 gap-3">
       <SelectField
-        label="Движок"
+        label={t("Движок")}
         value={value.engine}
         disabled={disabled}
         options={withEmpty(engineNames)}
         onValueChange={(v) => onChange({ engine: v, id: "" })}
       />
       <SelectField
-        label="Модель"
+        label={t("Модель")}
         value={value.id}
         disabled={disabled || !value.engine}
         options={withEmpty(modelIds)}

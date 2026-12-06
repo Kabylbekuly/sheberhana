@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { ChatComposer, ChatFeed, ChatRoles, TurnProgress, formatAgentOption, useChatLinks } from "@/components/chat";
+import { t } from "@/i18n";
 import {
   ApiError,
   addChatRole,
@@ -30,10 +31,10 @@ import { ChatTasksPanel } from "./ChatTasksPanel.tsx";
 
 /** Этапы чата в шапке (SPR-65): текущий выделен. */
 const STAGES = [
-  { key: "discussion", label: "Обсуждение" },
-  { key: "tasks", label: "Задачи" },
-  { key: "work", label: "В работе" },
-  { key: "done", label: "Готово" },
+  { key: "discussion", get label() { return t("Обсуждение"); } },
+  { key: "tasks", get label() { return t("Задачи"); } },
+  { key: "work", get label() { return t("В работе"); } },
+  { key: "done", get label() { return t("Готово"); } },
 ] as const;
 
 /**
@@ -54,12 +55,12 @@ export function ConversationPage() {
     return (
       <Page header={<PageHeader />}>
         <EmptyState
-          title="Чат не найден"
-          description="Возможно, его удалили или адрес набран с ошибкой."
+          title={t("Чат не найден")}
+          description={t("Возможно, его удалили или адрес набран с ошибкой.")}
           action={
             Number.isInteger(pid) && pid > 0 ? (
               <Button asChild variant="outline">
-                <Link to={`/p/${pid}`}>К доске проекта</Link>
+                <Link to={`/p/${pid}`}>{t("К доске проекта")}</Link>
               </Button>
             ) : undefined
           }
@@ -71,7 +72,7 @@ export function ConversationPage() {
   if (c.chat.isError) {
     return (
       <Page header={<PageHeader />}>
-        <ErrorState error={c.chat.error} title="Не удалось загрузить чат" onRetry={() => void c.chat.refetch()} />
+        <ErrorState error={c.chat.error} title={t("Не удалось загрузить чат")} onRetry={() => void c.chat.refetch()} />
       </Page>
     );
   }
@@ -79,7 +80,7 @@ export function ConversationPage() {
   if (!c.chat.data) {
     return (
       <Page header={<PageHeader />}>
-        <LoadingState text="Загрузка чата…" />
+        <LoadingState text={t("Загрузка чата…")} />
       </Page>
     );
   }
@@ -164,17 +165,17 @@ function ConversationView({
   const send = useMutation({
     mutationFn: (text: string) => postChatMessage(pid, id, text),
     onSuccess: (m) => putMessage(client, pid, id, m),
-    onError: (e) => notifyError(e, "Сообщение не отправлено"),
+    onError: (e) => notifyError(e, t("Сообщение не отправлено")),
   });
 
   const stop = useMutation({
     mutationFn: () => stopChatTurn(pid, id),
-    onSuccess: (t: ChatTurnState) => {
-      client.setQueryData(qk.chatTurn(pid, t.chat_id), t);
+    onSuccess: (turn: ChatTurnState) => {
+      client.setQueryData(qk.chatTurn(pid, turn.chat_id), turn);
       // «Остановить» обрывает и ходы ролей: состояние критики придёт событием, но перечитаем и сами
       void client.invalidateQueries({ queryKey: qk.chatCritique(pid, id) });
     },
-    onError: (e) => notifyError(e, "Не удалось остановить ход"),
+    onError: (e) => notifyError(e, t("Не удалось остановить ход")),
   });
 
   // --- роли чата (SPR-60): справочник и модели нужны только тому, кто может менять роли
@@ -191,25 +192,25 @@ function ConversationView({
   const addRole = useMutation({
     mutationFn: (key: string) => addChatRole(pid, id, key),
     onSuccess: putRole,
-    onError: (e) => notifyError(e, "Роль не добавлена"),
+    onError: (e) => notifyError(e, t("Роль не добавлена")),
   });
 
   const setRoleModel = useMutation({
     mutationFn: ({ key, model }: { key: string; model: string | null }) => updateChatRole(pid, id, key, model),
     onSuccess: putRole,
-    onError: (e) => notifyError(e, "Модель роли не сменилась"),
+    onError: (e) => notifyError(e, t("Модель роли не сменилась")),
   });
 
   const removeRole = useMutation({
     mutationFn: (key: string) => removeChatRole(pid, id, key).then(() => key),
     onSuccess: (key) => client.setQueryData<ChatRole[]>(qk.chatRoles(pid, id), (old) => old?.filter((r) => r.role_key !== key)),
-    onError: (e) => notifyError(e, "Роль не убрана"),
+    onError: (e) => notifyError(e, t("Роль не убрана")),
   });
 
   const critique = useMutation({
     mutationFn: () => startCritique(pid, id),
     onSuccess: (s: ChatCritiqueState) => client.setQueryData(qk.chatCritique(pid, s.chat_id), s),
-    onError: (e) => notifyError(e, "Критика ролей не запустилась"),
+    onError: (e) => notifyError(e, t("Критика ролей не запустилась")),
   });
 
   const writing = useMemo(() => (c.critique.data?.running ?? []).map((r) => r.role_key), [c.critique.data]);
@@ -224,7 +225,7 @@ function ConversationView({
   const setAgent = useMutation({
     mutationFn: (agentId: number) => updateChat(pid, id, { agent_id: agentId }),
     onSuccess: putChat,
-    onError: (e) => notifyError(e, "Модель не сменилась"),
+    onError: (e) => notifyError(e, t("Модель не сменилась")),
   });
 
   const rename = useMutation({
@@ -238,7 +239,7 @@ function ConversationView({
   const archive = useMutation({
     mutationFn: (archived: boolean) => updateChat(pid, id, { archived }),
     onSuccess: putChat,
-    onError: (e) => notifyError(e, "Не удалось изменить архив"),
+    onError: (e) => notifyError(e, t("Не удалось изменить архив")),
   });
 
   const running = c.turn.data?.state === "running";
@@ -261,8 +262,8 @@ function ConversationView({
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="Действия с чатом"
-          title="Действия с чатом"
+          aria-label={t("Действия с чатом")}
+          title={t("Действия с чатом")}
           disabled={busyPatch}
           aria-busy={archive.isPending || undefined}
           className="text-muted-foreground"
@@ -273,11 +274,11 @@ function ConversationView({
       <DropdownMenuContent align="start">
         <DropdownMenuItem onSelect={() => setRenaming(true)}>
           <PencilIcon aria-hidden="true" />
-          Переименовать
+          {t("Переименовать")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => archive.mutate(!chat.archived)}>
           {chat.archived ? <ArchiveRestoreIcon aria-hidden="true" /> : <ArchiveIcon aria-hidden="true" />}
-          {chat.archived ? "Из архива" : "В архив"}
+          {chat.archived ? t("Из архива") : t("В архив")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -291,7 +292,7 @@ function ConversationView({
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       {menu}
       {stageIndex >= 0 ? (
-        <ol data-part="chat-stage" aria-label="Этап чата" className="flex items-center gap-1">
+        <ol data-part="chat-stage" aria-label={t("Этап чата")} className="flex items-center gap-1">
           {STAGES.map((s, i) => (
             <li
               key={s.key}
@@ -307,28 +308,34 @@ function ConversationView({
       ) : null}
       {chat.total !== undefined && chat.total > 0 ? (
         <span data-part="chat-merged">
-          влито {chat.merged ?? 0} из {chat.total}
+          {t("влито {merged} из {total}", { merged: chat.merged ?? 0, total: chat.total })}
         </span>
       ) : null}
       {hasTotal ? (
-        <span data-part="spent" title={`чат ${money(chat.spent_usd)} + задачи ${money(Math.max(0, (chat.spent_total_usd ?? 0) - chat.spent_usd))}`}>
-          {money(chat.spent_total_usd ?? 0)} всего
+        <span
+          data-part="spent"
+          title={t("чат {chat} + задачи {tasks}", {
+            chat: money(chat.spent_usd),
+            tasks: money(Math.max(0, (chat.spent_total_usd ?? 0) - chat.spent_usd)),
+          })}
+        >
+          {t("{amount} всего", { amount: money(chat.spent_total_usd ?? 0) })}
         </span>
       ) : (
-        <span data-part="spent" title="Расход чата">
+        <span data-part="spent" title={t("Расход чата")}>
           {money(chat.spent_usd)}
         </span>
       )}
-      {chat.archived ? <span className="rounded-full border border-border px-2 py-0.5">в архиве</span> : null}
+      {chat.archived ? <span className="rounded-full border border-border px-2 py-0.5">{t("в архиве")}</span> : null}
     </span>
   );
 
   const actions = (
     <>
       {canWrite && !readOnly && !selection.active ? (
-        <Button type="button" variant="ghost" size="sm" onClick={selection.start} title="Отметить сообщения, чтобы сделать из них задачу или план">
+        <Button type="button" variant="ghost" size="sm" onClick={selection.start} title={t("Отметить сообщения, чтобы сделать из них задачу или план")}>
           <ListChecksIcon aria-hidden="true" />
-          Выделить
+          {t("Выделить")}
         </Button>
       ) : null}
       <Button
@@ -341,7 +348,8 @@ function ConversationView({
         onClick={() => setTasksOpen(true)}
       >
         <PanelRightIcon aria-hidden="true" />
-        Задачи чата{linkCount > 0 ? ` · ${linkCount}` : ""}
+        {t("Задачи чата")}
+        {linkCount > 0 ? ` · ${linkCount}` : ""}
       </Button>
     </>
   );
@@ -354,7 +362,7 @@ function ConversationView({
           object={chat.title}
           meta={meta}
           actions={actions}
-          {...(canWrite ? { onTitleClick: { hint: "переименовать", run: () => setRenaming(true) } } : {})}
+          {...(canWrite ? { onTitleClick: { hint: t("переименовать"), run: () => setRenaming(true) } } : {})}
         />
       }
       className="gap-0 p-0 md:p-0 md:px-0 md:py-0">
@@ -398,7 +406,7 @@ function ConversationView({
           hasMore={c.feed.hasNextPage}
           loadingEarlier={c.feed.isFetchingNextPage}
           onLoadEarlier={() => void c.feed.fetchNextPage()}
-          emptyDescription={canWrite ? "Напишите сообщение ниже — ответит основная модель проекта." : "В этом чате ещё не писали."}
+          emptyDescription={canWrite ? t("Напишите сообщение ниже — ответит основная модель проекта.") : t("В этом чате ещё не писали.")}
           footer={
             c.turn.data && (running || c.turn.data.queued > 0) ? (
               <TurnProgress turn={c.turn.data} steps={c.steps} text={c.text} authorLabel={authorLabel} />
@@ -408,7 +416,7 @@ function ConversationView({
         {canWrite && !readOnly ? <ChatSelectionBar pid={pid} chatId={id} selection={selection} /> : null}
         {readOnly ? (
           <p data-part="chat-read-only" className="border-t border-border px-4 py-3 text-center text-sm text-muted-foreground">
-            Перенесено из «Идей» — только для чтения
+            {t("Перенесено из «Идей» — только для чтения")}
           </p>
         ) : (
         <ChatComposer
@@ -426,7 +434,7 @@ function ConversationView({
           onAgentChange={canWrite ? (next) => next !== agentId && setAgent.mutate(next) : undefined}
           agentSelectDisabled={setAgent.isPending}
           disabled={chat.archived || !canWrite}
-          disabledHint={chat.archived ? "Чат в архиве — верните его из архива, чтобы писать" : "Только чтение"}
+          disabledHint={chat.archived ? t("Чат в архиве — верните его из архива, чтобы писать") : t("Только чтение")}
         />
         )}
       </div>
@@ -437,18 +445,18 @@ function ConversationView({
 
       <Sheet open={tasksOpen} onOpenChange={setTasksOpen}>
         <SheetContent side="right" className="gap-0 p-0 lg:hidden">
-          <SheetTitle className="sr-only">Задачи чата</SheetTitle>
-          <SheetDescription className="sr-only">Задачи и планы, созданные из этого чата</SheetDescription>
+          <SheetTitle className="sr-only">{t("Задачи чата")}</SheetTitle>
+          <SheetDescription className="sr-only">{t("Задачи и планы, созданные из этого чата")}</SheetDescription>
           <ChatTasksPanel pid={pid} chatId={id} className="flex-1 pt-6" onOpenTask={() => setTasksOpen(false)} />
         </SheetContent>
       </Sheet>
 
       <PromptDialog
         open={renaming}
-        title="Переименовать чат"
-        label={`Новое название (сейчас «${chat.title}»)`}
+        title={t("Переименовать чат")}
+        label={t("Новое название (сейчас «{title}»)", { title: chat.title })}
         required
-        confirmLabel="Сохранить"
+        confirmLabel={t("Сохранить")}
         busy={rename.isPending}
         error={rename.error ?? undefined}
         onConfirm={(title) => rename.mutate(title)}

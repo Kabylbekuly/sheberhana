@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
+import { t } from "@/i18n";
 import { ApiError } from "../../../api.ts";
 import { chatUrl } from "../../chats/labels.ts";
 import { money } from "../../../format.ts";
@@ -32,7 +33,7 @@ function BuildSwitch({
   return (
     <div className="flex items-center gap-2 text-xs">
       <label htmlFor={selectId} className="sr-only">
-        Сборка
+        {t("Сборка", "build")}
       </label>
       <Select
         id={selectId}
@@ -45,7 +46,7 @@ function BuildSwitch({
         }}
         options={builds.map((b) => ({
           value: String(b.number),
-          label: b.number === last ? `Сборка ${b.number} (последняя)` : `Сборка ${b.number}`,
+          label: b.number === last ? t("Сборка {n} (последняя)", { n: b.number }) : t("Сборка {n}", { n: b.number }),
         }))}
       />
     </div>
@@ -71,7 +72,7 @@ function OrchestraBody({
           meta={
             <>
               <OrchestraStatusBadge status={orchestra.status} />
-              <span className="tabular-nums" data-part="spent" title="Расход всего оркестра">
+              <span className="tabular-nums" data-part="spent" title={t("Расход всего оркестра")}>
                 {money(detail.spent_total)}
               </span>
               <BuildSwitch detail={detail} onChange={setBuild} />
@@ -81,16 +82,16 @@ function OrchestraBody({
       }
     >
       <p data-part="goal" className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-        <span className="text-muted-foreground">Цель: </span>
+        <span className="text-muted-foreground">{t("Цель: ")}</span>
         {orchestra.goal}
       </p>
       <StageBar stage={detail.stage} />
       {readOnly ? (
         <Alert data-part="read-only">
-          <AlertTitle>Старая сборка {detail.build.number} — только просмотр</AlertTitle>
+          <AlertTitle>{t("Старая сборка {n} — только просмотр", { n: detail.build.number })}</AlertTitle>
           <AlertDescription>
             <Link to={orchestraUrl(pid, orchestra.id)} className="underline">
-              Открыть последнюю сборку
+              {t("Открыть последнюю сборку")}
             </Link>
           </AlertDescription>
         </Alert>
@@ -114,13 +115,13 @@ export function OrchestraPage() {
 
   const back = (
     <Button asChild variant="outline">
-      <Link to={orchestrasUrl(pid)}>К списку оркестров</Link>
+      <Link to={orchestrasUrl(pid)}>{t("К списку оркестров")}</Link>
     </Button>
   );
   if (!(pid > 0 && id > 0) || (q.isError && q.error instanceof ApiError && q.error.status === 404)) {
     return (
-      <Page header={<PageHeader title="Оркестр не найден" />}>
-        <EmptyState title="Оркестр не найден" action={back} />
+      <Page header={<PageHeader title={t("Оркестр не найден")} />}>
+        <EmptyState title={t("Оркестр не найден")} action={back} />
       </Page>
     );
   }
@@ -134,7 +135,7 @@ export function OrchestraPage() {
   if (q.isError) {
     return (
       <Page header={<PageHeader />}>
-        <ErrorState error={q.error} title="Оркестр не загрузился" onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} title={t("Оркестр не загрузился")} onRetry={() => void q.refetch()} />
       </Page>
     );
   }

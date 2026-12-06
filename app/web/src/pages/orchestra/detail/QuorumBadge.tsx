@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { SOP_SECTION_LABEL, type RoleQuorum } from "./quorum.ts";
 
@@ -16,10 +17,10 @@ export function QuorumBadge({ quorum, showPending = false, className }: QuorumBa
       <Badge
         data-part="quorum"
         data-quorum="ACK"
-        title="Согласен с текущим SOP-черновиком"
+        title={t("Согласен с текущим SOP-черновиком")}
         className={cn("border-transparent bg-success text-success-foreground", className)}
       >
-        Согласен (ACK)
+        {t("Согласен (ACK)")}
       </Badge>
     );
   }
@@ -30,10 +31,10 @@ export function QuorumBadge({ quorum, showPending = false, className }: QuorumBa
         variant="destructive"
         data-part="quorum"
         data-quorum="OBJECTION"
-        title={`Возражение (${section}): ${quorum.text}`}
+        title={t("Возражение ({section}): {text}", { section, text: quorum.text })}
         className={className}
       >
-        Возражение
+        {t("Возражение")}
       </Badge>
     );
   }
@@ -43,10 +44,10 @@ export function QuorumBadge({ quorum, showPending = false, className }: QuorumBa
       variant="outline"
       data-part="quorum"
       data-quorum="pending"
-      title="Ещё не подтвердила текущий SOP-черновик"
+      title={t("Ещё не подтвердила текущий SOP-черновик")}
       className={cn("text-muted-foreground", className)}
     >
-      Ожидает
+      {t("Ожидает")}
     </Badge>
   );
 }

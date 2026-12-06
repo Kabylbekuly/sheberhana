@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { OrchestraMessage, OrchestraRole } from "@sheberhana/shared";
 
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 import { ago } from "../../../../format.ts";
 import { Markdown } from "../../../../markdown/Markdown.tsx";
 import { QuorumBadge } from "../QuorumBadge.tsx";
@@ -10,9 +11,9 @@ import { authorTitle, avatarColor, initials, snippet } from "./chat-rules.ts";
 
 /** Метка и фон выделенных видов сообщений. */
 const KIND_STYLE = {
-  decision: { label: "Решение", box: "border-success/60 bg-success/10", tag: "bg-success text-success-foreground" },
-  task: { label: "Поручение", box: "border-info/60 bg-info/10", tag: "bg-info text-info-foreground" },
-  question: { label: "Вопрос", box: "border-warning/60 bg-warning/10", tag: "bg-warning text-warning-foreground" },
+  decision: { get label() { return t("Решение"); }, box: "border-success/60 bg-success/10", tag: "bg-success text-success-foreground" },
+  task: { get label() { return t("Поручение"); }, box: "border-info/60 bg-info/10", tag: "bg-info text-info-foreground" },
+  question: { get label() { return t("Вопрос"); }, box: "border-warning/60 bg-warning/10", tag: "bg-warning text-warning-foreground" },
 } as const;
 
 export function Avatar({ author, roles, className }: { author: string; roles: readonly OrchestraRole[]; className?: string }) {
@@ -34,13 +35,13 @@ export function Avatar({ author, roles, className }: { author: string; roles: re
 
 /** Кому: «всем», «владельцу» или `@роль` через запятую. */
 function Recipients({ to, roles }: { to: readonly string[]; roles: readonly OrchestraRole[] }) {
-  if (to.length === 0) return <span>всем</span>;
+  if (to.length === 0) return <span>{t("всем")}</span>;
   return (
     <span>
       {to.map((k, i) => (
         <span key={k}>
           {i > 0 ? ", " : null}
-          {k === "owner" ? "владельцу" : <span title={authorTitle(k, roles)}>@{k}</span>}
+          {k === "owner" ? t("владельцу") : <span title={authorTitle(k, roles)}>@{k}</span>}
         </span>
       ))}
     </span>
@@ -101,7 +102,7 @@ export function ChatMessage({ pid, message: m, roles, replyTo, showQuorum = true
           {style ? (
             <span data-part="kind" className={cn("rounded px-1.5 py-px text-[11px] font-medium", style.tag)}>
               {style.label}
-              {m.kind === "question" && m.blocking ? " · ждёт ответа" : ""}
+              {m.kind === "question" && m.blocking ? t(" · ждёт ответа") : ""}
             </span>
           ) : null}
           {verdict ? (
@@ -127,7 +128,7 @@ export function ChatMessage({ pid, message: m, roles, replyTo, showQuorum = true
         </div>
         {replyTo ? (
           <div data-part="reply-to" className="truncate border-l-2 border-border pl-2 text-xs text-muted-foreground">
-            в ответ {authorTitle(replyTo.author, roles)}: {snippet(replyTo.text)}
+            {t("в ответ {author}: {text}", { author: authorTitle(replyTo.author, roles), text: snippet(replyTo.text) })}
           </div>
         ) : null}
         <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
@@ -135,7 +136,7 @@ export function ChatMessage({ pid, message: m, roles, replyTo, showQuorum = true
         </div>
         {m.task_id ? (
           <div className="text-xs">
-            <span className="text-muted-foreground">Задача: </span>
+            <span className="text-muted-foreground">{t("Задача: ")}</span>
             <Link to={`/p/${pid}/tasks/${encodeURIComponent(m.task_id)}`} className="font-mono underline-offset-4 hover:underline">
               {m.task_id}
             </Link>

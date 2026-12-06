@@ -4,6 +4,7 @@ import type { OrchestraPhase, OrchestraRole, OrchestraTeamModel, UpdateOrchestra
 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, InlineError, SelectField, TextAreaField, TextField, notifyError, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { deleteOrchestraRole, updateOrchestraRole } from "../../../../api.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { PHASE_LABEL, PHASE_ORDER } from "./team-rules.ts";
@@ -49,17 +50,17 @@ export function RoleEditor({ orchestraId, role, model, onSaved, onRemoved }: Rol
     mutationFn: () => updateOrchestraRole(orchestraId, role.key, body),
     onSuccess: () => {
       refresh();
-      notifyOk("Роль сохранена");
+      notifyOk(t("Роль сохранена"));
       onSaved?.();
     },
-    onError: (e) => notifyError(e, "Роль не сохранена"),
+    onError: (e) => notifyError(e, t("Роль не сохранена")),
   });
   const remove = useMutation({
     mutationFn: () => deleteOrchestraRole(orchestraId, role.key),
     onSuccess: () => {
       setConfirm(false);
       refresh();
-      notifyOk("Роль убрана");
+      notifyOk(t("Роль убрана"));
       onRemoved?.();
     },
   });
@@ -73,7 +74,7 @@ export function RoleEditor({ orchestraId, role, model, onSaved, onRemoved }: Rol
   return (
     <form
       className="m-0 flex flex-col gap-4"
-      aria-label={`Правка роли «${role.title}»`}
+      aria-label={t("Правка роли «{title}»", { title: role.title })}
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -81,16 +82,16 @@ export function RoleEditor({ orchestraId, role, model, onSaved, onRemoved }: Rol
       }}
     >
       <TextAreaField
-        label="Инструкция"
+        label={t("Инструкция")}
         rows={8}
         value={instruction}
-        error={valid ? undefined : "Инструкция не может быть пустой"}
+        error={valid ? undefined : t("Инструкция не может быть пустой")}
         onChange={(e) => setInstruction(e.target.value)}
       />
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-        <legend className="mb-1 text-sm font-medium">Знания</legend>
-        {knowledge.length === 0 ? <p className="m-0 text-xs text-muted-foreground">Знаний нет</p> : null}
+        <legend className="mb-1 text-sm font-medium">{t("Знания")}</legend>
+        {knowledge.length === 0 ? <p className="m-0 text-xs text-muted-foreground">{t("Знаний нет")}</p> : null}
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
           {knowledge.map((k) => (
             <li key={k} className="flex items-center justify-between gap-2 text-sm">
@@ -99,10 +100,10 @@ export function RoleEditor({ orchestraId, role, model, onSaved, onRemoved }: Rol
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label={`Убрать знание ${k}`}
+                aria-label={t("Убрать знание {item}", { item: k })}
                 onClick={() => setKnowledge(knowledge.filter((x) => x !== k))}
               >
-                Убрать
+                {t("Убрать")}
               </Button>
             </li>
           ))}
@@ -110,8 +111,8 @@ export function RoleEditor({ orchestraId, role, model, onSaved, onRemoved }: Rol
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
             <TextField
-              label="Новое знание"
-              hint="kb:<номер страницы> или путь в проекте"
+              label={t("Новое знание")}
+              hint={t("kb:<номер страницы> или путь в проекте")}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -123,7 +124,7 @@ export function RoleEditor({ orchestraId, role, model, onSaved, onRemoved }: Rol
             />
           </div>
           <Button type="button" variant="outline" disabled={draft.trim() === ""} onClick={addKnowledge}>
-            Добавить знание
+            {t("Добавить знание")}
           </Button>
         </div>
       </fieldset>
@@ -131,7 +132,7 @@ export function RoleEditor({ orchestraId, role, model, onSaved, onRemoved }: Rol
       <ModelPicker value={pick} onChange={setPick} />
 
       <SelectField
-        label="Часть"
+        label={t("Часть")}
         value={phase}
         options={PHASE_ORDER.map((p) => ({ value: p, label: PHASE_LABEL[p] }))}
         onValueChange={(v) => setPhase(v as OrchestraPhase)}
@@ -140,18 +141,18 @@ export function RoleEditor({ orchestraId, role, model, onSaved, onRemoved }: Rol
       <InlineError error={save.error} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="submit" disabled={!changed || !valid || save.isPending} aria-busy={save.isPending || undefined}>
-          Сохранить
+          {t("Сохранить")}
         </Button>
         <Button type="button" variant="ghost" className="text-destructive" onClick={() => setConfirm(true)}>
-          Убрать роль
+          {t("Убрать роль")}
         </Button>
       </div>
 
       <ConfirmDialog
         open={confirm}
-        title={`Убрать роль «${role.title}»?`}
-        text="Роль пропадёт из команды этой сборки."
-        confirmLabel="Убрать"
+        title={t("Убрать роль «{title}»?", { title: role.title })}
+        text={t("Роль пропадёт из команды этой сборки.")}
+        confirmLabel={t("Убрать")}
         danger
         busy={remove.isPending}
         error={remove.error}

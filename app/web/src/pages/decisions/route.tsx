@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { PageRoute } from "../../layout/page-route.ts";
 import { DecisionNewPage } from "./DecisionNewPage.tsx";
 import { DecisionPage } from "./DecisionPage.tsx";
@@ -10,16 +11,16 @@ export const routes: PageRoute[] = [
   {
     path: "p/:pid/kb/decisions",
     element: <DecisionsPage />,
-    title: "Решения проекта",
-    crumbs: (c) => [{ label: "База знаний", to: kb(c.pid) }],
+    title: () => t("Решения проекта"),
+    crumbs: (c) => [{ label: t("База знаний"), to: kb(c.pid) }],
   },
   {
     path: "p/:pid/kb/decisions/new",
     element: <DecisionNewPage />,
-    title: "Новое решение",
+    title: () => t("Новое решение"),
     crumbs: (c) => [
-      { label: "База знаний", to: kb(c.pid) },
-      { label: "Решения проекта", to: `${kb(c.pid)}/decisions` },
+      { label: t("База знаний"), to: kb(c.pid) },
+      { label: t("Решения проекта"), to: `${kb(c.pid)}/decisions` },
     ],
   },
   {
@@ -27,8 +28,8 @@ export const routes: PageRoute[] = [
     element: <DecisionPage />,
     title: (c) => `ADR-${c.params.num}`,
     crumbs: (c) => [
-      { label: "База знаний", to: kb(c.pid) },
-      { label: "Решения проекта", to: `${kb(c.pid)}/decisions` },
+      { label: t("База знаний"), to: kb(c.pid) },
+      { label: t("Решения проекта"), to: `${kb(c.pid)}/decisions` },
     ],
   },
 ];

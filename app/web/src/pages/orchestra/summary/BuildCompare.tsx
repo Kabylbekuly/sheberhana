@@ -4,6 +4,7 @@ import type { OrchestraDetail } from "@sheberhana/shared";
 
 import { Select } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/app";
+import { t } from "@/i18n";
 import { getOrchestra, qk } from "../../../api.ts";
 import { LinkedMarkdown } from "../../../markdown/LinkedMarkdown.tsx";
 import { lastBuild } from "../detail/use-orchestra.ts";
@@ -43,7 +44,7 @@ function Side({
   const builds = [...detail.builds].sort((a, b) => b.number - a.number);
 
   return (
-    <section data-part="compare-side" data-build={value} aria-label={`${side}: сборка ${value}`} className="flex min-w-0 flex-col gap-2">
+    <section data-part="compare-side" data-build={value} aria-label={t("{side}: сборка {n}", { side, n: value })} className="flex min-w-0 flex-col gap-2">
       <label htmlFor={selectId} className="text-xs font-medium">
         {side}
       </label>
@@ -54,24 +55,24 @@ function Side({
         onValueChange={(v) => onChange(Number(v))}
         options={builds.map((b) => ({
           value: String(b.number),
-          label: b.number === last ? `Сборка ${b.number} (последняя)` : `Сборка ${b.number}`,
+          label: b.number === last ? t("Сборка {n} (последняя)", { n: b.number }) : t("Сборка {n}", { n: b.number }),
         }))}
       />
       {data ? (
         <>
-          <h3 className="m-0 text-xs font-semibold">Итог</h3>
+          <h3 className="m-0 text-xs font-semibold">{t("Итог")}</h3>
           <div data-part="compare-summary">
-            <Text pid={pid} text={data.build.summary} empty="Итога нет." />
+            <Text pid={pid} text={data.build.summary} empty={t("Итога нет.")} />
           </div>
-          <h3 className="m-0 text-xs font-semibold">ТЗ</h3>
+          <h3 className="m-0 text-xs font-semibold">{t("ТЗ")}</h3>
           <div data-part="compare-spec">
-            <Text pid={pid} text={data.build.spec} empty="ТЗ нет." />
+            <Text pid={pid} text={data.build.spec} empty={t("ТЗ нет.")} />
           </div>
         </>
       ) : q.isError ? (
-        <ErrorState error={q.error} title="Сборка не загрузилась" onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} title={t("Сборка не загрузилась")} onRetry={() => void q.refetch()} />
       ) : (
-        <LoadingState text="загружаю сборку…" />
+        <LoadingState text={t("загружаю сборку…")} />
       )}
     </section>
   );
@@ -87,14 +88,14 @@ export function BuildCompare({ pid, detail }: { pid: number; detail: OrchestraDe
   return (
     <section data-part="compare" aria-labelledby="summary-compare-title" className="flex flex-col gap-3">
       <h2 id="summary-compare-title" className="m-0 text-sm font-semibold">
-        Сравнить сборки
+        {t("Сравнить сборки")}
       </h2>
       {numbers.length < 2 ? (
-        <p className="m-0 text-sm text-muted-foreground">Сборка одна — сравнивать пока не с чем.</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Сборка одна — сравнивать пока не с чем.")}</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Side pid={pid} detail={detail} side="Слева" value={left} onChange={setLeft} />
-          <Side pid={pid} detail={detail} side="Справа" value={right} onChange={setRight} />
+          <Side pid={pid} detail={detail} side={t("Слева")} value={left} onChange={setLeft} />
+          <Side pid={pid} detail={detail} side={t("Справа")} value={right} onChange={setRight} />
         </div>
       )}
     </section>
