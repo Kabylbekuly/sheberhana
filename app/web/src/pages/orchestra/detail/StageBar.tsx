@@ -1,22 +1,23 @@
 import type { OrchestraKind, OrchestraStage } from "@sheberhana/shared";
 import { CheckIcon } from "lucide-react";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /** Этапы оркестра по порядку с подписями. */
 export const STAGES: { key: OrchestraStage; label: string }[] = [
-  { key: "team", label: "роли" },
-  { key: "need", label: "что нужно" },
-  { key: "build", label: "как сделать" },
-  { key: "summary", label: "итог" },
-  { key: "swarm", label: "рой" },
-  { key: "report", label: "отчёт" },
+  { key: "team", get label() { return t("роли"); } },
+  { key: "need", get label() { return t("что нужно"); } },
+  { key: "build", get label() { return t("как сделать"); } },
+  { key: "summary", get label() { return t("итог", "orchestra"); } },
+  { key: "swarm", get label() { return t("рой"); } },
+  { key: "report", get label() { return t("отчёт"); } },
 ];
 
 /** Этапы чата идеи: без частей «как сделать», роя и отчёта. */
 export const IDEA_STAGES: { key: OrchestraStage; label: string }[] = [
-  { key: "team", label: "Команда" },
-  { key: "need", label: "Обсуждение" },
-  { key: "summary", label: "Итог" },
+  { key: "team", get label() { return t("Команда"); } },
+  { key: "need", get label() { return t("Обсуждение"); } },
+  { key: "summary", get label() { return t("Итог"); } },
 ];
 
 /**
@@ -31,7 +32,7 @@ export function StageBar({ stage, kind = "build" }: { stage: OrchestraStage; kin
   const current = stages.findIndex((s) => s.key === shown);
   return (
     <ol
-      aria-label={idea ? "Этапы чата" : "Этапы оркестра"}
+      aria-label={idea ? t("Этапы чата") : t("Этапы оркестра")}
       data-part="stages"
       className="m-0 flex list-none flex-wrap items-center gap-1 p-0 text-xs"
     >
@@ -54,7 +55,7 @@ export function StageBar({ stage, kind = "build" }: { stage: OrchestraStage; kin
             <span>
               {i + 1}. {s.label}
             </span>
-            {state === "done" ? <span className="sr-only"> (пройден)</span> : null}
+            {state === "done" ? <span className="sr-only">{t(" (пройден)")}</span> : null}
           </li>
         );
       })}

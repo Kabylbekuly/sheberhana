@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef } from "react";
+import { t } from "@/i18n";
 
 import { COLUMN_TITLE, type ColumnProps } from "../columns.ts";
 import { ChatMessage } from "./ChatMessage.tsx";
@@ -38,13 +39,13 @@ export function ChatColumn({ pid, detail, readOnly }: ColumnProps) {
 
       {messages.length === 0 ? (
         <p data-part="chat-empty" className="m-0 rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-          Сообщений пока нет — чат начнётся после одобрения ролей.
+          {t("Сообщений пока нет — чат начнётся после одобрения ролей.")}
         </p>
       ) : (
         <ol
           ref={feed}
           role="log"
-          aria-label="Сообщения чата"
+          aria-label={t("Сообщения чата")}
           aria-live="polite"
           data-part="chat-feed"
           className="m-0 flex max-h-[70vh] min-h-40 list-none flex-col gap-1.5 overflow-y-auto p-0 pr-1"
@@ -59,9 +60,9 @@ export function ChatColumn({ pid, detail, readOnly }: ColumnProps) {
             return (
               <Fragment key={m.id}>
                 {sep ? (
-                  <li data-part="round" role="separator" aria-label={`Раунд ${m.round}`} className="flex items-center gap-2 py-1 text-[11px] text-muted-foreground">
+                  <li data-part="round" role="separator" aria-label={t("Раунд {n}", { n: m.round })} className="flex items-center gap-2 py-1 text-[11px] text-muted-foreground">
                     <span className="h-px flex-1 bg-border" />
-                    Раунд {m.round}
+                    {t("Раунд {n}", { n: m.round })}
                     <span className="h-px flex-1 bg-border" />
                   </li>
                 ) : null}
@@ -80,7 +81,7 @@ export function ChatColumn({ pid, detail, readOnly }: ColumnProps) {
 
       {writing.length > 0 && !readOnly ? (
         <p data-part="writing" className="m-0 text-xs text-muted-foreground" aria-live="polite">
-          Пишет: {writing.join(", ")}…
+          {t("Пишет: {names}…", { names: writing.join(", ") })}
         </p>
       ) : null}
 

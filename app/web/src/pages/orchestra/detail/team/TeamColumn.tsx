@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { EmptyState, InlineError } from "@/components/app";
+import { t } from "@/i18n";
 import { listAgents, qk } from "../../../../api.ts";
 import { money } from "../../../../format.ts";
 import { COLUMN_TITLE, type ColumnProps } from "../columns.ts";
@@ -40,7 +41,7 @@ function RoleCard({
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`Роль ${role.title}`}
+        aria-label={t("Роль {label}", { label: role.title })}
         className="flex w-full cursor-pointer flex-col gap-1 rounded-md border border-border bg-card p-3 text-left text-card-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <span className="flex items-start justify-between gap-2">
@@ -48,15 +49,15 @@ function RoleCard({
           {writing || hasQuorum ? (
             <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
               {hasQuorum ? <QuorumBadge quorum={quorum} /> : null}
-              {writing ? <Badge>пишет…</Badge> : null}
+              {writing ? <Badge>{t("пишет…")}</Badge> : null}
             </span>
           ) : null}
         </span>
         <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          {model ? `${model.engine} · ${model.id}` : "модель не назначена"}
+          {model ? `${model.engine} · ${model.id}` : t("модель не назначена")}
         </span>
         <span className="line-clamp-2 text-sm [overflow-wrap:anywhere]">{firstLine(role.instruction)}</span>
-        <span className="text-xs tabular-nums text-muted-foreground" title="Расход роли">
+        <span className="text-xs tabular-nums text-muted-foreground" title={t("Расход роли")}>
           {money(spent)}
         </span>
       </button>
@@ -89,14 +90,14 @@ export function TeamColumn({ pid, detail, readOnly }: ColumnProps) {
         </h2>
         {editable ? (
           <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
-            Добавить роль
+            {t("Добавить роль")}
           </Button>
         ) : null}
       </div>
 
-      {agents.isError ? <InlineError error={agents.error} title="Модели ролей не загрузились" /> : null}
+      {agents.isError ? <InlineError error={agents.error} title={t("Модели ролей не загрузились")} /> : null}
       {detail.roles.length === 0 ? (
-        <EmptyState title="Ролей пока нет" description="Оркестр ещё собирает команду." />
+        <EmptyState title={t("Ролей пока нет")} description={t("Оркестр ещё собирает команду.")} />
       ) : (
         groups.map(({ phase, roles }) => (
           <div key={phase} role="group" aria-label={PHASE_LABEL[phase as OrchestraPhase]} className="flex flex-col gap-2">
@@ -130,8 +131,8 @@ export function TeamColumn({ pid, detail, readOnly }: ColumnProps) {
       <Sheet open={adding} onOpenChange={setAdding}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
           <SheetHeader>
-            <SheetTitle>Новая роль</SheetTitle>
-            <SheetDescription>Роль появится в команде этой сборки.</SheetDescription>
+            <SheetTitle>{t("Новая роль")}</SheetTitle>
+            <SheetDescription>{t("Роль появится в команде этой сборки.")}</SheetDescription>
           </SheetHeader>
           <div className="px-4 pb-4">
             <AddRoleForm orchestraId={id} onAdded={() => setAdding(false)} />

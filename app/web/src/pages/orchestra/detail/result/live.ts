@@ -1,4 +1,5 @@
 import { SWARM_ASSEMBLE_SUFFIX, type OrchestraMessage, type OrchestraRole, type Task } from "@sheberhana/shared";
+import { t } from "@/i18n";
 
 /**
  * Растущий итог чата: считается на сайте из сообщений сборки по тому же правилу,
@@ -15,7 +16,7 @@ export type LiveQuestion = { id: number; to: string; text: string; who: string; 
 function namer(roles: OrchestraRole[]) {
   const title = (k: string) => roles.find((r) => r.key === k)?.title ?? k;
   const who = (m: OrchestraMessage) =>
-    m.author === "owner" ? "владелец" : m.author === "orchestrator" ? "оркестр" : title(m.author);
+    m.author === "owner" ? t("владелец") : m.author === "orchestrator" ? t("оркестр") : title(m.author);
   return { title, who };
 }
 
@@ -32,7 +33,7 @@ export function assignmentsOf(messages: OrchestraMessage[], roles: OrchestraRole
     .filter((m) => m.kind === "task")
     .map((m) => ({
       id: m.id,
-      to: m.to.length > 0 ? m.to.map(title).join(", ") : "все",
+      to: m.to.length > 0 ? m.to.map(title).join(", ") : t("все"),
       text: m.text,
       who: who(m),
     }));
@@ -49,7 +50,7 @@ export function openQuestionsOf(messages: OrchestraMessage[], roles: OrchestraRo
     .filter((m) => m.kind === "question" && !answered.has(m.id) && (m.blocking || m.to.includes("owner")))
     .map((m) => ({
       id: m.id,
-      to: m.to.includes("owner") ? "владельцу" : m.to.map(title).join(", "),
+      to: m.to.includes("owner") ? t("владельцу") : m.to.map(title).join(", "),
       text: m.text,
       who: who(m),
       blocking: m.blocking,
@@ -70,12 +71,12 @@ export type SplitTasks = { backend: Task[]; frontend: Task[]; assemble: Task[] }
  * или родитель других задач плана) — в `assemble`; остальные — «фронтенд», если в `scope` есть путь сайта, иначе «бэкенд».
  */
 export function splitTasks(tasks: Task[], mainId: string | null = null): SplitTasks {
-  const parents = new Set(tasks.map((t) => t.parent_id).filter((p): p is string => p !== undefined));
+  const parents = new Set(tasks.map((task) => task.parent_id).filter((p): p is string => p !== undefined));
   const out: SplitTasks = { backend: [], frontend: [], assemble: [] };
-  for (const t of tasks) {
-    if (t.id.endsWith(SWARM_ASSEMBLE_SUFFIX) || t.id === mainId || parents.has(t.id)) out.assemble.push(t);
-    else if (isFrontendTask(t)) out.frontend.push(t);
-    else out.backend.push(t);
+  for (const task of tasks) {
+    if (task.id.endsWith(SWARM_ASSEMBLE_SUFFIX) || task.id === mainId || parents.has(task.id)) out.assemble.push(task);
+    else if (isFrontendTask(task)) out.frontend.push(task);
+    else out.backend.push(task);
   }
   return out;
 }

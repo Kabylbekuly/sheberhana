@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog, notifyError, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import {
   approveOrchestraTeam,
   launchOrchestraSwarm,
@@ -65,43 +66,43 @@ export function OrchestraToolbar({ pid, detail, readOnly }: { pid: number; detai
     mutationFn: () => approveOrchestraTeam(id),
     onSuccess: (d) => {
       putDetail(d);
-      notifyOk("Роли одобрены");
+      notifyOk(t("Роли одобрены"));
     },
-    onError: (e) => notifyError(e, "Роли не одобрены"),
+    onError: (e) => notifyError(e, t("Роли не одобрены")),
   });
   const pause = useMutation({
     mutationFn: () => pauseOrchestra(id),
     onSuccess: putOne,
-    onError: (e) => notifyError(e, "Пауза не поставлена"),
+    onError: (e) => notifyError(e, t("Пауза не поставлена")),
   });
   const resume = useMutation({
     mutationFn: () => resumeOrchestra(id),
     onSuccess: putOne,
-    onError: (e) => notifyError(e, "Оркестр не продолжен"),
+    onError: (e) => notifyError(e, t("Оркестр не продолжен")),
   });
   const stop = useMutation({
     mutationFn: () => stopOrchestra(id),
     onSuccess: (o) => {
       setDialog(null);
       putOne(o);
-      notifyOk("Оркестр остановлен");
+      notifyOk(t("Оркестр остановлен"));
     },
-    onError: (e) => notifyError(e, "Оркестр не остановлен"),
+    onError: (e) => notifyError(e, t("Оркестр не остановлен")),
   });
   const swarm = useMutation({
     mutationFn: () => launchOrchestraSwarm(id),
     onSuccess: (d) => {
       setDialog(null);
       putDetail(d);
-      notifyOk("Рой запущен");
+      notifyOk(t("Рой запущен"));
     },
-    onError: (e) => notifyError(e, "Рой не запущен"),
+    onError: (e) => notifyError(e, t("Рой не запущен")),
   });
   const settings = useMutation({
     mutationFn: (body: UpdateOrchestra) => updateOrchestra(id, body),
     // ответ PATCH — полный оркестр: его хватает, перечитывать деталь не нужно
     onSuccess: (o) => putOrchestra(qc, o),
-    onError: (e) => notifyError(e, "Настройка не сохранена"),
+    onError: (e) => notifyError(e, t("Настройка не сохранена")),
   });
 
   const close = () => {
@@ -116,40 +117,40 @@ export function OrchestraToolbar({ pid, detail, readOnly }: { pid: number; detai
     <div
       data-part="toolbar"
       role="toolbar"
-      aria-label={idea ? "Действия чата" : "Действия оркестра"}
+      aria-label={idea ? t("Действия чата") : t("Действия оркестра")}
       className="flex flex-col gap-3 rounded-md border border-border p-3 md:flex-row md:flex-wrap md:items-center md:justify-between"
     >
       <div className="flex flex-wrap items-center gap-2">
         <Button disabled={!can.approve || approve.isPending} aria-busy={approve.isPending || undefined} onClick={() => approve.mutate()}>
-          Одобрить роли
+          {t("Одобрить роли")}
         </Button>
         {idea ? null : can.rebuild ? (
           <Button asChild variant="outline">
-            <Link to={orchestraSummaryUrl(pid, id)}>Пересобрать чат</Link>
+            <Link to={orchestraSummaryUrl(pid, id)}>{t("Пересобрать чат")}</Link>
           </Button>
         ) : (
           <Button variant="outline" disabled>
-            Пересобрать чат
+            {t("Пересобрать чат")}
           </Button>
         )}
         {idea ? null : (
           <Button variant="outline" disabled={!can.swarm || swarm.isPending} onClick={() => setDialog("swarm")}>
-            Запустить рой
+            {t("Запустить рой")}
           </Button>
         )}
         {can.pause ? (
           <Button variant="ghost" disabled={pause.isPending} onClick={() => pause.mutate()}>
-            Пауза
+            {t("Пауза")}
           </Button>
         ) : null}
         {can.resume ? (
           <Button variant="ghost" disabled={resume.isPending} onClick={() => resume.mutate()}>
-            Продолжить
+            {t("Продолжить")}
           </Button>
         ) : null}
         {can.stop ? (
           <Button variant="ghost" className="text-destructive" onClick={() => setDialog("stop")}>
-            Остановить
+            {t("Остановить")}
           </Button>
         ) : null}
       </div>
@@ -161,7 +162,7 @@ export function OrchestraToolbar({ pid, detail, readOnly }: { pid: number; detai
             disabled={!can.settings || settings.isPending}
             onCheckedChange={(v) => settings.mutate({ autopilot: v })}
           />
-          <Label htmlFor={autoId}>Автопилот</Label>
+          <Label htmlFor={autoId}>{t("Автопилот")}</Label>
         </div>
         {idea ? null : (
           <div className="flex items-center gap-2">
@@ -171,16 +172,16 @@ export function OrchestraToolbar({ pid, detail, readOnly }: { pid: number; detai
               disabled={!can.settings || settings.isPending}
               onCheckedChange={(v) => settings.mutate({ autopilot_swarm: v })}
             />
-            <Label htmlFor={swarmAutoId}>Автопилот роя</Label>
+            <Label htmlFor={swarmAutoId}>{t("Автопилот роя")}</Label>
           </div>
         )}
       </div>
 
       <ConfirmDialog
         open={dialog === "swarm"}
-        title="Запустить рой?"
-        text="По итогу чата будут созданы задачи, и исполнители начнут их делать."
-        confirmLabel="Запустить рой"
+        title={t("Запустить рой?")}
+        text={t("По итогу чата будут созданы задачи, и исполнители начнут их делать.")}
+        confirmLabel={t("Запустить рой")}
         busy={swarm.isPending}
         error={swarm.error}
         onConfirm={() => swarm.mutate()}
@@ -188,13 +189,13 @@ export function OrchestraToolbar({ pid, detail, readOnly }: { pid: number; detai
       />
       <ConfirmDialog
         open={dialog === "stop"}
-        title={idea ? "Остановить чат?" : "Остановить оркестр?"}
+        title={idea ? t("Остановить чат?") : t("Остановить оркестр?")}
         text={
           idea
-            ? "Обсуждение будет прервано; продолжить этот чат будет нельзя."
-            : "Чат и рой будут прерваны; продолжить этот оркестр будет нельзя."
+            ? t("Обсуждение будет прервано; продолжить этот чат будет нельзя.")
+            : t("Чат и рой будут прерваны; продолжить этот оркестр будет нельзя.")
         }
-        confirmLabel="Остановить"
+        confirmLabel={t("Остановить")}
         danger
         busy={stop.isPending}
         error={stop.error}

@@ -6,6 +6,7 @@ import { ORCHESTRA_SWARM_PARALLEL, type OrchestraDetail } from "@sheberhana/shar
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, notifyOk } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { ApiError, getPlan, launchOrchestraSwarm, qk } from "../../../api.ts";
 import { orchestraUrl } from "../labels.tsx";
 import { putOrchestra } from "../detail/use-orchestra.ts";
@@ -33,7 +34,7 @@ export function SwarmLaunch({ pid, detail }: { pid: number; detail: OrchestraDet
       void qc.invalidateQueries({ queryKey: ["orchestras"] });
       void qc.invalidateQueries({ queryKey: ["tasks", pid] });
       setConfirm(false);
-      notifyOk("Рой запущен");
+      notifyOk(t("Рой запущен"));
       void navigate(orchestraUrl(pid, id));
     },
   });
@@ -44,26 +45,28 @@ export function SwarmLaunch({ pid, detail }: { pid: number; detail: OrchestraDet
   return (
     <section data-part="swarm-launch" aria-labelledby="summary-swarm-title" className="flex flex-col gap-2">
       <h2 id="summary-swarm-title" className="m-0 text-sm font-semibold">
-        Рой
+        {t("Рой")}
       </h2>
       <p className="m-0 text-sm text-muted-foreground">
-        Задачи итога уйдут на доску, ТЗ и контракт — страницами базы знаний.
+        {t("Задачи итога уйдут на доску, ТЗ и контракт — страницами базы знаний.")}
       </p>
       <div>
         <Button type="button" onClick={() => setConfirm(true)}>
-          Запустить рой
+          {t("Запустить рой")}
         </Button>
       </div>
       <ConfirmDialog
         open={confirm}
-        title="Запустить рой?"
+        title={t("Запустить рой?")}
         text={
           <span data-part="swarm-confirm-text">
-            Задач: <span className="tabular-nums">{count}</span>, одновременно — до {ORCHESTRA_SWARM_PARALLEL} исполнителей.
-            После запуска итог не пересобрать.
+            {tNodes("Задач: {count}, одновременно — до {parallel} исполнителей. После запуска итог не пересобрать.", {
+              count: <span className="tabular-nums">{count}</span>,
+              parallel: ORCHESTRA_SWARM_PARALLEL,
+            })}
           </span>
         }
-        confirmLabel="Запустить"
+        confirmLabel={t("Запустить")}
         busy={launch.isPending}
         error={conflict ? undefined : launch.error}
         onConfirm={() => launch.mutate()}
@@ -74,7 +77,7 @@ export function SwarmLaunch({ pid, detail }: { pid: number; detail: OrchestraDet
       >
         {conflict ? (
           <Alert variant="destructive" data-part="plan-errors">
-            <AlertTitle>Рой не запущен</AlertTitle>
+            <AlertTitle>{t("Рой не запущен")}</AlertTitle>
             <AlertDescription>
               <ul className="m-0 flex list-disc flex-col gap-1 pl-4">
                 {conflict.map((e) => (

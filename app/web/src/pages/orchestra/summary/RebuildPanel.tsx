@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ConfirmDialog, TextAreaField, notifyOk } from "@/components/app";
+import { t } from "@/i18n";
 import { qk, rebuildOrchestra } from "../../../api.ts";
 import { orchestraUrl } from "../labels.tsx";
 import { putOrchestra } from "../detail/use-orchestra.ts";
@@ -16,13 +17,13 @@ type Mode = "continue" | "fresh";
 export const REBUILD_MODES: { value: Mode; label: string; hint: string }[] = [
   {
     value: "continue",
-    label: "Продолжить",
-    hint: "Тот же чат продолжается с части «что нужно»: роли видят ваши правки и всю прошлую переписку.",
+    get label() { return t("Продолжить"); },
+    get hint() { return t("Тот же чат продолжается с части «что нужно»: роли видят ваши правки и всю прошлую переписку."); },
   },
   {
     value: "fresh",
-    label: "С нуля",
-    hint: "Новая сборка с пустым чатом и текущей командой; прошлая остаётся в истории и в сравнении итогов.",
+    get label() { return t("С нуля"); },
+    get hint() { return t("Новая сборка с пустым чатом и текущей командой; прошлая остаётся в истории и в сравнении итогов."); },
   },
 ];
 
@@ -44,7 +45,7 @@ export function RebuildPanel({ pid, detail }: { pid: number; detail: OrchestraDe
       void qc.invalidateQueries({ queryKey: ["orchestra", id] });
       void qc.invalidateQueries({ queryKey: ["orchestras"] });
       setConfirm(false);
-      notifyOk(mode === "fresh" ? `Сборка ${d.build.number} начата с нуля` : "Чат продолжается с правками");
+      notifyOk(mode === "fresh" ? t("Сборка {n} начата с нуля", { n: d.build.number }) : t("Чат продолжается с правками"));
       void navigate(orchestraUrl(pid, id));
     },
   });
@@ -54,17 +55,17 @@ export function RebuildPanel({ pid, detail }: { pid: number; detail: OrchestraDe
   return (
     <section data-part="rebuild" aria-labelledby={`${baseId}-title`} className="flex flex-col gap-3">
       <h2 id={`${baseId}-title`} className="m-0 text-sm font-semibold">
-        Пересобрать чат
+        {t("Пересобрать чат")}
       </h2>
       <TextAreaField
-        label="Что поменять"
-        hint="Правки уйдут ролям сообщением владельца в начале пересборки."
+        label={t("Что поменять")}
+        hint={t("Правки уйдут ролям сообщением владельца в начале пересборки.")}
         rows={4}
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
       <RadioGroup
-        aria-label="Как пересобрать"
+        aria-label={t("Как пересобрать")}
         value={mode}
         onValueChange={(v) => setMode(v as Mode)}
         className="gap-2"
@@ -88,14 +89,14 @@ export function RebuildPanel({ pid, detail }: { pid: number; detail: OrchestraDe
       </RadioGroup>
       <div>
         <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
-          Пересобрать чат
+          {t("Пересобрать чат")}
         </Button>
       </div>
       <ConfirmDialog
         open={confirm}
-        title={mode === "fresh" ? "Пересобрать чат с нуля?" : "Продолжить чат с правками?"}
+        title={mode === "fresh" ? t("Пересобрать чат с нуля?") : t("Продолжить чат с правками?")}
         text={chosen.hint}
-        confirmLabel="Пересобрать"
+        confirmLabel={t("Пересобрать")}
         busy={rebuild.isPending}
         error={rebuild.error}
         onConfirm={() => rebuild.mutate()}
@@ -106,11 +107,11 @@ export function RebuildPanel({ pid, detail }: { pid: number; detail: OrchestraDe
       >
         {text.trim() ? (
           <p data-part="rebuild-text" className="m-0 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
-            <span className="text-muted-foreground">Что поменять: </span>
+            <span className="text-muted-foreground">{t("Что поменять: ")}</span>
             {text.trim()}
           </p>
         ) : (
-          <p className="m-0 text-sm text-muted-foreground">Правок не написано — чат пересоберётся с текущей командой.</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("Правок не написано — чат пересоберётся с текущей командой.")}</p>
         )}
       </ConfirmDialog>
     </section>

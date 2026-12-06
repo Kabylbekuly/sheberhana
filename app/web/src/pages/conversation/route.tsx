@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { PageRoute } from "../../layout/page-route.ts";
 import { ConversationPage } from "./ConversationPage.tsx";
 
@@ -6,5 +7,5 @@ import { ConversationPage } from "./ConversationPage.tsx";
 export const route: PageRoute = {
   path: "p/:pid/c/:id",
   element: <ConversationPage />,
-  title: (c) => c.names.object ?? "Чат",
+  title: (c) => c.names.object ?? t("Чат"),
 };
