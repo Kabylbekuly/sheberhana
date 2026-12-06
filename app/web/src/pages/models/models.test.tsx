@@ -236,3 +236,43 @@ test("отрицательная цена не отправляется", async 
   expect(await screen.findByText("Цена — число не меньше 0")).toBeTruthy();
   expect(calls.some((c) => c.method === "POST")).toBe(false);
 });
+
+test("«Найти новые модели»: новые по движкам, ошибка, движки без списка; добавляются только отмеченные", async () => {
+  const SOL = { provider: "openai", model_id: "gpt-6.2-sol", name: "GPT-6.2-Sol" };
+  const LUNA = { provider: "openai", model_id: "gpt-6-luna", name: "GPT-6-Luna" };
+  let items = [A, B];
+  const { calls } = api({
+    "GET /api/models": () => json(items),
+    "GET /api/models/discover": [
+      { engine: "claude", supported: false, total: 0, fresh: [] },
+      { engine: "codex", supported: true, total: 8, fresh: [SOL, LUNA] },
+      { engine: "qwen", supported: true, total: 3, fresh: [] },
+      { engine: "antigravity", supported: true, error: "agy: нет входа", total: 0, fresh: [] },
+    ],
+    "POST /api/models": async (req: Request) => {
+      const body = (await req.json()) as { model_id: string; name: string };
+      const created = model({ id: 10, provider: "openai", engine: "codex", tier: null, ...body });
+      items = [...items, created];
+      return json(created, 201);
+    },
+  });
+  const user = userEvent.setup();
+  renderAt("/models");
+  await screen.findByText("Sonnet");
+  await user.click(screen.getByRole("button", { name: "Найти новые модели" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(await dialog.findByText("GPT-6.2-Sol")).toBeTruthy();
+  expect(dialog.getByText("Новых нет — все 3 моделей CLI уже в списке.")).toBeTruthy();
+  expect(dialog.getByText("Список не получен: agy: нет входа")).toBeTruthy();
+  expect(dialog.getByText(/Claude: CLI не показывает список моделей/)).toBeTruthy();
+  expect((dialog.getByRole("button", { name: "Добавить выбранные" }) as HTMLButtonElement).disabled).toBe(true);
+  await user.click(dialog.getByLabelText(/GPT-6.2-Sol/));
+  await user.click(dialog.getByRole("button", { name: "Добавить выбранные (1)" }));
+  expect(await screen.findByText("Модель добавлена")).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const posts = calls.filter((c) => c.method === "POST");
+  expect(posts.map((c) => c.body)).toEqual([
+    { engine: "codex", provider: "openai", model_id: "gpt-6.2-sol", name: "GPT-6.2-Sol", tier: null, connection: "cli" },
+  ]);
+  expect(await section("Codex").findByText("GPT-6.2-Sol")).toBeTruthy();
+});
