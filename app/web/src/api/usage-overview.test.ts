@@ -51,9 +51,10 @@ test("ключи запросов сводки расхода", () => {
   expect(qk.usageOverview(undefined, undefined, "all")).toEqual(["usage", "overview", "period", "all"]);
 });
 
-test("UsageSummary — заглушка с aria-label", () => {
-  const { container } = render(createElement(UsageSummary, { data: overview }));
+test("UsageSummary принимает UsageOverview и рисует секцию с aria-label", () => {
+  const { container, unmount } = render(createElement(UsageSummary, { data: overview }));
   const section = container.querySelector("section");
   expect(section?.getAttribute("aria-label")).toBe("Сводка расхода");
-  expect(section?.childElementCount).toBe(0);
+  expect(section?.childElementCount).toBeGreaterThan(0);
+  unmount();
 });
