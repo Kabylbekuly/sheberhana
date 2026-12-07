@@ -90,20 +90,18 @@ test("Ctrl+K открывает палитру со всеми группами,
     "Общая доска",
     "О проекте",
     "Исполнители",
+    "Рейтинг",
     // низ меню: «Настройки» и каждая их вкладка
     "Расход",
     "Настройки",
-    "Роли",
-    "Шаблоны агентов",
-    "Модели",
+    "Роли и агенты",
+    "Модели и движки",
     "Выбор модели",
-    "Движки",
     "Лимиты",
     "Уведомления",
     "Внешние ИИ",
     "Резервная копия",
     "Журнал",
-    "Рейтинг",
     "alpha",
     "beta",
     "SPR-1-WEB-ADD_BUTTONКнопка сохранения",
@@ -171,9 +169,8 @@ test("поиск раздела и Enter — переход, палитра за
   const { router } = renderAt("/p/1");
   await user.keyboard("{Control>}k{/Control}");
   await screen.findByRole("dialog");
-  await user.keyboard("Модели");
-  // «Выбор модели» тоже подходит, но точное совпадение — первым
-  await waitFor(() => expect(options()[0]).toBe("Модели"));
+  await user.keyboard("Модели и движки");
+  await waitFor(() => expect(options()[0]).toBe("Модели и движки"));
   await user.keyboard("{Enter}");
   expect(router.state.location.pathname).toBe("/models");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

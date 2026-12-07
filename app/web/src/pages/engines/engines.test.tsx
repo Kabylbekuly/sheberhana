@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
-import { FakeSocket, json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
+import { FakeSocket, json, mockApi, newClient, sent } from "../../test/helpers.tsx";
+import { EnginesPage } from "./EnginesPage.tsx";
 import { engineInfo, model } from "../../test/fixtures.ts";
 import { toast } from "sonner";
 import { optionLabels, pickOption } from "../../test/select.ts";
@@ -57,6 +60,15 @@ function api(over: Record<string, unknown> = {}) {
 }
 
 const ping = (over: Record<string, unknown> = {}) => ({ name: "claude", ok: true, message: "ok", seconds: 3, ...over });
+
+// Test the component directly: the former /engines route now redirects to /models.
+function renderAt(path: string) {
+  return render(
+    <QueryClientProvider client={newClient()}>
+      <MemoryRouter initialEntries={[path]}><EnginesPage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
 
 test("установлен: версия и ссылка на каталог", async () => {
   api();
