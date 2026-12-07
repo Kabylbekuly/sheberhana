@@ -594,7 +594,7 @@ test("настоящий codex: профиль из codexArgs разрешает
 
   // Внутри песочницы (проверка сервиса, исполнитель) codex читает AGENTS.md своим помощником через sandbox-exec, и тот
   // падает как вложенный (71 + sandbox_apply). Тогда повтор без чтения AGENTS.md (project_doc_max_bytes=0): на профиль
-  // прав это не влияет. Пропуск — только если и повтор упал ровно этим вложенным отказом.
+  // прав это не влияет, и проверка запретов deny всегда выполняется без пропуска.
   const NESTED_CODEX = /sandbox_apply: Operation not permitted/;
   let extra: string[] = [];
   const resolve = (role: EngineRole) => {
@@ -613,10 +613,6 @@ test("настоящий codex: профиль из codexArgs разрешает
   if (worker.status !== 0 && NESTED_CODEX.test(worker.stderr)) {
     extra = ["-c", "project_doc_max_bytes=0"];
     worker = resolve("worker");
-    if (worker.status !== 0 && NESTED_CODEX.test(worker.stderr)) {
-      t.skip(`вложенная песочница: sandbox-exec помощника codex не применяется (код 71) — ${worker.stderr.trim()}`);
-      return;
-    }
   }
   for (const [role, r] of [["worker", worker], ["reviewer", resolve("reviewer")]] as const) {
     assert.equal(r.status, 0, `${role}: codex не принял профиль: ${r.stderr.trim()}`);

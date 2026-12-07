@@ -90,9 +90,15 @@ test("sandboxed() по умолчанию во вложенной песочни
   fs.writeFileSync(stub, `#!/bin/sh\necho "sandbox-exec: sandbox_apply: Operation not permitted" >&2\nexit ${NESTED_EXIT}\n`, { mode: 0o755 });
   assert.equal(await probeSandbox(stub), "nested");
 
-  const base = { home: "/h", env: process.env, cwd: "/", sandboxExec: stub, warn: () => {} };
+  const base = {
+    home: "/h",
+    env: { ...process.env, [ALLOW_UNSANDBOXED_VAR]: "1" },
+    cwd: "/",
+    sandboxExec: stub,
+    warn: () => {},
+  };
   for (const inside of [true, false]) {
-    // allowUnsandboxed не передан: sandboxed() не читает разрешение из process.env, даже если помощник его поставил
+    // allowUnsandboxed не передан: sandboxed() не читает разрешение из env, даже когда переменная выставлена явно
     const r = sandboxed("/bin/sh", ["-c", "true"], { ...base, inside });
     assert.equal(r.sandboxed, false);
     assert.match(r.error ?? "", /отказ запуска/, `inside=${inside}`);
