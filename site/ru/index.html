@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <link rel="alternate" hreflang="en" href="https://kabylbekuly.github.io/sheberhana/" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sheberhana — локальная мастерская для агентов Claude Code</title>
+    <meta
+      name="description"
+      content="Доска задач, которая работает на вашем Mac. Агенты Claude Code берут задачи, каждый в своей ветке git и песочнице; готовое проверяется и вливается по очереди. Вы отвечаете на вопросы и утверждаете."
+    />
+    <meta property="og:title" content="Sheberhana — локальная мастерская для агентов Claude Code" />
+    <meta property="og:description" content="Агенты строят ваш проект в своих ветках. Решаете вы. Живое демо — прямо в браузере." />
+    <meta property="og:image" content="https://kabylbekuly.github.io/sheberhana/img/board.jpg" />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#ecebe7" />
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../style.css" />
+  </head>
+  <body>
+    <header class="wrap top">
+      <a class="wordmark" href="./">sheberhana</a>
+      <nav aria-label="Главное">
+        <a href="../demo/">Живое демо</a>
+        <a href="#install">Установка</a>
+        <a href="#docs">Документы</a>
+        <a href="https://github.com/Kabylbekuly/sheberhana">GitHub</a>
+        <a href="../" hreflang="en" lang="en">English</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="wrap hero">
+        <h1>Агенты Claude строят ваш проект. Решаете вы.</h1>
+        <p class="lede">
+          Sheberhana — одна панель задач на все ваши проекты, и работает она на вашем Mac. Агенты берут задачи по одной,
+          каждый в своей ветке git, своей рабочей копии и песочнице. Готовое проверяется и вливается в main по очереди. Вы
+          отвечаете на вопросы агентов и утверждаете.
+        </p>
+        <div class="actions">
+          <a class="button primary" href="../demo/">Открыть живое демо</a>
+          <a class="button quiet" href="https://github.com/Kabylbekuly/sheberhana">Исходники на GitHub</a>
+        </div>
+        <p class="note">Демо работает в браузере на выдуманном проекте. Ничего из того, что вы нажмёте, не сохраняется.</p>
+
+        <figure class="graph" aria-labelledby="graph-caption">
+          <svg viewBox="0 0 1200 290" role="img" aria-labelledby="graph-title">
+            <title id="graph-title">
+              Граф git: от main отходят четыре ветки задач. Две влиты, одна на паузе с вопросом владельцу, одна ещё в работе.
+            </title>
+
+            <!-- main -->
+            <path class="lane main draw" pathLength="1" d="M20 180 H1180" style="--at: 0s" />
+            <text class="main-label pop" x="20" y="210" style="--at: 0.2s">main</text>
+
+            <!-- astra: STORE_SQLITE, влита -->
+            <path class="lane astra draw" pathLength="1" d="M60 180 C85 180 85 120 110 120 H280 C305 120 305 180 330 180" style="--at: 0.3s" />
+            <text class="branch pop" x="116" y="106" style="--at: 0.55s">task/SPR-1-SERVER-STORE_SQLITE</text>
+            <circle class="commit astra pop" cx="170" cy="120" r="7" style="--at: 0.6s" />
+            <circle class="commit astra pop" cx="240" cy="120" r="7" style="--at: 0.7s" />
+            <text class="who pop" x="140" y="146" fill="#2f7d6d" style="--at: 0.7s">astra</text>
+
+            <!-- bolat: SEARCH, влита -->
+            <path class="lane bolat draw" pathLength="1" d="M380 180 C410 180 410 50 440 50 H600 C630 50 630 180 660 180" style="--at: 0.65s" />
+            <text class="branch pop" x="446" y="36" style="--at: 0.9s">task/SPR-2-SERVER-SEARCH</text>
+            <circle class="commit bolat pop" cx="490" cy="50" r="7" style="--at: 1s" />
+            <circle class="commit bolat pop" cx="560" cy="50" r="7" style="--at: 1.1s" />
+            <text class="who pop" x="470" y="76" fill="#3d5aa8" style="--at: 1.1s">bolat</text>
+
+            <!-- astra: TAGS, пауза с вопросом (под main) -->
+            <path class="lane astra draw" pathLength="1" d="M520 180 C545 180 545 245 570 245 H700" style="--at: 1.05s" />
+            <text class="branch pop" x="576" y="274" style="--at: 1.3s">task/SPR-2-SERVER-TAGS</text>
+            <text class="who pop" x="590" y="234" fill="#2f7d6d" style="--at: 1.3s">astra</text>
+            <circle class="commit astra pop" cx="650" cy="245" r="7" style="--at: 1.35s" />
+            <g class="pop" style="--at: 1.5s">
+              <circle cx="716" cy="245" r="16" fill="#c2462e" />
+              <text x="716" y="251" text-anchor="middle" fill="#fff" font-family="Unbounded, sans-serif" font-weight="700" font-size="16">?</text>
+              <text class="ask" x="744" y="241">Ждёт вас:</text>
+              <text class="ask" x="744" y="261">теги свободные или из списка?</text>
+            </g>
+
+            <!-- bolat: SYNC_TABS, в работе -->
+            <path class="lane bolat draw" pathLength="1" d="M780 180 C805 180 805 120 830 120 H1070" style="--at: 1.35s" />
+            <path class="lane bolat running draw" d="M1070 120 H1136" style="--at: 1.8s" />
+            <text class="branch pop" x="836" y="106" style="--at: 1.6s">task/SPR-2-SERVER-SYNC_TABS</text>
+            <circle class="commit bolat pop" cx="930" cy="120" r="7" style="--at: 1.7s" />
+            <circle class="commit bolat pop" cx="1010" cy="120" r="7" style="--at: 1.75s" />
+            <circle class="pop" cx="1150" cy="120" r="8" fill="#ecebe7" stroke="#3d5aa8" stroke-width="3.5" style="--at: 1.9s" />
+            <text class="who pop" x="860" y="146" fill="#3d5aa8" style="--at: 1.8s">bolat, гоняет npm test</text>
+
+            <!-- коммиты main и слияния -->
+            <circle class="dot pop" cx="60" cy="180" r="6" style="--at: 0.25s" />
+            <circle class="dot pop" cx="380" cy="180" r="6" style="--at: 0.6s" />
+            <circle class="merge pop" cx="330" cy="180" r="10" style="--at: 1s" />
+            <circle class="dot pop" cx="520" cy="180" r="6" style="--at: 1s" />
+            <circle class="merge pop" cx="660" cy="180" r="10" style="--at: 1.45s" />
+            <circle class="dot pop" cx="780" cy="180" r="6" style="--at: 1.3s" />
+          </svg>
+          <figcaption class="graph-caption" id="graph-caption">
+            День на демо-проекте: два агента, две задачи влиты в main, одна ждёт вашего ответа, одна ещё гоняет
+            тесты.
+          </figcaption>
+        </figure>
+      </div>
+
+      <section class="wrap" aria-labelledby="flow">
+        <h2 id="flow">Как задача доходит от идеи до main</h2>
+        <ol class="steps">
+          <li>
+            <h3>Опишите её</h3>
+            <p>Напишите задачу сами или обсудите в чате проекта. Ведущая модель разбивает работу на задачи — с файлами, которые можно трогать, и определением готовности.</p>
+          </li>
+          <li>
+            <h3>Агент берёт её</h3>
+            <p>У каждой задачи своя рабочая копия и ветка <code>task/&lt;ID&gt;</code>, внутри песочницы macOS (Seatbelt), которая прячет ваши ключи и другие проекты.</p>
+          </li>
+          <li>
+            <h3>Её проверяют</h3>
+            <p>Линзы-рецензенты читают изменения. Когда агенту нужно решение, задача встаёт на паузу, а вопрос появляется в «Ждёт меня» (и в Telegram, если подключить).</p>
+          </li>
+          <li>
+            <h3>Она вливается в main</h3>
+            <p>Очередь слияния вливает готовые задачи по одной, чтобы параллельные ветки не мешали друг другу.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="wrap" aria-labelledby="look">
+        <h2 id="look">Как это выглядит</h2>
+        <p class="section-lede">Это снимки живого демо.</p>
+        <div class="shots">
+          <figure class="wide">
+            <img src="../img/board.jpg" width="2200" height="1250" loading="lazy" alt="Доска задач со столбцами: черновики, новые, в работе, на проверке, на паузе, готово. На задаче на паузе виден вопрос агента, в столбце «готово» — общий расход." />
+            <figcaption>Доска. Новые задачи ждут зависимостей, одна в работе, одна на паузе с вопросом, шесть готовы и влиты.</figcaption>
+          </figure>
+          <figure>
+            <img src="../img/task.jpg" width="2200" height="1375" loading="lazy" alt="Страница задачи: цель, чек-лист, отчёт агента, имя ветки и коммит слияния." />
+            <figcaption>Задача: цель, чек-лист и отчёт агента, сбоку — ветка, расход и коммит слияния.</figcaption>
+          </figure>
+          <figure>
+            <img src="../img/chat.jpg" width="2200" height="1375" loading="lazy" alt="Чат проекта: владелец обсуждает с ведущей моделью медленный поиск, модель предлагает две задачи." />
+            <figcaption>Чат проекта. Вы обсуждаете изменение с ведущей моделью, а согласованный план становится задачами на доске.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="yours">
+        <h2 id="yours">Всё работает на вашей машине</h2>
+        <dl class="facts">
+          <dt>Локальный сервис</dt>
+          <dd>Сервис на Node.js с базой SQLite, слушает 127.0.0.1, его держит launchd. Ни учётной записи, ни облака.</dd>
+          <dt>Ваша подписка Claude</dt>
+          <dd>Агенты запускают тот же Claude Code CLI, которым вы пользуетесь. Ключ API не обязателен и берётся, только если вы так решите.</dd>
+          <dt>Расход на виду</dt>
+          <dd>Токены и доллары по каждому запуску, задаче, агенту и дню, с лимитами на агента и на запуск.</dd>
+          <dt>Модель по задаче</dt>
+          <dd>Каждая задача оценивается как лёгкая, обычная или сложная, и модель агента выбирается по этой оценке.</dd>
+          <dt>База знаний</dt>
+          <dd>Страницы проекта и решения, которые агенты читают перед началом работы, лежат рядом с задачами.</dd>
+          <dt>Для других ИИ</dt>
+          <dd>Сервер MCP даёт Claude и другим помощникам читать доску, создавать задачи и запускать агентов.</dd>
+          <dt>Вопросы в Telegram</dt>
+          <dd>По желанию вопросы агентов и тревоги приходят ещё и в бота Telegram, и отвечать можно оттуда.</dd>
+        </dl>
+      </section>
+
+      <section class="wrap" aria-labelledby="install">
+        <h2 id="install">Установка</h2>
+        <pre><code><span class="prompt">$ </span>npx sheberhana</code></pre>
+        <div class="prose">
+          <p>
+            Это вся установка. Сначала она проверяет Node, git и Claude Code и говорит, что поставить, если чего-то нет.
+            Затем копирует приложение в <code>~/.sheberhana/app/&lt;версия&gt;</code> (Node не исполняет TypeScript из
+            <code>node_modules</code>), ставит там зависимости сервиса, регистрирует службу launchd, запускает её и
+            открывает сайт со входом. Сайт в пакете уже собран. Команду можно повторять.
+          </p>
+          <p>
+            Сайт и сервис — на одном адресе <code>http://127.0.0.1:4310</code>, только с этого компьютера. Служба
+            поднимается сама при входе в систему и после падения: терминал держать открытым не нужно.
+          </p>
+          <p>
+            Остальные команды — так же (<code>npx sheberhana status</code>). Чтобы писать просто <code>sheberhana</code>,
+            поставьте команду один раз: <code>npm i -g sheberhana</code>.
+          </p>
+        </div>
+
+        <h3 class="sub">Что нужно</h3>
+        <ul class="prose">
+          <li>macOS: служба работает под launchd, агенты — в песочнице Seatbelt;</li>
+          <li>Node.js 24 или новее: сервис пользуется встроенным <code>node:sqlite</code>;</li>
+          <li>git;</li>
+          <li>Claude Code CLI (<code>claude</code>), в котором выполнен вход. Агенты работают по вашей подписке; ключ Anthropic API не обязателен.</li>
+        </ul>
+        <p class="requirements">
+          Linux пока не поддерживается: <code>install</code> только собирает сайт, сервис нужно запускать руками, а агенты
+          без песочницы macOS не запускаются (<code>SHEBERHANA_ALLOW_UNSANDBOXED=1</code> это отключает — на ваш риск).
+          Помощь здесь очень кстати.
+        </p>
+
+        <h3 class="sub" id="from-source">Из исходников</h3>
+        <pre><code><span class="prompt">$ </span>git clone https://github.com/Kabylbekuly/sheberhana.git
+<span class="prompt">$ </span>cd sheberhana/app
+<span class="prompt">$ </span>npm link
+<span class="prompt">$ </span>sheberhana install</code></pre>
+        <p class="requirements">
+          <code>npm link</code> кладёт команду <code>sheberhana</code> в PATH (без него вызывайте
+          <code>bin/sheberhana install</code> из папки <code>app/</code>). Из клона <code>install</code> ещё и собирает
+          сайт, а <code>update</code> берёт новую версию через <code>git pull</code>. Для разработки:
+          <code>cd app &amp;&amp; npm ci &amp;&amp; npm run dev</code> — сайт с горячей перезагрузкой на
+          <code>http://127.0.0.1:4311</code>; подробнее — в <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.
+        </p>
+      </section>
+
+      <section class="wrap" aria-labelledby="commands">
+        <h2 id="commands">Каждый день</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th scope="col">Команда</th><th scope="col">Что делает</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>sheberhana status</code></td><td>работает ли сервис, версия, сколько исполнителей занято</td></tr>
+              <tr><td><code>sheberhana open</code></td><td>открыть сайт в браузере со входом</td></tr>
+              <tr><td><code>sheberhana update</code></td><td>новая версия (из npm, в клоне — <code>git pull</code> и сборка), перезапуск; база не теряется</td></tr>
+              <tr><td><code>sheberhana stop</code> / <code>start</code> / <code>restart</code></td><td>остановить, запустить, перезапустить сервис</td></tr>
+              <tr><td><code>sheberhana logs [-f]</code></td><td>последние строки лога; <code>-f</code> — следить</td></tr>
+              <tr><td><code>sheberhana doctor</code></td><td>проверить машину: Node, git, Claude Code и вход в него, другие движки — и что поставить</td></tr>
+              <tr><td><code>sheberhana uninstall</code></td><td>убрать службу; данные остаются</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="requirements">
+          <code>update</code>, <code>stop</code>, <code>restart</code> отказывают, если перезапуск оборвёт работу (есть
+          живые исполнители или невлитые задачи), и называют их; <code>--force</code> — не проверять. Все команды, адреса и
+          API — в <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/app/README.md">app/README.md</a>.
+        </p>
+      </section>
+
+      <section class="wrap" aria-labelledby="first">
+        <h2 id="first">Первый проект</h2>
+        <div class="prose">
+          <p>
+            Начните с демо: на пустой главной кнопка <strong>«Попробовать на демо-проекте»</strong> создаёт маленький
+            учебный репозиторий в <code>~/sheberhana-demo</code> с одной лёгкой задачей и сразу запускает на неё агента. За
+            несколько минут виден весь путь — задача, агент, проверка, влито в <code>main</code>, — и ваш код не тронут.
+            Рядом главная показывает, какие движки установлены, и проверяет, что Claude отвечает.
+          </p>
+          <p>Потом свой репозиторий:</p>
+          <ol>
+            <li>Подключите репозиторий через мастер на сайте: он осмотрит папку и предложит проверку и команды подготовки.</li>
+            <li>Создайте задачу или опишите, что нужно, в чате проекта.</li>
+            <li>Запустите агента — он возьмёт задачу, сделает её в своей ветке, а результат пройдёт проверку и слияние.</li>
+          </ol>
+          <p>
+            Подробно, шаг за шагом, и что делать, если задача не запускается или встала на паузу, — в
+            <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/GUIDE.md">руководстве</a>.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="telegram">
+        <h2 id="telegram">Уведомления в Telegram</h2>
+        <div class="prose">
+          <p>На сайте: «Настройки → Уведомления», блок «Telegram».</p>
+          <ol>
+            <li>Создайте бота у @BotFather, вставьте его токен и нажмите «Сохранить токен».</li>
+            <li>Нажмите «Получить код» и отправьте его боту (или «Открыть бота в Telegram»).</li>
+            <li>Нажмите «Проверить» — придёт пробное сообщение.</li>
+          </ol>
+          <p>
+            Ответ (reply) на сообщение с вопросом агента уходит в журнал задачи и снимает её с паузы; <code>/status</code> —
+            кто работает и что ждёт. Подробнее — в <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/MCP.md#уведомления-в-telegram">docs/MCP.md</a>.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="jev">
+        <h2 id="jev">Оценка сложности моделью Jev</h2>
+        <div class="prose">
+          <p>
+            Сложность новой задачи (лёгкая / обычная / сложная) сначала считается формулой по признакам, а если есть ключ
+            <a href="https://console.typesafe.ai/keys">TypeSafe</a> — её уточняет модель Jev (вопрос-выбор через
+            <code>POST https://api.typesafe.ai/v1/systemone</code>).
+          </p>
+          <ol>
+            <li>
+              Положите ключ в файл:
+              <code>printf '%s' '&lt;ключ&gt;' &gt; ~/.sheberhana/typesafe-key &amp;&amp; chmod 600 ~/.sheberhana/typesafe-key</code>.
+              Перезапуск не нужен: файл читается при каждой оценке.
+            </li>
+            <li>
+              Jev меняет только сложность, которую никто не задал руками, и только пока задача в <code>draft</code>/<code>new</code>;
+              в журнал задачи пишется «сложность уточнена: …» или «сложность подтверждена: …».
+            </li>
+            <li>Нет файла, ошибка сети или уверенность ниже 50% — остаётся оценка формулой; ошибки — в <code>server.log</code>.</li>
+          </ol>
+          <p>Тот же ключ включает ещё четыре решения Jev. Без ключа или при неуверенном ответе всё работает как раньше.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th scope="col">Где</th><th scope="col">Что решает Jev</th><th scope="col">Порог</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Ответ текстом или голосом в Telegram на вопрос с вариантами</td><td>какой вариант выбран («давай второй») — записывается как нажатие кнопки</td><td>70%</td></tr>
+              <tr><td>Исполнитель вышел, не закрыв задачу</td><td>ждёт ответа владельца → пауза-вопрос; сбой окружения → пауза без повтора и без счёта в неудачи модели</td><td>70%</td></tr>
+              <tr><td>Находки линз строже minor</td><td>не дефект этого изменения → понижается до minor, задача не возвращается</td><td>80%</td></tr>
+              <tr><td>Тихие часы</td><td>срочно ли будить: вопрос, сбой или ожидание оркестра уходит в Telegram и браузер с пометкой «🔔 Срочно»</td><td>70%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="requirements">Каждое решение Jev видно в журнале задачи с пометкой «оценка Jev» и уверенностью.</p>
+      </section>
+
+      <section class="wrap" aria-labelledby="data">
+        <h2 id="data">Где лежат данные</h2>
+        <div class="prose">
+          <p>
+            Всё — в <code>~/.sheberhana</code>: база SQLite, настройки, локальный токен, токен бота Telegram
+            (<code>telegram-token</code>), лог сервиса (<code>server.log</code>), а после <code>npx sheberhana</code> — и
+            само приложение в <code>app/</code> (старые версии пока не удаляются).
+          </p>
+          <p>
+            Копии базы — в <code>~/.sheberhana/backups/</code>: суточные и одна перед каждой миграцией. Папку можно сменить
+            переменной <code>SHEBERHANA_BACKUP_DIR</code>, например на путь вне компьютера. <code>sheberhana update</code> и
+            <code>sheberhana uninstall</code> базу не трогают.
+          </p>
+          <p>
+            Чтобы вернуть копию: <code>sheberhana stop</code>, убрать <code>sheberhana.db</code>,
+            <code>sheberhana.db-wal</code> и <code>sheberhana.db-shm</code>, положить копию как <code>sheberhana.db</code>,
+            <code>sheberhana start</code>.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="docs">
+        <h2 id="docs">Документы</h2>
+        <ul class="docs">
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/GUIDE.md">Руководство</a> — от установки до первой влитой задачи, частые проблемы.</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/app/README.md">app/README</a> — команды, адреса, API, песочница, данные.</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/MCP.md">MCP и API</a> — Sheberhana для Claude и других ИИ.</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/WORK-DOC.md">Рабочий документ</a> — абзацы связаны с задачами.</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/DESIGN.md">Дизайн</a> и <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/GLOSSARY.md">словарь</a> сайта.</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/CONTRIBUTING.md">Как предложить правку</a> — по-английски; задачи и PR можно писать и по-русски.</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/TRANSLATING.md">Перевод</a> — как перевести экран интерфейса.</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/SECURITY.md">Безопасность</a> — как сообщить об уязвимости.</li>
+        </ul>
+        <p class="requirements">
+          Версии: номер один — <code>version</code> в <code>app/package.json</code>. Его читают <code>GET /api/health</code> и
+          подвал меню; в пакетах <code>server</code>, <code>web</code>, <code>shared</code> он такой же, за этим следит тест.
+          Статус: личный проект, автор пользуется им каждый день; шероховатости будут.
+        </p>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <div>
+        <p class="name">Шеберхана</p>
+        <p>По-казахски «мастерская».</p>
+      </div>
+      <p>
+        Лицензия MIT. <a href="https://github.com/Kabylbekuly/sheberhana">Исходники и задачи на GitHub</a>.
+      </p>
+    </footer>
+  </body>
+</html>
