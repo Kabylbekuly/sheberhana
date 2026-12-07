@@ -131,8 +131,9 @@ test("большая задача: сестра-контракт в hold — з�
   assert.equal(pickNext(s.all())?.id, S1);
 
   // после рестарта флаг chainModeOf пуст — chainStartBranch сам читает проект до правил
+  const project = getProject(s.db, s.pid)!;
   setChainMode(s.pid, false);
-  assert.equal(await chainStartBranch(s.db, getProject(s.db, s.pid)!, S1), `task/${K}`);
+  assert.equal(await chainStartBranch(s.db, project, S1), `task/${K}`);
 
   const w1 = await s.take(S1);
   assert.equal(w1.base, `task/${K}`);
