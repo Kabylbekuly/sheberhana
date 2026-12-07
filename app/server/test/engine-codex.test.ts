@@ -1,3 +1,4 @@
+import { CHECK_SANDBOX_SKIP } from "./helpers/check-sandbox.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -576,7 +577,8 @@ test("profileEntries: разбирает записи профиля и сним
  * печатает итоговый профиль прав (что видит модель и что применит Seatbelt codex). Seatbelt не ставится, поэтому
  * тест идёт и там, где тест выше пропущен из-за вложенной песочницы (код 71). Пропуск — только без codex.
  */
-test("настоящий codex: профиль из codexArgs разрешается — запреты секретов deny, worker пишет в рабочую копию, reviewer — нет", (t) => {
+// внутри песочницы проверки сервиса профиль проверки (запись, сеть) не тот, что у живого codex: пропуск с причиной, прогон — вне песочницы
+test("настоящий codex: профиль из codexArgs разрешается — запреты секретов deny, worker пишет в рабочую копию, reviewer — нет", { skip: CHECK_SANDBOX_SKIP }, (t) => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sheber-codex-profile-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const codexHome = path.join(root, "codex-home");

@@ -1,3 +1,4 @@
+import "./helpers/check-sandbox.ts";
 import type { JevClient } from "../src/routing/jev.ts";
 import { fileDiff } from "../src/core/lenses.ts";
 import { test } from "node:test";

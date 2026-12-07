@@ -1,3 +1,5 @@
+// проверка задач в сценариях — настоящая (runCheck): внутри песочницы проверки сервиса снимаем отказ вложенной обёртки
+import "./check-sandbox.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
