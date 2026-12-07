@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import timingsReporter from "./test-timings-reporter.ts";
 import {
   DEFAULT_TEST_MS,
   TIMINGS_FILE,
@@ -35,7 +36,19 @@ test("workersFor: по ядрам и CHECK_WORKERS", () => {
   assert.equal(workersFor(8, {}), 2);
   assert.equal(workersFor(16, {}), 4);
   assert.equal(workersFor(16, { CHECK_WORKERS: "3" }), 3);
-  for (const bad of ["abc", "0", "-2", "1.5", ""]) assert.equal(workersFor(16, { CHECK_WORKERS: bad }), 4, bad);
+  for (const bad of ["abc", "0", "-2", "1.5", "", "9".repeat(400), "9007199254740993"]) assert.equal(workersFor(16, { CHECK_WORKERS: bad }), 4, bad);
+});
+
+test("репортёр суммирует pass/fail верхнего уровня, не считает вложенные события дважды", async () => {
+  async function* events() {
+    yield { type: "test:pass", data: { file: "/app/a.test.ts", nesting: 0, details: { duration_ms: 12 } } };
+    yield { type: "test:pass", data: { file: "/app/a.test.ts", nesting: 1, details: { duration_ms: 8 } } };
+    yield { type: "test:fail", data: { file: "/app/a.test.ts", nesting: 0, details: { duration_ms: 3 } } };
+    yield { type: "test:start", data: { file: "/app/a.test.ts", nesting: 0 } };
+  }
+  let output = "";
+  for await (const chunk of timingsReporter(events())) output += chunk;
+  assert.deepEqual(JSON.parse(output), { "/app/a.test.ts": 15 });
 });
 
 test("estimateMs: с записями и без", () => {

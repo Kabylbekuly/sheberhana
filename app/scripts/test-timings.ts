@@ -73,7 +73,7 @@ export function topSlow(store: TimingsStore, n: number): { file: string; ms: num
 /** CHECK_WORKERS (целое ≥ 1), иначе max(2, ядра / 4): на машине до 4 быстрых проверок разом. */
 export function workersFor(cpus: number = os.availableParallelism(), env: NodeJS.ProcessEnv = process.env): number {
   const raw = env.CHECK_WORKERS?.trim();
-  if (raw && /^\d+$/.test(raw) && Number(raw) >= 1) return Number(raw);
+  if (raw && /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) && Number(raw) >= 1) return Number(raw);
   return Math.max(2, Math.floor(cpus / 4));
 }
 
