@@ -234,7 +234,7 @@ test("слияние звена в конце цепочки вливает ве
   }
 });
 
-test("пауза среднего звена: следующее не берётся от его ветки, вершина и низ не вливаются; после исправления — дальше", async (t) => {
+test("пауза среднего звена: следующее идёт от его ветки, низ не вливается; при снятии паузы ждёт до закрытия", async (t) => {
   const s = await setup(t, { chain_mode: true, review_lenses: [] });
   s.mk("SPR-1-X-A");
   s.mk("SPR-1-X-B", { depends_on: ["SPR-1-X-A"] });
@@ -244,19 +244,22 @@ test("пауза среднего звена: следующее не берёт
     await s.commit(w.wt, `${id}.txt`, id + "\n");
     await s.close(id);
   }
-  // B закрыта, но владелец ставит её на паузу: C ждёт, как без цепочки
+  // B закрыта, но владелец ставит её на паузу: в режиме цепочки C не стоит — идёт от task/B; A всё равно ждёт B
   s.board.hold(s.pid, "SPR-1-X-B", "владелец нашёл ошибку");
   const c0 = s.task("SPR-1-X-C");
-  assert.equal(chainBaseOf(c0, s.all()), null);
-  assert.match(takeBlocker(c0, s.all()) ?? "", /ждёт: SPR-1-X-B/);
-  assert.equal(await chainStartBranch(s.db, getProject(s.db, s.pid)!, "SPR-1-X-C"), "main");
+  assert.equal(chainBaseOf(c0, s.all()), "SPR-1-X-B");
+  assert.equal(takeBlocker(c0, s.all()), null);
+  assert.deepEqual(depsState(c0, s.all()), { waiting: [], unmerged: [], paused: ["SPR-1-X-B"], chain: "SPR-1-X-B" });
+  assert.equal(await chainStartBranch(s.db, getProject(s.db, s.pid)!, "SPR-1-X-C"), "task/SPR-1-X-B");
   const waitA = await s.queue.mergeOne(s.pid, "SPR-1-X-A");
   assert.equal(waitA.result, "skipped");
   assert.match(waitA.message, /SPR-1-X-B \(hold\)/);
   assert.equal(s.task("SPR-1-X-A").merged, undefined);
 
-  // исправление B: снова от task/A, ветка B своя; затем C — от исправленной B
+  // пауза снята (B в new): теперь C ждёт до закрытия B; исправление B — снова от task/A; затем C — от исправленной B
   s.board.resume(s.pid, "SPR-1-X-B");
+  assert.equal(chainBaseOf(s.task("SPR-1-X-C"), s.all()), null);
+  assert.match(takeBlocker(s.task("SPR-1-X-C"), s.all()) ?? "", /ждёт: SPR-1-X-B/);
   const b = await s.take("SPR-1-X-B");
   assert.equal(b.base, "task/SPR-1-X-A");
   await s.commit(b.wt, "SPR-1-X-B.txt", "fixed\n");
