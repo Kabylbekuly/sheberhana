@@ -1,6 +1,7 @@
 // Первый запуск целиком: «Попробовать на демо-проекте» → исполнитель берёт пробную задачу → проверка `node --test`
 // → слияние в main. Вместо claude — агент-подделка, который правда дописывает titleCase с тестом и закрывает задачу
 // так, как велит файл задачи. Всё остальное — настоящее: сервис, цикл исполнителя, проверка и очередь слияния.
+import "./helpers/check-sandbox.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

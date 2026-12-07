@@ -1,3 +1,4 @@
+import "./helpers/check-sandbox.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -591,18 +592,27 @@ test("настоящий codex: профиль из codexArgs разрешает
   const denied = [...secretPaths(qh), ...codexAuthPaths(codexHome), path.join(root, 'q"uote\\back')];
   const env = { ...process.env, CODEX_HOME: codexHome };
 
+  // Внутри песочницы (проверка сервиса, исполнитель) codex читает AGENTS.md своим помощником через sandbox-exec, и тот
+  // падает как вложенный (71 + sandbox_apply). Тогда повтор без чтения AGENTS.md (project_doc_max_bytes=0): на профиль
+  // прав это не влияет, и проверка запретов deny всегда выполняется без пропуска.
+  const NESTED_CODEX = /sandbox_apply: Operation not permitted/;
+  let extra: string[] = [];
   const resolve = (role: EngineRole) => {
     const e = setup(role);
     t.after(() => fs.rmSync(e.root, { recursive: true, force: true }));
     e.job.cwd = wt;
     const a = codexArgs(e.job, denied);
     const cfg = a.flatMap((x, k) => (a[k - 1] === "-c" ? ["-c", x] : []));
-    return spawnSync("codex", ["debug", "prompt-input", ...cfg], { encoding: "utf8", env, cwd: wt });
+    return spawnSync("codex", ["debug", "prompt-input", ...cfg, ...extra], { encoding: "utf8", env, cwd: wt });
   };
-  const worker = resolve("worker");
+  let worker = resolve("worker");
   if ((worker.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
     t.skip(`codex не установлен: ${worker.error!.message}`);
     return;
+  }
+  if (worker.status !== 0 && NESTED_CODEX.test(worker.stderr)) {
+    extra = ["-c", "project_doc_max_bytes=0"];
+    worker = resolve("worker");
   }
   for (const [role, r] of [["worker", worker], ["reviewer", resolve("reviewer")]] as const) {
     assert.equal(r.status, 0, `${role}: codex не принял профиль: ${r.stderr.trim()}`);
