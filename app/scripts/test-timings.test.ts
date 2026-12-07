@@ -98,7 +98,8 @@ test("настоящий node --test с репортёром: оба файла 
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const report = readNodeReport(dest, "server", dir);
-  assert.deepEqual(Object.keys(report).sort(), ["server/one.test.ts", "server/two.test.ts"]);
+  const raw = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : "(файла нет)";
+  assert.deepEqual(Object.keys(report).sort(), ["server/one.test.ts", "server/two.test.ts"], `сырой отчёт: ${raw}\n${r.stdout}${r.stderr}`);
   for (const ms of Object.values(report)) assert.ok(ms > 0);
 });
 
