@@ -1556,3 +1556,6 @@ export * from "./docs-list.ts";
 // ── ./sandbox-mode.ts
 export { SandboxModeSchema, DEFAULT_SANDBOX_MODE, SandboxModeViewSchema, ClaudeTokenStatusSchema, SandboxModeStateSchema } from "./sandbox-mode.ts";
 export type { SandboxMode, SandboxModeView, ClaudeTokenStatus, SandboxModeState } from "./sandbox-mode.ts";
+// ── ./usage-overview.ts
+export { UsageDaySchema, UsageOverviewSchema } from "./usage-overview.ts";
+export type { UsageDay, UsageOverview } from "./usage-overview.ts";
