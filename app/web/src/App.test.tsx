@@ -28,7 +28,6 @@ vi.mock("./pages/agent-builder/AgentListPage.tsx", () => ({ AgentListPage: () =>
 vi.mock("./pages/agent-builder/AgentFormPage.tsx", () => ({ AgentFormPage: () => <h1>стр:agent-form</h1> }));
 vi.mock("./pages/agent/AgentPage.tsx", () => ({ AgentPage: () => <h1>стр:agent</h1> }));
 vi.mock("./pages/ratings/RatingsPage.tsx", () => ({ RatingsPage: () => <h1>стр:ratings</h1> }));
-vi.mock("./pages/engines/EnginesPage.tsx",() => ({ EnginesPage: () => <h1>стр:engines</h1> }));
 vi.mock("./pages/usage/UsagePage.tsx", () => ({ UsagePage: () => <h1>стр:usage</h1> }));
 vi.mock("./pages/plans/detail/PlanPage.tsx", () => ({ PlanPage: () => <h1>стр:plan</h1> }));
 vi.mock("./pages/orchestra/detail/OrchestraPage.tsx", () => ({ OrchestraPage: () => <h1>стр:orchestra</h1> }));
