@@ -236,7 +236,7 @@ export function createMergeQueue(deps: {
       const changed = await branchChangedFiles(project.path, branch, `task/${id}`);
       // merge_check проекта: тесты на слитом дереве каждой задачи; дерево, прошедшее только проверку закрытия, не в счёт
       const mergeCmd = (project.merge_check ?? "").trim();
-      // упал и прошёл со второго раза: что упало в первом прогоне (заметка после влития)
+      // проверка прошла после отдельного повтора упавших файлов (CheckResult.flaky): какие файлы (заметка после влития)
       let flaky: string[] | undefined;
       const attempt = () =>
         mergeTaskBranch({
@@ -265,14 +265,10 @@ export function createMergeQueue(deps: {
               }
             }
             const started = Date.now();
-            const run = () => check(dir, mergeCmd || task.check, { lines: 40, limit: () => getCheckSlots(db, "full") });
-            let r = await run();
-            if (!r.ok && mergeCmd) {
-              // нестабильные тесты: один повтор той же команды в той же копии
-              const first = r;
-              r = await run();
-              if (r.ok) flaky = first.failed ?? [];
-            }
+            // повтор — только внутри runCheck: упавшие файлы отдельно, затем проверка целиком один раз; typecheck не
+            // повторяется. Своего повтора здесь нет, иначе отказ гонялся бы целиком ещё раз поверх уже сделанного.
+            const r = await check(dir, mergeCmd || task.check, { lines: 40, limit: () => getCheckSlots(db, "full") });
+            if (r.ok && r.flaky?.length) flaky = r.flaky;
             if (!r.skipped) board.note(projectId, id, "sheber", recheckNote(why, r.ok, Date.now() - started));
             if (r.ok) rememberCheckedTree(db, projectId, tree, tag);
             return { ok: r.ok, output: r.output, ...(r.failed ? { failed: r.failed } : {}) };

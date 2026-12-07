@@ -15,8 +15,8 @@ export function folderNote(folderBranch: string, mainBranch: string): string {
 
 /**
  * Заметка в журнал задачи о проверке, упавшей при слиянии: упавшие тесты и конец вывода. Пусто — нечего писать.
- * mergeCheck — упала команда merge_check проекта (дважды, с повтором): заметка пишется всегда и говорит, что
- * упало на слитом дереве, а не при закрытии задачи.
+ * mergeCheck — упала команда merge_check проекта: заметка пишется всегда и говорит, что упало на слитом дереве,
+ * а не при закрытии задачи. Был ли повтор, решает runCheck (отдельный повтор упавших файлов) — об этом его вывод.
  */
 export function mergeCheckNote(output: string, failed: string[] = [], mergeCheck = false): string {
   const parts: string[] = [];
@@ -24,15 +24,15 @@ export function mergeCheckNote(output: string, failed: string[] = [], mergeCheck
   const tail = failTail(output);
   if (tail) parts.push(`конец вывода проверки:\n${tail}`);
   if (mergeCheck) {
-    const head = "тесты при слиянии (merge_check проекта на слитом с основной веткой дереве, не при закрытии) не прошли и при повторе";
+    const head = "тесты при слиянии (merge_check проекта на слитом с основной веткой дереве, не при закрытии) не прошли";
     return parts.length ? `${head} — ${parts.join("\n")}` : head;
   }
   return parts.length ? `проверка при слиянии не прошла — ${parts.join("\n")}` : "";
 }
 
-/** Заметка о влитой задаче, чей merge_check упал и прошёл со второго раза. */
-export function flakyNote(failed: string[] = []): string {
-  return `нестабильные тесты: ${failed.length ? failed.join("; ") : "имена тестов не выделены"} — merge_check упал при слиянии и прошёл при повторе`;
+/** Заметка о влитой задаче, чья проверка при слиянии упала и прошла после отдельного повтора файлов (CheckResult.flaky). */
+export function flakyNote(files: string[] = []): string {
+  return `нестабильные тесты: ${files.length ? files.join("; ") : "имена тестов не выделены"} — проверка при слиянии упала, файлы прошли при отдельном повторе, повтор всей проверки прошёл`;
 }
 
 // Полная проверка — не после каждой задачи, а раз в N слитых (настройка full_check_every, по умолчанию 20, 0 — выкл):

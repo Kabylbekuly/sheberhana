@@ -23,7 +23,7 @@ import {
   treeOf,
 } from "../src/runner/merge-queue.ts";
 
-// SPR-62: merge_check проекта — тесты на слитом дереве каждой задачи, один повтор при падении.
+// SPR-62: merge_check проекта — тесты на слитом дереве каждой задачи; повтор при падении делает сам runCheck (SPR-70).
 // Проверка слитого дерева подменена сценарием (deps.check): исполнитель сам в песочнице, и настоящий runCheck
 // внутри него отказывает в запуске; сценарий заодно видит, в какой папке, какой командой и в каком слоте шёл прогон.
 
@@ -149,43 +149,61 @@ test("без merge_check прежнее поведение: проверенно
   assert.match(texts.at(-1)!, /^sheber · проверка при слиянии не прошла — упали: x\n/);
 });
 
-test("merge_check упал и прошёл при повторе: задача влита, в журнале — нестабильные тесты первого прогона", async (t) => {
-  const s = await setup(t, "npm test", [FAIL(["комнаты: метрики за минуту", "предпросмотр"]), OK]);
+// runCheck сам повторяет упавшие файлы отдельно и затем проверку целиком (check.ts); прошёл так — в результате flaky
+const FLAKY = (files: string[]): CheckResult => ({ ok: true, skipped: false, output: `нестабильные тесты: ${files.join("; ")}`, flaky: files });
+
+test("merge_check прошёл после отдельного повтора файлов: задача влита, внешнего повтора нет, в журнале — файлы из flaky", async (t) => {
+  const s = await setup(t, "npm test", [FLAKY(["server/test/rooms.test.ts", "web/src/preview.test.tsx"]), FAIL(["лишний повтор"])]);
   await s.makeDone("SPR-1-X-F");
   const r = await s.queue.mergeOne(s.pid, "SPR-1-X-F");
   assert.equal(r.result, "merged", r.message);
-  // повтор — та же команда в той же копии
-  assert.equal(s.calls.length, 2);
-  assert.deepEqual(s.calls[1], s.calls[0]);
+  assert.equal(s.calls.length, 1);
   assert.ok(getTask(s.db, s.pid, "SPR-1-X-F")!.merged);
   const texts = s.texts("SPR-1-X-F");
-  assert.ok(texts.includes("sheber · нестабильные тесты: комнаты: метрики за минуту; предпросмотр — merge_check упал при слиянии и прошёл при повторе"), texts.join("\n"));
-  // прошедшее со второго раза дерево запомнено
+  const note = "sheber · нестабильные тесты: server/test/rooms.test.ts; web/src/preview.test.tsx — проверка при слиянии упала, файлы прошли при отдельном повторе, повтор всей проверки прошёл";
+  assert.ok(texts.includes(note), texts.join("\n"));
+  assert.equal(texts.filter((x) => x.includes("нестабильные")).length, 1);
   assert.ok(JSON.parse(getSetting(s.db, `checked_trees:${s.pid}`)!).some((e: string) => e.endsWith("\tnpm test")));
 });
 
-test("merge_check упал без имён тестов и прошёл при повторе: заметка всё равно есть", async (t) => {
-  const s = await setup(t, "npm test", [{ ok: false, skipped: false, output: "таймаут" }, OK]);
-  await s.makeDone("SPR-1-X-N");
-  assert.equal((await s.queue.mergeOne(s.pid, "SPR-1-X-N")).result, "merged");
-  assert.ok(s.texts("SPR-1-X-N").includes(`sheber · ${flakyNote([])}`));
+test("проверка задачи без merge_check тоже пишет нестабильные файлы из flaky", async (t) => {
+  const s = await setup(t, "", [FLAKY(["server/test/a.test.ts"])]);
+  await s.makeDone("SPR-1-X-T", { check: "task-check" });
+  assert.equal((await s.queue.mergeOne(s.pid, "SPR-1-X-T")).result, "merged");
+  assert.deepEqual(s.calls.map((c) => c.command), ["task-check"]);
+  assert.ok(s.texts("SPR-1-X-T").includes(`sheber · ${flakyNote(["server/test/a.test.ts"])}`));
+});
+
+test("прошёл с первого раза, пустой flaky — заметки о нестабильных нет", async (t) => {
+  const s = await setup(t, "npm test", [{ ...OK, flaky: [] }]);
+  await s.makeDone("SPR-1-X-E");
+  assert.equal((await s.queue.mergeOne(s.pid, "SPR-1-X-E")).result, "merged");
+  assert.ok(!s.texts("SPR-1-X-E").some((x) => x.includes("нестабильные")));
   assert.match(flakyNote([]), /^нестабильные тесты: имена тестов не выделены/);
 });
 
-test("merge_check упал дважды: возврат, заметка — упало при слиянии, не при закрытии, с тестами и выводом", async (t) => {
-  const s = await setup(t, "npm test", [FAIL(["форма: занятый ID"], "первый"), FAIL(["форма: занятый ID"], "строка\nℹ fail 1")]);
+test("merge_check упал (typecheck или таймаут без имён): один прогон, без внешнего повтора — возврат", async (t) => {
+  const s = await setup(t, "npm test", [{ ok: false, skipped: false, output: "error TS2322: ..." }, OK]);
+  await s.makeDone("SPR-1-X-N");
+  assert.equal((await s.queue.mergeOne(s.pid, "SPR-1-X-N")).result, "bounced");
+  assert.equal(s.calls.length, 1);
+  assert.ok(!s.texts("SPR-1-X-N").some((x) => x.includes("нестабильные")));
+});
+
+test("merge_check упал: возврат, заметка — упало при слиянии, не при закрытии, с тестами и выводом", async (t) => {
+  const s = await setup(t, "npm test", [FAIL(["форма: занятый ID"], "строка\nℹ fail 1"), OK]);
   await s.makeDone("SPR-1-X-D");
   await s.checkedAtDone("SPR-1-X-D");
   const before = (await gitOk(s.repo, ["rev-parse", "main"])).stdout;
   const r = await s.queue.mergeOne(s.pid, "SPR-1-X-D");
   assert.equal(r.result, "bounced");
-  assert.equal(s.calls.length, 2);
+  assert.equal(s.calls.length, 1);
   assert.equal((await gitOk(s.repo, ["rev-parse", "main"])).stdout, before);
   assert.equal(getTask(s.db, s.pid, "SPR-1-X-D")!.status, "new");
   const texts = s.texts("SPR-1-X-D");
   assert.match(texts.at(-2)!, /СЛИЯНИЕ НЕ ПРОШЛО: после слияния/);
   const note = texts.at(-1)!;
-  assert.match(note, /^sheber · тесты при слиянии \(merge_check .*не при закрытии\) не прошли и при повторе — упали: форма: занятый ID\n/);
+  assert.match(note, /^sheber · тесты при слиянии \(merge_check .*не при закрытии\) не прошли — упали: форма: занятый ID\n/);
   assert.match(note, /конец вывода проверки:\nстрока\nℹ fail 1$/);
   assert.ok(!texts.some((x) => x.includes("нестабильные")));
   // упавшее слитое дерево не запомнено ни с командой, ни без: в списке только дерево ветки, записанное до слияния
@@ -197,7 +215,7 @@ test("merge_check упал дважды: возврат, заметка — уп
 
 test("mergeCheckNote для merge_check пишется и без вывода; без merge_check — пусто, как раньше", () => {
   assert.equal(mergeCheckNote("", [], false), "");
-  assert.match(mergeCheckNote("", [], true), /^тесты при слиянии \(merge_check .*\) не прошли и при повторе$/);
+  assert.match(mergeCheckNote("", [], true), /^тесты при слиянии \(merge_check .*\) не прошли$/);
 });
 
 test("у проекта с merge_check фоновый полный прогон не запускается; без него — запускается", async (t) => {
