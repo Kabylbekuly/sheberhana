@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="alternate" hreflang="ru" href="https://kabylbekuly.github.io/sheberhana/ru/" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Sheberhana — a local workshop for Claude Code agents</title>
@@ -20,503 +21,17 @@
       href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
-    <style>
-      :root {
-        --paper: #ecebe7;
-        --paper-deep: #e1dfd8;
-        --ink: #17181b;
-        --graphite: #55575d;
-        --rule: #c9c6bd;
-        --amber: #f5b72f;
-        --teal: #2f7d6d;
-        --blue: #3d5aa8;
-        --red: #c2462e;
-        --display: "Unbounded", "Arial Black", system-ui, sans-serif;
-        --text: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
-        --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-        --wrap: 1180px;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      html {
-        background: var(--paper);
-        color: var(--ink);
-        font: 400 18px/1.55 var(--text);
-        -webkit-font-smoothing: antialiased;
-        text-rendering: optimizeLegibility;
-      }
-
-      body {
-        margin: 0;
-      }
-
-      a {
-        color: inherit;
-      }
-
-      :focus-visible {
-        outline: 3px solid var(--ink);
-        outline-offset: 3px;
-        border-radius: 4px;
-      }
-
-      .wrap {
-        max-width: var(--wrap);
-        margin: 0 auto;
-        padding: 0 28px;
-      }
-
-      /* ---------- шапка */
-
-      .top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 24px;
-        padding-top: 26px;
-        padding-bottom: 26px;
-      }
-
-      .wordmark {
-        font: 700 1.05rem/1 var(--display);
-        letter-spacing: 0.01em;
-        text-decoration: none;
-      }
-
-      .top nav {
-        display: flex;
-        gap: 26px;
-        font-weight: 500;
-      }
-
-      .top nav a {
-        text-decoration: none;
-        border-bottom: 2px solid transparent;
-        padding-bottom: 2px;
-      }
-
-      .top nav a:hover {
-        border-bottom-color: var(--amber);
-      }
-
-      /* ---------- первый экран */
-
-      .hero {
-        padding-top: 34px;
-      }
-
-      h1 {
-        font: 700 clamp(2.1rem, 5vw, 4rem) / 1.04 var(--display);
-        letter-spacing: -0.015em;
-        margin: 0;
-        max-width: 15ch;
-      }
-
-      .lede {
-        max-width: 60ch;
-        margin: 22px 0 0;
-        font-size: 1.15rem;
-        color: #2b2d31;
-      }
-
-      .actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 14px;
-        margin-top: 28px;
-      }
-
-      .button {
-        display: inline-block;
-        padding: 15px 24px;
-        border-radius: 10px;
-        font: 600 1rem/1 var(--text);
-        text-decoration: none;
-        border: 2px solid var(--ink);
-      }
-
-      .button.primary {
-        background: var(--amber);
-      }
-
-      .button.primary:hover {
-        background: #ffc94d;
-      }
-
-      .button.quiet:hover {
-        background: var(--paper-deep);
-      }
-
-      .note {
-        margin: 16px 0 0;
-        font-size: 0.92rem;
-        color: var(--graphite);
-      }
-
-      /* ---------- граф веток — главный образ страницы */
-
-      .graph {
-        margin: 44px 0 0;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-      }
-
-      .graph svg {
-        display: block;
-        width: 100%;
-        min-width: 900px;
-        height: auto;
-      }
-
-      .graph .lane {
-        fill: none;
-        stroke-width: 4;
-        stroke-linecap: round;
-      }
-
-      .graph .main {
-        stroke: var(--ink);
-        stroke-width: 5;
-      }
-
-      .graph .astra {
-        stroke: var(--teal);
-      }
-
-      .graph .bolat {
-        stroke: var(--blue);
-      }
-
-      .graph .running {
-        stroke-dasharray: 2 10;
-      }
-
-      .graph .commit {
-        fill: var(--paper);
-        stroke-width: 3.5;
-      }
-
-      .graph .merge {
-        fill: var(--amber);
-        stroke: var(--ink);
-        stroke-width: 3.5;
-      }
-
-      .graph .dot {
-        fill: var(--ink);
-      }
-
-      .graph .branch {
-        font: 500 12.5px var(--mono);
-        fill: var(--ink);
-      }
-
-      .graph .who {
-        font: 600 13px var(--text);
-      }
-
-      .graph .ask {
-        font: 500 14px var(--text);
-        fill: var(--ink);
-      }
-
-      .graph .main-label {
-        font: 700 13px var(--display);
-        fill: var(--ink);
-      }
-
-      .graph-caption {
-        margin: 18px 0 0;
-        max-width: 70ch;
-        font-size: 0.95rem;
-        color: var(--graphite);
-      }
-
-      @media (prefers-reduced-motion: no-preference) {
-        .graph .draw {
-          stroke-dasharray: 1;
-          stroke-dashoffset: 1;
-          animation: draw 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) forwards;
-          animation-delay: var(--at, 0s);
-        }
-
-        .graph .running.draw {
-          stroke-dasharray: 2 10;
-          stroke-dashoffset: 0;
-          animation: appear 0.4s ease-out both;
-          animation-delay: var(--at, 0s);
-        }
-
-        .graph .pop {
-          opacity: 0;
-          animation: appear 0.35s ease-out forwards;
-          animation-delay: var(--at, 0s);
-        }
-
-        @keyframes draw {
-          to {
-            stroke-dashoffset: 0;
-          }
-        }
-
-        @keyframes appear {
-          from {
-            opacity: 0;
-          }
-          to {
-            opacity: 1;
-          }
-        }
-      }
-
-      /* ---------- разделы */
-
-      /* section.wrap и footer.wrap: иначе .wrap { padding; margin } обнуляет отступы сверху */
-      section.wrap {
-        padding-top: 120px;
-      }
-
-      h2 {
-        font: 700 clamp(1.5rem, 2.8vw, 2.2rem) / 1.12 var(--display);
-        letter-spacing: -0.01em;
-        margin: 0;
-        max-width: 22ch;
-      }
-
-      .section-lede {
-        max-width: 62ch;
-        margin: 18px 0 0;
-        color: #2b2d31;
-      }
-
-      /* путь задачи — это и правда последовательность, поэтому номера */
-      .steps {
-        list-style: none;
-        margin: 48px 0 0;
-        padding: 0;
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        border-top: 5px solid var(--ink);
-      }
-
-      .steps li {
-        position: relative;
-        padding: 30px 26px 0 0;
-      }
-
-      .steps li::before {
-        content: counter(list-item);
-        position: absolute;
-        top: -19px;
-        left: 0;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        background: var(--paper);
-        border: 3.5px solid var(--ink);
-        font: 700 13px/25px var(--display);
-        text-align: center;
-      }
-
-      .steps li:last-child::before {
-        background: var(--amber);
-      }
-
-      .steps h3 {
-        font: 600 1.1rem/1.3 var(--text);
-        margin: 0 0 8px;
-      }
-
-      .steps p {
-        margin: 0;
-        font-size: 0.98rem;
-        color: #2b2d31;
-      }
-
-      code {
-        font: 500 0.86em var(--mono);
-        background: var(--paper-deep);
-        padding: 2px 6px;
-        border-radius: 5px;
-      }
-
-      /* скриншоты: тёмный продукт на светлой странице */
-      .shots {
-        margin-top: 48px;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 40px 28px;
-      }
-
-      .shots figure {
-        margin: 0;
-      }
-
-      .shots .wide {
-        grid-column: 1 / -1;
-      }
-
-      .shots img {
-        display: block;
-        width: 100%;
-        height: auto;
-        border: 2px solid var(--ink);
-        border-radius: 10px;
-        background: #111318;
-      }
-
-      .shots figcaption {
-        margin-top: 12px;
-        font-size: 0.95rem;
-        color: var(--graphite);
-        max-width: 70ch;
-      }
-
-      .facts {
-        margin: 48px 0 0;
-        max-width: 980px;
-        display: grid;
-        grid-template-columns: minmax(180px, 280px) 1fr;
-        border-top: 1px solid var(--rule);
-      }
-
-      .facts dt,
-      .facts dd {
-        margin: 0;
-        padding: 20px 0;
-        border-bottom: 1px solid var(--rule);
-      }
-
-      .facts dt {
-        font-weight: 600;
-        padding-right: 24px;
-      }
-
-      .facts dd {
-        color: #2b2d31;
-      }
-
-      pre {
-        margin: 32px 0 0;
-        padding: 24px 26px;
-        background: var(--ink);
-        color: #f1eee6;
-        border-radius: 10px;
-        overflow-x: auto;
-        font: 400 0.95rem/1.75 var(--mono);
-      }
-
-      pre code {
-        font: inherit;
-        background: none;
-        padding: 0;
-      }
-
-      pre .prompt {
-        color: var(--amber);
-        user-select: none;
-      }
-
-      .requirements {
-        margin: 20px 0 0;
-        max-width: 66ch;
-        color: #2b2d31;
-      }
-
-      footer.wrap {
-        margin-top: 140px;
-        padding-top: 36px;
-        padding-bottom: 48px;
-        border-top: 5px solid var(--ink);
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 18px 40px;
-        font-size: 0.95rem;
-      }
-
-      footer .name {
-        font: 700 1.4rem/1.2 var(--display);
-        margin: 0 0 6px;
-      }
-
-      footer p {
-        margin: 0;
-        color: var(--graphite);
-      }
-
-      @media (max-width: 900px) {
-        .steps {
-          grid-template-columns: 1fr 1fr;
-          border-top: 0;
-          gap: 36px 0;
-        }
-
-        .steps li {
-          border-top: 5px solid var(--ink);
-        }
-
-        .shots {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      @media (max-width: 600px) {
-        html {
-          font-size: 17px;
-        }
-
-        .wrap {
-          padding-left: 20px;
-          padding-right: 20px;
-        }
-
-        .top nav {
-          gap: 18px;
-        }
-
-        .hero {
-          padding-top: 28px;
-        }
-
-        section.wrap {
-          padding-top: 88px;
-        }
-
-        .steps {
-          grid-template-columns: 1fr;
-        }
-
-        .facts {
-          grid-template-columns: 1fr;
-        }
-
-        .facts dt {
-          padding-bottom: 4px;
-          border-bottom: 0;
-        }
-
-        .facts dd {
-          padding-top: 0;
-        }
-
-        .button {
-          width: 100%;
-          text-align: center;
-        }
-      }
-    </style>
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <header class="wrap top">
       <a class="wordmark" href="./">sheberhana</a>
       <nav aria-label="Main">
         <a href="demo/">Live demo</a>
+        <a href="#install">Install</a>
+        <a href="#docs">Docs</a>
         <a href="https://github.com/Kabylbekuly/sheberhana">GitHub</a>
+        <a href="ru/" hreflang="ru" lang="ru">Русский</a>
       </nav>
     </header>
 
@@ -645,19 +160,206 @@
           <dd>Tokens and dollars for every run, task, agent and day, with budget limits per agent and per run.</dd>
           <dt>A knowledge base</dt>
           <dd>Project pages and decisions that agents read before they start, kept next to the tasks.</dd>
+          <dt>The right model for the task</dt>
+          <dd>Each task is rated easy, normal or hard, and the agent’s model is picked by that rating.</dd>
           <dt>Works with other AIs</dt>
           <dd>An MCP server lets Claude and other assistants read the board, create tasks and start agents.</dd>
+          <dt>Questions in Telegram</dt>
+          <dd>Optionally, agents’ questions and alerts also come to a Telegram bot, and you can answer from there.</dd>
         </dl>
       </section>
 
       <section class="wrap" aria-labelledby="install">
         <h2 id="install">Install</h2>
+        <pre><code><span class="prompt">$ </span>npx sheberhana</code></pre>
+        <div class="prose">
+          <p>
+            That is the whole install. It first checks Node, git and Claude Code and says what to install if something is
+            missing. Then it copies the app to <code>~/.sheberhana/app/&lt;version&gt;</code> (Node does not run TypeScript
+            from <code>node_modules</code>), installs the service’s dependencies there, registers and starts the launchd
+            service, and opens the board in your browser, signed in. The site comes prebuilt in the package. It is safe to
+            run again.
+          </p>
+          <p>
+            The service and the site share one address, <code>http://127.0.0.1:4310</code>, reachable only from this
+            computer. The service starts at login and restarts after a crash, so you don’t need to keep a terminal open.
+          </p>
+          <p>
+            The other commands work the same way (<code>npx sheberhana status</code>). To type just
+            <code>sheberhana</code>, install the command once: <code>npm i -g sheberhana</code>.
+          </p>
+        </div>
+
+        <h3 class="sub">Requirements</h3>
+        <ul class="prose">
+          <li>macOS: the service runs under launchd and agents run in the Seatbelt sandbox;</li>
+          <li>Node.js 24 or newer: the service uses the built-in <code>node:sqlite</code>;</li>
+          <li>git;</li>
+          <li>the Claude Code CLI (<code>claude</code>), signed in. Agents use your subscription; an Anthropic API key is optional.</li>
+        </ul>
+        <p class="requirements">
+          Linux is not supported yet: <code>install</code> only builds the site, the service has to be started by hand, and
+          agents refuse to start without the macOS sandbox (<code>SHEBERHANA_ALLOW_UNSANDBOXED=1</code> overrides that, at
+          your own risk). Help here is very welcome.
+        </p>
+
+        <h3 class="sub" id="from-source">From source</h3>
         <pre><code><span class="prompt">$ </span>git clone https://github.com/Kabylbekuly/sheberhana.git
 <span class="prompt">$ </span>cd sheberhana/app
-<span class="prompt">$ </span>bin/sheberhana install</code></pre>
+<span class="prompt">$ </span>npm link
+<span class="prompt">$ </span>sheberhana install</code></pre>
         <p class="requirements">
-          You need macOS, Node.js 24 or newer, and the Claude Code CLI signed in. <code>install</code> builds the site,
-          registers the launchd service and opens the board in your browser.
+          <code>npm link</code> puts the <code>sheberhana</code> command on your PATH; without it, run
+          <code>bin/sheberhana install</code> from <code>app/</code>. From a clone, <code>install</code> also builds the
+          site, and <code>update</code> takes the new version with <code>git pull</code>. For development,
+          <code>cd app &amp;&amp; npm ci &amp;&amp; npm run dev</code> serves the site with hot reload on
+          <code>http://127.0.0.1:4311</code>; see <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.
+        </p>
+      </section>
+
+      <section class="wrap" aria-labelledby="commands">
+        <h2 id="commands">Everyday commands</h2>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th scope="col">Command</th><th scope="col">What it does</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>sheberhana status</code></td><td>whether the service is up, its version, how many agents are busy</td></tr>
+              <tr><td><code>sheberhana open</code></td><td>open the board in your browser, signed in</td></tr>
+              <tr><td><code>sheberhana update</code></td><td>the new version (from npm, or <code>git pull</code> and a build in a clone), restart; the database is kept</td></tr>
+              <tr><td><code>sheberhana stop</code> / <code>start</code> / <code>restart</code></td><td>stop, start, restart the service</td></tr>
+              <tr><td><code>sheberhana logs [-f]</code></td><td>the last lines of the service log; <code>-f</code> keeps following it</td></tr>
+              <tr><td><code>sheberhana doctor</code></td><td>check the machine: Node, git, Claude Code and its sign-in, other engines, with what to install</td></tr>
+              <tr><td><code>sheberhana uninstall</code></td><td>remove the service; your data stays</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="requirements">
+          <code>update</code>, <code>stop</code> and <code>restart</code> refuse when a restart would cut off running work
+          (live agents, unmerged tasks) and name it; <code>--force</code> skips the check. All commands, addresses and the
+          API are in <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/app/README.en.md">app/README.en.md</a>.
+        </p>
+      </section>
+
+      <section class="wrap" aria-labelledby="first">
+        <h2 id="first">Your first project</h2>
+        <div class="prose">
+          <p>
+            Start with the demo: on the empty board, <strong>Try it on a demo project</strong> creates a tiny practice
+            repository in <code>~/sheberhana-demo</code> with one easy task and starts an agent on it right away. In a few
+            minutes you see the whole path — task, agent, check, merged into <code>main</code> — without touching your own
+            code. Next to it the board shows which engines are installed and can check that Claude answers.
+          </p>
+          <p>Then your own repository:</p>
+          <ol>
+            <li>Connect it with the wizard on the site: it looks at the folder and suggests the check and setup commands.</li>
+            <li>Create a task, or describe what you want in the project chat.</li>
+            <li>Start an agent. It takes the task, does it in its own branch, and the result goes through review and the merge queue.</li>
+          </ol>
+          <p>
+            A step-by-step guide, with what to do when a task won’t start or gets paused, is in
+            <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/GUIDE.en.md">the user guide</a>.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="telegram">
+        <h2 id="telegram">Notifications in Telegram</h2>
+        <div class="prose">
+          <p>On the site: “Settings → Notifications”, the “Telegram” block.</p>
+          <ol>
+            <li>Create a bot with @BotFather, paste its token and press “Save token”.</li>
+            <li>Press “Get a code” and send it to the bot (or press “Open the bot in Telegram”).</li>
+            <li>Press “Check”: a test message arrives.</li>
+          </ol>
+          <p>
+            A reply to a message with an agent’s question goes into the task’s log and takes the task off pause;
+            <code>/status</code> shows who is working and what is waiting. More in
+            <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/MCP.md#уведомления-в-telegram">docs/MCP.md</a> (in Russian).
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="jev">
+        <h2 id="jev">Complexity estimates by the Jev model</h2>
+        <div class="prose">
+          <p>
+            A new task’s complexity (easy / normal / hard) is first computed by a formula from its features. If you have a
+            <a href="https://console.typesafe.ai/keys">TypeSafe</a> key, the Jev model refines it (a multiple-choice question
+            via <code>POST https://api.typesafe.ai/v1/systemone</code>).
+          </p>
+          <ol>
+            <li>
+              Put the key in a file:
+              <code>printf '%s' '&lt;key&gt;' &gt; ~/.sheberhana/typesafe-key &amp;&amp; chmod 600 ~/.sheberhana/typesafe-key</code>.
+              No restart needed: the file is read on every estimate.
+            </li>
+            <li>
+              Jev only changes a complexity nobody set by hand, and only while the task is in <code>draft</code> or
+              <code>new</code>; the task’s log says “complexity refined: …” or “complexity confirmed: …”.
+            </li>
+            <li>No file, a network error or confidence below 50% — the formula’s estimate stays; errors go to <code>server.log</code>.</li>
+          </ol>
+          <p>The same key turns on four more Jev decisions. Without the key, or when the answer is unsure, everything works as before.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th scope="col">Where</th><th scope="col">What Jev decides</th><th scope="col">Threshold</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>A text or voice reply in Telegram to a question with options</td><td>which option was chosen (“let’s take the second one”); recorded as a button press</td><td>70%</td></tr>
+              <tr><td>An agent exited without closing its task</td><td>waiting for the owner’s answer → a pause with a question; an environment failure → a pause with no retry, not counted against the model</td><td>70%</td></tr>
+              <tr><td>Review lens findings above minor</td><td>not a defect of this change → lowered to minor, the task is not sent back</td><td>80%</td></tr>
+              <tr><td>Quiet hours</td><td>whether to wake you: a question, a failure or a wait goes to Telegram and the browser marked “🔔 Urgent”</td><td>70%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="requirements">Every Jev decision shows in the task’s log, marked “Jev estimate” with its confidence.</p>
+      </section>
+
+      <section class="wrap" aria-labelledby="data">
+        <h2 id="data">Where your data lives</h2>
+        <div class="prose">
+          <p>
+            Everything is in <code>~/.sheberhana</code>: the SQLite database, settings, the local access token, the Telegram
+            bot token (<code>telegram-token</code>), the service log (<code>server.log</code>) and, after
+            <code>npx sheberhana</code>, the app itself (<code>app/</code>; older versions are not removed yet).
+          </p>
+          <p>
+            Database backups go to <code>~/.sheberhana/backups/</code>: daily, plus one before every migration. The folder can
+            be changed with <code>SHEBERHANA_BACKUP_DIR</code>, for example to a path off this computer.
+            <code>sheberhana update</code> and <code>sheberhana uninstall</code> never touch the database.
+          </p>
+          <p>
+            To restore a backup: <code>sheberhana stop</code>, remove <code>sheberhana.db</code>,
+            <code>sheberhana.db-wal</code> and <code>sheberhana.db-shm</code>, put the backup in place as
+            <code>sheberhana.db</code>, <code>sheberhana start</code>.
+          </p>
+        </div>
+      </section>
+
+      <section class="wrap" aria-labelledby="docs">
+        <h2 id="docs">Documentation</h2>
+        <p class="section-lede">
+          The interface and most of the documentation are in Russian for now. Issues and pull requests in English are
+          welcome, and translating the interface is one of the most useful ways to help.
+        </p>
+        <ul class="docs">
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/GUIDE.en.md">User guide</a> — from install to the first merged task, and common problems (also <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/GUIDE.md">in Russian</a>).</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/app/README.en.md">app/README</a> — commands, addresses, API, sandbox, data (also <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/app/README.md">in Russian</a>).</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/MCP.md">MCP and API</a> — connecting Claude and other assistants (in Russian).</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/WORK-DOC.md">Working document</a> — paragraphs linked to tasks (in Russian).</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/DESIGN.md">Design</a> and <a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/GLOSSARY.md">glossary</a> of the site (in Russian).</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/CONTRIBUTING.md">Contributing</a> — how to set up a development copy and send a change.</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/docs/TRANSLATING.md">Translating</a> — how to translate a screen of the interface.</li>
+          <li><a href="https://github.com/Kabylbekuly/sheberhana/blob/main/SECURITY.md">Security</a> — how to report a vulnerability.</li>
+        </ul>
+        <p class="requirements">
+          Versions: there is one version number, <code>version</code> in <code>app/package.json</code>. <code>GET /api/health</code>
+          and the menu footer read it, and the <code>server</code>, <code>web</code> and <code>shared</code> packages carry the
+          same one (a test checks). Status: a personal project, used daily by its author; expect rough edges.
         </p>
       </section>
     </main>
