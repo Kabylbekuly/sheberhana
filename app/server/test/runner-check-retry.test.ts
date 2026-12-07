@@ -16,7 +16,7 @@ import { listEvents } from "../src/db/tasks.ts";
 import { createBoard } from "../src/core/board.ts";
 import { EventBus } from "../src/core/bus.ts";
 
-for (const scenario of ["pass", "fail", "unknown", "typecheck", "typecheck-silent", "timeout", "cancel", "vitest", "tap", "pending-typecheck", "pending-typecheck-fails", "outside"] as const) {
+for (const scenario of ["pass", "fail", "unknown", "typecheck", "typecheck-silent", "timeout", "cancel", "vitest", "tap", "multi-step", "multi-step-fails", "outside"] as const) {
   test(`retry failed files: ${scenario}`, async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "check-retry-"));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -41,24 +41,26 @@ for (const scenario of ["pass", "fail", "unknown", "typecheck", "typecheck-silen
           if (scenario === "typecheck-silent") child.stderr.write("> typecheck\n> tsc -p .\nKilled\n");
           if (scenario === "cancel") ac.abort();
         }
-        child.emit("close", index === 1 || scenario === "fail" || (index === 4 && scenario === "pending-typecheck-fails") ? 1 : 0);
+        child.emit("close", index === 1 || scenario === "fail" || (index === 4 && scenario === "multi-step-fails") ? 1 : 0);
       }, scenario === "timeout" ? 20 : 1);
       return child;
     });
     syncBuiltinESMExports();
     t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
-    const pending = scenario.startsWith("pending-typecheck");
-    const result = await runCheck(dir, pending ? "npm test && npm run typecheck" : "npm test", {
+    const multi = scenario.startsWith("multi-step");
+    const result = await runCheck(dir, multi ? "npm test && npm run typecheck" : "npm test", {
       keepAwake: createKeepAwake({ platform: "linux" }),
       sandboxExec: "/missing-check-retry-sandbox", allowUnsandboxed: true,
       timeoutMs: scenario === "timeout" ? 5 : 1000, signal: ac.signal,
       onExit: (info) => exits.push(info),
     });
-    const passes = ["pass", "vitest", "tap", "pending-typecheck"].includes(scenario);
+    const passes = ["pass", "vitest", "tap", "multi-step"].includes(scenario);
     assert.equal(result.ok, passes);
-    assert.equal(calls.length, pending ? 4 : passes ? 3 : scenario === "fail" ? 2 : 1);
+    // после удачного отдельного повтора проверка целиком идёт ещё раз: шаги после упавшего (typecheck) не пропускаются
+    assert.equal(calls.length, multi || passes ? 4 : scenario === "fail" ? 2 : 1);
     assert.equal(exits.length, 1);
-    if (pending) assert.equal(calls[3], "npm run typecheck");
+    if (calls.length === 4) assert.equal(calls[3], multi ? "npm test && npm run typecheck" : "npm test");
+    if (scenario === "multi-step-fails") assert.match(result.output, /повтор всей проверки не прошёл/);
     if (scenario === "vitest") assert.match(calls[1]!, /vitest run.*a.test.ts.*--maxWorkers=1/);
     if (scenario === "pass") {
       assert.match(calls[1]!, /--test-concurrency=1.*a\.test\.ts/);

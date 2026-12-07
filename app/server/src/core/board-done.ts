@@ -211,7 +211,7 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
       t = move(projectId, id, ["work"], { status: "done", ...pending }, notWork);
     }
     log.event(projectId, id, t.owner || "?", note, opts.review ? "to_review" : "done");
-    if (flaky.length) log.event(projectId, id, "sheber", `нестабильные тесты: ${flaky.join("; ")} — прошли при отдельном повторе`, "note");
+    if (flaky.length) log.event(projectId, id, "sheber", `нестабильные тесты: ${flaky.join("; ")} — прошли при отдельном повторе, повтор всей проверки прошёл`, "note");
     if (lenses.length > 0) {
       const next = opts.review ? "проверка" : "слияние";
       log.event(projectId, id, "sheber", `идут линзы: ${lenses.join(", ")} — ${next} ждёт их итога`, "note");

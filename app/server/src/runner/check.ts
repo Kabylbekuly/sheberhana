@@ -142,7 +142,6 @@ async function checkWithRetry(dir: string, command: string, opts: RunCheckOption
     if (first.ok || exit.code === null || exit.timedOut || opts.signal?.aborted || Date.now() >= deadline) return first;
     // Усечённый вывод не доказывает отсутствие других отказов; typecheck не повторяем.
     if (raw.length >= 1_000_000 || /(?:^|\s)(?:tsc|typecheck)(?:\s|$)/.test(command) && !/npm test|--test|check:/.test(command)) return first;
-    const pendingTypecheck = /&&\s*npm run typecheck\s*\)*\s*$/.test(command) && !/^> .*\btypecheck\b/m.test(raw);
     const files = retryFiles(dir, raw);
     if (!files.length) return first;
     for (const f of files) {
@@ -150,14 +149,13 @@ async function checkWithRetry(dir: string, command: string, opts: RunCheckOption
       const retry = await run(f.cwd, f.command);
       if (!retry.ok) return { ...first, output: `${first.output}\nповтор ${f.file}:\n${retry.output}` };
     }
-    // В «npm test && npm run typecheck» проверка типов ещё не запускалась: её нельзя пропустить.
-    if (pendingTypecheck) {
-      const cwd = fs.existsSync(path.join(dir, "app/package.json")) ? path.join(dir, "app") : dir;
-      const typed = await run(cwd, "npm run typecheck");
-      if (!typed.ok) return typed;
-    }
+    // Проверка из нескольких шагов (check:related, «npm test && …») останавливается на первом упавшем, и шаги после него
+    // не запускались: отдельный повтор доказывает только нестабильность файлов, поэтому проверка целиком идёт ещё раз.
+    if (opts.signal?.aborted || Date.now() >= deadline) return first;
+    const again = await run(dir, command);
+    if (!again.ok) return { ...again, output: `упавшие файлы прошли при отдельном повторе, но повтор всей проверки не прошёл:\n${again.output}` };
     const flaky = files.map((f) => path.relative(fs.realpathSync(dir), f.file));
-    return { ok: true, skipped: false, output: `нестабильные тесты: ${flaky.join("; ")} — прошли при отдельном повторе`, flaky };
+    return { ok: true, skipped: false, output: `нестабильные тесты: ${flaky.join("; ")} — прошли при отдельном повторе, повтор всей проверки прошёл`, flaky };
   } finally {
     opts.onExit?.(exit);
   }
