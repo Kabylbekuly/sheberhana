@@ -90,8 +90,18 @@ export function vitestReporterArgs(dest: string): string[] {
   return ["--reporter=default", "--reporter=json", `--outputFile.json=${dest}`];
 }
 
+/** Путь от app/ со слешами; app/ берём и как есть, и по realpath (на macOS /var — ссылка на /private/var). */
 function toAppRelative(abs: string, base: string): string {
-  return path.relative(base, abs).split(path.sep).join("/");
+  let real = base;
+  try {
+    real = fs.realpathSync(base);
+  } catch {
+    // папки нет — остаётся как есть
+  }
+  const direct = path.relative(base, abs);
+  const viaReal = path.relative(real, abs);
+  const best = direct.startsWith("..") && !viaReal.startsWith("..") ? viaReal : direct;
+  return best.split(path.sep).join("/");
 }
 
 function readJson(dest: string): unknown {
