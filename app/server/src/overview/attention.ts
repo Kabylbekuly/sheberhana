@@ -12,6 +12,7 @@ import {
 import type { AttentionItem, AttentionKind, AttentionList, Dashboard, Runner, TaskEventKind } from "@sheberhana/shared";
 import { listIdeas } from "../api/ideas.ts";
 import { eventKind } from "../core/event-kind.ts";
+import { holdOptions } from "../core/hold-options.ts";
 import { depsState } from "../core/rules.ts";
 import { listProjects } from "../db/projects.ts";
 import { activeLimitHits } from "../db/quota.ts";
@@ -116,7 +117,7 @@ function taskItem(row: Row, alive: (projectId: number, name: string) => boolean)
         time: evTime,
         who,
         question: asked ? str(row.q_question) : guessQuestion(reason),
-        options: asked ? parseOptions(row.q_options) : [],
+        options: asked ? parseOptions(row.q_options) : holdOptions(reason),
         details: asked ? str(row.q_details) : reason,
         blocks,
       };
@@ -286,18 +287,20 @@ export function listAttention(db: DatabaseSync, opts: { runners: Runner[]; proje
   }
 
   // Активные отказы по лимиту: пункт привязан к проекту отказа; отключённый и чужой проект пропускаем.
-  // Запросы готовим только при наличии отказов — их единицы (по одному на движок).
   const now = opts.now ?? new Date();
-  for (const hit of activeLimitHits(db, now)) {
-    if (project !== null && hit.project_id !== project) continue;
-    const p = db.prepare("SELECT name FROM projects WHERE id = ? AND archived = 0").get(hit.project_id) as Row | undefined;
+  const hits = activeLimitHits(db, now).filter((hit) => project === null || hit.project_id === project);
+  // Один запрос для всех отказов; json_each не требует отдельного параметра на каждый отказ.
+  const contexts = hits.length === 0 ? [] : db.prepare(`
+    SELECT h.key AS idx, p.name, t.id AS task_id, t.title, t.status, t.engine
+    FROM json_each(?) h
+    JOIN projects p ON p.id = json_extract(h.value, '$.project_id') AND p.archived = 0
+    LEFT JOIN tasks t ON t.project_id = p.id AND t.id = json_extract(h.value, '$.task_id')
+  `).all(JSON.stringify(hits)) as Row[];
+  const byIndex = new Map(contexts.map((row) => [Number(row.idx), row]));
+  for (const [index, hit] of hits.entries()) {
+    const p = byIndex.get(index);
     if (!p) continue;
-    const t =
-      hit.task_id === null
-        ? undefined
-        : (db.prepare("SELECT title, status, engine FROM tasks WHERE project_id = ? AND id = ?").get(hit.project_id, hit.task_id) as
-            | Row
-            | undefined);
+    const t = p.task_id == null ? undefined : p;
     // задачу уже перенесли на другой движок или закрыли — решать нечего, сам лимит виден на странице «Лимиты»
     if (t && ((t.engine != null && str(t.engine) !== "" && str(t.engine) !== hit.engine) || ["done", "old"].includes(str(t.status)))) continue;
     items.push({
