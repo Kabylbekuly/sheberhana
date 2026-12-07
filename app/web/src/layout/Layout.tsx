@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ReactNode } from "react";
 import { Link, Outlet, useLocation, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { MonitorIcon, MoonIcon, PanelLeftIcon, SearchIcon, SunIcon } from "lucide-react";
+import { MonitorIcon, MoonIcon, PanelLeftIcon, SearchIcon, SquareKanbanIcon, SunIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import {
@@ -43,8 +43,9 @@ import { useBrowserNotifications } from "../pages/notifications/browser.ts";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { HeaderStatus } from "./HeaderStatus.tsx";
 import { NotificationsBell } from "./NotificationsBell.tsx";
-import { navGroups, sidebarBottom } from "./nav.ts";
+import { ALL_BOARD_URL, navGroups, sidebarBottom } from "./nav.ts";
 import type { NavGroup, NavStats } from "./nav.ts";
+import { under } from "./page-route.ts";
 import { loadLastProject, saveLastProject } from "./project.ts";
 import { PersonProjectSwitcher, PersonStatus, personNavGroups } from "./PersonChrome.tsx";
 import { OwnerOnlyPage, SignInScreen } from "../auth/screens.tsx";
@@ -60,6 +61,9 @@ const THEME_ICON: Record<ThemeChoice, typeof SunIcon> = { dark: MoonIcon, light:
 
 /** Базовое правило `a` красит ссылки акцентом — в меню задаём свой цвет. */
 const LINK_COLOR = "text-sidebar-foreground hover:text-sidebar-accent-foreground data-[active=true]:text-sidebar-accent-foreground";
+
+/** Активность пункта общей доски всех проектов (доска проекта `/p/:pid` сюда не относится). */
+const isAllBoard = under(ALL_BOARD_URL);
 
 /** Числа проекта для счётчиков: в работе и на проверке, живые исполнители. */
 function statsOf(p: DashboardProject | undefined): { inFlight: number; agents: number } {
@@ -234,6 +238,7 @@ function AppSidebar({ pid, onSearch, viewer }: { pid: number | null; onSearch: (
   const bottom: NavGroup = { id: "footer", place: "footer", items: person ? [] : sidebarBottom(pid, stats) };
   const mac = isMac();
   const toggleLabel = state === "collapsed" ? t("Развернуть меню") : t("Свернуть меню");
+  const boardActive = isAllBoard(pathname);
 
   // на телефоне меню — выезжающая панель: после перехода закрываем её
   const lastPath = useRef(pathname);
@@ -290,6 +295,16 @@ function AppSidebar({ pid, onSearch, viewer }: { pid: number | null; onSearch: (
               <Kbd className="group-data-[collapsible=icon]:hidden">{mac ? "⌘K" : "Ctrl K"}</Kbd>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          {person ? null : (
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild isActive={boardActive} tooltip={t("Доска")} className={LINK_COLOR}>
+                <Link to={ALL_BOARD_URL} aria-current={boardActive ? "page" : undefined}>
+                  <SquareKanbanIcon aria-hidden="true" />
+                  <span>{t("Доска")}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
@@ -357,7 +372,7 @@ function LogoMark({ className }: { className?: string }) {
 }
 
 /**
- * Каркас: боковое меню (поиск, дерево проектов с чатами, «Доской» и «Документами»; внизу «Ждёт меня», «Расход»,
+ * Каркас: боковое меню (поиск, «Доска» всех проектов, дерево проектов с чатами, «Доской» и «Документами»; внизу «Ждёт меня», «Расход»,
  * «Настройки» и состояние сервиса), палитра команд, уведомления; страница — в `<Outlet/>`. Остальные разделы — по адресу и через ⌘K.
  *
  * Вход (SPR-46-WEB-LOGIN): страница ссылки `/login/<код>` — без меню и шапки; без сессии и без токена владельца —
