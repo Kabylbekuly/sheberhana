@@ -16,12 +16,21 @@ export function inCheckSandbox(env: NodeJS.ProcessEnv, probe: string): boolean {
   return env[SANDBOX_MARKER] === "1" && probe === "nested";
 }
 
+export const CHECK_SANDBOX_REASON =
+  "внутри песочницы проверки (SHEBERHANA_SANDBOXED=1, вложенный sandbox-exec не применяется) — прогон npm test вне песочницы";
+
+/**
+ * Внутри песочницы проверки (inCheckSandbox) ставит env[SHEBERHANA_ALLOW_UNSANDBOXED] = "1" и отдаёт причину; иначе env не
+ * трогает и отдаёт false.
+ */
+export function allowInCheckSandbox(env: NodeJS.ProcessEnv, probe: string): string | false {
+  if (!inCheckSandbox(env, probe)) return false;
+  env[ALLOW_UNSANDBOXED_VAR] = "1";
+  return CHECK_SANDBOX_REASON;
+}
+
 /** Причина пропуска тестов самой песочницы внутри песочницы проверки; false — тест идёт. */
-export const CHECK_SANDBOX_SKIP: string | false = inCheckSandbox(
+export const CHECK_SANDBOX_SKIP: string | false = allowInCheckSandbox(
   process.env,
   await probeSandbox(SANDBOX_EXEC).catch(() => "failed"),
-)
-  ? "внутри песочницы проверки (SHEBERHANA_SANDBOXED=1, вложенный sandbox-exec не применяется) — прогон npm test вне песочницы"
-  : false;
-
-if (CHECK_SANDBOX_SKIP) process.env[ALLOW_UNSANDBOXED_VAR] = "1";
+);
