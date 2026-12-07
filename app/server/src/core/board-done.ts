@@ -1,4 +1,5 @@
-import type { CheckResult, LensFinding, Task, Workflow } from "@sheberhana/shared";
+import type { LensFinding, Task, Workflow } from "@sheberhana/shared";
+import type { CheckResult } from "../runner/check.ts";
 import { chainLensesFor } from "./lenses.ts";
 import { getProject } from "../db/projects.ts";
 import { getTask, getTaskDetail, listTasks } from "../db/tasks.ts";
@@ -73,6 +74,7 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
   if (early) throw early;
   let note: string;
   let output = "";
+  let flaky: string[] = [];
   if (!opts.force) {
     if (!reportOk(detail.body)) {
       throw new BoardError(
@@ -182,6 +184,7 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
       throw new BoardError("conflict", tail ? `${head}\nПроверка не прошла, конец её вывода:\n${tail}` : head);
     }
     note = "готово, проверка check прошла";
+    flaky = res.flaky ?? [];
   } else {
     note = "готово (закрыто без проверки, FORCE)";
   }
@@ -208,6 +211,7 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
       t = move(projectId, id, ["work"], { status: "done", ...pending }, notWork);
     }
     log.event(projectId, id, t.owner || "?", note, opts.review ? "to_review" : "done");
+    if (flaky.length) log.event(projectId, id, "sheber", `нестабильные тесты: ${flaky.join("; ")} — прошли при отдельном повторе, повтор всей проверки прошёл`, "note");
     if (lenses.length > 0) {
       const next = opts.review ? "проверка" : "слияние";
       log.event(projectId, id, "sheber", `идут линзы: ${lenses.join(", ")} — ${next} ждёт их итога`, "note");

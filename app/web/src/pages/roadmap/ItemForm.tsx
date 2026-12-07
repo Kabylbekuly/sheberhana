@@ -5,6 +5,7 @@ import type { RoadmapDoneItem, RoadmapItem, RoadmapKind, RoadmapStatus } from "@
 import { InlineError, SelectField, TextAreaField, TextField, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { t } from "@/i18n";
 import { createRoadmapItem, qk, updateRoadmapItem } from "../../api.ts";
 import { ROADMAP_STATUS_LABEL } from "./labels.tsx";
 
@@ -22,10 +23,10 @@ function doneWhen(text: string, prev: RoadmapDoneItem[]): RoadmapDoneItem[] {
   const seen = new Set<string>();
   const out: RoadmapDoneItem[] = [];
   for (const line of text.split("\n")) {
-    const t = line.trim();
-    if (!t || seen.has(t)) continue;
-    seen.add(t);
-    out.push({ text: t, done: was.get(t) ?? false });
+    const point = line.trim();
+    if (!point || seen.has(point)) continue;
+    seen.add(point);
+    out.push({ text: point, done: was.get(point) ?? false });
   }
   return out;
 }
@@ -61,13 +62,13 @@ export function ItemForm({
   const keyError = !isVersion
     ? undefined
     : !key.trim()
-      ? "Нужен ключ версии, например 0.6"
+      ? t("Нужен ключ версии, например 0.6")
       : keyCheck.success
         ? undefined
-        : (keyCheck.error.issues[0]?.message ?? "неверный ключ");
-  const titleError = title.trim() ? undefined : "Заполните поле";
+        : (keyCheck.error.issues[0]?.message ?? t("неверный ключ"));
+  const titleError = title.trim() ? undefined : t("Заполните поле");
   const items = doneWhen(done, item?.done_when ?? []);
-  const doneError = items.length > ROADMAP_DONE_WHEN_MAX ? `Не больше ${ROADMAP_DONE_WHEN_MAX} пунктов` : undefined;
+  const doneError = items.length > ROADMAP_DONE_WHEN_MAX ? t("Не больше {n} пунктов", { n: ROADMAP_DONE_WHEN_MAX }) : undefined;
 
   const save = useMutation({
     mutationFn: () => {
@@ -87,7 +88,7 @@ export function ItemForm({
       });
     },
     onSuccess: async (saved) => {
-      notifyOk(item ? "Сохранено" : isVersion ? "Версия создана" : "Веха создана", isVersion ? `v${saved.key}` : saved.title);
+      notifyOk(item ? t("Сохранено") : isVersion ? t("Версия создана") : t("Веха создана"), isVersion ? `v${saved.key}` : saved.title);
       await client.invalidateQueries({ queryKey: qk.roadmap(pid) });
       onClose();
     },
@@ -102,11 +103,11 @@ export function ItemForm({
 
   const heading = item
     ? isVersion
-      ? `Версия v${item.key}`
-      : `Веха «${item.title}»`
+      ? t("Версия v{key}", { key: item.key })
+      : t("Веха «{title}»", { title: item.title })
     : isVersion
-      ? "Новая версия"
-      : `Новая веха в v${target.mode === "create" && target.kind === "milestone" ? target.parent.key : ""}`;
+      ? t("Новая версия")
+      : t("Новая веха в v{key}", { key: target.mode === "create" && target.kind === "milestone" ? target.parent.key : "" });
   const busy = save.isPending;
 
   return (
@@ -123,9 +124,9 @@ export function ItemForm({
         <form className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
           {isVersion ? (
             <TextField
-              label="Ключ"
+              label={t("Ключ")}
               required
-              hint={locked ? "Версия выпущена: ключ записан в тег и не меняется" : "Идёт в имя тега: 0.6 → v0.6"}
+              hint={locked ? t("Версия выпущена: ключ записан в тег и не меняется") : t("Идёт в имя тега: 0.6 → v0.6")}
               error={checked ? keyError : undefined}
               value={key}
               disabled={locked}
@@ -134,19 +135,19 @@ export function ItemForm({
             />
           ) : null}
           <TextField
-            label={isVersion ? "Тема" : "Название"}
+            label={isVersion ? t("Тема", "roadmap") : t("Название")}
             required
             error={checked ? titleError : undefined}
             value={title}
             maxLength={ROADMAP_TITLE_MAX}
             onChange={(e) => setTitle(e.target.value)}
           />
-          <TextAreaField label="Описание" rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <TextAreaField label={t("Описание")} rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Срок" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+            <TextField label={t("Срок")} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
             {locked ? null : (
               <SelectField
-                label="Статус"
+                label={t("Статус")}
                 options={STATUS_OPTIONS}
                 value={status === "released" ? "active" : status}
                 onValueChange={(v) => setStatus(v as RoadmapStatus)}
@@ -154,8 +155,8 @@ export function ItemForm({
             )}
           </div>
           <TextAreaField
-            label="Готово, когда"
-            hint="По пункту на строку; отметки пунктов сохраняются"
+            label={t("Готово, когда")}
+            hint={t("По пункту на строку; отметки пунктов сохраняются")}
             error={checked ? doneError : undefined}
             rows={4}
             value={done}
@@ -165,14 +166,14 @@ export function ItemForm({
           <DialogFooter>
             {item && onDelete ? (
               <Button type="button" variant="ghost" className="text-destructive sm:mr-auto" disabled={busy} onClick={() => onDelete(item)}>
-                Удалить
+                {t("Удалить")}
               </Button>
             ) : null}
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-              Отмена
+              {t("Отмена")}
             </Button>
             <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
-              {item ? "Сохранить" : "Создать"}
+              {item ? t("Сохранить") : t("Создать")}
               {busy ? " …" : ""}
             </Button>
           </DialogFooter>

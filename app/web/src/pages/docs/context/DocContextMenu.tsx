@@ -12,6 +12,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { t } from "@/i18n";
 import { replaceRange } from "../editor/format.ts";
 import type { DocEditorHandle } from "../editor/useDocEditor.ts";
 import type { PlacedLink } from "../margin/useDocMargin.ts";
@@ -296,11 +297,11 @@ export function DocContextMenu({ docKey, editor, placed, suggest, onDiscuss, chi
     if (!text) return;
     const clipboard = navigator.clipboard;
     if (!clipboard?.writeText) {
-      notifyError("Буфер обмена недоступен", "Не удалось скопировать");
+      notifyError(t("Буфер обмена недоступен"), t("Не удалось скопировать"));
       return;
     }
     void clipboard.writeText(text).catch((err: unknown) => {
-      notifyError(err, "Не удалось скопировать");
+      notifyError(err, t("Не удалось скопировать"));
     });
   }, []);
 
@@ -309,7 +310,7 @@ export function DocContextMenu({ docKey, editor, placed, suggest, onDiscuss, chi
     const clipboard = navigator.clipboard;
     if (!clipboard?.readText) {
       closeModeRef.current = "restore";
-      notifyError("Буфер обмена недоступен", "Не удалось вставить");
+      notifyError(t("Буфер обмена недоступен"), t("Не удалось вставить"));
       return;
     }
     closeModeRef.current = "paste";
@@ -320,7 +321,7 @@ export function DocContextMenu({ docKey, editor, placed, suggest, onDiscuss, chi
     setTextareaSelection(textareaRef.current, snap.selStart, snap.selEnd);
     const fail = (err: unknown) => {
       // Курсор не трогаем: пользователь мог уйти дальше, пока браузер отвечал.
-      notifyError(err, "Не удалось вставить");
+      notifyError(err, t("Не удалось вставить"));
     };
     let reading: Promise<string>;
     try {
@@ -355,7 +356,7 @@ export function DocContextMenu({ docKey, editor, placed, suggest, onDiscuss, chi
   const tasks = readOnly ? [] : tasksForPara(placed, snapshot.para);
   const discussItem = onDiscuss ? (
     <ContextMenuItem disabled={discussText.trim() === ""} onSelect={handleDiscuss}>
-      Обсудить в чате
+      {t("Обсудить в чате")}
     </ContextMenuItem>
   ) : null;
 
@@ -374,7 +375,7 @@ export function DocContextMenu({ docKey, editor, placed, suggest, onDiscuss, chi
             aria-keyshortcuts={`${ariaMod}+C`}
             onSelect={handleCopy}
           >
-            Копировать
+            {t("Копировать")}
             <ContextMenuShortcut aria-hidden="true">{mod}C</ContextMenuShortcut>
           </ContextMenuItem>
           </>
@@ -385,19 +386,19 @@ export function DocContextMenu({ docKey, editor, placed, suggest, onDiscuss, chi
               aria-keyshortcuts={`${ariaMod}+K`}
               onSelect={handleSuggest}
             >
-              Предложить задачу
+              {t("Предложить задачу")}
               <ContextMenuShortcut aria-hidden="true">{mod}K</ContextMenuShortcut>
             </ContextMenuItem>
             <ContextMenuItem disabled={!snapshot.hasTaskTarget} onSelect={handleQuickTask}>
-              Сделать задачей сразу
+              {t("Сделать задачей сразу")}
             </ContextMenuItem>
             {tasks.length === 1 ? (
               <ContextMenuItem disabled={!snapshot.hasTaskTarget} onSelect={() => handleAppend(tasks[0]!)}>
-                Дописать в {tasks[0]!.id}
+                {t("Дописать в {id}", { id: tasks[0]!.id })}
               </ContextMenuItem>
             ) : tasks.length > 1 ? (
               <ContextMenuSub>
-                <ContextMenuSubTrigger disabled={!snapshot.hasTaskTarget}>Дописать в задачу…</ContextMenuSubTrigger>
+                <ContextMenuSubTrigger disabled={!snapshot.hasTaskTarget}>{t("Дописать в задачу…")}</ContextMenuSubTrigger>
                 <ContextMenuSubContent>
                   {tasks.map((task) => (
                     <ContextMenuItem key={task.id} onSelect={() => handleAppend(task)}>
@@ -414,11 +415,11 @@ export function DocContextMenu({ docKey, editor, placed, suggest, onDiscuss, chi
               aria-keyshortcuts={`${ariaMod}+C`}
               onSelect={handleCopy}
             >
-              Копировать
+              {t("Копировать")}
               <ContextMenuShortcut aria-hidden="true">{mod}C</ContextMenuShortcut>
             </ContextMenuItem>
             <ContextMenuItem aria-keyshortcuts={`${ariaMod}+V`} onSelect={handlePaste}>
-              Вставить
+              {t("Вставить")}
               <ContextMenuShortcut aria-hidden="true">{mod}V</ContextMenuShortcut>
             </ContextMenuItem>
           </>

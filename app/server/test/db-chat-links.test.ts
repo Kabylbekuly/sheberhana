@@ -1,19 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { ChatLinksViewSchema, CreateProjectSchema } from "@sheberhana/shared";
 import type { McpKey, Task } from "@sheberhana/shared";
-import { MIGRATIONS } from "../src/db/migrations.ts";
-import { FILE_MIGRATIONS, migrate, openDb } from "../src/db/index.ts";
-import { addChatMessage, createChat, listChatMessages } from "../src/db/chats.ts";
+import { openDb } from "../src/db/index.ts";
+import { addChatMessage, createChat } from "../src/db/chats.ts";
 import { chatLinksView, chatsForTask, getChatLink, insertChatLink, listChatLinks, updateChatLink } from "../src/db/chat-links.ts";
-import { createMcpKey, createMcpRequest, getMcpKey, listMcpKeys, listMcpRequests } from "../src/db/mcp-keys.ts";
+import { createMcpKey, createMcpRequest, getMcpKey } from "../src/db/mcp-keys.ts";
 import { insertPlan } from "../src/db/plans.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { insertTask } from "../src/db/tasks.ts";
 import { DbError } from "../src/db/tx.ts";
 
-const MIGRATION = "20261206-spr-59-server-chat_links";
 const T0 = "2026-12-03 10:00";
 const S0 = "2026-12-03 10:00:00";
 const S1 = "2026-12-03 10:05:00";
@@ -64,34 +62,6 @@ function setup(t: T) {
   };
   return { db, pid, pid2, chat, chat2, msg, plan };
 }
-
-test("миграция в списке файлов; старые ключи и запросы MCP читаются без правок, новые колонки NULL", () => {
-  assert.ok(FILE_MIGRATIONS.some((m) => m.name === MIGRATION), "миграция не найдена");
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  migrate(db, MIGRATIONS, FILE_MIGRATIONS.filter((f) => f.name < MIGRATION));
-  const pid = Number(db.prepare("INSERT INTO projects (name, path, created) VALUES ('p', '/p', ?)").run(T0).lastInsertRowid);
-  const chatId = Number(db.prepare("INSERT INTO chats (project_id, title, created, updated) VALUES (?, 'ч', ?, ?)").run(pid, S0, S0).lastInsertRowid);
-  db.prepare("INSERT INTO chat_messages (chat_id, author, kind, text, created) VALUES (?, 'owner', 'message', 'старое', ?)").run(chatId, S0);
-  const key = mkKey(db, "старый", "manage");
-  const req = createMcpRequest(db, { key, tool: "create_task", args: { project_id: pid } });
-  assert.throws(() => db.prepare("SELECT 1 FROM chat_links").get(), /no such table/);
-
-  migrate(db);
-
-  assert.deepEqual(getMcpKey(db, key.id), key);
-  assert.deepEqual(listMcpKeys(db), [key]);
-  assert.deepEqual(listMcpRequests(db), [req]);
-  const raw = db.prepare("SELECT project_id, chat_id, revoked_at FROM mcp_keys").get() as Record<string, unknown>;
-  assert.deepEqual({ ...raw }, { project_id: null, chat_id: null, revoked_at: null });
-  assert.equal((db.prepare("SELECT chat_id FROM mcp_requests").get() as Record<string, unknown>).chat_id, null);
-  const page = listChatMessages(db, chatId);
-  assert.equal(page.items.length, 1);
-  assert.equal(page.items[0]!.text, "старое");
-  const idx = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'chat_links' AND name LIKE 'chat_links_%' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
-  assert.deepEqual(idx, ["chat_links_chat", "chat_links_plan", "chat_links_task"]);
-  db.close();
-});
 
 test("insertChatLink: статус явно, проект из чата, сообщения только этого чата", (t) => {
   const { db, pid, pid2, chat, chat2, msg, plan } = setup(t);

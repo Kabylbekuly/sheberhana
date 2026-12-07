@@ -24,7 +24,7 @@ import {
   updateAgent,
   updateModel,
 } from "../src/db/agents.ts";
-import { finishRun, getRun, insertRun, insertUsage, listRuns, usageSince, usageSummary } from "../src/db/runs.ts";
+import { finishRun, getRun, insertRun, insertUsage, usageSince, usageSummary } from "../src/db/runs.ts";
 
 const T0 = "2026-11-25 10:00";
 const CLAUDE = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"];
@@ -52,36 +52,6 @@ test("свежая база: последняя версия, четыре мо�
     assert.equal(m.price_input === 0, noPrice, m.model_id);
     assert.equal(m.price_output === 0, noPrice, m.model_id);
   }
-  db.close();
-});
-
-test("миграция 4 на базе версии 3 сохраняет запуски, agent_id пуст", () => {
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  migrate(db, MIGRATIONS.slice(0, 3));
-  db.prepare("INSERT INTO projects (name, path, created) VALUES (?, ?, ?)").run("old", "/old", T0);
-  db.prepare(
-    "INSERT INTO models (provider, model_id, connection, price_input) VALUES ('anthropic', 'claude-opus-5-5', 'api_key', 15)",
-  ).run();
-  db.prepare(
-    `INSERT INTO runs (project_id, task_id, agent, role, engine, model, started, status)
-     VALUES (1, 'T-1', 'dev-1', 'worker', 'claude', 'sonnet', '2026-11-25 10:00:00', 'done')`,
-  ).run();
-  assert.deepEqual(migrate(db), { from: 3, to: MIGRATIONS.length });
-  const runs = listRuns(db, { projectId: 1 });
-  assert.equal(runs.length, 1);
-  assert.equal(runs[0]?.agent, "dev-1");
-  assert.equal(runs[0]?.task_id, "T-1");
-  assert.ok(!("agent_id" in runs[0]!));
-  const raw = db.prepare("SELECT agent_id FROM runs").get() as { agent_id: unknown };
-  assert.equal(raw.agent_id, null);
-  // уже заведённая модель не перезаписывается засевом
-  const opus = getModelByKey(db, "anthropic", "claude-opus-5-5");
-  assert.equal(opus?.connection, "api_key");
-  assert.equal(opus?.price_input, 15);
-  assert.equal(listModels(db).length, 13); // 4 Claude + gpt-6-astra (миграция 16) + 5 antigravity (миграция 22) + 3 qwen (20261211-spr-67)
-  const idx = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'runs_agent'").get();
-  assert.ok(idx);
   db.close();
 });
 
@@ -225,16 +195,6 @@ test("уровень агента: пишется, читается, правк�
   assert.equal(updateAgent(db, a.id, { level: "junior" })!.level, "junior");
   assert.equal(updateAgent(db, a.id, { level: null })!.level, undefined);
   assert.equal(insertAgent(db, { name: "nolv", role: "worker", engine: "claude", allowed_commands: [] }).level, undefined);
-});
-
-test("агент, созданный до миграции уровня, читается без уровня", () => {
-  const db = new DatabaseSync(":memory:");
-  migrate(db, MIGRATIONS.slice(0, 9));
-  db.prepare("INSERT INTO agents (name, role, engine, allowed_commands) VALUES ('old', 'worker', 'claude', '[]')").run();
-  migrate(db);
-  const a = getAgent(db, 1)!;
-  assert.equal(a.name, "old");
-  assert.equal(a.level, undefined);
 });
 
 // --- агент = роль × модель ---

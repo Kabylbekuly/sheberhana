@@ -156,4 +156,12 @@ export interface EngineAdapter {
   boardHelp?(job: EngineJob): string;
   /** Установлен ли CLI движка (без обращения к модели). */
   probe?(): Promise<{ installed: boolean; version?: string; message?: string }>;
+  /** Модели, которые CLI движка готов запустить (list-models.ts); нет метода — список у движка не ищется. */
+  listModels?(): Promise<ListedModel[]>;
+}
+
+/** Модель из списка CLI движка: id для `--model` и имя, как его показывает CLI. */
+export interface ListedModel {
+  model_id: string;
+  name: string;
 }

@@ -5,7 +5,7 @@ import type { Task, TaskEvent } from "@sheberhana/shared";
 import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { lessonsForScope, recordLesson } from "../src/kb/lessons.ts";
-import { DEFAULT_BODY, parseTaskFile, renderTaskFile, taskFieldsFromFile } from "../src/core/taskfile.ts";
+import { DEFAULT_BODY, dodMissing, withDod, parseTaskFile, renderTaskFile, taskFieldsFromFile } from "../src/core/taskfile.ts";
 import { reportOk } from "../src/core/review.ts";
 
 function task(over: Partial<Task> = {}): Task {
@@ -42,6 +42,36 @@ function ev(time: string, who: string, text: string, id = 1): TaskEvent {
 }
 
 const events = [ev("2026-11-24 23:33", "lead", "создана"), ev("2026-11-25 00:30", "dev-3", "a · b · c", 2)];
+
+test("English and mixed task files retain their body and pass completion review", () => {
+  for (const criteria of ["Done when", "Acceptance criteria", "Definition of done", "Критерии готовности"]) {
+    for (const summary of ["Summary", "Result"]) {
+      const body = `## gOaL\nShip it.\n\n## ${criteria}\n- [x] tested\n\n## ${summary}\nShipped.`;
+      const parsed = parseTaskFile(renderTaskFile(task(), body, events));
+      assert.equal(parsed.body, body);
+      assert.equal(reportOk(parsed.body), true);
+      assert.deepEqual(dodMissing(parsed.body, ["tested", "missing"]), ["missing"]);
+      assert.equal(parsed.events.length, events.length);
+    }
+  }
+});
+
+test("DoD uses English aliases, keeps existing sections and inserts before either result alias", () => {
+  for (const heading of ["DONE WHEN", "acceptance criteria", "Definition of done"]) {
+    const body = `## Goal\nShip.\n\n## ${heading}\n- [x] existing\n- [ ]\n\n## Summary\nDone.`;
+    const updated = withDod(body, ["existing", "new"]);
+    assert.equal(updated, body.replace("- [ ]\n", "- [ ] new\n"));
+    assert.equal(withDod(updated, ["existing", "new"]), updated);
+    assert.deepEqual(dodMissing(updated, ["existing", "new"]), ["new"]);
+  }
+  for (const summary of ["Summary", "RESULT"]) {
+    assert.equal(withDod(`## Goal\nShip.\n\n## ${summary}\nDone.`, ["tested"]),
+      `## Goal\nShip.\n\n## Done when\n- [ ] tested\n\n## ${summary}\nDone.`);
+  }
+  assert.equal(withDod("## Goal\nShip.", ["tested"]), "## Goal\nShip.\n\n## Done when\n- [ ] tested");
+  assert.equal(withDod("## ЦЕЛЬ\nЦ.\n\n## ИТОГ\nДа.", ["тест"]),
+    "## ЦЕЛЬ\nЦ.\n\n## Критерии готовности\n- [ ] тест\n\n## ИТОГ\nДа.");
+});
 
 test("круг: render → parse возвращает body, события и поля", () => {
   const t = task();

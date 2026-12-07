@@ -1,4 +1,5 @@
 import type { TreeFile } from "@sheberhana/shared";
+import { language, plural as pluralForm, t } from "@/i18n";
 
 export type TreeLayer = "now" | "history" | "zones" | "size";
 
@@ -261,18 +262,21 @@ export function buildNewTaskUrl(pid: number, selected: ReadonlySet<string>): str
   return qs ? `/p/${pid}/tasks/new?${qs}` : `/p/${pid}/tasks/new`;
 }
 
+/** Форма слова для числа: по-русски три формы, по-английски — из словаря (`@/i18n`). */
 export function plural(n: number, one: string, few: string, many: string): string {
-  const d = Math.abs(n) % 10;
-  const dd = Math.abs(n) % 100;
-  if (d === 1 && dd !== 11) return one;
-  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
-  return many;
+  return pluralForm(n, one, few, many);
+}
+
+/** Дробное число с разделителем языка: по-русски запятая, по-английски точка. */
+function fixed(value: number, digits: number): string {
+  const s = value.toFixed(digits);
+  return language() === "en" ? s : s.replace(".", ",");
 }
 
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} Б`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0).replace(".", ",")} КБ`;
-  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} МБ`;
+  if (bytes < 1024) return t("{n} Б", { n: bytes });
+  if (bytes < 1024 * 1024) return t("{n} КБ", { n: fixed(bytes / 1024, bytes < 10 * 1024 ? 1 : 0) });
+  return t("{n} МБ", { n: fixed(bytes / (1024 * 1024), 1) });
 }
 
 /** Короткая дата из ISO-строки (`2026-11-30T10:00:00Z` → `30.11.2026`). */

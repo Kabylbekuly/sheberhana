@@ -1,12 +1,13 @@
 import type { OrchestraDetail, OrchestraMessage, OrchestraRole, OrchestraSopDraft, OrchestraStage } from "@sheberhana/shared";
+import { t } from "@/i18n";
 
 /** Раздел SOP-черновика. */
 export type SopSection = "spec" | "contract" | "tasks";
 
 export const SOP_SECTION_LABEL: Record<SopSection, string> = {
-  spec: "ТЗ",
-  contract: "Контракт",
-  tasks: "Задачи",
+  get spec() { return t("ТЗ"); },
+  get contract() { return t("Контракт"); },
+  get tasks() { return t("Задачи"); },
 };
 
 /** Вердикт одного сообщения роли в раунде кворума. */
@@ -49,7 +50,8 @@ export function parseQuorumVerdict(text: string): QuorumVerdict | null {
   if (trimmed === "ACK") return { kind: "ACK" };
   const match = /^OBJECTION:\s*(spec|contract|tasks|ТЗ|контракт|задачи)\s*:\s*(\S[\s\S]*)$/i.exec(trimmed);
   if (!match) return null;
-  const section = SECTION_ALIASES[match[1]!.toLowerCase()];
+  const key = match[1]!.toLowerCase();
+  const section = Object.hasOwn(SECTION_ALIASES, key) ? SECTION_ALIASES[key] : undefined;
   if (!section) return null;
   return { kind: "OBJECTION", section, text: match[2]!.trim() };
 }

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { matchRoutes, type RouteObject } from "react-router";
 import { routes } from "../routes.tsx";
 import { json, renderAt } from "../test/helpers.tsx";
 import { project } from "../test/fixtures.ts";
+import { navGroups } from "./nav.ts";
 import { pagePath, tabTitle } from "./path.ts";
 
 const NAMES = { project: "sheberhana", object: "Объект" };
@@ -213,16 +215,21 @@ test("путь: пока имён нет — запасные по адресу;
 });
 
 /** Сервис отвечает только списком проектов и состоянием: страницы показывают шапку и без своих данных. */
-function bareApi() {
+function bareApi(extra?: (url: URL) => Response | null) {
+  const calls: string[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
-      const path = new URL(String(input instanceof Request ? input.url : input), "http://localhost").pathname;
-      if (path === "/api/projects") return json([project({ id: 7, name: "sheberhana" })]);
-      if (path === "/api/health") return json({ ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } });
+      const url = new URL(String(input instanceof Request ? input.url : input), "http://localhost");
+      calls.push(url.pathname + url.search);
+      const custom = extra?.(url);
+      if (custom) return custom;
+      if (url.pathname === "/api/projects") return json([project({ id: 7, name: "sheberhana" })]);
+      if (url.pathname === "/api/health") return json({ ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } });
       return json({ error: "not_found", message: "нет данных" }, 404);
     }),
   );
+  return { calls };
 }
 
 test.each(PATTERNS)("страница «%s»: один h1 — заголовок страницы, вкладка совпадает с ним, логотип не заголовок", async (pattern) => {
@@ -250,4 +257,100 @@ test.each(PATTERNS)("страница «%s»: один h1 — заголовок
   expect(shown).toEqual(final.crumbs.flatMap((c) => (c[1] === undefined ? [] : [c[1]])));
   const labels = nav ? [...nav.querySelectorAll("a")].map((a) => a.textContent) : [];
   expect(labels).not.toContain(h1.textContent);
+});
+
+const MIGRATED_IDEA_CHAT = {
+  id: 8,
+  project_id: 7,
+  title: "Идея",
+  agent_id: null,
+  archived: false,
+  source: "idea:3",
+  read_only: true,
+  created: "2026-12-03 10:00:00",
+  updated: "2026-12-03 10:00:00",
+  agent_name: null,
+  engine: null,
+  model: null,
+  spent_usd: 0,
+};
+
+/**
+ * Дополнительные варианты перенаправлений старых адресов (базовые 17 шаблонов — в `EXPECTED` выше):
+ * параметры запроса, вкладки «Настроек» (включая неизвестную) и перенесённый чат старой идеи.
+ */
+const REDIRECT_CASES: {
+  from: string;
+  to: string;
+  note: string;
+  ideaChats?: Response;
+  expectCall?: string;
+}[] = [
+  { from: "/ideas?project=7", to: "/p/7", note: "«Идеи» с проектом — на доску проекта" },
+  { from: "/ideas?project=7&new=plan", to: "/p/7", note: "«Идеи» с проектом и new=plan — на доску проекта" },
+  { from: "/settings/limits", to: "/limits", note: "вкладка «Настроек» /settings/limits" },
+  { from: "/settings/ratings", to: "/ratings", note: "вкладка «Настроек» /settings/ratings" },
+  { from: "/settings/nope", to: "/roles", note: "неизвестная вкладка «Настроек» — на первую" },
+  {
+    from: "/p/7/chats/3",
+    to: "/p/7/c/8",
+    note: "старая идея с перенесённым чатом (source=idea:3)",
+    ideaChats: json([MIGRATED_IDEA_CHAT]),
+    expectCall: "/api/projects/7/chats?source=idea%3A3",
+  },
+  {
+    from: "/p/7/chats/3",
+    to: "/p/7",
+    note: "старая идея без перенесённого чата (пустой ответ)",
+    ideaChats: json([]),
+  },
+  {
+    from: "/p/7/chats/3",
+    to: "/p/7",
+    note: "старая идея при сбое запроса (500)",
+    ideaChats: new Response("{}", { status: 500 }),
+  },
+];
+
+test.each(REDIRECT_CASES)("перенаправление ($note): $from → $to", async ({ from, to, ideaChats, expectCall }) => {
+  const { calls } = bareApi((url) =>
+    ideaChats && url.pathname === "/api/projects/7/chats" && url.search === "?source=idea%3A3" ? ideaChats.clone() : null,
+  );
+  const { router } = renderAt(from);
+  await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(to));
+  if (expectCall) expect(calls).toContain(expectCall);
+});
+
+/** Разделы и действия, ушедшие из меню и палитры команд (SPR-65 и вкладки «О проекте»). */
+const GONE_FROM_PALETTE = [
+  "Сегодня",
+  "Идеи",
+  "Чат",
+  "Граф",
+  "Граф проекта",
+  "Проект",
+  "Новый план",
+  "История",
+  "Дорожная карта",
+  "Дерево",
+] as const;
+
+test("ушедших разделов и действий нет ни в главной группе меню, ни в палитре команд (с проектом и без)", async () => {
+  const stats = { waiting: 0, ideas: 4, inFlight: 0, agents: 2 };
+  for (const pid of [null, 7]) {
+    const labels = navGroups(pid, stats)[0]!.items.map((i) => i.label);
+    for (const gone of GONE_FROM_PALETTE) expect(labels).not.toContain(gone);
+  }
+  const user = userEvent.setup();
+  for (const url of ["/p/7", "/usage"]) {
+    bareApi();
+    const { unmount } = renderAt(url);
+    await screen.findByRole("heading", { level: 1 });
+    await user.keyboard("{Control>}k{/Control}");
+    await screen.findByRole("dialog", { name: "Поиск и команды" });
+    const opts = screen.getAllByRole("option").map((o) => o.textContent ?? "");
+    for (const gone of GONE_FROM_PALETTE) expect(opts).not.toContain(gone);
+    unmount();
+    cleanup();
+  }
 });

@@ -83,7 +83,8 @@ function normPattern(p: string): string {
 
 type PathMatcher = (filePath: string) => boolean;
 
-function compileZoneMatcher(patterns: readonly string[]): PathMatcher {
+/** Совпадение пути с зонами проекта (conflict_zones, append_only): каталог, файл или шаблон со «*». */
+export function compileZoneMatcher(patterns: readonly string[]): PathMatcher {
   const rules: PathMatcher[] = [];
   for (const raw of patterns) {
     const r = normPattern(raw);

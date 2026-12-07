@@ -177,7 +177,7 @@ function PresetsTab({ agents, archived, noOwn }: { agents: Agent[]; archived: Ag
                 label={t("Роль")}
                 value={role}
                 onValueChange={(v) => setRole(v as AgentRole | "")}
-                options={[{ value: "", label: t("все") }, ...ROLE_ORDER.map((r) => ({ value: r, label: GROUP_TITLE[r] }))]}
+                options={[{ value: "", label: t("все", "filter") }, ...ROLE_ORDER.map((r) => ({ value: r, label: GROUP_TITLE[r] }))]}
               />
             </div>
             <div className="w-44">
@@ -185,7 +185,7 @@ function PresetsTab({ agents, archived, noOwn }: { agents: Agent[]; archived: Ag
                 label={t("Уровень")}
                 value={level}
                 onValueChange={(v) => setLevel((AgentLevelSchema.safeParse(v).data ?? "") as AgentLevel | "")}
-                options={[{ value: "", label: t("все") }, ...AgentLevelSchema.options.map((l) => ({ value: l, label: t(LEVEL_LABELS[l]) }))]}
+                options={[{ value: "", label: t("все", "filter") }, ...AgentLevelSchema.options.map((l) => ({ value: l, label: t(LEVEL_LABELS[l]) }))]}
               />
             </div>
             {!noOwn && q.data.some((p) => !p.installed) ? (

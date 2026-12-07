@@ -116,12 +116,51 @@ export function migrate(
   return { from, to };
 }
 
+/**
+ * Снимок свежей базы в памяти после всех миграций: первое `openDb(":memory:")` в процессе проигрывает миграции
+ * (~30 мс), следующие загружают копию снимка (deserialize) — схема и данные те же, память у каждой своя.
+ * Ключ — число миграций: если списки поменялись, снимок не подходит и снимается заново.
+ */
+let memorySnapshot: { key: string; bytes: Uint8Array } | null = null;
+
+function snapshotKey(): string {
+  return `${MIGRATIONS.length}:${FILE_MIGRATIONS.map((f) => f.name).join(",")}`;
+}
+
+/** Снимок доступен: Node с serialize/deserialize (24.16+). На старом Node — прежний путь через миграции. */
+function canSnapshot(db: DatabaseSync): boolean {
+  const d = db as unknown as { serialize?: unknown; deserialize?: unknown };
+  return typeof d.serialize === "function" && typeof d.deserialize === "function";
+}
+
+/** Сбросить снимок (тесты: проверить путь первого открытия). */
+export function forgetMemorySnapshot(): void {
+  memorySnapshot = null;
+}
+
+/** Есть ли годный снимок: следующее `openDb(":memory:")` возьмёт копию, а не проиграет миграции. */
+export function hasMemorySnapshot(): boolean {
+  return memorySnapshot?.key === snapshotKey();
+}
+
 export function openDb(
   path: string,
   opts: { backupDir?: string; log?: (msg: string) => void; migrationFiles?: FileMigration[] } = {},
 ): DatabaseSync {
   const files = opts.migrationFiles ?? FILE_MIGRATIONS;
   const db = new DatabaseSync(path);
+  // копия снимка — только для памяти и штатного набора миграций; свои migrationFiles (тесты миграций) — прежним путём
+  const snapshotable = path === ":memory:" && files === FILE_MIGRATIONS && canSnapshot(db);
+  if (snapshotable && memorySnapshot?.key === snapshotKey()) {
+    try {
+      db.deserialize(memorySnapshot.bytes);
+      db.exec("PRAGMA foreign_keys = ON");
+    } catch (err) {
+      db.close();
+      throw err;
+    }
+    return db;
+  }
   try {
     db.exec("PRAGMA foreign_keys = ON");
     if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
@@ -138,6 +177,7 @@ export function openDb(
     migrate(db, MIGRATIONS, files);
     // отметка «карточка не заполнена» старых задач (миграция card_gaps) — один раз, дальше пусто
     fillCardGaps(db);
+    if (snapshotable) memorySnapshot = { key: snapshotKey(), bytes: db.serialize() };
   } catch (err) {
     db.close();
     throw err;

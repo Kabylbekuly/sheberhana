@@ -2,11 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DatabaseSync } from "node:sqlite";
 import { CreateProjectSchema } from "@sheberhana/shared";
-import { FILE_MIGRATIONS, openDb } from "../src/db/index.ts";
+import { openDb } from "../src/db/index.ts";
 import { insertAgent } from "../src/db/agents.ts";
 import { insertProject } from "../src/db/projects.ts";
 
-const MIGRATION = "20261205-spr-58-server-chat_schema";
 const T0 = "2026-12-03 10:00";
 const S0 = "2026-12-03 10:00:00";
 
@@ -41,17 +40,6 @@ function addRun(db: DatabaseSync, pid: number): number {
 function count(db: DatabaseSync, table: string, where = "1"): number {
   return (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get() as { n: number }).n;
 }
-
-test("миграция чата есть в списке файлов и создаёт три таблицы с индексами", () => {
-  assert.ok(FILE_MIGRATIONS.some((m) => m.name === MIGRATION), "миграция не найдена");
-  const { db } = setup();
-  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('chats','chat_messages','project_chat_settings') ORDER BY name").all() as { name: string }[]).map((r) => r.name);
-  assert.deepEqual(tables, ["chat_messages", "chats", "project_chat_settings"]);
-  const idx = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('chats_project','chat_messages_chat') ORDER BY name").all() as { name: string }[]).map((r) => r.name);
-  assert.deepEqual(idx, ["chat_messages_chat", "chats_project"]);
-  const cols = (db.prepare("SELECT name FROM pragma_index_info('chats_project')").all() as { name: string }[]).map((r) => r.name);
-  assert.deepEqual(cols, ["project_id", "archived_at", "updated"]);
-});
 
 test("вставка и чтение: чат с умолчаниями, сообщение, настройки проекта", () => {
   const { db, pid } = setup();

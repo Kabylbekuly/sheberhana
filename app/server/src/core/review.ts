@@ -1,4 +1,5 @@
 import type { Task } from "@sheberhana/shared";
+import { taskSection } from "./taskfile.ts";
 
 // «Итог» заполнен (не пустой и не только комментарий-шаблон), в критериях нет «- [ ]».
 export function reportOk(body: string): boolean {
@@ -11,12 +12,12 @@ export function reportOk(body: string): boolean {
       sec = line;
       continue;
     }
-    if (sec.startsWith("## Итог")) {
+    if (taskSection(sec)?.kind === "summary") {
       if (line.trim() !== "" && !line.includes("<!--") && !line.includes("-->") && !comment) filled = true;
       if (line.includes("<!--")) comment = true;
       if (line.includes("-->")) comment = false;
     }
-    if (sec.startsWith("## Критерии") && line.startsWith("- [ ]")) open = true;
+    if (taskSection(sec)?.kind === "criteria" && line.startsWith("- [ ]")) open = true;
   }
   return filled && !open;
 }
@@ -27,7 +28,7 @@ export function draftReady(scope: string[], body: string): boolean {
   let sec = "";
   for (const line of body.split("\n")) {
     if (line.startsWith("## ")) sec = line;
-    else if (sec.startsWith("## Критерии") && /^- \[ \] *[^ ]/.test(line)) return true;
+    else if (taskSection(sec)?.kind === "criteria" && /^- \[ \] *[^ ]/.test(line)) return true;
   }
   return false;
 }

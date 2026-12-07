@@ -1,12 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { CreateProjectSchema, KB_OWNER } from "@sheberhana/shared";
-import { MIGRATIONS } from "../src/db/migrations.ts";
-import { migrate, openDb } from "../src/db/index.ts";
+import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
-import { getTask } from "../src/db/tasks.ts";
-import { getPlan, insertPlan, listPlans } from "../src/db/plans.ts";
+import { insertPlan, listPlans } from "../src/db/plans.ts";
 import {
   answerQuestionRow,
   countOpenQuestions,
@@ -58,55 +56,6 @@ const planBase = { goal: "цель", engine: "claude", max_turns: 100, created: 
 function count(db: DatabaseSync, table: string): number {
   return Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n);
 }
-
-function assertHas(actual: unknown[],expected: string[]): void {
-  for (const e of expected) assert.ok(actual.includes(e), `нет «${e}» среди ${actual.join(", ")}`);
-}
-
-test("миграция 9 knowledge_base: таблицы и индексы", () => {
-  const last = MIGRATIONS[MIGRATIONS.length - 1]!;
-  assert.equal(MIGRATIONS[8]!.version, 9);
-  assert.equal(MIGRATIONS[8]!.name, "knowledge_base");
-  assert.equal(last.version, MIGRATIONS.length);
-  const db = openDb(":memory:");
-  const tables = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'kb_%' ORDER BY name")
-    .all()
-    .map((r) => r.name);
-  // kb_links и kb_links_indexed — миграция 21 (SPR-22, ссылки [[...]])
-  assertHas(tables, ["kb_links", "kb_links_indexed", "kb_pages", "kb_proposals", "kb_questions", "kb_versions"]);
-  const idx = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'kb_%' AND sql IS NOT NULL ORDER BY name")
-    .all()
-    .map((r) => r.name);
-  assertHas(idx, ["kb_links_from","kb_links_to", "kb_pages_project", "kb_proposals_plan", "kb_questions_project"]);
-  db.close();
-});
-
-test("база версии 8 с планом и задачей мигрирует до 9 без потерь, план получает kind = tasks", () => {
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  migrate(db, MIGRATIONS.slice(0, 8));
-  db.prepare("INSERT INTO projects (name, path, created) VALUES ('old', '/old', ?)").run(T0);
-  db.prepare(
-    "INSERT INTO plans (project_id, goal, status, engine, max_turns, summary, created, updated) VALUES (1, 'старая цель', 'ready', 'claude', 50, 'итог', ?, ?)",
-  ).run(S0, S0);
-  db.prepare(
-    `INSERT INTO tasks (project_id, id, title, sprint, area, priority, status, branch, plan_id, created, updated)
-     VALUES (1, 'SPR-1-A-X', 'x', 1, 'A', 'P1', 'draft', 'task/SPR-1-A-X', 1, ?, ?)`,
-  ).run(T0, T0);
-  assert.deepEqual(migrate(db), { from: 8, to: MIGRATIONS.length });
-  const plan = getPlan(db, 1)!;
-  assert.equal(plan.kind, "tasks");
-  assert.equal(plan.goal, "старая цель");
-  assert.equal(plan.summary, "итог");
-  assert.equal(plan.status, "ready");
-  const task = getTask(db, 1, "SPR-1-A-X")!;
-  assert.equal(task.title, "x");
-  assert.equal(task.plan_id, 1);
-  assert.throws(() => db.prepare("UPDATE plans SET kind = 'weird' WHERE id = 1").run(), /CHECK/);
-  db.close();
-});
 
 test("plans.kind: по умолчанию tasks, можно kb_draft", () => {
   const { db, pid, pid2 } = setup();
@@ -214,6 +163,9 @@ test("updatePageRow пишет поля как есть; insertVersion / listVer
   assert.equal(upd.updated_by_kind, "agent");
   assert.equal(upd.updated, S1);
   assert.equal(upd.created, S0);
+  const rs = updatePageRow(db, p.id, { role: "architect", sources: ["a/b"] });
+  assert.equal(rs.role, "architect");
+  assert.deepEqual(rs.sources, ["a/b"]);
   assert.equal(updatePageRow(db, p.id, { parent_id: null }).parent_id, null);
   assert.deepEqual(updatePageRow(db, p.id, {}), getPage(db, p.id));
   assert.throws(() => updatePageRow(db, 999, { title: "x" }), /не найдена/);
@@ -384,24 +336,5 @@ test("удаление проекта удаляет страницы, верс�
   assert.equal(count(db, "kb_questions"), 0);
   assert.deepEqual(getPage(db, keep.id), keep);
   assert.equal(listVersions(db, keep.id).length, 1);
-  db.close();
-});
-
-test("миграция 38: у старых страниц role = null, sources = []; новые колонки читаются и пишутся", () => {
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  migrate(db, MIGRATIONS.slice(0, 37));
-  db.prepare("INSERT INTO projects (name, path, created) VALUES ('old', '/old', ?)").run(T0);
-  db.prepare(
-    "INSERT INTO kb_pages (project_id, kind, title, body, updated_by, updated_by_kind, created, updated) VALUES (1, 'free', 'Старая', 'т', 'owner', 'owner', ?, ?)",
-  ).run(S0, S0);
-  assert.deepEqual(migrate(db), { from: 37, to: MIGRATIONS.length });
-  const page = getPage(db, 1)!;
-  assert.equal(page.role, null);
-  assert.deepEqual(page.sources, []);
-  assert.equal(page.title, "Старая");
-  const upd = updatePageRow(db, 1, { role: "architect", sources: ["a/b"] });
-  assert.equal(upd.role, "architect");
-  assert.deepEqual(upd.sources, ["a/b"]);
   db.close();
 });

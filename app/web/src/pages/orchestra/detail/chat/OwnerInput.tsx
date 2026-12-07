@@ -6,6 +6,7 @@ import type { OrchestraDetail, OrchestraMessage, OrchestraRole, OwnerMessageInpu
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { InlineError, isMac } from "@/components/app";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { qk, sendOrchestraMessage } from "../../../../api.ts";
 import { Avatar } from "./ChatMessage.tsx";
@@ -38,10 +39,10 @@ function QuestionBar({
       className="flex items-start gap-2 rounded-md border border-warning/60 bg-warning/10 px-2 py-1.5 text-xs"
     >
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <span className="font-semibold">{authorTitle(question.author, roles)} ждёт ответа:</span> {snippet(question.text, 160)}
+        <span className="font-semibold">{t("{author} ждёт ответа:", { author: authorTitle(question.author, roles) })}</span> {snippet(question.text, 160)}
       </span>
       <Button size="sm" variant={active ? "secondary" : "outline"} disabled={active} onClick={onReply}>
-        {active ? "Отвечаете" : "Ответить"}
+        {active ? t("Отвечаете") : t("Ответить")}
       </Button>
     </li>
   );
@@ -139,7 +140,7 @@ export function OwnerInput({ detail, questions, onSent }: OwnerInputProps) {
   return (
     <div data-part="owner-input" className="flex flex-col gap-2">
       {questions.length > 0 ? (
-        <ul aria-label="Вопросы владельцу" className="m-0 flex list-none flex-col gap-1 p-0">
+        <ul aria-label={t("Вопросы владельцу")} className="m-0 flex list-none flex-col gap-1 p-0">
           {questions.map((q) => (
             <QuestionBar
               key={q.id}
@@ -158,9 +159,9 @@ export function OwnerInput({ detail, questions, onSent }: OwnerInputProps) {
       {reply ? (
         <div data-part="replying" className="flex items-center gap-2 border-l-2 border-warning pl-2 text-xs text-muted-foreground">
           <span className="min-w-0 flex-1 truncate">
-            Ответ {authorTitle(reply.author, roles)}: {snippet(reply.text)}
+            {t("Ответ {author}: {text}", { author: authorTitle(reply.author, roles), text: snippet(reply.text) })}
           </span>
-          <Button size="sm" variant="ghost" aria-label="Отменить ответ" onClick={() => setReplyId(null)}>
+          <Button size="sm" variant="ghost" aria-label={t("Отменить ответ")} onClick={() => setReplyId(null)}>
             <XIcon aria-hidden="true" />
           </Button>
         </div>
@@ -168,14 +169,14 @@ export function OwnerInput({ detail, questions, onSent }: OwnerInputProps) {
 
       <div className="relative">
         <label htmlFor={fieldId} className="sr-only">
-          Сообщение в чат
+          {t("Сообщение в чат")}
         </label>
         <Textarea
           id={fieldId}
           ref={ref}
           value={text}
           rows={3}
-          placeholder="Написать всем или @роли…"
+          placeholder={t("Написать всем или @роли…")}
           role="combobox"
           aria-expanded={open}
           aria-controls={open ? listId : undefined}
@@ -199,7 +200,7 @@ export function OwnerInput({ detail, questions, onSent }: OwnerInputProps) {
           <ul
             id={listId}
             role="listbox"
-            aria-label="Роли"
+            aria-label={t("Роли")}
             className="absolute bottom-full left-0 z-10 mb-1 max-h-56 w-full list-none overflow-auto rounded-md border border-border bg-popover p-1 shadow-md"
           >
             {options.map((r, i) => (
@@ -227,11 +228,11 @@ export function OwnerInput({ detail, questions, onSent }: OwnerInputProps) {
         ) : null}
       </div>
 
-      <InlineError error={send.error} title="Сообщение не отправлено" />
+      <InlineError error={send.error} title={t("Сообщение не отправлено")} />
 
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span data-part="recipients" className="min-w-0 flex-1 truncate">
-          Кому: {to.length === 0 ? "всем" : to.map((k) => `@${k}`).join(", ")}
+          {t("Кому: {recipients}", { recipients: to.length === 0 ? t("всем") : to.map((k) => `@${k}`).join(", ") })}
         </span>
         <span className="hidden sm:inline">{hotkey}</span>
         <Button
@@ -240,7 +241,7 @@ export function OwnerInput({ detail, questions, onSent }: OwnerInputProps) {
           aria-busy={send.isPending || undefined}
           onClick={submit}
         >
-          {reply ? "Отправить ответ" : "Отправить"}
+          {reply ? t("Отправить ответ") : t("Отправить")}
         </Button>
       </div>
     </div>

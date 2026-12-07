@@ -110,8 +110,8 @@ test("демо целиком: кнопка → агент берёт пробн
   const t0 = Date.now();
   let task = TaskDetailSchema.parse((await api("GET", url)).body);
   while (!(task.status === "done" && task.merged) && Date.now() - t0 < 60_000) {
-    await sleep(100);
-    task = TaskDetailSchema.parse((await api("GET", url)).body);
+    await sleep(25);
+    task =TaskDetailSchema.parse((await api("GET", url)).body);
   }
   assert.deepEqual(errors, [], "done агента отказал");
   assert.equal(task.status, "done", JSON.stringify(task.events.map((e) => e.text)));

@@ -1,4 +1,5 @@
 import type { GraphFullEdge, GraphFullNodeKind, GraphHubKind, ProjectGraphFull } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import type { GraphParams } from "../../api.ts";
 import { hubsForKey } from "./model.ts";
 
@@ -27,10 +28,10 @@ export const GROUP_KEYS = ["deps", "milestones", "files", "ideas"] as const;
 export type GroupKey = (typeof GROUP_KEYS)[number];
 
 export const GROUP_LABEL: Record<GroupKey, string> = {
-  deps: "зависимости",
-  milestones: "вехи",
-  files: "файлы",
-  ideas: "идеи",
+  deps: t("зависимости"),
+  milestones: t("вехи"),
+  files: t("файлы"),
+  ideas: t("идеи"),
 };
 
 export const DEFAULT_GROUPS: LocalGroups = { deps: true, milestones: false, files: false, ideas: false };

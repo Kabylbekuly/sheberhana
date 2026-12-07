@@ -7,6 +7,7 @@ import type { GraphFullNode } from "@sheberhana/shared";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app";
+import { t } from "@/i18n";
 import { getGraph, qk } from "../../api.ts";
 import { GraphCanvas } from "./GraphCanvas.tsx";
 import {
@@ -50,7 +51,7 @@ export function LocalGraph({ pid, center, depth = DEFAULT_DEPTH, defaultOpen = f
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
   return (
-    <section aria-label="Граф" data-part="local-graph" className={cn("rounded-lg border border-border text-sm", className)}>
+    <section aria-label={t("Граф")} data-part="local-graph" className={cn("rounded-lg border border-border text-sm", className)}>
       <button
         type="button"
         aria-expanded={open}
@@ -59,7 +60,7 @@ export function LocalGraph({ pid, center, depth = DEFAULT_DEPTH, defaultOpen = f
         className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         {open ? <ChevronDownIcon aria-hidden="true" className="size-4" /> : <ChevronRightIcon aria-hidden="true" className="size-4" />}
-        Граф
+        {t("Граф")}
       </button>
       {open ? (
         <div id={bodyId} className="flex flex-col gap-2 px-3 pb-3">
@@ -95,22 +96,24 @@ function LocalGraphBody({ pid, center, initialDepth }: { pid: number; center: st
 
   let body;
   if (graph.isPending) {
-    body = <LoadingState rows={2} text="граф загружается…" />;
+    body = <LoadingState rows={2} text={t("граф загружается…")} />;
   } else if (graph.isError) {
-    body = <ErrorState error={graph.error} title="Граф не загрузился" onRetry={() => void graph.refetch()} />;
+    body = <ErrorState error={graph.error} title={t("Граф не загрузился")}onRetry={() => void graph.refetch()} />;
   } else if (local === null || local.nodes.length <= 1) {
     body = (
       <EmptyState
         className="p-4 md:p-4"
-        title="Связей пока нет"
-        description="Ссылки [[…]], зависимости, вехи и идеи появятся здесь, когда у этого объекта будут связи. Попробуйте включить другие связи в «Собрать по»."
+        title={t("Связей пока нет")}
+        description={t(
+          "Ссылки [[…]], зависимости, вехи и идеи появятся здесь, когда у этого объекта будут связи. Попробуйте включить другие связи в «Собрать по».",
+        )}
       />
     );
   } else {
     body = (
       <GraphCanvas
         graph={local}
-        label="Граф вокруг объекта"
+        label={t("Граф вокруг объекта")}
         matches={centre}
         selected={shownSelected}
         onSelect={setSelected}
@@ -125,16 +128,16 @@ function LocalGraphBody({ pid, center, initialDepth }: { pid: number; center: st
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div role="group" aria-label="Глубина" className="flex items-center gap-1">
+        <div role="group" aria-label={t("Глубина")} className="flex items-center gap-1">
           <span aria-hidden="true" className="text-xs text-muted-foreground">
-            Глубина
+            {t("Глубина")}
           </span>
           {LOCAL_DEPTHS.map((d) => (
             <button
               key={d}
               type="button"
               aria-pressed={d === depth}
-              aria-label={`Глубина ${d}`}
+              aria-label={t("Глубина {n}", { n: d })}
               onClick={() => setDepth(d)}
               className={cn(chip(d === depth), "min-w-6 justify-center tabular-nums")}
             >
@@ -142,9 +145,9 @@ function LocalGraphBody({ pid, center, initialDepth }: { pid: number; center: st
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Собрать по" className="flex flex-wrap items-center gap-1">
+        <div role="group" aria-label={t("Собрать по")} className="flex flex-wrap items-center gap-1">
           <span aria-hidden="true" className="text-xs text-muted-foreground">
-            Собрать по
+            {t("Собрать по")}
           </span>
           {GROUP_KEYS.map((k) => (
             <button
@@ -152,7 +155,7 @@ function LocalGraphBody({ pid, center, initialDepth }: { pid: number; center: st
               type="button"
               aria-pressed={groups[k]}
               disabled={locked.has(k)}
-              title={locked.has(k) ? "Без этих связей объекта нет в графе" : undefined}
+              title={locked.has(k) ? t("Без этих связей объекта нет в графе") : undefined}
               onClick={() => setPicked({ ...picked, [k]: !groups[k] })}
               className={chip(groups[k])}
             >
@@ -163,14 +166,17 @@ function LocalGraphBody({ pid, center, initialDepth }: { pid: number; center: st
         <Button asChild size="sm" variant="ghost" className="ml-auto text-foreground! no-underline max-sm:ml-0">
           <Link to={kbGraphUrl(pid, center)}>
             <NetworkIcon aria-hidden="true" />
-            Открыть в полном графе
+            {t("Открыть в полном графе")}
           </Link>
         </Button>
       </div>
       {body}
       {local !== null && local.nodes.length > 1 ? (
         <p className="m-0 text-xs text-muted-foreground">
-          узлов: {local.nodes.length} · связей: {local.edges.length} · клик — соседи, двойной клик или Enter — открыть
+          {t("узлов: {nodes} · связей: {edges} · клик — соседи, двойной клик или Enter — открыть", {
+            nodes: local.nodes.length,
+            edges: local.edges.length,
+          })}
         </p>
       ) : null}
     </>

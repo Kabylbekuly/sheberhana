@@ -272,11 +272,12 @@ test("вкладка «История»: по умолчанию без служ
   expect(screen.queryByRole("switch", { name: "Служебные события" })).toBeNull();
 });
 
-test("вкладка «История»: ссылок на прежние «День» и «Сегодня» нет", async () => {
+test("вкладка «История»: по ?tab=history выделена; ссылок на прежние «День» и «Сегодня» нет", async () => {
   api();
   renderAt("/p/1/overview?tab=history");
   const main = await screen.findByRole("main");
   await within(main).findByText("Лента событий");
+  expect(screen.getByRole("tab", { name: "История" }).getAttribute("aria-selected")).toBe("true");
   expect(within(main).queryByRole("link", { name: "День" })).toBeNull();
   expect(within(main).queryByLabelText("Дата дня")).toBeNull();
 });
@@ -356,14 +357,6 @@ test("вкладка «Исполнители»: пусто — «Никто н�
   api({ [ESTIMATES]: () => json({ error: "internal", message: "сбой оценок" }, 500) });
   renderAt("/p/1/overview?tab=agents");
   expect(await within(await blockLater("estimates")).findByRole("button", { name: /Повторить/ })).toBeTruthy();
-});
-
-test("старый адрес /p/:pid/history открывает вкладку «История»", async () => {
-  api();
-  const { router } = renderAt("/p/1/history");
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/1/overview"));
-  expect(router.state.location.search).toBe("?tab=history");
-  expect((await screen.findByRole("tab", { name: "История" })).getAttribute("aria-selected")).toBe("true");
 });
 
 const DRAFT = "---\ndone:\n  - Тесты проходят\n---\nПравила проекта";

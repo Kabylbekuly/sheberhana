@@ -18,7 +18,7 @@ const PERIODS = [
   { days: 0, label: t("всё время") },
 ] as const;
 const COMPLEXITIES = [
-  { value: "", label: t("все") },
+  { value: "", label: t("все", "filter") },
   { value: "easy", label: t("лёгкие") },
   { value: "normal", label: t("обычные") },
   { value: "hard", label: t("сложные") },

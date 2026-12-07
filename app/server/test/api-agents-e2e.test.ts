@@ -50,6 +50,7 @@ test("новые маршруты закрыты токеном", async () => {
   try {
     const calls: Array<[string, string]> = [
       ["GET", "/api/models"],
+      ["GET", "/api/models/discover"],
       ["POST", "/api/models"],
       ["GET", "/api/agents"],
       ["POST", "/api/agents"],

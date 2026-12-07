@@ -6,6 +6,7 @@ import type { CreateDecision } from "@sheberhana/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { t } from "@/i18n";
 
 /** Поля решения в форме; область — список путей. */
 export interface DecisionValues {
@@ -47,10 +48,10 @@ function ScopePicker({ value, onChange }: { value: string[]; onChange: (v: strin
   };
   return (
     <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-      <legend className="mb-1 p-0 text-sm font-medium">Область (пути)</legend>
+      <legend className="mb-1 p-0 text-sm font-medium">{t("Область (пути)")}</legend>
       <div className="flex flex-wrap items-center gap-2">
         <Input
-          aria-label="Путь области"
+          aria-label={t("Путь области")}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -63,19 +64,19 @@ function ScopePicker({ value, onChange }: { value: string[]; onChange: (v: strin
           className="max-w-sm font-mono"
         />
         <Button type="button" size="sm" variant="outline" onClick={add} disabled={!draft.trim()}>
-          Добавить путь
+          {t("Добавить путь")}
         </Button>
       </div>
       {value.length === 0 ? (
-        <p className="m-0 text-xs text-muted-foreground">Пусто — решение действует на весь проект.</p>
+        <p className="m-0 text-xs text-muted-foreground">{t("Пусто — решение действует на весь проект.")}</p>
       ) : (
-        <ul aria-label="Пути области" className="m-0 flex list-none flex-wrap gap-2 p-0">
+        <ul aria-label={t("Пути области")} className="m-0 flex list-none flex-wrap gap-2 p-0">
           {value.map((p) => (
             <li key={p} className="flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs">
               <span className="font-mono [overflow-wrap:anywhere]">{p}</span>
               <button
                 type="button"
-                aria-label={`Убрать путь ${p}`}
+                aria-label={t("Убрать путь {path}", { path: p })}
                 className="inline-flex rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={() => onChange(value.filter((x) => x !== p))}
               >
@@ -123,19 +124,19 @@ export function DecisionForm({
   };
   return (
     <form onSubmit={submit} aria-label={label} className="flex max-w-3xl flex-col gap-4">
-      <Field label="Заголовок">
+      <Field label={t("Заголовок")}>
         <Input value={v.title} onChange={(e) => set("title", e.target.value)} maxLength={200} required />
       </Field>
-      <Field label="Контекст">
+      <Field label={t("Контекст")}>
         <Textarea value={v.context} onChange={(e) => set("context", e.target.value)} rows={4} />
       </Field>
-      <Field label="Решение">
+      <Field label={t("Решение")}>
         <Textarea value={v.decision} onChange={(e) => set("decision", e.target.value)} rows={4} />
       </Field>
-      <Field label="Отброшенные варианты">
+      <Field label={t("Отброшенные варианты")}>
         <Textarea value={v.alternatives} onChange={(e) => set("alternatives", e.target.value)} rows={3} />
       </Field>
-      <Field label="Последствия">
+      <Field label={t("Последствия")}>
         <Textarea value={v.consequences} onChange={(e) => set("consequences", e.target.value)} rows={3} />
       </Field>
       <ScopePicker value={v.scope} onChange={(s) => set("scope", s)} />
@@ -145,7 +146,7 @@ export function DecisionForm({
         </Button>
         {onCancel ? (
           <Button type="button" variant="ghost" onClick={onCancel}>
-            Отмена
+            {t("Отмена")}
           </Button>
         ) : null}
       </div>

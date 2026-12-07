@@ -22,12 +22,13 @@ import {
   notifyOk,
   useHotkey,
 } from "@/components/app";
+import { t } from "@/i18n";
 import { ApiError, createKbPage, getKbPage, getKbTree, qk, updateKbPage } from "../../../api.ts";
 import { kbPageUrl, kbUrl } from "../labels.tsx";
 import { KbMarkdown } from "../view/KbMarkdown.tsx";
 import { LinkTextArea } from "./LinkSuggest.tsx";
 
-const KIND_OPTIONS = (Object.keys(KB_PAGE_KIND_LABEL) as KbPageKind[]).map((k) => ({ value: k, label: KB_PAGE_KIND_LABEL[k] }));
+const KIND_OPTIONS = (Object.keys(KB_PAGE_KIND_LABEL) as KbPageKind[]).map((k) => ({ value: k, label: t(KB_PAGE_KIND_LABEL[k]) }));
 
 interface Values {
   title: string;
@@ -186,8 +187,8 @@ function Form({
   const dirty = (Object.keys(initial) as (keyof Values)[]).some((k) => v[k] !== initial[k]);
   const blocker = useBlocker(() => dirty && !doneRef.current);
 
-  const titleError = submitted && !v.title.trim() ? "Укажите заголовок" : undefined;
-  const positionError = v.position.trim() !== "" && !/^\d+$/.test(v.position.trim()) ? "Целое число от 0" : undefined;
+  const titleError = submitted && !v.title.trim() ? t("Укажите заголовок") : undefined;
+  const positionError = v.position.trim() !== "" && !/^\d+$/.test(v.position.trim()) ? t("Целое число от 0") : undefined;
 
   // Соседи по родителю — для кнопок «выше»/«ниже».
   const parentId = v.parent === "" ? null : Number(v.parent);
@@ -216,7 +217,7 @@ function Form({
     setSubmitted(true);
     if (busyRef.current || !v.title.trim() || positionError) return;
     if (existing && v.title === initial.title && v.kind === initial.kind && v.body === initial.body && v.parent === initial.parent && v.position === initial.position) {
-      setError(new Error("Нечего сохранять: ничего не изменено"));
+      setError(new Error(t("Нечего сохранять: ничего не изменено")));
       return;
     }
     busyRef.current = true;
@@ -232,20 +233,24 @@ function Form({
         qc.invalidateQueries({ queryKey: qk.kbPage(pid, saved.id) }),
         qc.invalidateQueries({ queryKey: qk.kbVersions(pid, saved.id) }),
       ]);
-      notifyOk(existing ? "Сохранено" : "Страница создана");
+      notifyOk(existing ? t("Сохранено") : t("Страница создана"));
       doneRef.current = true;
       // busyRef остаётся поднятым: после успеха повторное сохранение не нужно (уходим со страницы)
       navigate(kbPageUrl(pid, saved.id));
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && existing) {
-        let n = "";
+        let n: number | null = null;
         try {
           const cur = await qc.fetchQuery({ queryKey: qk.kbPage(pid, existing.id), queryFn: () => getKbPage(pid, existing.id), staleTime: 0 });
-          n = ` (версия ${cur.version})`;
+          n = cur.version;
         } catch {
           /* версию назвать не удалось — сообщение без номера */
         }
-        setConflict(`Страницу уже изменили${n}. Скопируйте свой текст и откройте страницу заново`);
+        setConflict(
+          n === null
+            ? t("Страницу уже изменили. Скопируйте свой текст и откройте страницу заново")
+            : t("Страницу уже изменили (версия {n}). Скопируйте свой текст и откройте страницу заново", { n }),
+        );
       } else {
         setError(e);
       }
@@ -277,10 +282,10 @@ function Form({
             <>
               <Kbd>{isMac() ? "⌘↵" : "Ctrl+↵"}</Kbd>
               <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => navigate(back)}>
-                Отмена
+                {t("Отмена")}
               </Button>
               <Button type="submit" form="kb-form" size="sm" disabled={busy} aria-busy={busy || undefined}>
-                {existing ? "Сохранить" : "Создать"}
+                {existing ? t("Сохранить") : t("Создать")}
               </Button>
             </>
           }
@@ -292,14 +297,14 @@ function Form({
         <InlineError error={error} />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex min-w-0 flex-col gap-3">
-            <TextField label="Заголовок" required value={v.title} error={titleError} onChange={(e) => set("title", e.target.value)} />
+            <TextField label={t("Заголовок")} required value={v.title} error={titleError} onChange={(e) => set("title", e.target.value)} />
             <Tabs defaultValue="text">
               <TabsList>
-                <TabsTrigger value="text">Текст</TabsTrigger>
-                <TabsTrigger value="preview">Просмотр</TabsTrigger>
+                <TabsTrigger value="text">{t("Текст")}</TabsTrigger>
+                <TabsTrigger value="preview">{t("Просмотр")}</TabsTrigger>
               </TabsList>
               <TabsContent value="text">
-                <LinkTextArea pid={pid} label="Текст (Markdown)" className="min-h-[60vh]" rows={24} value={v.body} onValueChange={(b) => set("body", b)} />
+                <LinkTextArea pid={pid} label={t("Текст (Markdown)")} className="min-h-[60vh]" rows={24} value={v.body} onValueChange={(b) => set("body", b)} />
               </TabsContent>
               <TabsContent value="preview">
                 <div className="max-h-[75vh] min-h-[60vh] overflow-auto rounded-md border border-border p-3">
@@ -309,44 +314,44 @@ function Form({
             </Tabs>
           </div>
           <div className="flex min-w-0 flex-col gap-3">
-            <SelectField label="Вид" options={KIND_OPTIONS} value={v.kind} onValueChange={(v) => set("kind", v as KbPageKind)} />
+            <SelectField label={t("Вид", "topic")} options={KIND_OPTIONS} value={v.kind} onValueChange={(v) => set("kind", v as KbPageKind)} />
             <SelectField
-              label="Родитель"
+              label={t("Родитель")}
               options={[
-                { value: "", label: "— корень —" },
+                { value: "", label: t("— корень —") },
                 ...choices.map((p) => ({ value: String(p.id), label: parentLabel(byId, p) })),
               ]}
-              hint={`глубина дерева — до ${KB_MAX_DEPTH}`}
+              hint={t("глубина дерева — до {n}", { n: KB_MAX_DEPTH })}
               value={v.parent}
               onValueChange={(v) => set("parent", v)}
             />
             <div className="flex items-end gap-2">
               <div className="min-w-0 flex-1">
                 <TextField
-                  label="Порядок"
+                  label={t("Порядок")}
                   inputMode="numeric"
-                  hint={`среди соседей: ${siblings.length}`}
+                  hint={t("среди соседей: {n}", { n: siblings.length })}
                   error={positionError}
                   value={v.position}
                   onChange={(e) => set("position", e.target.value)}
                 />
               </div>
               <Button type="button" variant="outline" size="sm" disabled={posNum <= 0} onClick={() => bump(-1)}>
-                выше
+                {t("выше")}
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={() => bump(1)}>
-                ниже
+                {t("ниже")}
               </Button>
             </div>
-            {existing ? <TextField label="Что изменено" maxLength={200} value={v.note} onChange={(e) => set("note", e.target.value)} /> : null}
+            {existing ? <TextField label={t("Что изменено")}maxLength={200} value={v.note} onChange={(e) => set("note", e.target.value)} /> : null}
           </div>
         </div>
       </form>
       <ConfirmDialog
         open={blocker.state === "blocked"}
-        title="Уйти без сохранения?"
-        text="Внесённые изменения будут потеряны."
-        confirmLabel="Уйти"
+        title={t("Уйти без сохранения?")}
+        text={t("Внесённые изменения будут потеряны.")}
+        confirmLabel={t("Уйти")}
         danger
         onConfirm={() => blocker.proceed?.()}
         onClose={() => blocker.reset?.()}

@@ -13,6 +13,7 @@ import {
   notifyError,
   notifyOk,
 } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { getKbTrash, qk, restoreKbPage } from "../../../api.ts";
 import { ago } from "../../../format.ts";
 import { KbKindBadge, kbUrl } from "../labels.tsx";
@@ -22,10 +23,10 @@ function TrashRow({ pid, p }: { pid: number; p: KbTreeItem }) {
   const restore = useMutation({
     mutationFn: () => restoreKbPage(pid, p.id),
     onSuccess: (page) => {
-      notifyOk("Страница восстановлена", page.title);
+      notifyOk(t("Страница восстановлена"), page.title);
       void qc.invalidateQueries({ queryKey: qk.kb(pid) });
     },
-    onError: (e) => notifyError(e, "Не удалось восстановить"),
+    onError: (e) => notifyError(e, t("Не удалось восстановить")),
   });
   return (
     <li data-page={p.id} className="flex flex-wrap items-center gap-2 border-b border-border py-2 last:border-b-0">
@@ -34,11 +35,13 @@ function TrashRow({ pid, p }: { pid: number; p: KbTreeItem }) {
       </span>
       <KbKindBadge kind={p.kind} />
       <span className="text-xs text-muted-foreground">
-        удалена <time title={p.deleted ?? undefined}>{p.deleted ? ago(p.deleted) : "—"}</time>
+        {tNodes("удалена {time}", {
+          time: <time key="time" title={p.deleted ?? undefined}>{p.deleted ? ago(p.deleted) : "—"}</time>,
+        })}
       </span>
       <Button size="sm" variant="outline" disabled={restore.isPending} onClick={() => restore.mutate()}>
         <RotateCcwIcon aria-hidden="true" />
-        Восстановить
+        {t("Восстановить")}
       </Button>
     </li>
   );
@@ -57,14 +60,14 @@ export function KbTrashPage() {
   else if (trash.data.length === 0)
     body = (
       <EmptyState
-        title="Корзина пуста"
-        description="Сюда попадают удалённые страницы базы знаний."
-        action={<Link to={kbUrl(pid)}>К базе знаний</Link>}
+        title={t("Корзина пуста")}
+        description={t("Сюда попадают удалённые страницы базы знаний.")}
+        action={<Link to={kbUrl(pid)}>{t("К базе знаний")}</Link>}
       />
     );
   else
     body = (
-      <ul aria-label="Удалённые страницы" className="m-0 flex max-w-3xl list-none flex-col p-0">
+      <ul aria-label={t("Удалённые страницы")} className="m-0 flex max-w-3xl list-none flex-col p-0">
         {trash.data.map((p) => (
           <TrashRow key={p.id} pid={pid} p={p} />
         ))}

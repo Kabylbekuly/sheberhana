@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader, errorText, notifyError, notifyOk } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { acceptDecision, listDecisions, qk, rejectDecision, updateDecision } from "../../api.ts";
 import { ago } from "../../format.ts";
 import { DecisionLink, DecisionSource, DecisionStatusBadge, ScopeText, decisionNewUrl } from "./labels.tsx";
@@ -17,11 +18,11 @@ import { DecisionLink, DecisionSource, DecisionStatusBadge, ScopeText, decisionN
 const SETTLED: DecisionStatus[] = ["accepted", "rejected", "superseded"];
 type StatusFilter = "all" | DecisionStatus;
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "Все" },
-  { value: "proposed", label: "Предложено" },
-  { value: "accepted", label: "Принято" },
-  { value: "rejected", label: "Отклонено" },
-  { value: "superseded", label: "Заменено" },
+  { value: "all", get label() { return t("Все"); } },
+  { value: "proposed", get label() { return t("Предложено"); } },
+  { value: "accepted", get label() { return t("Принято"); } },
+  { value: "rejected", get label() { return t("Отклонено"); } },
+  { value: "superseded", get label() { return t("Заменено"); } },
 ];
 
 /** Одно предложение: прочитать, поправить заголовок и решение, принять или отклонить. */
@@ -39,13 +40,13 @@ function Proposal({ pid, d }: { pid: number; d: Decision }) {
       if (changed) await updateDecision(pid, d.num, { title: title.trim() || d.title, decision: text });
       return acceptDecision(pid, d.num);
     },
-    onSuccess: () => done(`${decisionLabel(d)} принято`),
-    onError: (e) => notifyError("Не удалось принять", errorText(e) ?? undefined),
+    onSuccess: () => done(t("{label} принято", { label: decisionLabel(d) })),
+    onError: (e) => notifyError(t("Не удалось принять"), errorText(e) ?? undefined),
   });
   const reject = useMutation({
     mutationFn: () => rejectDecision(pid, d.num),
-    onSuccess: () => done(`${decisionLabel(d)} отклонено`),
-    onError: (e) => notifyError("Не удалось отклонить", errorText(e) ?? undefined),
+    onSuccess: () => done(t("{label} отклонено", { label: decisionLabel(d) })),
+    onError: (e) => notifyError(t("Не удалось отклонить"), errorText(e) ?? undefined),
   });
   const busy = accept.isPending || reject.isPending;
   const n = decisionLabel(d);
@@ -57,18 +58,18 @@ function Proposal({ pid, d }: { pid: number; d: Decision }) {
           <DecisionSource pid={pid} d={d} />
         </span>
         <span>
-          область: <ScopeText scope={d.scope} />
+          {tNodes("область: {scope}", { scope: <ScopeText key="scope" scope={d.scope} /> })}
         </span>
       </div>
       {d.context ? <p className="m-0 whitespace-pre-wrap text-sm text-muted-foreground">{d.context}</p> : null}
-      <Input aria-label={`Заголовок ${n}`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-      <Textarea aria-label={`Решение ${n}`} value={text} onChange={(e) => setText(e.target.value)} rows={3} />
+      <Input aria-label={t("Заголовок {label}", { label: n })} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+      <Textarea aria-label={t("Решение {label}", { label: n })} value={text} onChange={(e) => setText(e.target.value)} rows={3} />
       <div className="flex gap-2">
         <Button type="button" size="sm" disabled={busy || !title.trim()} onClick={() => accept.mutate()}>
-          Принять {n}
+          {t("Принять {label}", { label: n })}
         </Button>
         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => reject.mutate()}>
-          Отклонить {n}
+          {t("Отклонить {label}", { label: n })}
         </Button>
       </div>
     </li>
@@ -80,12 +81,12 @@ function Proposals({ pid }: { pid: number }) {
     queryKey: qk.decisionList(pid, { status: ["proposed"] }),
     queryFn: () => listDecisions(pid, { status: ["proposed"] }),
   });
-  if (res.isError) return <ErrorState error={res.error} title="Предложения не загрузились" onRetry={() => void res.refetch()} />;
-  if (!res.data) return <LoadingState rows={1} text="предложения…" />;
+  if (res.isError) return <ErrorState error={res.error} title={t("Предложения не загрузились")} onRetry={() => void res.refetch()} />;
+  if (!res.data) return <LoadingState rows={1} text={t("предложения…")} />;
   if (res.data.length === 0) return null;
   return (
-    <section aria-label="Предложенные решения" className="mb-6 flex flex-col gap-3">
-      <h2 className="m-0 text-base font-semibold">Предложено: {res.data.length}</h2>
+    <section aria-label={t("Предложенные решения")} className="mb-6 flex flex-col gap-3">
+      <h2 className="m-0 text-base font-semibold">{t("Предложено: {n}", { n: res.data.length })}</h2>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {res.data.map((d) => (
           <Proposal key={d.id} pid={pid} d={d} />
@@ -113,24 +114,24 @@ export function DecisionsPage() {
         <PageHeader
           actions={
             <Button asChild size="sm">
-              <Link to={decisionNewUrl(pid)}>Записать решение</Link>
+              <Link to={decisionNewUrl(pid)}>{t("Записать решение")}</Link>
             </Button>
           }
         />
       }
     >
       <Proposals pid={pid} />
-      <form onSubmit={apply} aria-label="Фильтры решений" className="mb-4 flex flex-wrap items-center gap-2">
-        <Select<StatusFilter> aria-label="Статус" value={status} onValueChange={setStatus} options={STATUS_OPTIONS} />
+      <form onSubmit={apply} aria-label={t("Фильтры решений")} className="mb-4 flex flex-wrap items-center gap-2">
+        <Select<StatusFilter> aria-label={t("Статус")} value={status} onValueChange={setStatus} options={STATUS_OPTIONS} />
         <Input
-          aria-label="Путь"
+          aria-label={t("Путь")}
           value={pathDraft}
           onChange={(e) => setPathDraft(e.target.value)}
-          placeholder="Путь, например app/web/"
+          placeholder={t("Путь, например app/web/")}
           className="max-w-xs font-mono"
         />
         <Button type="submit" size="sm" variant="outline">
-          Применить
+          {t("Применить")}
         </Button>
       </form>
       {res.isError ? (
@@ -138,9 +139,9 @@ export function DecisionsPage() {
       ) : !res.data ? (
         <LoadingState />
       ) : res.data.length === 0 ? (
-        <EmptyState title="Решений нет" description="Под выбранные фильтры ничего не подходит." />
+        <EmptyState title={t("Решений нет")} description={t("Под выбранные фильтры ничего не подходит.")} />
       ) : (
-        <ul aria-label="Решения" className="m-0 flex list-none flex-col gap-3 p-0">
+        <ul aria-label={t("Решения")} className="m-0 flex list-none flex-col gap-3 p-0">
           {res.data.map((d) => (
             <li key={d.id} data-decision={d.num} data-status={d.status} className="flex flex-col gap-1 rounded-md border border-border p-4">
               <div className="flex flex-wrap items-center gap-2">
@@ -149,7 +150,7 @@ export function DecisionsPage() {
                 <DecisionStatusBadge status={d.status} />
                 {d.superseded_by !== null ? (
                   <span className="text-xs text-muted-foreground">
-                    заменено <DecisionLink pid={pid} num={d.superseded_by} />
+                    {tNodes("заменено {link}", { link: <DecisionLink key="link" pid={pid} num={d.superseded_by} /> })}
                   </span>
                 ) : null}
               </div>
@@ -157,7 +158,7 @@ export function DecisionsPage() {
                 <time title={d.created}>{ago(d.decided ?? d.created)}</time>
                 <DecisionSource pid={pid} d={d} />
                 <span>
-                  область: <ScopeText scope={d.scope} />
+                  {tNodes("область: {scope}", { scope: <ScopeText key="scope" scope={d.scope} /> })}
                 </span>
               </p>
             </li>

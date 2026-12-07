@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { failTail } from "../core/board.ts";
+import { compileZoneMatcher } from "../core/tree.ts";
 import { getSetting, setSetting } from "../db/settings.ts";
 import { git } from "../git/exec.ts";
 import type { CheckResult } from "./check.ts";
@@ -34,7 +35,7 @@ export function flakyNote(failed: string[] = []): string {
   return `нестабильные тесты: ${failed.length ? failed.join("; ") : "имена тестов не выделены"} — merge_check упал при слиянии и прошёл при повторе`;
 }
 
-// Полная проверка — не после каждой задачи, а раз в N слитых (настройка full_check_every, по умолчанию 20):
+// Полная проверка — не после каждой задачи, а раз в N слитых (настройка full_check_every, по умолчанию 20, 0 — выкл):
 // задача проверяет своё (npm run check:affected), слияние того же дерева не гоняет ничего, а полный прогон идёт
 // в фоне на основной ветке. Упал — заводится задача на починку (один сбой с тем же списком тестов — одна задача).
 
@@ -101,11 +102,12 @@ export async function runFullCheckParts(o: {
   return { ok, skipped: ok && !ran, output: outputs.join("\n\n"), ...(failed.length ? { failed } : {}) };
 }
 
-/** Раз в сколько слияний идёт полный прогон: full_check_every, целое от 1. */
+/** Раз в сколько слияний идёт полный прогон: full_check_every, целое от 0 (0 — выключен). */
 export function getFullCheckEvery(db: DatabaseSync): number {
   const raw = getSetting(db, "full_check_every");
+  if (raw === undefined || raw.trim() === "") return DEFAULT_FULL_CHECK_EVERY;
   const n = Number(raw);
-  return raw !== undefined && Number.isInteger(n) && n >= 1 ? n : DEFAULT_FULL_CHECK_EVERY;
+  return Number.isInteger(n) && n >= 0 && !Object.is(n, -0) ? n : DEFAULT_FULL_CHECK_EVERY;
 }
 
 /** Хэш дерева коммита HEAD в каталоге; нет git или коммита — пустая строка. */
@@ -146,6 +148,78 @@ export function rememberCheckedTree(db: DatabaseSync, projectId: number, tree: s
 /** Дерево уже проверено: без command — любой проверкой закрытия или слияния без merge_check; с command — только ею. */
 export function isTreeChecked(db: DatabaseSync, projectId: number, tree: string, command?: string): boolean {
   return tree !== "" && readJson<string[]>(db, `checked_trees:${projectId}`, []).includes(treeEntry(tree, command));
+}
+
+// Перепроверка при слиянии: задача прошла проверку при done на дереве своей ветки, а main с её базы ушёл вперёд.
+// Если правки main не задевают файлы задачи, conflict_zones проекта и package*.json — проверку не повторяем.
+
+/** Что main сделал с базы задачи по сравнению с её веткой; dir — копия слияния, HEAD — коммит слияния. */
+export interface MainOverlap {
+  /** Дерево ветки задачи (HEAD^2): по нему видно, прошла ли проверка при done. */
+  taskTree: string;
+  /** Сколько файлов изменил main с базы задачи. */
+  mainFiles: number;
+  /** Правки main, из-за которых нужна перепроверка, с пометкой почему. */
+  hits: string[];
+}
+
+const DEPS_FILES = new Set(["package.json", "package-lock.json"]);
+
+async function changedFiles(dir: string, from: string, to: string): Promise<string[] | null> {
+  const r = await git(dir, ["diff", "--name-only", "--no-renames", "-z", from, to]);
+  return r.code === 0 ? r.stdout.split("\0").filter((f) => f !== "") : null;
+}
+
+/**
+ * Сравнить правки main и задачи в слитой копии: база — merge-base HEAD^1 (main) и HEAD^2 (ветка задачи).
+ * null — сравнить нельзя (не коммит слияния, нет git): тогда проверяем как раньше.
+ */
+export async function mainOverlap(dir: string, conflictZones: readonly string[]): Promise<MainOverlap | null> {
+  const revs = await git(dir, ["rev-parse", "HEAD^1", "HEAD^2", "HEAD^2^{tree}"]);
+  if (revs.code !== 0) return null;
+  const [main, task, taskTree] = revs.stdout.trim().split("\n");
+  if (!main || !task || !taskTree) return null;
+  const mb = await git(dir, ["merge-base", main, task]);
+  const base = mb.code === 0 ? mb.stdout.trim() : "";
+  if (base === "") return null;
+  const mainChanged = await changedFiles(dir, base, main);
+  const taskChanged = await changedFiles(dir, base, task);
+  if (!mainChanged || !taskChanged) return null;
+  const mine = new Set(taskChanged);
+  const inZone = compileZoneMatcher(conflictZones);
+  const hits: string[] = [];
+  for (const f of mainChanged) {
+    const why: string[] = [];
+    if (mine.has(f)) why.push("файл задачи");
+    if (inZone(f)) why.push("conflict_zones");
+    if (DEPS_FILES.has(f.slice(f.lastIndexOf("/") + 1))) why.push("зависимости");
+    if (why.length) hits.push(`${f} (${why.join(", ")})`);
+  }
+  return { taskTree, mainFiles: mainChanged.length, hits };
+}
+
+/** Длительность для журнала: «12 с», «3 мин 5 с». */
+export function durationText(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s} с` : `${Math.floor(s / 60)} мин ${s % 60} с`;
+}
+
+const HITS_SHOWN = 5;
+
+/** Заметка о перепроверке: почему она шла, чем кончилась и сколько длилась. */
+export function recheckNote(why: string, ok: boolean, ms: number): string {
+  return `перепроверка: ${why} — проверка при слиянии ${ok ? "прошла" : "не прошла"} за ${durationText(ms)}`;
+}
+
+/** Причина перепроверки из пересечений: первые HITS_SHOWN, остальное числом. */
+export function hitsText(hits: string[]): string {
+  const more = hits.length - HITS_SHOWN;
+  return `main задел ${hits.slice(0, HITS_SHOWN).join(", ")}${more > 0 ? ` и ещё ${more}` : ""}`;
+}
+
+/** Заметка о пропущенной перепроверке. */
+export function skipNote(mainFiles: number): string {
+  return `перепроверка пропущена: правки main не пересекаются (файлов в main с базы задачи: ${mainFiles}; проверка при done прошла)`;
 }
 
 export interface FullCheckState {

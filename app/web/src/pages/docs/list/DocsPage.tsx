@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader, isMac, notifyOk } from "@/components/app";
+import { t, tNodes } from "@/i18n";
 import { createWorkDoc, listDocEntries, qk } from "../../../api.ts";
 import { useCanWrite, useViewer } from "../../../auth/viewer.ts";
 import { ago } from "../../../format.ts";
@@ -42,7 +43,7 @@ export function DocsPage() {
       qc.setQueryData(qk.workDoc(pid, doc.id), doc);
       void qc.invalidateQueries({ queryKey: qk.workDocs(pid) });
       setTitle("");
-      notifyOk(`Создан документ «${doc.title}»`);
+      notifyOk(t("Создан документ «{title}»", { title: doc.title }));
       navigate(docUrl(pid, doc.id));
     },
   });
@@ -60,16 +61,18 @@ export function DocsPage() {
     <Page header={<PageHeader />}>
       <div className="flex w-full flex-col gap-4">
         <p data-part="docs-hint" className="m-0 text-sm text-muted-foreground">
-          Пишите текст как в заметках. Поставьте курсор в абзац и нажмите <Kbd>{shortcut}</Kbd> — техлид предложит из него задачу, и она
-          появится на доске.
+          {tNodes(
+            "Пишите текст как в заметках. Поставьте курсор в абзац и нажмите {shortcut} — техлид предложит из него задачу, и она появится на доске.",
+            { shortcut: <Kbd key="shortcut">{shortcut}</Kbd> },
+          )}
         </p>
 
         {canWrite ? (
-          <form onSubmit={submit} aria-label="Новый документ" className="flex w-full flex-col gap-1.5">
+          <form onSubmit={submit} aria-label={t("Новый документ")} className="flex w-full flex-col gap-1.5">
             <div className="flex gap-2">
               <Input
-                aria-label="Название нового документа"
-                placeholder="Новый документ: напишите название и нажмите Enter"
+                aria-label={t("Название нового документа")}
+                placeholder={t("Новый документ: напишите название и нажмите Enter")}
                 value={title}
                 maxLength={200}
                 onChange={(e) => {
@@ -81,12 +84,14 @@ export function DocsPage() {
               />
               <Button type="submit" size="sm" className="h-10" disabled={title.trim() === "" || create.isPending} aria-busy={create.isPending || undefined}>
                 <PlusIcon className="size-4" aria-hidden="true" />
-                Новый документ
+                {t("Новый документ")}
               </Button>
             </div>
             {create.isError ? (
               <p role="alert" className="m-0 text-xs text-destructive">
-                Документ не создан: {create.error instanceof Error ? create.error.message : String(create.error)}
+                {t("Документ не создан: {error}", {
+                  error: create.error instanceof Error ? create.error.message : String(create.error),
+                })}
               </p>
             ) : null}
           </form>
@@ -94,26 +99,26 @@ export function DocsPage() {
 
         <div className="flex justify-end">
           <Link to={kbTrashUrl(pid)} className="text-sm text-muted-foreground">
-            Корзина
+            {t("Корзина")}
           </Link>
         </div>
 
         {docs.isError ? (
-          <ErrorState error={docs.error} title="Не удалось загрузить документы" onRetry={() => void docs.refetch()} />
+          <ErrorState error={docs.error} title={t("Не удалось загрузить документы")} onRetry={() => void docs.refetch()} />
         ) : docs.isPending ? (
-          <LoadingState text="Загрузка документов…" />
+          <LoadingState text={t("Загрузка документов…")} />
         ) : ordered.length === 0 ? (
           <EmptyState
             className="rounded-md border border-dashed border-border"
-            title="Документов пока нет"
+            title={t("Документов пока нет")}
             description={
               canWrite
-                ? "Напишите название в строке выше — документ откроется, и можно писать."
-                : "В этом проекте ещё нет документов."
+                ? t("Напишите название в строке выше — документ откроется, и можно писать.")
+                : t("В этом проекте ещё нет документов.")
             }
           />
         ) : (
-          <ul aria-label="Документы" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-3 p-0">
+          <ul aria-label={t("Документы")} className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-3 p-0">
             {ordered.map((doc) => {
               const inbox = doc.view === "doc" && isInboxDoc(doc);
               const Icon = inbox ? InboxIcon : doc.view === "page" ? BookOpenIcon : FileTextIcon;
@@ -141,11 +146,11 @@ export function DocsPage() {
                         variant="ghost"
                         size="sm"
                         className="relative z-10 -my-1 ml-auto h-7 shrink-0 px-2 text-xs text-muted-foreground"
-                        aria-label={`В корзину: ${doc.title}`}
+                        aria-label={t("В корзину: {title}", { title: doc.title })}
                         onClick={() => setToDelete({ id: doc.id, title: doc.title, view: doc.view })}
                       >
                         <Trash2Icon className="size-3.5" aria-hidden="true" />
-                        В корзину
+                        {t("В корзину")}
                       </Button>
                     ) : null}
                   </div>
@@ -158,12 +163,14 @@ export function DocsPage() {
                     </p>
                   ) : (
                     <p data-part="excerpt" className="m-0 text-sm text-muted-foreground/70 italic">
-                      пока пусто
+                      {t("пока пусто")}
                     </p>
                   )}
                   <p className="m-0 mt-auto flex flex-wrap gap-x-2 text-xs text-muted-foreground">
                     <span>
-                      изменён <time dateTime={doc.updated} title={doc.updated}>{ago(doc.updated)}</time>
+                      {tNodes("изменён {time}", {
+                        time: <time key="time" dateTime={doc.updated} title={doc.updated}>{ago(doc.updated)}</time>,
+                      })}
                     </span>
                     {tasks ? (
                       <>

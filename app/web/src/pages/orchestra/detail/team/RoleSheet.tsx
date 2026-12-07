@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { OrchestraRole, OrchestraTeamModel } from "@sheberhana/shared";
 
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { t } from "@/i18n";
 import { money } from "../../../../format.ts";
 import { RoleEditor } from "./RoleEditor.tsx";
 import { PHASE_LABEL, RIGHTS_LABEL, kbHref } from "./team-rules.ts";
@@ -26,7 +27,7 @@ export function RoleSheet({ pid, orchestraId, role, model, spent, editable, onCl
             <SheetHeader>
               <SheetTitle>{role.title}</SheetTitle>
               <SheetDescription>
-                {PHASE_LABEL[role.phase]} · {RIGHTS_LABEL[role.rights]} · {model ? `${model.engine} · ${model.id}` : "модель не назначена"} ·{" "}
+                {PHASE_LABEL[role.phase]} · {RIGHTS_LABEL[role.rights]} · {model ? `${model.engine} · ${model.id}` : t("модель не назначена")} ·{" "}
                 {money(spent)}
               </SheetDescription>
             </SheetHeader>
@@ -35,14 +36,14 @@ export function RoleSheet({ pid, orchestraId, role, model, spent, editable, onCl
                 <RoleEditor key={role.key} orchestraId={orchestraId} role={role} model={model} onSaved={onClose} onRemoved={onClose} />
               ) : (
                 <>
-                  <section aria-label="Инструкция" className="flex flex-col gap-1">
-                    <h3 className="m-0 text-sm font-semibold">Инструкция</h3>
+                  <section aria-label={t("Инструкция")} className="flex flex-col gap-1">
+                    <h3 className="m-0 text-sm font-semibold">{t("Инструкция")}</h3>
                     <p className="m-0 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{role.instruction}</p>
                   </section>
-                  <section aria-label="Знания" className="flex flex-col gap-1">
-                    <h3 className="m-0 text-sm font-semibold">Знания</h3>
+                  <section aria-label={t("Знания")} className="flex flex-col gap-1">
+                    <h3 className="m-0 text-sm font-semibold">{t("Знания")}</h3>
                     {role.knowledge.length === 0 ? (
-                      <p className="m-0 text-sm text-muted-foreground">Знаний нет</p>
+                      <p className="m-0 text-sm text-muted-foreground">{t("Знаний нет")}</p>
                     ) : (
                       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
                         {role.knowledge.map((k) => {

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { OrchestraDetail } from "@sheberhana/shared";
+import { setLanguageForTests } from "@/i18n";
 import { connectEvents } from "../../../events.ts";
 import { qk } from "../../../api.ts";
 import { FakeSocket, json, mockApi, renderAt } from "../../../test/helpers.tsx";
@@ -23,11 +24,12 @@ beforeEach(() => {
   FakeSocket.reset();
   localStorage.clear();
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   closeEvents?.();
   closeEvents = null;
   vi.unstubAllGlobals();
+  await setLanguageForTests("ru");
 });
 
 const btn = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -241,4 +243,24 @@ test("ошибка загрузки и «не найден»", async () => {
   mockApi({ ...BASE, [`GET ${O}`]: () => json({ error: "not_found", message: "нет" }, 404) });
   renderAt(URL);
   expect(await screen.findByRole("link", { name: "К списку оркестров" })).toBeTruthy();
+});
+
+test("английский интерфейс: страница оркестра показывает английские заголовки и кнопки", async () => {
+  await setLanguageForTests("en");
+  mockApi({ ...BASE, [`GET ${O}`]: orchestraDetail({ stage: "team", spent_total: 1.5 }) });
+  renderAt(URL);
+  await screen.findByRole("toolbar", { name: "Orchestra actions" });
+
+  expect(screen.getByRole("heading", { level: 1, name: "Orchestra #7" })).toBeTruthy();
+  expect(screen.getByText("chat running")).toBeTruthy();
+  for (const name of ["Team", "Chat", "Summary"]) {
+    expect(screen.getByRole("heading", { level: 2, name })).toBeTruthy();
+  }
+  expect(btn("Approve roles").disabled).toBe(false);
+  expect(btn("Rebuild chat").disabled).toBe(true);
+  expect(btn("Launch swarm").disabled).toBe(true);
+  expect(btn("Pause")).toBeTruthy();
+  expect(btn("Stop")).toBeTruthy();
+  expect(screen.getByRole("switch", { name: "Autopilot" })).toBeTruthy();
+  expect(screen.getByRole("switch", { name: "Swarm autopilot" })).toBeTruthy();
 });

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app";
+import { locale, t, tNodes } from "@/i18n";
 import { getProjectTree, qk } from "../../api.ts";
 import { FileDetailPanel } from "./FileDetailPanel.tsx";
 import { DirRow, FileRow } from "./TreeRow.tsx";
@@ -23,10 +24,10 @@ import {
 } from "./model.ts";
 
 const LAYERS: { id: TreeLayer; label: string }[] = [
-  { id: "now", label: "Сейчас" },
-  { id: "history", label: "История" },
-  { id: "zones", label: "Зоны" },
-  { id: "size", label: "Размер" },
+  { id: "now", label: t("Сейчас") },
+  { id: "history", label: t("История") },
+  { id: "zones", label: t("Зоны") },
+  { id: "size", label: t("Размер") },
 ];
 
 /** Порция строк при большом раскрытом списке (чтобы тысячи строк не тормозили DOM). */
@@ -70,7 +71,7 @@ export function ProjectTreeView({ pid }: { pid: number }) {
   }, []);
 
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  if (!q.data || !fullTree || !shownTree) return <LoadingState text="Загрузка дерева файлов…" rows={6} />;
+  if (!q.data || !fullTree || !shownTree) return <LoadingState text={t("Загрузка дерева файлов…")} rows={6} />;
 
   const data = q.data;
   const renderedRows = visibleRows.slice(0, visibleLimit);
@@ -81,23 +82,29 @@ export function ProjectTreeView({ pid }: { pid: number }) {
       {data.truncated ? (
         <Alert data-slot="tree-truncated" role="status" className="border-warning/60 bg-warning/10 text-warning">
           <TriangleAlertIcon aria-hidden="true" />
-          <AlertTitle>Показаны первые 20 000 файлов</AlertTitle>
+          <AlertTitle>{t("Показаны первые 20 000 файлов")}</AlertTitle>
           <AlertDescription className="text-warning/90">
-            Всего на ветке {data.branch} — {data.total.toLocaleString("ru-RU")}{" "}
-            {plural(data.total, "файл", "файла", "файлов")}. Уточните поиск или работайте по папкам.
+            {t("Всего на ветке {branch} — {total} {files}. Уточните поиск или работайте по папкам.", {
+              branch: data.branch,
+              total: data.total.toLocaleString(locale()),
+              files: plural(data.total, "файл", "файла", "файлов"),
+            })}
           </AlertDescription>
         </Alert>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <p className="m-0 text-xs text-muted-foreground">
-          ветка <span className="font-mono text-foreground">{data.branch}</span> · {data.files.length}{" "}
-          {plural(data.files.length, "файл", "файла", "файлов")}
+          {tNodes("ветка {branch} · {n} {files}", {
+            branch: <span key="branch" className="font-mono text-foreground">{data.branch}</span>,
+            n: data.files.length,
+            files: plural(data.files.length, "файл", "файла", "файлов"),
+          })}
         </p>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {expanded.size > 0 && !filtering ? (
             <Button type="button" variant="ghost" size="sm" onClick={() => setExpanded(new Set())}>
-              Свернуть всё
+              {t("Свернуть всё")}
             </Button>
           ) : null}
           <Button
@@ -107,7 +114,7 @@ export function ProjectTreeView({ pid }: { pid: number }) {
             disabled={q.isFetching}
             onClick={() => void q.refetch()}
           >
-            {q.isFetching ? "Обновление…" : "Обновить"}
+            {q.isFetching ? t("Обновление…") : t("Обновить")}
           </Button>
         </div>
       </div>
@@ -117,7 +124,7 @@ export function ProjectTreeView({ pid }: { pid: number }) {
           type="single"
           variant="outline"
           size="sm"
-          aria-label="Слой дерева"
+          aria-label={t("Слой дерева")}
           value={layer}
           onValueChange={(v) => v && setLayer(v as TreeLayer)}
         >
@@ -135,8 +142,8 @@ export function ProjectTreeView({ pid }: { pid: number }) {
           />
           <Input
             type="search"
-            aria-label="Фильтр по пути"
-            placeholder="Фильтр по пути…"
+            aria-label={t("Фильтр по пути")}
+            placeholder={t("Фильтр по пути…")}
             value={filter}
             onChange={(e) => {
               setFilter(e.target.value);
@@ -147,7 +154,7 @@ export function ProjectTreeView({ pid }: { pid: number }) {
           {filter ? (
             <button
               type="button"
-              aria-label="Очистить фильтр"
+              aria-label={t("Очистить фильтр")}
               onClick={() => {
                 setFilter("");
                 setVisibleLimit(VISIBLE_STEP);
@@ -163,10 +170,10 @@ export function ProjectTreeView({ pid }: { pid: number }) {
           {selected.size > 0 ? (
             <>
               <span data-slot="selected-count" className="text-xs text-muted-foreground">
-                Выбрано: {selected.size}
+                {t("Выбрано: {n}", { n: selected.size })}
               </span>
               <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
-                Сбросить
+                {t("Сбросить")}
               </Button>
             </>
           ) : null}
@@ -174,24 +181,24 @@ export function ProjectTreeView({ pid }: { pid: number }) {
             type="button"
             size="sm"
             disabled={selected.size === 0}
-            title={selected.size === 0 ? "Отметьте файлы или папки в дереве" : undefined}
+            title={selected.size === 0 ? t("Отметьте файлы или папки в дереве") : undefined}
             onClick={() => navigate(buildNewTaskUrl(pid, selected))}
           >
             <PlusIcon aria-hidden="true" className="size-3.5" />
-            Новая задача с этими файлами
+            {t("Новая задача с этими файлами")}
           </Button>
         </div>
       </div>
 
       {data.files.length === 0 ? (
         <EmptyState
-          title="В репозитории нет файлов"
-          description={`На ветке ${data.branch} не найдено отслеживаемых файлов.`}
+          title={t("В репозитории нет файлов")}
+          description={t("На ветке {branch} не найдено отслеживаемых файлов.", { branch: data.branch })}
         />
       ) : visibleRows.length === 0 ? (
         <EmptyState
-          title="Ничего не найдено"
-          description="По этому фильтру файлов нет."
+          title={t("Ничего не найдено")}
+          description={t("По этому фильтру файлов нет.")}
           action={
             <Button
               type="button"
@@ -202,7 +209,7 @@ export function ProjectTreeView({ pid }: { pid: number }) {
                 setVisibleLimit(VISIBLE_STEP);
               }}
             >
-              Сбросить фильтр
+              {t("Сбросить фильтр")}
             </Button>
           }
         />
@@ -211,7 +218,7 @@ export function ProjectTreeView({ pid }: { pid: number }) {
           <div className="min-w-0">
             <div
               role="tree"
-              aria-label="Дерево файлов проекта"
+              aria-label={t("Дерево файлов проекта")}
               data-layer={layer}
               className="overflow-hidden rounded-md border border-border bg-card"
             >
@@ -254,7 +261,7 @@ export function ProjectTreeView({ pid }: { pid: number }) {
                   size="sm"
                   onClick={() => setVisibleLimit((n) => n + VISIBLE_STEP)}
                 >
-                  Показать ещё {Math.min(remaining, VISIBLE_STEP)} из {remaining}
+                  {t("Показать ещё {n} из {total}", { n: Math.min(remaining, VISIBLE_STEP), total: remaining })}
                 </Button>
               </div>
             ) : null}

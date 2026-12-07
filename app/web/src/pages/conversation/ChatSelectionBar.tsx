@@ -6,6 +6,7 @@ import { CHAT_EXCERPT_MAX, CHAT_SELECTION_MAX, type ChatSelection } from "@shebe
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { notifyError } from "@/components/app";
+import { t } from "@/i18n";
 import { chatsKeys, postChatSelection } from "../../api/chats.ts";
 
 /** Отрывок текста, выделенный внутри одного сообщения ленты. */
@@ -84,7 +85,7 @@ export function ChatSelectionBar({ pid, chatId, selection }: { pid: number; chat
       }
       void client.invalidateQueries({ queryKey: chatsKeys.chatLinks(pid, chatId) });
     },
-    onError: (e, body) => notifyError(e, body.mode === "plan" ? "План не создан" : "Задача не создана"),
+    onError: (e, body) => notifyError(e, body.mode === "plan" ? t("План не создан") : t("Задача не создана")),
   });
 
   if (!selection.active) return null;
@@ -102,23 +103,23 @@ export function ChatSelectionBar({ pid, chatId, selection }: { pid: number; chat
   return (
     <div
       role="toolbar"
-      aria-label="Выделение"
+      aria-label={t("Выделение")}
       data-slot="chat-selection"
       className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-card px-3 py-2 text-xs"
     >
       {count === 0 ? (
-        <span className="text-muted-foreground">Отметьте сообщения флажками или выделите текст в ответе.</span>
+        <span className="text-muted-foreground">{t("Отметьте сообщения флажками или выделите текст в ответе.")}</span>
       ) : (
         <>
           <span data-part="selection-count" className="font-medium">
-            Выделено: {count}
+            {t("Выделено: {count}", { count })}
           </span>
           {selection.excerpt ? (
             <span data-part="selection-excerpt" className="min-w-0 max-w-full flex-1 basis-40 truncate text-muted-foreground" title={selection.excerpt.text}>
-              «{selection.excerpt.text}»
+              {t("«{text}»", { text: selection.excerpt.text })}
             </span>
           ) : null}
-          {tooMany ? <span className="text-destructive">не больше {CHAT_SELECTION_MAX}</span> : null}
+          {tooMany ? <span className="text-destructive">{t("не больше {n}", { n: CHAT_SELECTION_MAX })}</span> : null}
           <span className="ml-auto flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" disabled={busy || tooMany} aria-busy={busy || undefined} onClick={() => submit("task")}>
               {busy && create.variables?.mode === "task" ? (
@@ -126,7 +127,7 @@ export function ChatSelectionBar({ pid, chatId, selection }: { pid: number; chat
               ) : (
                 <SquareCheckBigIcon aria-hidden="true" />
               )}
-              Создать задачу
+              {t("Создать задачу")}
             </Button>
             <Button type="button" size="sm" variant="outline" disabled={busy || tooMany} onClick={() => submit("plan")}>
               {busy && create.variables?.mode === "plan" ? (
@@ -134,7 +135,7 @@ export function ChatSelectionBar({ pid, chatId, selection }: { pid: number; chat
               ) : (
                 <ListTreeIcon aria-hidden="true" />
               )}
-              Создать план
+              {t("Создать план")}
             </Button>
           </span>
         </>
@@ -148,7 +149,7 @@ export function ChatSelectionBar({ pid, chatId, selection }: { pid: number; chat
         className={count === 0 ? "ml-auto" : undefined}
       >
         <XIcon aria-hidden="true" />
-        {count === 0 ? "Готово" : "Снять выделение"}
+        {count === 0 ? t("Готово") : t("Снять выделение")}
       </Button>
     </div>
   );

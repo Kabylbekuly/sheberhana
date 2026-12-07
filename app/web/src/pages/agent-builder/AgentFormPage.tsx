@@ -172,7 +172,7 @@ function PresetPicker({
                 {t("Назад")}
               </Button>
               <Button type="button" onClick={() => onPick(chosen)}>
-                {t("Заменить")}
+                {t("Заменить", "agent")}
               </Button>
             </DialogFooter>
           </>

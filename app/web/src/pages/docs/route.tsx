@@ -1,4 +1,5 @@
 import { FileTextIcon } from "lucide-react";
+import { t } from "@/i18n";
 import type { PageRoute } from "../../layout/page-route.ts";
 import { DocPage } from "./DocPage.tsx";
 import { DocsPage } from "./list/DocsPage.tsx";
@@ -9,10 +10,10 @@ export const routes: PageRoute[] = [
   {
     path: "p/:pid/docs",
     element: <DocsPage />,
-    title: "Документы",
+    title: t("Документы"),
     nav: {
       group: "main",
-      label: "Документы",
+      label: t("Документы"),
       icon: FileTextIcon,
       order: 48,
     },
@@ -20,7 +21,7 @@ export const routes: PageRoute[] = [
   {
     path: "p/:pid/docs/:doc",
     element: <DocPage />,
-    title: (c) => c.names.object ?? "Документ",
-    crumbs: (c) => [{ label: "Документы", to: docsUrl(c.pid!) }],
+    title: (c) => c.names.object ?? t("Документ"),
+    crumbs: (c) => [{ label: t("Документы"), to: docsUrl(c.pid!) }],
   },
 ];
