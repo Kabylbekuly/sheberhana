@@ -41,7 +41,7 @@ test("правка: все поля необязательны, disabled_reason 
 
 test("AUTOPILOT_NEVER и AUTOPILOT_NOTIFY_ONLY — виды «Ждёт меня», не пересекаются", () => {
   const kinds = new Set<string>(AttentionKindSchema.options);
-  assert.deepEqual([...AUTOPILOT_NEVER], ["question", "mcp_request", "budget_stop", "fuse"]);
+  assert.deepEqual([...AUTOPILOT_NEVER], ["mcp_request", "budget_stop", "fuse"]);
   assert.deepEqual([...AUTOPILOT_NOTIFY_ONLY], ["run_silent", "engine_limit", "cost_drift"]);
   for (const k of [...AUTOPILOT_NEVER, ...AUTOPILOT_NOTIFY_ONLY]) assert.ok(kinds.has(k), k);
   assert.equal(AUTOPILOT_NEVER.filter((k) => (AUTOPILOT_NOTIFY_ONLY as readonly string[]).includes(k)).length, 0);
@@ -57,6 +57,7 @@ test("виды действий автопилота", () => {
     "return_to_source",
     "retry_fallback",
     "switch_to_claude",
+    "judge_answer",
   ]);
 });
 

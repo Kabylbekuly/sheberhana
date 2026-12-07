@@ -17,13 +17,14 @@ import {
 } from "../src/db/autopilot.ts";
 import { appliedFileMigrations, openDb } from "../src/db/index.ts";
 import { sql as migrationSql } from "../src/db/migrations/20261202-spr-57-server-autopilot_store.ts";
+import { sql as judgeMigrationSql } from "../src/db/migrations/20261215-spr-71-server-judge_store.ts";
 import { insertProject } from "../src/db/projects.ts";
 
 const T0 = "2026-12-02 10:00";
 /** Ошибка схемы zod по нужному полю (не любая ошибка). */
 const schemaError = (field: string) => (e: unknown) =>
   e instanceof Error && e.name === "ZodError" && (e as Error & { issues: { path: unknown[] }[] }).issues.some((i) => i.path[0] === field);
-const OFF ={ enabled: false, plan_max: 8, hourly_max: 20, disabled_reason: "" };
+const OFF = { enabled: false, plan_max: 8, hourly_max: 20, disabled_reason: "", judge_questions: true };
 
 function project(db: ReturnType<typeof openDb>, name: string): number {
   return insertProject(db, CreateProjectSchema.parse({ name, path: `/tmp/${name}`, check: "" }), T0).id;
@@ -43,6 +44,7 @@ test("миграция: применена, у sheberhana автопилот в�
   // повторяем миграцию на базе, где проекты уже есть: так она пройдёт у владельца
   db.exec("DROP TABLE autopilot_actions; DROP TABLE project_autopilot;");
   db.exec(migrationSql);
+  db.exec(judgeMigrationSql);
   const q = getAutopilot(db, sheberhana);
   assert.equal(q.enabled, true);
   assert.equal(q.plan_max, 8);
@@ -74,18 +76,31 @@ test("удаление проекта удаляет настройку и жу�
 test("setAutopilot: upsert, частичный патч, включение очищает причину выключения", () => {
   const { db, pid } = setup();
   assert.deepEqual(setAutopilot(db, pid, { plan_max: 3 }, "2026-12-02 10:00:00"), { ...OFF, plan_max: 3 });
-  assert.deepEqual(setAutopilot(db, pid, { enabled: true, hourly_max: 7 }), { enabled: true, plan_max: 3, hourly_max: 7, disabled_reason: "" });
+  assert.deepEqual(setAutopilot(db, pid, { enabled: true, hourly_max: 7 }), {
+    enabled: true,
+    plan_max: 3,
+    hourly_max: 7,
+    disabled_reason: "",
+    judge_questions: true,
+  });
   assert.deepEqual(disableAutopilot(db, pid, "лимит действий за час"), {
     enabled: false,
     plan_max: 3,
     hourly_max: 7,
     disabled_reason: "лимит действий за час",
+    judge_questions: true,
   });
   // правка без включения причину не трогает
   assert.equal(setAutopilot(db, pid, { plan_max: 4 }).disabled_reason, "лимит действий за час");
   // явное выключение владельцем тоже не стирает причину сервиса
   assert.equal(setAutopilot(db, pid, { enabled: false }).disabled_reason, "лимит действий за час");
-  assert.deepEqual(setAutopilot(db, pid, { enabled: true }), { enabled: true, plan_max: 4, hourly_max: 7, disabled_reason: "" });
+  assert.deepEqual(setAutopilot(db, pid, { enabled: true }), {
+    enabled: true,
+    plan_max: 4,
+    hourly_max: 7,
+    disabled_reason: "",
+    judge_questions: true,
+  });
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM project_autopilot WHERE project_id = ?").get(pid) as { n: number }).n, 1);
 });
 
