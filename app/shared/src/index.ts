@@ -1463,11 +1463,14 @@ export {
   AUTOPILOT_HOURLY_MAX_MAX,
   AUTOPILOT_WHO,
   AUTOPILOT_NEVER,
+  AUTOPILOT_JUDGE_KINDS,
+  AUTOPILOT_JUDGE_MIN_CONFIDENCE,
   AUTOPILOT_NOTIFY_ONLY,
   AutopilotSettingsSchema,
   UpdateAutopilotSettingsSchema,
   AutopilotActionKindSchema,
   AutopilotActionStatusSchema,
+  AutopilotJudgeSchema,
   AutopilotDecisionSchema,
   AutopilotActionSchema,
 } from "./autopilot.ts";
@@ -1476,6 +1479,7 @@ export type {
   UpdateAutopilotSettings,
   AutopilotActionKind,
   AutopilotActionStatus,
+  AutopilotJudge,
   AutopilotDecision,
   AutopilotAction,
 } from "./autopilot.ts";
