@@ -27,6 +27,7 @@ import { scopeMap } from "./context-slicer.ts";
 import type { EngineRun } from "./worker-claim.ts";
 import { createSession } from "./session.ts";
 import { beforeRun, taskWorkflow } from "./worker-workflow.ts";
+import { targetedTestsRule } from "./worker-test-rule.ts";
 import type { WorkerOptions } from "./worker.ts";
 
 // Общий контекст исполнителя (состояние цикла) и подготовка запуска: рабочая копия, база знаний,
@@ -215,8 +216,7 @@ export function workerPrompt(job: EngineJob, help: string, check: string, kb = "
       : `- кроме git и доски, команд проекта тебе не разрешено;`,
   );
   if (check.trim() !== "") {
-    if (checkRunnable(check, cmds)) lines.push(`- проверяй себя командой из поля check задачи: ${check}`);
-    else lines.push(`- команды из поля check задачи (${check}) нет среди разрешённых: не запускай её вручную — её запустит done. Критерий о том, что проверка или тесты проходят, отметь [x] вместе с остальными: done прогонит проверку и не закроет задачу, если она не проходит, — тогда исправь по её выводу и снова done;`);
+    lines.push(checkRunnable(check, cmds) ? `- проверяй себя командой из поля check задачи: ${check}` : `- команды из поля check задачи (${check}) нет среди разрешённых: не запускай её вручную — её запустит done. Критерий о том, что проверка или тесты проходят, отметь [x] вместе с остальными: done прогонит проверку и не закроет задачу, если она не проходит, — тогда исправь по её выводу и снова done;`, targetedTestsRule(check));
   }
   lines.push(`- если движок отказал в команде — не сдавайся: вызови нужное отдельным простым вызовом. Команда hold доступна всегда.`);
   lines.push(
