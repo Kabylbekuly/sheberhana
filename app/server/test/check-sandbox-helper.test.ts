@@ -92,7 +92,7 @@ test("sandboxed() по умолчанию во вложенной песочни
 
   const base = {
     home: "/h",
-    env: { ...process.env, [ALLOW_UNSANDBOXED_VAR]: "1" },
+    env: { [ALLOW_UNSANDBOXED_VAR]: "1" },
     cwd: "/",
     sandboxExec: stub,
     warn: () => {},
