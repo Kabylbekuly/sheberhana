@@ -91,10 +91,13 @@ test("настоящий node --test с репортёром: оба файла 
   fs.writeFileSync(path.join(sub, "one.test.ts"), body);
   fs.writeFileSync(path.join(sub, "two.test.ts"), body);
   const dest = path.join(dir, "report.json");
+  // Из внешнего node --test приходит NODE_TEST_CONTEXT: даже пустой, он делает запуск «вложенным» и файлы пропускаются.
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
   const r = spawnSync(process.execPath, ["--test", ...nodeReporterArgs(dest), "one.test.ts", "two.test.ts"], {
     cwd: sub,
     encoding: "utf8",
-    env: { ...process.env, NODE_TEST_CONTEXT: "" },
+    env,
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const report = readNodeReport(dest, "server", dir);
