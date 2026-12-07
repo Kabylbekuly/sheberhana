@@ -34,10 +34,14 @@ import {
   getFullCheckParts,
   getFullCheckPauseMs,
   runFullCheckParts,
+  hitsText,
   isTreeChecked,
+  mainOverlap,
   mergeCheckNote,
   readJson,
+  recheckNote,
   rememberCheckedTree,
+  skipNote,
   treeOf,
   type FullCheckState,
 } from "./merge-checked.ts";
@@ -248,6 +252,19 @@ export function createMergeQueue(deps: {
             const tree = await treeOf(dir);
             const tag = mergeCmd || undefined;
             if (isTreeChecked(db, projectId, tree, tag)) return { ok: true, output: "" };
+            // main ушёл вперёд: без merge_check проверка при done на ветке задачи в счёт, если правки main её не задели
+            let why = "merge_check проекта";
+            if (!mergeCmd) {
+              const o = await mainOverlap(dir, project.conflict_zones);
+              if (!o) why = "правки main и задачи сравнить не удалось";
+              else if (!isTreeChecked(db, projectId, o.taskTree)) why = "проверка при done на ветке задачи не записана";
+              else if (o.hits.length > 0) why = hitsText(o.hits);
+              else {
+                board.note(projectId, id, "sheber", skipNote(o.mainFiles));
+                return { ok: true, output: "" };
+              }
+            }
+            const started = Date.now();
             const run = () => check(dir, mergeCmd || task.check, { lines: 40, limit: () => getCheckSlots(db, "full") });
             let r = await run();
             if (!r.ok && mergeCmd) {
@@ -256,6 +273,7 @@ export function createMergeQueue(deps: {
               r = await run();
               if (r.ok) flaky = first.failed ?? [];
             }
+            if (!r.skipped) board.note(projectId, id, "sheber", recheckNote(why, r.ok, Date.now() - started));
             if (r.ok) rememberCheckedTree(db, projectId, tree, tag);
             return { ok: r.ok, output: r.output, ...(r.failed ? { failed: r.failed } : {}) };
           },
