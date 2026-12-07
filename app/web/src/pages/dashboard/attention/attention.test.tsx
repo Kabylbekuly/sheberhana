@@ -7,7 +7,7 @@ import type { AttentionItem, AttentionKind } from "@sheberhana/shared";
 import { json, mockApi, newClient, renderAt } from "../../../test/helpers.tsx";
 import { attentionItem, dashboard, engineQuota, project, quota, task } from "../../../test/fixtures.ts";
 import { Toaster } from "@/components/ui/sonner";
-import { AttentionList, blocksText, splitBlocks, stalledText } from "./AttentionList.tsx";
+import { AttentionList, blocksText, groupCards, splitBlocks, stalledText } from "./AttentionList.tsx";
 
 // Главная целиком нужна только как фон панели: остальные блоки — заглушки.
 vi.mock("../overview/DashboardOverview.tsx", () => ({
@@ -147,6 +147,7 @@ test("карточка вопроса: проект, название, ID мел
   const q = await screen.findByText("Какой формат даты?");
   const card = row("question");
   expect(q.className).toContain("text-base");
+  expect(q.className).toContain("truncate");
   expect(within(card).getByRole("link", { name: "Kelisti" }).getAttribute("href")).toBe("/p/1");
   expect(within(card).getByRole("link", { name: /Сделать X/ }).getAttribute("href")).toBe(TASK_PAGE);
   expect(within(card).getByText(ID)).toBeTruthy();
@@ -306,7 +307,6 @@ test("«Повторить на другом движке»: других дви
 });
 
 test("остальные виды — строками с нужными кнопками", async () => {
-  sessionStorage.setItem("sheberhana.attention.all", "1");
   const kinds: AttentionKind[] = ["bounced", "check_failed", "budget_stop", "unmerged", "review_waiting"];
   setup(kinds.map((kind) => attentionItem({ kind, task_id: `SPR-1-WEB-${kind.toUpperCase()}` })));
   await waitFor(() => expect(row("unmerged")).toBeTruthy());
@@ -575,17 +575,209 @@ test("пункт «PR готов к слиянию» — в «Принять», 
   expect(await screen.findByText("PR #42 влит")).toBeTruthy();
 });
 
-test("длинный блок: первые 5 и «Показать все», выбор запоминается", async () => {
-  const items = Array.from({ length: 12 }, (_, i) => attentionItem({ task_id: `SPR-1-WEB-T${i}` }));
-  setup(items);
-  await screen.findByRole("button", { name: "Показать все (12)" });
-  expect(document.querySelectorAll("li[data-kind]")).toHaveLength(5);
-  await userEvent.setup().click(screen.getByRole("button", { name: "Показать все (12)" }));
-  expect(document.querySelectorAll("li[data-kind]")).toHaveLength(12);
-  cleanup();
-  setup(items);
-  await waitFor(() => expect(document.querySelectorAll("li[data-kind]")).toHaveLength(12));
+const attentionGets = (calls: { method: string; url: string }[]) =>
+  calls.filter((c) => c.method === "GET" && c.url === "/api/dashboard/attention");
+const shownIds = () => Array.from(document.querySelectorAll("li[data-kind]")).map((li) => /SPR-1-WEB-T\d+/.exec(li.textContent ?? "")?.[0]);
+
+test("страницы: 23 карточки — видно 10, «1 из 3», «→» показывает следующие 10; «Показать все» нет, запрос один", async () => {
+  const items = Array.from({ length: 23 }, (_, i) => attentionItem({ task_id: `SPR-1-WEB-T${i}` }));
+  const { calls } = setup(items);
+  const user = userEvent.setup();
+  const next = await screen.findByRole("button", { name: "Следующая страница" });
+  const prev = screen.getByRole("button", { name: "Предыдущая страница" });
+  expect(next.textContent).toBe("→");
+  expect(prev.textContent).toBe("←");
+  expect(screen.getByRole("heading", { name: /Решить/ }).textContent).toBe("Решить23");
+  expect(shownIds()).toEqual(Array.from({ length: 10 }, (_, i) => `SPR-1-WEB-T${i}`));
+  expect(screen.getByText("1 из 3")).toBeTruthy();
+  expect((prev as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole("button", { name: /Показать все/ })).toBeNull();
+
+  await user.click(next);
+  expect(screen.getByText("2 из 3")).toBeTruthy();
+  expect(shownIds()).toEqual(Array.from({ length: 10 }, (_, i) => `SPR-1-WEB-T${i + 10}`));
+  // синяя кнопка — только у самой первой карточки блока, на второй странице её нет
+  expect(screen.getAllByRole("button").filter((b) => b.getAttribute("data-variant") === "default")).toHaveLength(0);
+
+  await user.click(next);
+  expect(screen.getByText("3 из 3")).toBeTruthy();
+  expect(shownIds()).toEqual(["SPR-1-WEB-T20", "SPR-1-WEB-T21", "SPR-1-WEB-T22"]);
+  expect((next as HTMLButtonElement).disabled).toBe(true);
+
+  await user.click(prev);
+  expect(screen.getByText("2 из 3")).toBeTruthy();
+  expect(attentionGets(calls)).toHaveLength(1);
+  expect(sessionStorage.length).toBe(0);
+});
+
+test("страницы: 10 карточек и меньше — листания нет", async () => {
+  setup(Array.from({ length: 10 }, (_, i) => attentionItem({ task_id: `SPR-1-WEB-T${i}` })));
+  await waitFor(() => expect(document.querySelectorAll("li[data-kind]")).toHaveLength(10));
+  expect(screen.queryByRole("navigation", { name: "Страницы" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Следующая страница" })).toBeNull();
+});
+
+test("страницы: карточки последней страницы ушли — показана последняя из оставшихся", async () => {
+  const all = Array.from({ length: 11 }, (_, i) => attentionItem({ task_id: `SPR-1-WEB-T${i}` }));
+  let left = all;
+  setup([], {
+    "GET /api/dashboard/attention": () => json({ items: left }),
+    "POST /api/projects/1/tasks/SPR-1-WEB-T10/resume": () => {
+      left = all.slice(0, 10);
+      return json(TASK);
+    },
+  });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Следующая страница" }));
+  expect(shownIds()).toEqual(["SPR-1-WEB-T10"]);
+  await user.click(screen.getByRole("button", { name: "Снять с паузы" }));
+  await waitFor(() => expect(document.querySelectorAll("li[data-kind]")).toHaveLength(10));
+  expect(shownIds()[0]).toBe("SPR-1-WEB-T0");
+  expect(screen.queryByRole("navigation", { name: "Страницы" })).toBeNull();
+});
+
+const holdAsk = (over: Partial<AttentionItem> = {}) =>
+  attentionItem({ kind: "hold", text: "Проверка в песочнице не прошла. Перезапустить?", options: ["Да", "Нет"], ...over });
+
+test("пауза с вариантами: кнопки «Да», «Нет», «Свой ответ», поля нет; «Да» шлёт answer { option: 1 }", async () => {
+  const { calls } = setupGone([holdAsk()]);
+  const user = userEvent.setup();
+  const yes = await screen.findByRole("button", { name: "Да" });
+  const card = row("hold");
+  const opts = within(within(card).getByRole("group", { name: "Варианты ответа" })).getAllByRole("button");
+  expect(opts.map((b) => b.textContent)).toEqual(["Да", "Нет", "Свой ответ"]);
+  expect(within(card).queryByRole("textbox")).toBeNull();
+  // первая кнопка первой карточки — основная; «Снять с паузы» ушла в меню
+  expect(yes.getAttribute("data-variant")).toBe("default");
+  expect(within(card).queryByRole("button", { name: "Снять с паузы" })).toBeNull();
+  await user.click(within(card).getByRole("button", { name: "Другие действия" }));
+  expect((await screen.findAllByRole("menuitem")).map((i) => i.textContent)).toEqual(["Снять с паузы", "Закрыть как ненужную", "Править карточку"]);
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0));
+  await user.click(yes);
+  await waitFor(() => expect(posts(calls)).toHaveLength(1));
+  expect(posts(calls)[0]).toMatchObject({ method: "POST", url: `${TASK_API}/answer`, body: { option: 1 } });
+  expect(await screen.findByText("Ничего не ждёт вас")).toBeTruthy();
+});
+
+test("пауза с вариантами: «Свой ответ» открывает поле «Ваш ответ» ниже, отправка шлёт { text }", async () => {
+  const { calls } = setupGone([holdAsk()]);
+  const user = userEvent.setup();
+  const own = await screen.findByRole("button", { name: "Свой ответ" });
+  expect(own.getAttribute("aria-expanded")).toBe("false");
+  await user.click(own);
+  expect(own.getAttribute("aria-expanded")).toBe("true");
+  const field = screen.getByRole("textbox", { name: /Ваш ответ/ });
+  // поле — вторым шагом, после кнопок вариантов
+  const group = screen.getByRole("group", { name: "Варианты ответа" });
+  expect(group.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.type(field, "перезапусти позже");
+  await user.click(screen.getByRole("button", { name: "Ответить" }));
+  await waitFor(() => expect(posts(calls)).toHaveLength(1));
+  expect(posts(calls)[0]).toMatchObject({ url: `${TASK_API}/answer`, body: { text: "перезапусти позже" } });
+});
+
+test("вопрос и пауза — одной строкой (truncate, полный текст в title); пояснение скрыто до «Подробнее»", async () => {
+  const long = "Проверка в песочнице не прошла: 1) нет доступа к сети 2) тесты упали по времени";
+  setup([question({ task_id: "SPR-1-WEB-Q" }), attentionItem({ kind: "hold", task_id: "SPR-1-WEB-H", text: long })]);
+  const user = userEvent.setup();
+  const q = await screen.findByText("Какой формат даты?");
+  expect(q.tagName).toBe("P");
+  expect(q.className).toContain("truncate");
+  expect(q.getAttribute("title")).toBe("Какой формат даты?");
+  const qDetails = row("question").querySelector("details") as HTMLDetailsElement;
+  expect(qDetails.open).toBe(false);
+  expect(qDetails.textContent).toContain("сделал разбор");
+
+  const hold = row("hold");
+  const line = hold.querySelector("[data-question]") as HTMLElement;
+  expect(line.className).toContain("truncate");
+  expect(line.getAttribute("title")).toBe(long);
+  expect(line.querySelector("ol")).toBeNull();
+  // полный текст паузы — списком под «Подробнее»
+  const hDetails = hold.querySelector("details") as HTMLDetailsElement;
+  expect(hDetails.open).toBe(false);
+  await user.click(within(hDetails).getByText("Подробнее"));
+  expect(hDetails.open).toBe(true);
+  expect(within(hDetails.querySelector("ol") as HTMLElement).getAllByRole("listitem").map((i) => i.textContent)).toEqual([
+    "нет доступа к сети",
+    "тесты упали по времени",
+  ]);
+});
+
+test("короткая пауза без пояснения — «Подробнее» нет", async () => {
+  setup([attentionItem({ kind: "hold" })]);
+  await screen.findByText("нужно решение владельца");
+  expect(row("hold").querySelector("details")).toBeNull();
+});
+
+test("пункты одной задачи — одна карточка с «Ещё по задаче: 1»; раскрытие показывает второй пункт с его кнопками", async () => {
+  const { calls } = setup(
+    [
+      question(),
+      attentionItem({ kind: "unmerged", task_id: "SPR-1-WEB-DONE" }),
+      attentionItem({ kind: "engine_limit", who: "auto-1", engine: "codex", text: "лимит движка codex исчерпан до 2026-12-01 16:22" }),
+      // тот же ID в другом проекте — другая задача
+      attentionItem({ kind: "engine_limit", project_id: 2, project_name: "beta", text: "лимит движка claude исчерпан" }),
+    ],
+    LIMIT_ROUTES,
+  );
+  const user = userEvent.setup();
+  const more = await screen.findByRole("button", { name: "Ещё по задаче: 1" });
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  // число в заголовке — число карточек; лимит той же задачи в «Сбои» отдельной строкой не попал
+  expect(screen.getByRole("heading", { name: /Решить/ }).textContent).toBe("Решить1");
+  expect(screen.getByRole("heading", { name: /Сбои/ }).textContent).toBe("Сбои1");
+  expect(document.querySelectorAll("li[data-kind]")).toHaveLength(3);
+  const card = row("question");
+  expect(card.contains(more)).toBe(true);
+  expect(within(card).queryByRole("button", { name: "Запустить на другом движке" })).toBeNull();
+
+  await user.click(more);
+  expect(more.getAttribute("aria-expanded")).toBe("true");
+  const inner = card.querySelector('li[data-kind="engine_limit"]') as HTMLElement;
+  expect(within(inner).getByText("лимит движка codex исчерпан до 2026-12-01 16:22")).toBeTruthy();
+  expect(within(inner).getByRole("link", { name: "К лимитам" }).getAttribute("href")).toBe("/limits");
+  // действия второго пункта работают; основная (синяя) кнопка остаётся у главного пункта
+  const run = within(inner).getByRole("button", { name: "Запустить на другом движке" });
+  expect(run.getAttribute("data-variant")).not.toBe("default");
+  await user.click(run);
+  await waitFor(() => expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent)).toContain("claude2.1.0"));
+  await user.keyboard("{Escape}");
+
+  await user.click(more);
+  expect(card.querySelector('li[data-kind="engine_limit"]')).toBeNull();
+  expect(attentionGets(calls)).toHaveLength(1);
+});
+
+test("groupCards: главный пункт — первый в порядке сервера, остальные пункты задачи — в rest; без задачи — отдельно", () => {
+  const items = [
+    attentionItem({ kind: "question", task_id: "A", blocks: 0 }),
+    attentionItem({ kind: "question", task_id: "B", blocks: 5 }),
+    attentionItem({ kind: "plan_ready", task_id: null }),
+    attentionItem({ kind: "plan_ready", task_id: null }),
+    attentionItem({ kind: "hold", task_id: "C" }),
+    attentionItem({ kind: "engine_limit", task_id: "A" }),
+    attentionItem({ kind: "run_silent", task_id: "A" }),
+    attentionItem({ kind: "run_silent", task_id: "D" }),
+    attentionItem({ kind: "engine_limit", task_id: "C", project_id: 2 }),
+    // имя из прототипа объекта — обычный ID, а не «уже встречался»
+    attentionItem({ kind: "run_silent", task_id: "constructor" }),
+  ];
+  const b = groupCards(items);
+  expect(b.decide.map((c) => [c.lead.task_id ?? c.lead.kind, c.rest.map((r) => r.kind)])).toEqual([
+    ["B", []],
+    ["A", ["engine_limit", "run_silent"]],
+    ["plan_ready", []],
+    ["plan_ready", []],
+    ["C", []],
+  ]);
+  expect(b.accept).toEqual([]);
+  expect(b.fails.map((c) => [c.lead.task_id, c.lead.project_id, c.rest.length])).toEqual([
+    ["D", 1, 0],
+    ["C", 2, 0],
+    ["constructor", 1, 0],
+  ]);
 });
 
 test("синяя кнопка в блоке одна — у верхнего пункта; пункты меню не ниже 32px", async () => {

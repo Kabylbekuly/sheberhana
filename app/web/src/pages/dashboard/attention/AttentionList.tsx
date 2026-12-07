@@ -1,5 +1,5 @@
 import { plural, t } from "@/i18n";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import type { AttentionItem, AttentionKind, ReturnTask } from "@sheberhana/shared";
@@ -40,8 +40,8 @@ import { chatUrl } from "../../chats/labels.ts";
 import { orchestraUrl } from "../../orchestra/labels.tsx";
 import { ATTENTION_KIND_LABEL, projectUrl, taskUrl } from "../labels.tsx";
 
-const LIMIT = 5;
-const STORE_KEY = "sheberhana.attention.all";
+/** Карточек на странице блока. */
+export const PAGE_SIZE = 10;
 
 /** Блоки «Ждёт меня»: что решить, что принять, что сломалось. Порядок видов внутри — как отдал сервис (по важности). */
 export type AttentionBlock = "decide" | "accept" | "fails";
@@ -98,12 +98,32 @@ export function stalledText(item: AttentionItem): string {
   return t("{who} дважды вышел, не закрыв задачу · {n} {word} изменено", { who, n, word });
 }
 
-function readAll(): boolean {
-  try {
-    return sessionStorage.getItem(STORE_KEY) === "1";
-  } catch {
-    return false;
+/** Карточка «Ждёт меня»: главный пункт и остальные пункты той же задачи (под «Ещё по задаче»). */
+export type AttentionCard = { lead: AttentionItem; rest: AttentionItem[] };
+
+/**
+ * Пункты одной задачи (одинаковые `project_id` + `task_id`, не null) — одна карточка: главный пункт — первый
+ * в порядке сервера (самый важный), он же решает, в каком блоке карточка. Пункты без задачи — каждый своей карточкой.
+ */
+export function groupCards(items: AttentionItem[]): Record<AttentionBlock, AttentionCard[]> {
+  const byTask = new Map<string, AttentionCard>();
+  const cardOf = new Map<AttentionItem, AttentionCard>();
+  const leads: AttentionItem[] = [];
+  for (const it of items) {
+    const key = it.task_id ? `${it.project_id}:${it.task_id}` : null;
+    const known = key === null ? undefined : byTask.get(key);
+    if (known) {
+      known.rest.push(it);
+      continue;
+    }
+    const card: AttentionCard = { lead: it, rest: [] };
+    if (key !== null) byTask.set(key, card);
+    cardOf.set(it, card);
+    leads.push(it);
   }
+  const blocks = splitBlocks(leads);
+  const cards = (list: AttentionItem[]) => list.map((it) => cardOf.get(it)!);
+  return { decide: cards(blocks.decide), accept: cards(blocks.accept), fails: cards(blocks.fails) };
 }
 
 /** Действие пункта: занятость, ошибка и перечитывание панели после удачи. */
@@ -190,14 +210,15 @@ function RichText({ text }: { text: string }) {
   );
 }
 
-/** «Подробнее»: свёрнутое пояснение агента. */
-function More({ text }: { text: string }) {
+/** «Подробнее»: свёрнутое пояснение агента; `lead` — полный текст строки, которая выше обрезана. */
+function More({ text, lead }: { text: string; lead?: string }) {
   return (
     <details className="text-ui text-muted-foreground">
       <summary className="w-fit cursor-pointer text-xs text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
         {t("Подробнее")}
       </summary>
-      <div className="mt-1">
+      <div className="mt-1 flex flex-col gap-1">
+        {lead ? <p className="m-0 break-words whitespace-pre-line text-foreground">{lead}</p> : null}
         <RichText text={text} />
       </div>
     </details>
@@ -282,8 +303,14 @@ function AnswerForm({
   );
 }
 
-/** «Решить»: вопрос агента или пауза. Вопрос — крупно одной строкой; варианты — кнопками (клик = ответ). */
-function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
+/** Строка длиннее — почти наверняка обрезана, поэтому её полный текст повторяется под «Подробнее». */
+const ONE_LINE = 60;
+
+/**
+ * «Решить»: вопрос агента или пауза. Вопрос (текст паузы) — одной строкой; варианты — кнопками (клик = ответ),
+ * «Свой ответ» открывает поле ниже; пояснение и полный текст — под «Подробнее».
+ */
+function DecideCard({ item, first, children }: { item: AttentionItem; first: boolean; children?: ReactNode }) {
   const { busy, error, setError, run } = useRun();
   const [own, setOwn] = useState(false);
   const [archive, setArchive] = useState(false);
@@ -292,8 +319,12 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
   const id = item.task_id!;
   const question = item.kind === "question";
   const options = item.options ?? [];
-  const shown = (question ? item.question : null) || item.text;
-  const details = (item.details ?? "").trim();
+  const hasOptions = options.length > 0;
+  const shown = (item.question || item.text).trim();
+  // у вопроса под «Подробнее» — пояснение агента, у паузы — весь её текст
+  const full = (item.details ?? (question ? "" : item.text)).trim();
+  const extra = full !== shown ? full : "";
+  const long = shown.length > ONE_LINE || shown.includes("\n");
   const blocks = item.blocks ?? 0;
 
   const answer = (body: { option?: number; text?: string }, what: string) =>
@@ -330,16 +361,10 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
           ) : null
         }
       />
-      {question ? (
-        <p data-question className="m-0 text-base font-medium break-words text-foreground">
-          {shown}
-        </p>
-      ) : (
-        <div className="text-ui text-foreground">
-          <RichText text={shown} />
-        </div>
-      )}
-      {question && options.length > 0 ? (
+      <p data-question className="m-0 min-w-0 truncate text-base font-medium text-foreground" title={shown}>
+        {shown}
+      </p>
+      {hasOptions ? (
         <div role="group" aria-label={t("Варианты ответа")} className="flex flex-wrap items-center gap-2 sm:gap-1.5">
           {options.map((o, i) => (
             <Button
@@ -359,13 +384,13 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
           </Button>
         </div>
       ) : null}
-      {question && (own || options.length === 0) ? (
-        <AnswerForm busy={busy} autoFocus={own} primary={first && options.length === 0} onSend={(text) => answer({ text }, text)} />
+      {(hasOptions && own) || (question && !hasOptions) ? (
+        <AnswerForm busy={busy} autoFocus={own} primary={first && !hasOptions} onSend={(text) => answer({ text }, text)} />
       ) : null}
-      {details && details !== shown.trim() ? <More text={details} /> : null}
+      {extra ? <More text={extra} lead={long ? shown : undefined} /> : long ? <More text={shown} /> : null}
       {error && !archive ? <InlineError error={error} /> : null}
       <div className="flex flex-wrap items-center gap-1.5">
-        {question ? null : (
+        {question || hasOptions ? null : (
           <Button size="sm" className={BTN} variant={first ? "default" : "outline"} disabled={busy} onClick={() => void resume()}>
             {t("Снять с паузы")}
           </Button>
@@ -377,7 +402,7 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
         </Button>
         <span className="ml-auto">
           <MoreMenu busy={busy}>
-            {question ? <MenuBtn label={t("Снять с паузы")} busy={busy} onClick={resume} /> : null}
+            {question || hasOptions ? <MenuBtn label={t("Снять с паузы")} busy={busy} onClick={resume} /> : null}
             <MenuBtn label={t("Закрыть как ненужную")} busy={busy} onClick={() => setArchive(true)} />
             <MenuLink to={`/p/${pid}/tasks/${id}/edit`} label={t("Править карточку")} />
           </MoreMenu>
@@ -394,12 +419,13 @@ function DecideCard({ item, first }: { item: AttentionItem; first: boolean }) {
           setArchive(false);
         }}
       />
+      {children}
     </li>
   );
 }
 
 /** «Сбои»: исполнитель дважды вышел, не закрыв задачу. Это не пауза — предлагаем повтор на другом движке. */
-function StalledCard({ item, first }: { item: AttentionItem; first: boolean }) {
+function StalledCard({ item, first, children }: { item: AttentionItem; first: boolean; children?: ReactNode }) {
   const { busy, error, run } = useRun();
   const panel = useTaskPanelState();
   const pid = item.project_id;
@@ -438,6 +464,7 @@ function StalledCard({ item, first }: { item: AttentionItem; first: boolean }) {
           </Link>
         </Button>
       </div>
+      {children}
     </li>
   );
 }
@@ -561,7 +588,7 @@ function EngineSwitch({ pid, id, limited, primary }: { pid: number; id: string; 
 }
 
 /** Строка остальных видов: сведения, одно основное действие и меню «⋯». */
-function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) {
+function AttentionRow({ item, first, children }: { item: AttentionItem; first: boolean; children?: ReactNode }) {
   const { busy, error, setError, run } = useRun();
   const [open, setOpen] = useState(false);
   const [returning, setReturning] = useState(false);
@@ -790,41 +817,125 @@ function AttentionRow({ item, first }: { item: AttentionItem; first: boolean }) 
           }}
         />
       ) : null}
+      {children}
     </li>
   );
 }
 
-function ItemView({ item, first }: { item: AttentionItem; first: boolean }) {
-  if (item.task_id && (item.kind === "question" || item.kind === "hold")) return <DecideCard item={item} first={first} />;
-  if (item.task_id && item.kind === "stalled") return <StalledCard item={item} first={first} />;
+/** Пункт своей карточкой; `children` — подвал карточки («Ещё по задаче»), он есть только у пунктов с задачей. */
+function ItemView({ item, first, children }: { item: AttentionItem; first: boolean; children?: ReactNode }) {
+  if (item.task_id && (item.kind === "question" || item.kind === "hold")) {
+    return (
+      <DecideCard item={item} first={first}>
+        {children}
+      </DecideCard>
+    );
+  }
+  if (item.task_id && item.kind === "stalled") {
+    return (
+      <StalledCard item={item} first={first}>
+        {children}
+      </StalledCard>
+    );
+  }
   if (item.kind === "mcp_request" && item.mcp_request_id !== undefined) return <McpRequestCard item={item} first={first} />;
-  return <AttentionRow item={item} first={first} />;
+  return (
+    <AttentionRow item={item} first={first}>
+      {children}
+    </AttentionRow>
+  );
 }
 
 const itemKey = (it: AttentionItem, i: number) =>
   `${it.kind}:${it.project_id}:${it.task_id ?? ""}:${it.plan_id ?? ""}:${it.question_id ?? ""}:${it.mcp_request_id ?? ""}:${i}`;
 
-/** Один блок: заголовок с числом, первые LIMIT пунктов и «Показать все». Пустой блок не показывается. */
-function Block({ block, items, all, onAll }: { block: AttentionBlock; items: AttentionItem[]; all: boolean; onAll: () => void }) {
-  if (items.length === 0) return null;
-  const shown = all ? items : items.slice(0, LIMIT);
-  const titleId = `attention-${block}-title`;
+/** «Ещё по задаче: N»: остальные пункты той же задачи, свёрнуты; у каждого свои действия. */
+function TaskRest({ items }: { items: AttentionItem[] }) {
+  const [open, setOpen] = useState(false);
   return (
-    <section aria-labelledby={titleId} data-block={block} className="flex w-full min-w-0 flex-col gap-2">
+    <div data-task-rest className="flex w-full min-w-0 basis-full flex-col gap-1">
+      <button
+        type="button"
+        className="min-h-11 w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-xs text-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:h-8 sm:min-h-8"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {t("Ещё по задаче: {n}", { n: items.length })}
+      </button>
+      {open ? (
+        <ul className="m-0 w-full min-w-0 list-none rounded-md border border-border p-0">
+          {items.map((it, i) => (
+            <ItemView first={false} key={itemKey(it, i)} item={it} />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+/** Страницы блока: «←», «2 из 3», «→». */
+function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) {
+  const arrow = `${BTN} min-w-11 sm:min-w-8`;
+  return (
+    <nav aria-label={t("Страницы")} className="flex items-center gap-2 self-start">
+      <Button
+        variant="outline"
+        size="sm"
+        className={arrow}
+        aria-label={t("Предыдущая страница")}
+        title={t("Предыдущая страница")}
+        disabled={page === 0}
+        onClick={() => onPage(page - 1)}
+      >
+        ←
+      </Button>
+      <span data-page className="text-xs whitespace-nowrap text-muted-foreground" aria-live="polite">
+        {t("{page} из {pages}", { page: page + 1, pages })}
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        className={arrow}
+        aria-label={t("Следующая страница")}
+        title={t("Следующая страница")}
+        disabled={page >= pages - 1}
+        onClick={() => onPage(page + 1)}
+      >
+        →
+      </Button>
+    </nav>
+  );
+}
+
+/** Один блок: заголовок с числом карточек, страница из PAGE_SIZE карточек и листание. Пустой блок не показывается. */
+function Block({ block, cards }: { block: AttentionBlock; cards: AttentionCard[] }) {
+  const [page, setPage] = useState(0);
+  const ref = useRef<HTMLElement>(null);
+  if (cards.length === 0) return null;
+  const pages = Math.ceil(cards.length / PAGE_SIZE);
+  // карточки ушли (ответили, приняли) — последняя страница могла исчезнуть
+  const cur = Math.min(page, pages - 1);
+  const start = cur * PAGE_SIZE;
+  const titleId = `attention-${block}-title`;
+  const turn = (next: number) => {
+    setPage(Math.max(0, Math.min(next, pages - 1)));
+    // новая страница читается с начала блока; в тестовом DOM прокрутки нет
+    ref.current?.scrollIntoView?.({ block: "nearest" });
+  };
+  return (
+    <section ref={ref} aria-labelledby={titleId} data-block={block} className="flex w-full min-w-0 flex-col gap-2">
       <h2 id={titleId} className="m-0 flex items-center gap-2 text-sm font-semibold">
         {BLOCK_TITLE[block]}
-        <span className="text-xs font-normal text-muted-foreground">{items.length}</span>
+        <span className="text-xs font-normal text-muted-foreground">{cards.length}</span>
       </h2>
       <ul className="m-0 w-full min-w-0 list-none rounded-md border border-border p-0">
-        {shown.map((it, i) => (
-          <ItemView first={i === 0} key={itemKey(it, i)} item={it} />
+        {cards.slice(start, start + PAGE_SIZE).map((card, i) => (
+          <ItemView first={start + i === 0} key={itemKey(card.lead, start + i)} item={card.lead}>
+            {card.rest.length > 0 ? <TaskRest items={card.rest} /> : null}
+          </ItemView>
         ))}
       </ul>
-      {!all && items.length > LIMIT ? (
-        <Button variant="ghost" size="sm" className={`${BTN} self-start`} onClick={onAll}>
-          {t("Показать все ({n})", { n: items.length })}
-        </Button>
-      ) : null}
+      {pages > 1 ? <Pager page={cur} pages={pages} onPage={turn} /> : null}
     </section>
   );
 }
@@ -832,29 +943,20 @@ function Block({ block, items, all, onAll }: { block: AttentionBlock; items: Att
 /**
  * «Ждёт меня»: блоки «Решить», «Принять», «Сбои». Пустые блоки не показываются;
  * когда всё пусто — одна строка `empty` (её даёт страница: там же видно, что делается сейчас).
+ * Листание и раскрытие идут по уже полученному списку: запрос один.
  */
 export function AttentionList({ empty }: { empty?: ReactNode }) {
-  const [all, setAll] = useState(readAll);
   const q = useQuery({ queryKey: qk.attention(), queryFn: () => getAttention() });
-
-  function showAll() {
-    try {
-      sessionStorage.setItem(STORE_KEY, "1");
-    } catch {
-      /* память вкладки недоступна — выбор живёт до перезагрузки */
-    }
-    setAll(true);
-  }
 
   if (q.isPending) return <LoadingState text={t("загружаю…")} rows={2} />;
   if (q.isError) return <ErrorState error={q.error} title={t("Не удалось загрузить «Ждёт меня»")} onRetry={() => void q.refetch()} />;
   const items = q.data.items;
   if (items.length === 0) return <>{empty ?? <p className="m-0 text-sm text-muted-foreground">{t("Ничего не ждёт вас")}</p>}</>;
-  const blocks = splitBlocks(items);
+  const blocks = groupCards(items);
   return (
     <div className="flex w-full min-w-0 flex-col gap-6 overflow-x-hidden">
       {(["decide", "accept", "fails"] as const).map((b) => (
-        <Block key={b} block={b} items={blocks[b]} all={all} onAll={showAll} />
+        <Block key={b} block={b} cards={blocks[b]} />
       ))}
     </div>
   );
