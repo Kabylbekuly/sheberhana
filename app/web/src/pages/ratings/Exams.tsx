@@ -10,6 +10,7 @@ import {
 } from "@sheberhana/shared";
 import type { Complexity, Exam, Model, Project } from "@sheberhana/shared";
 import { getComplexityUsage, listEngines, listExams, listModels, listProjects, qk, startExam } from "../../api.ts";
+import { t } from "@/i18n";
 import { ago, money } from "../../format.ts";
 import { COMPLEXITY_OPTIONS, EmptyState, ErrorState, InlineError, LoadingState, SelectField, TextField } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
@@ -73,9 +74,9 @@ function ExamForm({
   function submit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!sizeOk) next.size = `Целое число от ${EXAM_SIZE_MIN} до ${EXAM_SIZE_MAX}`;
-    if (!budgetOk) next.budget = "Сумма больше 0 и не больше 1000";
-    if (engine === "" || model === "") next.model = "Выберите движок и модель";
+    if (!sizeOk) next.size = t("Целое число от {min} до {max}", { min: EXAM_SIZE_MIN, max: EXAM_SIZE_MAX });
+    if (!budgetOk) next.budget = t("Сумма больше 0 и не больше 1000");
+    if (engine === "" || model === "") next.model = t("Выберите движок и модель");
     setErrors(next);
     if (Object.keys(next).length > 0) return;
     start.mutate();
@@ -88,7 +89,7 @@ function ExamForm({
     return (
       <ErrorState
         error={failed}
-        title="Не удалось загрузить движки и модели:"
+        title={t("Не удалось загрузить движки и модели:")}
         onRetry={() => {
           void engines.refetch();
           void models.refetch();
@@ -96,16 +97,21 @@ function ExamForm({
       />
     );
   }
-  if (!engines.data || !models.data) return <LoadingState rows={3} text="загрузка движков и моделей…" />;
+  if (!engines.data || !models.data) return <LoadingState rows={3} text={t("загрузка движков и моделей…")} />;
   if (engineNames.length === 0) {
-    return <EmptyState title="Нет установленных движков" description="Экзамен запускает модель через движок — установите его на странице «Движки»." />;
+    return (
+      <EmptyState
+        title={t("Нет установленных движков")}
+        description={t("Экзамен запускает модель через движок — установите его на странице «Движки».")}
+      />
+    );
   }
 
   return (
-    <form aria-label="Экзамен модели" noValidate className="m-0 flex flex-col gap-3" onSubmit={submit}>
+    <form aria-label={t("Экзамен модели")} noValidate className="m-0 flex flex-col gap-3" onSubmit={submit}>
       <div className="grid gap-3 sm:grid-cols-2">
         <SelectField
-          label="Движок"
+          label={t("Движок")}
           value={engine}
           disabled={busy}
           options={engineNames.map((e) => ({ value: e, label: e }))}
@@ -115,21 +121,21 @@ function ExamForm({
           }}
         />
         <SelectField
-          label="Модель"
+          label={t("Модель")}
           value={model}
           disabled={busy || modelList.length === 0}
-          error={errors.model ?? (modelList.length === 0 ? "У этого движка нет моделей — добавьте на странице «Модели»" : undefined)}
+          error={errors.model ?? (modelList.length === 0 ? t("У этого движка нет моделей — добавьте на странице «Модели»") : undefined)}
           options={
             modelList.length > 0
               ? modelList.map((m) => ({ value: m.model_id, label: m.name ?? m.model_id }))
-              : [{ value: "", label: "нет моделей" }]
+              : [{ value: "", label: t("нет моделей") }]
           }
           onValueChange={(v) => setModelChoice(v)}
         />
       </div>
       <SelectField
-        label="Проект"
-        hint="Модель повторит уже влитые задачи этого проекта; ничего не вливается и не пушится."
+        label={t("Проект")}
+        hint={t("Модель повторит уже влитые задачи этого проекта; ничего не вливается и не пушится.")}
         value={String(pid)}
         disabled={busy}
         options={projects.map((p) => ({ value: String(p.id), label: p.name }))}
@@ -137,63 +143,65 @@ function ExamForm({
       />
       <div className="grid gap-3 sm:grid-cols-3">
         <TextField
-          label="Число задач"
+          label={t("Число задач")}
           inputMode="numeric"
           value={size}
           disabled={busy}
           error={errors.size}
-          hint={`От ${EXAM_SIZE_MIN} до ${EXAM_SIZE_MAX}.`}
+          hint={t("От {min} до {max}.", { min: EXAM_SIZE_MIN, max: EXAM_SIZE_MAX })}
           onChange={(e) => setSize(e.target.value)}
         />
         <SelectField
-          label="Сложность задач"
+          label={t("Сложность задач")}
           value={complexity}
           disabled={busy}
-          options={[{ value: "", label: "Любая" }, ...COMPLEXITY_OPTIONS]}
+          options={[{ value: "", label: t("Любая") }, ...COMPLEXITY_OPTIONS]}
           onValueChange={(v) => setComplexity(v as Complexity | "")}
         />
         <TextField
-          label="Потолок расхода, $"
+          label={t("Потолок расхода, $")}
           inputMode="decimal"
           value={budget}
           disabled={busy}
           error={errors.budget}
-          hint="Дойдёт — экзамен остановится."
+          hint={t("Дойдёт — экзамен остановится.")}
           onChange={(e) => setBudget(e.target.value)}
         />
       </div>
-      <p role="status" aria-label="Оценка расхода" className="m-0 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+      <p role="status" aria-label={t("Оценка расхода")} className="m-0 rounded-md border bg-muted/40 px-3 py-2 text-sm">
         {!sizeOk ? (
-          <span className="text-muted-foreground">Оценка появится, когда задано число задач.</span>
+          <span className="text-muted-foreground">{t("Оценка появится, когда задано число задач.")}</span>
         ) : usage.isPending ? (
-          <span className="text-muted-foreground">считаем оценку…</span>
+          <span className="text-muted-foreground">{t("считаем оценку…")}</span>
         ) : usage.isError ? (
-          <span className="text-muted-foreground">Оценку посчитать не удалось: расход проекта не загрузился.</span>
+          <span className="text-muted-foreground">{t("Оценку посчитать не удалось: расход проекта не загрузился.")}</span>
         ) : estimate === null ? (
           <span className="text-muted-foreground">
-            Оценки нет: по задачам {complexity ? "этой сложности" : "проекта"} ещё нет расхода. Экзамен ограничит потолок.
+            {t("Оценки нет: по задачам {scope} ещё нет расхода. Экзамен ограничит потолок.", {
+              scope: complexity ? t("этой сложности") : t("проекта"),
+            })}
           </span>
         ) : (
           <>
-            ≈ {sizeNum} задач × {money(estimate.avg)} = <strong>{money(estimate.total)}</strong>
+            {t("≈ {n} задач × {avg} =", { n: sizeNum, avg: money(estimate.avg) })} <strong>{money(estimate.total)}</strong>
             <span className="text-muted-foreground">
               {" "}
-              — средняя цена {complexity ? "задачи этой сложности" : "задачи"} в проекте
+              {t("— средняя цена {what} в проекте", { what: complexity ? t("задачи этой сложности") : t("задачи") })}
             </span>
             {budgetOk && estimate.total > budgetNum ? (
-              <span className="block text-destructive">Оценка выше потолка — экзамен остановится раньше.</span>
+              <span className="block text-destructive">{t("Оценка выше потолка — экзамен остановится раньше.")}</span>
             ) : null}
           </>
         )}
       </p>
-      <InlineError error={start.error} title="Не удалось запустить экзамен" />
+      <InlineError error={start.error} title={t("Не удалось запустить экзамен")} />
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
-          Отмена
+          {t("Отмена")}
         </Button>
         <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
           {busy ? <Spinner aria-hidden="true" /> : null}
-          Запустить экзамен
+          {t("Запустить экзамен")}
         </Button>
       </DialogFooter>
     </form>
@@ -204,7 +212,7 @@ function ExamLine({ exam, models }: { exam: Exam; models: readonly Model[] | und
   const name = modelLabel(models, exam.model);
   return (
     <li
-      aria-label={`Экзамен №${exam.id}: ${name}`}
+      aria-label={t("Экзамен №{id}: {name}", { id: exam.id, name })}
       className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-2 last:border-b-0"
     >
       <Link to={`/ratings/exams/${exam.id}`} className="min-w-40 flex-1 font-medium">
@@ -214,10 +222,10 @@ function ExamLine({ exam, models }: { exam: Exam; models: readonly Model[] | und
       <Badge variant={exam.status === "running" ? "default" : exam.status === "failed" ? "destructive" : "secondary"} title={exam.reason || undefined}>
         {EXAM_STATUS_LABEL[exam.status]}
       </Badge>
-      <span className="text-sm tabular-nums" title="Прогнано задач">
+      <span className="text-sm tabular-nums" title={t("Прогнано задач")}>
         {examProgress(exam)}
       </span>
-      <span className="text-sm tabular-nums" title={`Потрачено из потолка ${money(exam.budget_usd)}`}>
+      <span className="text-sm tabular-nums" title={t("Потрачено из потолка {cap}", { cap: money(exam.budget_usd) })}>
         {money(exam.cost_usd)}
       </span>
       <span className="text-xs text-muted-foreground" title={exam.started}>
@@ -234,20 +242,22 @@ function ExamList({ pid, models }: { pid: number; models: readonly Model[] | und
     // идущий экзамен обновляет ход сам
     refetchInterval: (q) => (q.state.data?.some((e) => e.status === "running") ? 5000 : false),
   });
-  if (exams.isPending) return <LoadingState rows={2} text="загрузка экзаменов…" />;
+  if (exams.isPending) return <LoadingState rows={2} text={t("загрузка экзаменов…")} />;
   if (exams.isError) {
-    return <ErrorState error={exams.error} title="Не удалось загрузить экзамены:" onRetry={() => void exams.refetch()} />;
+    return <ErrorState error={exams.error} title={t("Не удалось загрузить экзамены:")} onRetry={() => void exams.refetch()} />;
   }
   if (exams.data.length === 0) {
     return (
       <EmptyState
-        title="Экзаменов пока нет"
-        description="Экзамен даёт новой модели уже влитые задачи проекта и сравнивает её результат с влитым: прошёл ли check, те ли файлы, сколько стоило."
+        title={t("Экзаменов пока нет")}
+        description={t(
+          "Экзамен даёт новой модели уже влитые задачи проекта и сравнивает её результат с влитым: прошёл ли check, те ли файлы, сколько стоило.",
+        )}
       />
     );
   }
   return (
-    <ul aria-label="Экзамены" className="m-0 flex list-none flex-col overflow-hidden rounded-lg border p-0">
+    <ul aria-label={t("Экзамены")} className="m-0 flex list-none flex-col overflow-hidden rounded-lg border p-0">
       {exams.data.map((e) => (
         <ExamLine key={e.id} exam={e} models={models} />
       ))}
@@ -267,17 +277,19 @@ export function ExamsSection() {
   const pid = chosen !== null && list.some((p) => p.id === chosen) ? chosen : (list[0]?.id ?? null);
 
   return (
-    <section aria-label="Экзамены моделей" className="flex flex-col gap-3">
+    <section aria-label={t("Экзамены моделей")} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-0.5">
-          <h3 className="m-0 text-sm font-semibold">Экзамены моделей</h3>
-          <p className="m-0 text-xs text-muted-foreground">Новая модель повторяет влитые задачи проекта — видно, справится ли она и за сколько.</p>
+          <h3 className="m-0 text-sm font-semibold">{t("Экзамены моделей")}</h3>
+          <p className="m-0 text-xs text-muted-foreground">
+            {t("Новая модель повторяет влитые задачи проекта — видно, справится ли она и за сколько.")}
+          </p>
         </div>
         <div className="flex flex-wrap items-end gap-3">
           {list.length > 1 && pid !== null ? (
             <div className="min-w-40">
               <SelectField
-                label="Проект экзаменов"
+                label={t("Проект экзаменов")}
                 value={String(pid)}
                 options={list.map((p) => ({ value: String(p.id), label: p.name }))}
                 onValueChange={(v) => setChosen(Number(v))}
@@ -286,26 +298,26 @@ export function ExamsSection() {
           ) : null}
           <Button type="button" variant="outline" disabled={pid === null} onClick={() => setOpen(true)}>
             <GraduationCapIcon aria-hidden="true" />
-            Экзамен модели
+            {t("Экзамен модели")}
           </Button>
         </div>
       </div>
 
-      {projects.isPending ? <LoadingState rows={2} text="загрузка проектов…" /> : null}
+      {projects.isPending ? <LoadingState rows={2} text={t("загрузка проектов…")} /> : null}
       {projects.isError ? (
-        <ErrorState error={projects.error} title="Не удалось загрузить проекты:" onRetry={() => void projects.refetch()} />
+        <ErrorState error={projects.error} title={t("Не удалось загрузить проекты:")} onRetry={() => void projects.refetch()} />
       ) : null}
       {projects.data && pid === null ? (
-        <EmptyState title="Нет проектов" description="Экзамен идёт на влитых задачах проекта — сначала подключите проект." />
+        <EmptyState title={t("Нет проектов")} description={t("Экзамен идёт на влитых задачах проекта — сначала подключите проект.")} />
       ) : null}
       {pid !== null ? <ExamList pid={pid} models={models.data} /> : null}
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Экзамен модели</DialogTitle>
+            <DialogTitle>{t("Экзамен модели")}</DialogTitle>
             <DialogDescription>
-              Модель заново сделает закрытые задачи проекта от состояния до задачи; результат сравнится с тем, что влито.
+              {t("Модель заново сделает закрытые задачи проекта от состояния до задачи; результат сравнится с тем, что влито.")}
             </DialogDescription>
           </DialogHeader>
           {open && pid !== null ? (

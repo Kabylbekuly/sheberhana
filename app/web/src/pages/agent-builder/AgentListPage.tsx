@@ -23,22 +23,23 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { t } from "@/i18n";
 import { LevelBadge } from "./LevelBadge.tsx";
 import { TIER_LABEL, sortRoles } from "./BatchForm.tsx";
 import { shortModel } from "../roles/RolesPage.tsx";
 
 const ROLE_ORDER: AgentRole[] = ["worker", "reviewer", "lead"];
-const GROUP_TITLE: Record<AgentRole, string> = { worker: "Исполнители", reviewer: "Проверяющие", lead: "Lead" };
+const GROUP_TITLE: Record<AgentRole, string> = { worker: t("Исполнители"), reviewer: t("Проверяющие"), lead: "Lead" };
 
 /** Что роли разрешено, коротко — из флагов `ROLE_RIGHTS`. */
 export function rightsShort(role: AgentRole): string {
   const r = ROLE_RIGHTS[role];
   const parts: string[] = [];
-  if (r.edit) parts.push("правит код");
-  if (r.commands) parts.push("запускает команды");
-  if (r.decide) parts.push("одобряет или возвращает");
-  if (r.create_tasks) parts.push("заводит задачи");
-  return parts.length > 0 ? parts.join(", ") : "только читает";
+  if (r.edit) parts.push(t("правит код"));
+  if (r.commands) parts.push(t("запускает команды"));
+  if (r.decide) parts.push(t("одобряет или возвращает"));
+  if (r.create_tasks) parts.push(t("заводит задачи"));
+  return parts.length > 0 ? parts.join(", ") : t("только читает");
 }
 
 function groupByRole<T extends { role: AgentRole }>(items: T[]): [AgentRole, T[]][] {
@@ -63,8 +64,8 @@ function Groups<T extends { role: AgentRole }>({ items, render }: { items: T[]; 
 function ceiling(usd: number | undefined, tok: number | undefined): string {
   const parts: string[] = [];
   if (usd !== undefined) parts.push(money(usd));
-  if (tok !== undefined) parts.push(`${tokens(tok)} токенов`);
-  return parts.length > 0 ? parts.join(" · ") : "нет";
+  if (tok !== undefined) parts.push(t("{n} токенов", { n: tokens(tok) }));
+  return parts.length > 0 ? parts.join(" · ") : t("нет");
 }
 
 function PresetCard({ preset, installed }: { preset: AgentPresetView; installed: Agent | undefined }) {
@@ -75,7 +76,7 @@ function PresetCard({ preset, installed }: { preset: AgentPresetView; installed:
     mutationFn: () => installAgentPreset(preset.key),
     onSuccess: async (a) => {
       await Promise.all([client.invalidateQueries({ queryKey: qk.agents() }), client.invalidateQueries({ queryKey: qk.agentPresets() })]);
-      notifyOk("Агент добавлен", a.name);
+      notifyOk(t("Агент добавлен"), a.name);
     },
   });
   const done = preset.installed || add.isSuccess;
@@ -93,20 +94,20 @@ function PresetCard({ preset, installed }: { preset: AgentPresetView; installed:
         </CardHeader>
         <CardContent className="flex flex-1 flex-col gap-2 px-3 text-xs">
           <p className="m-0">
-            <span className="text-muted-foreground">Когда брать: </span>
+            <span className="text-muted-foreground">{t("Когда брать: ")}</span>
             {preset.summary}
           </p>
           <p className="m-0">
-            <span className="text-muted-foreground">Модель: </span>
-            <span className="font-mono">{preset.engine} / {preset.model ?? "по умолчанию"}</span>
+            <span className="text-muted-foreground">{t("Модель: ")}</span>
+            <span className="font-mono">{preset.engine} / {preset.model ?? t("по умолчанию")}</span>
           </p>
           <p className="m-0">
-            <span className="text-muted-foreground">Потолок: </span>
+            <span className="text-muted-foreground">{t("Потолок: ")}</span>
             {money(preset.budget_usd)}
           </p>
           <div className="flex flex-col items-start gap-1">
             <Button variant="link" size="sm" className="h-auto p-0 text-xs" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
-              {open ? "Скрыть инструкцию" : "Показать инструкцию"}
+              {open ? t("Скрыть инструкцию") : t("Показать инструкцию")}
             </Button>
             {open ? (
               <pre id={bodyId} className="m-0 max-w-full whitespace-pre-wrap break-words rounded-md border border-border bg-muted/50 p-2 font-mono text-xs">
@@ -114,22 +115,22 @@ function PresetCard({ preset, installed }: { preset: AgentPresetView; installed:
               </pre>
             ) : null}
           </div>
-          <InlineError error={add.error} title="Не удалось добавить" />
+          <InlineError error={add.error} title={t("Не удалось добавить")} />
           <div className="mt-auto flex items-center gap-2 pt-1">
             {done ? (
               <>
                 <Button size="sm" variant="secondary" disabled>
-                  Добавлен
+                  {t("Добавлен")}
                 </Button>
                 {link ? (
                   <Button asChild size="sm" variant="link">
-                    <Link to={`/agents/${link.id}`}>Открыть</Link>
+                    <Link to={`/agents/${link.id}`}>{t("Открыть")}</Link>
                   </Button>
                 ) : null}
               </>
             ) : (
               <Button size="sm" variant="outline" onClick={() => add.mutate()} disabled={add.isPending} aria-busy={add.isPending || undefined}>
-                Добавить
+                {t("Добавить")}
               </Button>
             )}
           </div>
@@ -148,7 +149,7 @@ function PresetsTab({ agents, archived, noOwn }: { agents: Agent[]; archived: Ag
     mutationFn: installAllAgentPresets,
     onSuccess: async (r) => {
       await Promise.all([client.invalidateQueries({ queryKey: qk.agents() }), client.invalidateQueries({ queryKey: qk.agentPresets() })]);
-      notifyOk(r.created.length > 0 ? `Добавлено агентов: ${r.created.length}` : "Все готовые агенты уже добавлены");
+      notifyOk(r.created.length > 0 ? t("Добавлено агентов: {n}", { n: r.created.length }) : t("Все готовые агенты уже добавлены"));
     },
   });
 
@@ -158,44 +159,44 @@ function PresetsTab({ agents, archived, noOwn }: { agents: Agent[]; archived: Ag
   return (
     <div className="flex flex-col gap-4">
       {noOwn ? (
-        <div role="region" aria-label="Первые агенты" className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/50 px-3 py-2">
-          <p className="m-0 flex-1 text-ui">Выберите готовых агентов — их можно доработать после добавления</p>
+        <div role="region" aria-label={t("Первые агенты")} className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/50 px-3 py-2">
+          <p className="m-0 flex-1 text-ui">{t("Выберите готовых агентов — их можно доработать после добавления")}</p>
           <Button size="sm" onClick={() => all.mutate()} disabled={all.isPending || !q.isSuccess} aria-busy={all.isPending || undefined}>
-            Добавить всех
+            {t("Добавить всех")}
           </Button>
-          <InlineError error={all.error} title="Не удалось добавить" />
+          <InlineError error={all.error} title={t("Не удалось добавить")} />
         </div>
       ) : null}
       {q.isPending ? <LoadingState /> : null}
-      {q.isError ? <ErrorState error={q.error} title="Не удалось загрузить готовых агентов" onRetry={() => void q.refetch()} /> : null}
+      {q.isError ? <ErrorState error={q.error} title={t("Не удалось загрузить готовых агентов")} onRetry={() => void q.refetch()} /> : null}
       {q.isSuccess ? (
         <>
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-44">
               <SelectField
-                label="Роль"
+                label={t("Роль")}
                 value={role}
                 onValueChange={(v) => setRole(v as AgentRole | "")}
-                options={[{ value: "", label: "все" }, ...ROLE_ORDER.map((r) => ({ value: r, label: GROUP_TITLE[r] }))]}
+                options={[{ value: "", label: t("все", "filter") }, ...ROLE_ORDER.map((r) => ({ value: r, label: GROUP_TITLE[r] }))]}
               />
             </div>
             <div className="w-44">
               <SelectField
-                label="Уровень"
+                label={t("Уровень")}
                 value={level}
                 onValueChange={(v) => setLevel((AgentLevelSchema.safeParse(v).data ?? "") as AgentLevel | "")}
-                options={[{ value: "", label: "все" }, ...AgentLevelSchema.options.map((l) => ({ value: l, label: LEVEL_LABELS[l] }))]}
+                options={[{ value: "", label: t("все", "filter") }, ...AgentLevelSchema.options.map((l) => ({ value: l, label: t(LEVEL_LABELS[l]) }))]}
               />
             </div>
             {!noOwn && q.data.some((p) => !p.installed) ? (
               <Button size="sm" variant="outline" onClick={() => all.mutate()} disabled={all.isPending} aria-busy={all.isPending || undefined}>
-                Добавить всех
+                {t("Добавить всех")}
               </Button>
             ) : null}
           </div>
-          {!noOwn ? <InlineError error={all.error} title="Не удалось добавить" /> : null}
+          {!noOwn ? <InlineError error={all.error} title={t("Не удалось добавить")} /> : null}
           {shown.length === 0 ? (
-            <EmptyState title="Нет готовых агентов" description="Под выбранные роль и уровень ничего не подошло." />
+            <EmptyState title={t("Нет готовых агентов")} description={t("Под выбранные роль и уровень ничего не подошло.")} />
           ) : (
             <Groups items={shown} render={(p) => <PresetCard key={p.key} preset={p} installed={byName.get(p.name)} />} />
           )}
@@ -223,7 +224,7 @@ function AgentCard({
 }) {
   const catalog = a.model ? models.find((m) => m.model_id === a.model || m.name === a.model) : undefined;
   // с ролью заголовок — «Роль · Модель», имя агента мелко под ним; без роли заголовок — имя
-  const title = role ? `${role.title} · ${a.model ? shortModel(catalog, a.model) : "модель по умолчанию"}` : a.name;
+  const title = role ? `${role.title} · ${a.model ? shortModel(catalog, a.model) : t("модель по умолчанию")}` : a.name;
   return (
     <li>
       {/* вся карточка ведёт на страницу агента: ссылка с именем растянута на карточку (after:), кнопки поверх — z-10 */}
@@ -234,7 +235,7 @@ function AgentCard({
               {title}
             </Link>
             {catalog?.tier ? (
-              <Badge variant="outline" data-tier={catalog.tier} title="Уровень модели">
+              <Badge variant="outline" data-tier={catalog.tier} title={t("Уровень модели")}>
                 {TIER_LABEL[catalog.tier]}
               </Badge>
             ) : null}
@@ -244,25 +245,25 @@ function AgentCard({
         </CardHeader>
         <CardContent className="flex flex-1 flex-col gap-2 px-3 text-xs">
           <p className="m-0 font-mono">
-            {a.engine} / {a.model ?? <span className="font-sans text-muted-foreground">по умолчанию</span>}
+            {a.engine} / {a.model ?? <span className="font-sans text-muted-foreground">{t("по умолчанию")}</span>}
           </p>
           <p className="m-0">
-            <span className="text-muted-foreground">Потолок: </span>
+            <span className="text-muted-foreground">{t("Потолок: ")}</span>
             {ceiling(a.budget_usd, a.budget_tokens)}
           </p>
           <p className="m-0">
-            <span className="text-muted-foreground">Разрешено: </span>
+            <span className="text-muted-foreground">{t("Разрешено: ")}</span>
             {rightsShort(a.role)}
           </p>
           <div className="relative z-10 mt-auto flex flex-wrap items-center gap-2 pt-1">
             <Button asChild size="sm" variant="outline">
-              <Link to={`/agents/${a.id}/edit`}>Доработать</Link>
+              <Link to={`/agents/${a.id}/edit`}>{t("Доработать")}</Link>
             </Button>
             <Button asChild size="sm" variant="ghost">
-              <Link to={`/agents/new?copy=${a.id}`}>Создать копию</Link>
+              <Link to={`/agents/new?copy=${a.id}`}>{t("Создать копию")}</Link>
             </Button>
             <Button asChild size="sm" variant="ghost">
-              <Link to={`/agents/${a.id}`}>Открыть</Link>
+              <Link to={`/agents/${a.id}`}>{t("Открыть")}</Link>
             </Button>
             <Button
               type="button"
@@ -271,7 +272,7 @@ function AgentCard({
               className="text-muted-foreground hover:text-destructive"
               onClick={() => onDelete(a)}
             >
-              Удалить
+              {t("Удалить")}
             </Button>
           </div>
         </CardContent>
@@ -283,7 +284,7 @@ function AgentCard({
 function ArchivedAgentCard({ agent: a, role, models }: { agent: Agent; role?: Role | undefined; models: Model[] }) {
   const client = useQueryClient();
   const catalog = a.model ? models.find((m) => m.model_id === a.model || m.name === a.model) : undefined;
-  const title = role ? `${role.title} · ${a.model ? shortModel(catalog, a.model) : "модель по умолчанию"}` : a.name;
+  const title = role ? `${role.title} · ${a.model ? shortModel(catalog, a.model) : t("модель по умолчанию")}` : a.name;
   const restore = useMutation({
     mutationFn: () => restoreAgent(a.id),
     onSuccess: async (restored) => {
@@ -291,7 +292,7 @@ function ArchivedAgentCard({ agent: a, role, models }: { agent: Agent; role?: Ro
         client.invalidateQueries({ queryKey: qk.agents() }),
         client.invalidateQueries({ queryKey: qk.agentPresets() }),
       ]);
-      notifyOk("Агент возвращён", restored.name);
+      notifyOk(t("Агент возвращён"), restored.name);
     },
   });
 
@@ -304,7 +305,7 @@ function ArchivedAgentCard({ agent: a, role, models }: { agent: Agent; role?: Ro
               {title}
             </Link>
             {catalog?.tier ? (
-              <Badge variant="outline" data-tier={catalog.tier} title="Уровень модели">
+              <Badge variant="outline" data-tier={catalog.tier} title={t("Уровень модели")}>
                 {TIER_LABEL[catalog.tier]}
               </Badge>
             ) : null}
@@ -314,17 +315,17 @@ function ArchivedAgentCard({ agent: a, role, models }: { agent: Agent; role?: Ro
         </CardHeader>
         <CardContent className="flex flex-1 flex-col gap-2 px-3 text-xs">
           <p className="m-0 font-mono text-muted-foreground">
-            {a.engine} / {a.model ?? <span className="font-sans">по умолчанию</span>}
+            {a.engine} / {a.model ?? <span className="font-sans">{t("по умолчанию")}</span>}
           </p>
           {a.archived_at ? (
             <p className="m-0 text-muted-foreground">
-              В архиве с{" "}
+              {t("В архиве с")}{" "}
               <time dateTime={a.archived_at} title={a.archived_at}>
                 {archivedDate(a.archived_at)}
               </time>
             </p>
           ) : null}
-          <InlineError error={restore.error} title="Не удалось вернуть" />
+          <InlineError error={restore.error} title={t("Не удалось вернуть")} />
           <div className="relative z-10 mt-auto flex flex-wrap items-center gap-2 pt-1">
             <Button
               type="button"
@@ -338,10 +339,10 @@ function ArchivedAgentCard({ agent: a, role, models }: { agent: Agent; role?: Ro
               }}
             >
               <RotateCcwIcon aria-hidden="true" />
-              Вернуть
+              {t("Вернуть")}
             </Button>
             <Button asChild size="sm" variant="ghost">
-              <Link to={`/agents/${a.id}`}>Открыть</Link>
+              <Link to={`/agents/${a.id}`}>{t("Открыть")}</Link>
             </Button>
           </div>
         </CardContent>
@@ -368,14 +369,14 @@ function ArchiveSection({
 }) {
   const [open, setOpen] = useState(false);
 
-  if (error) return <ErrorState error={error} title="Не удалось загрузить архив агентов" onRetry={onRetry} />;
-  if (isPending) return <LoadingState text="загрузка архива…" rows={1} />;
+  if (error) return <ErrorState error={error} title={t("Не удалось загрузить архив агентов")} onRetry={onRetry} />;
+  if (isPending) return <LoadingState text={t("загрузка архива…")} rows={1} />;
   if (archived.length === 0) return null;
 
   const roleById = new Map(roles.map((r) => [r.id, r]));
 
   return (
-    <section className="flex flex-col gap-3 border-t border-border pt-4" aria-label="Архив">
+    <section className="flex flex-col gap-3 border-t border-border pt-4" aria-label={t("Архив")}>
       <div className="flex items-center">
         <Button
           type="button"
@@ -387,7 +388,7 @@ function ArchiveSection({
           onClick={() => setOpen(!open)}
         >
           {open ? <ChevronDownIcon aria-hidden="true" className="size-4" /> : <ChevronRightIcon aria-hidden="true" className="size-4" />}
-          <span>Архив</span>
+          <span>{t("Архив")}</span>
           <span className="font-normal tabular-nums">{archived.length}</span>
         </Button>
       </div>
@@ -439,11 +440,11 @@ function RoleGroups({
         </section>
       ))}
       {orphans.length > 0 ? (
-        <section className="flex flex-col gap-2" aria-label="Без роли">
+        <section className="flex flex-col gap-2" aria-label={t("Без роли")}>
           <h3 className="m-0 text-sm font-semibold">
-            Без роли <span className="font-normal text-muted-foreground tabular-nums">{orphans.length}</span>
+            {t("Без роли")} <span className="font-normal text-muted-foreground tabular-nums">{orphans.length}</span>
           </h3>
-          <p className="m-0 text-xs text-muted-foreground">Назначьте роль: откройте агента, «Доработать» и выберите роль команды.</p>
+          <p className="m-0 text-xs text-muted-foreground">{t("Назначьте роль: откройте агента, «Доработать» и выберите роль команды.")}</p>
           <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3">
             {orphans.map((a) => (
               <AgentCard key={a.id} agent={a} models={models} onDelete={onDelete} />
@@ -474,7 +475,7 @@ export function AgentListPage() {
         client.invalidateQueries({ queryKey: qk.agents() }),
         client.invalidateQueries({ queryKey: qk.agentPresets() }),
       ]);
-      notifyOk("Агент убран в архив", archivedAgent.name);
+      notifyOk(t("Агент убран в архив"), archivedAgent.name);
     },
   });
 
@@ -494,7 +495,7 @@ export function AgentListPage() {
   // одна основная кнопка на странице: «Новый агент»; на «Готовых» без своих агентов основная — «Добавить всех»
   const newButton = (
     <Button asChild size="sm" variant={tab === "presets" && noOwn ? "outline" : "default"}>
-      <Link to="/agents/new">Новый агент</Link>
+      <Link to="/agents/new">{t("Новый агент")}</Link>
     </Button>
   );
 
@@ -506,12 +507,12 @@ export function AgentListPage() {
         <>
           <Tabs value={tab} onValueChange={setPicked}>
             <TabsList>
-              <TabsTrigger value="mine">Мои агенты</TabsTrigger>
-              <TabsTrigger value="presets">Готовые</TabsTrigger>
+              <TabsTrigger value="mine">{t("Мои агенты")}</TabsTrigger>
+              <TabsTrigger value="presets">{t("Готовые")}</TabsTrigger>
             </TabsList>
             <TabsContent value="mine" className="pt-2">
               {noOwn ? (
-                <EmptyState title="Своих агентов пока нет" description="Добавьте готовых на вкладке «Готовые» или создайте своего." />
+                <EmptyState title={t("Своих агентов пока нет")} description={t("Добавьте готовых на вкладке «Готовые» или создайте своего.")} />
               ) : (
                 <RoleGroups agents={agents} roles={rolesQ.data ?? []} models={modelsQ.data ?? []} onDelete={askDelete} />
               )}
@@ -532,9 +533,9 @@ export function AgentListPage() {
       ) : null}
       <ConfirmDialog
         open={deleting !== null}
-        title={deleting ? `Удалить агента ${deleting.name}?` : "Удалить агента?"}
-        text="Агент больше не будет брать задачи. Запуски, рейтинг и расход сохранятся; вернуть можно из «Архива»."
-        confirmLabel="Удалить"
+        title={deleting ? t("Удалить агента {name}?", { name: deleting.name }) : t("Удалить агента?")}
+        text={t("Агент больше не будет брать задачи. Запуски, рейтинг и расход сохранятся; вернуть можно из «Архива».")}
+        confirmLabel={t("Удалить")}
         danger
         busy={archive.isPending}
         error={archive.error}

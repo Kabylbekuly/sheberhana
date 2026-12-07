@@ -6,6 +6,7 @@ import type { Project, ProjectMember, User } from "@sheberhana/shared";
 import { EmptyState, ErrorState, LoadingState, Page, PageHeader } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { ago } from "../../format.ts";
 import { getMe, isOwnerActor, listProjectMembers, listProjects, listUserSessions, listUsers, qk } from "../../api.ts";
 import { AddPerson } from "./AddPerson.tsx";
@@ -40,11 +41,11 @@ function LastLogin({ user }: { user: User }) {
     queryFn: () => listUserSessions(user.id),
     enabled: !user.is_owner,
   });
-  if (user.is_owner) return <span className="text-muted-foreground">по токену</span>;
-  if (sessions.isError) return <span className="text-muted-foreground">не загрузилось</span>;
+  if (user.is_owner) return <span className="text-muted-foreground">{t("по токену")}</span>;
+  if (sessions.isError) return <span className="text-muted-foreground">{t("не загрузилось")}</span>;
   if (sessions.isPending) return <span className="text-muted-foreground">…</span>;
   const at = lastSeen(sessions.data);
-  return at ? <span title={at}>{ago(at)}</span> : <span className="text-muted-foreground">не входит</span>;
+  return at ? <span title={at}>{ago(at)}</span> : <span className="text-muted-foreground">{t("не входит")}</span>;
 }
 
 function PersonRow({ user, memberships }: { user: User; memberships: Membership[] }) {
@@ -60,9 +61,9 @@ function PersonRow({ user, memberships }: { user: User; memberships: Membership[
       </td>
       <td className="px-3 py-2">
         {user.is_owner ? (
-          <span className="text-muted-foreground">все проекты</span>
+          <span className="text-muted-foreground">{t("все проекты")}</span>
         ) : memberships.length === 0 ? (
-          <span className="text-muted-foreground">нет проектов</span>
+          <span className="text-muted-foreground">{t("нет проектов")}</span>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
             {memberships.map(({ project, member }) => (
@@ -77,7 +78,7 @@ function PersonRow({ user, memberships }: { user: User; memberships: Membership[
         <LastLogin user={user} />
       </td>
       <td className="px-3 py-2">
-        {user.disabled ? <Badge variant="destructive">отключён</Badge> : user.is_owner ? <Badge variant="secondary">владелец</Badge> : null}
+        {user.disabled ? <Badge variant="destructive">{t("отключён", "person")}</Badge> : user.is_owner ? <Badge variant="secondary">{t("владелец")}</Badge> : null}
       </td>
     </tr>
   );
@@ -101,7 +102,7 @@ export function PeoplePage() {
   if (notOwner) {
     return (
       <Page header={<PageHeader />}>
-        <EmptyState title="Раздел только для владельца" description="Людьми и их входами управляет владелец sheberhana." />
+        <EmptyState title={t("Раздел только для владельца")} description={t("Людьми и их входами управляет владелец sheberhana.")} />
       </Page>
     );
   }
@@ -112,7 +113,7 @@ export function PeoplePage() {
         <PageHeader
           actions={
             <Button size="sm" disabled={adding || !projects.data} onClick={() => setAdding(true)}>
-              Добавить человека
+              {t("Добавить человека")}
             </Button>
           }
         />
@@ -120,32 +121,33 @@ export function PeoplePage() {
     >
       <div className="flex max-w-5xl flex-col gap-4">
         <p className="m-0 text-sm text-muted-foreground">
-          Люди со своим входом: пишут в чат проекта через Telegram и входят на сайт по ссылке от бота (/login). Видят только
-          проекты, где они участники.
+          {t(
+            "Люди со своим входом: пишут в чат проекта через Telegram и входят на сайт по ссылке от бота (/login). Видят только проекты, где они участники.",
+          )}
         </p>
         {adding && projects.data ? <AddPerson projects={active} onClose={() => setAdding(false)} /> : null}
-        {membersError ? <ErrorState error={membersError} title="Не удалось загрузить участников проектов" /> : null}
+        {membersError ? <ErrorState error={membersError} title={t("Не удалось загрузить участников проектов")} /> : null}
         {users.isError ? (
-          <ErrorState error={users.error} title="Не удалось загрузить людей" onRetry={() => void users.refetch()} />
+          <ErrorState error={users.error} title={t("Не удалось загрузить людей")} onRetry={() => void users.refetch()} />
         ) : users.isPending ? (
-          <LoadingState text="Загрузка людей…" />
+          <LoadingState text={t("Загрузка людей…")} />
         ) : users.data.length === 0 ? (
           <EmptyState
             className="rounded-md border border-dashed border-border"
-            title="Людей пока нет"
-            description="Добавьте человека — он получит код для Telegram."
+            title={t("Людей пока нет")}
+            description={t("Добавьте человека — он получит код для Telegram.")}
           />
         ) : (
           <div className="overflow-x-auto rounded-lg border border-border">
-            <table aria-label="Люди" className="w-full border-collapse text-left text-sm">
+            <table aria-label={t("Люди")} className="w-full border-collapse text-left text-sm">
               <thead className="bg-muted/40 text-xs text-muted-foreground">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Имя</th>
+                  <th className="px-3 py-2 font-medium">{t("Имя")}</th>
                   <th className="px-3 py-2 font-medium">Telegram</th>
-                  <th className="px-3 py-2 font-medium">Проекты и роли</th>
-                  <th className="px-3 py-2 font-medium">Последний вход</th>
+                  <th className="px-3 py-2 font-medium">{t("Проекты и роли")}</th>
+                  <th className="px-3 py-2 font-medium">{t("Последний вход")}</th>
                   <th className="px-3 py-2 font-medium">
-                    <span className="sr-only">Состояние</span>
+                    <span className="sr-only">{t("Состояние")}</span>
                   </th>
                 </tr>
               </thead>

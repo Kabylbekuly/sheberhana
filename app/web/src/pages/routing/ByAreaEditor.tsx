@@ -1,6 +1,7 @@
 import { engineProvider } from "@sheberhana/shared";
 import type { ByArea, Model } from "@sheberhana/shared";
 import { SelectField, TextField } from "@/components/app";
+import { t } from "@/i18n";
 import { Button } from "@/components/ui/button";
 
 /** Области по умолчанию для подсказки ввода. */
@@ -24,9 +25,9 @@ export function byAreaError(rows: AreaRuleRow[]): string | null {
   const seen = new Set<string>();
   for (const r of rows) {
     const area = r.area.trim().toUpperCase();
-    if (!AREA_RE.test(area)) return `Вид работы «${area}»: латиница в верхнем регистре, цифры и _, начинается с буквы`;
-    if (seen.has(area)) return `Вид работы ${area} указан дважды`;
-    if (!r.engine || !r.model) return `Для вида работы ${area} выберите движок и модель`;
+    if (!AREA_RE.test(area)) return t("Вид работы «{area}»: латиница в верхнем регистре, цифры и _, начинается с буквы", { area });
+    if (seen.has(area)) return t("Вид работы {area} указан дважды", { area });
+    if (!r.engine || !r.model) return t("Для вида работы {area} выберите движок и модель", { area });
     seen.add(area);
   }
   return null;
@@ -66,27 +67,27 @@ export function ByAreaEditor({ rows, onChange, engines, models, areas, disabled,
   const nextKey = rows.reduce((m, r) => Math.max(m, r.key + 1), 0);
 
   return (
-    <section aria-label="Модель по виду работы" className="flex flex-col gap-2">
-      <h4 className="m-0 text-ui">Вид работы</h4>
+    <section aria-label={t("Модель по виду работы")} className="flex flex-col gap-2">
+      <h4 className="m-0 text-ui">{t("Вид работы")}</h4>
       <p className="m-0 text-xs text-muted-foreground">
-        Правило вида работы сильнее правила сложности, кроме повышения после возвратов.
+        {t("Правило вида работы сильнее правила сложности, кроме повышения после возвратов.")}
       </p>
       <datalist id={listId}>
         {suggestions.map((a) => (
           <option key={a} value={a} />
         ))}
       </datalist>
-      {rows.length === 0 ? <p className="m-0 text-xs text-muted-foreground">Таблица пуста: модель выбирается по сложности.</p> : null}
+      {rows.length === 0 ? <p className="m-0 text-xs text-muted-foreground">{t("Таблица пуста: модель выбирается по сложности.")}</p> : null}
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {rows.map((r) => {
           const engineList = r.engine && !engines.includes(r.engine) ? [...engines, r.engine] : engines;
           const modelList = r.engine ? modelsOf(models, r.engine) : [];
           if (r.model && !modelList.includes(r.model)) modelList.push(r.model);
-          const name = r.area || "области";
+          const name = r.area || t("области");
           return (
             <li key={r.key} className="flex flex-wrap items-end gap-2">
               <TextField
-                label="Вид работы"
+                label={t("Вид работы")}
                 list={listId}
                 value={r.area}
                 disabled={disabled}
@@ -94,20 +95,20 @@ export function ByAreaEditor({ rows, onChange, engines, models, areas, disabled,
                 onChange={(e) => setRow(r.key, { area: e.target.value.toUpperCase() })}
               />
               <SelectField
-                label={`Движок вида работы ${name}`}
+                label={t("Движок вида работы {name}", { name })}
                 value={r.engine}
                 disabled={disabled}
-                options={[{ value: "", label: "— выберите движок —" }, ...engineList.map((e) => ({ value: e, label: e }))]}
+                options={[{ value: "", label: t("— выберите движок —") }, ...engineList.map((e) => ({ value: e, label: e }))]}
                 onValueChange={(v) => {
                   const engine = v;
                   setRow(r.key, { engine, model: engine ? (modelsOf(models, engine)[0] ?? "") : "" });
                 }}
               />
               <SelectField
-                label={`Модель вида работы ${name}`}
+                label={t("Модель вида работы {name}", { name })}
                 value={r.model}
                 disabled={disabled || !r.engine}
-                options={r.engine ? modelList.map((m) => ({ value: m, label: m })) : [{ value: "", label: "— сначала движок —" }]}
+                options={r.engine ? modelList.map((m) => ({ value: m, label: m })) : [{ value: "", label: t("— сначала движок —") }]}
                 onValueChange={(v) => setRow(r.key, { model: v })}
               />
               <Button
@@ -115,10 +116,10 @@ export function ByAreaEditor({ rows, onChange, engines, models, areas, disabled,
                 variant="ghost"
                 size="sm"
                 disabled={disabled}
-                aria-label={`Убрать вид работы ${r.area}`}
+                aria-label={t("Убрать вид работы {area}", { area: r.area })}
                 onClick={() => onChange(rows.filter((x) => x.key !== r.key))}
               >
-                Убрать
+                {t("Убрать")}
               </Button>
             </li>
           );
@@ -132,7 +133,7 @@ export function ByAreaEditor({ rows, onChange, engines, models, areas, disabled,
           disabled={disabled}
           onClick={() => onChange([...rows, { key: nextKey, area: "", engine: engines[0] ?? "", model: modelsOf(models, engines[0] ?? "")[0] ?? "" }])}
         >
-          Добавить вид работы
+          {t("Добавить вид работы")}
         </Button>
       </div>
       {error ? (

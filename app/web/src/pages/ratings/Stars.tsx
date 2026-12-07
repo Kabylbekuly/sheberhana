@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { StarIcon } from "lucide-react";
 import { STARS_MEANING } from "@sheberhana/shared";
+import { plural, t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
@@ -11,7 +12,7 @@ export const starsText = (v: number | null): string => (v === null ? "—" : (Ma
 export function StarsValue({ value, count, label }: { value: number | null; count?: number; label: string }) {
   if (value === null) {
     return (
-      <span className="text-sm text-muted-foreground" aria-label={`${label}: нет оценок`}>
+      <span className="text-sm text-muted-foreground" aria-label={t("{label}: нет оценок", { label })}>
         —
       </span>
     );
@@ -19,7 +20,7 @@ export function StarsValue({ value, count, label }: { value: number | null; coun
   return (
     <span
       className="inline-flex items-center gap-1 text-sm tabular-nums"
-      aria-label={`${label}: ${starsText(value)} из 5${count !== undefined ? `, оценок ${count}` : ""}`}
+      aria-label={`${t("{label}: {stars} из 5", { label, stars: starsText(value) })}${count !== undefined ? t(", оценок {count}", { count }) : ""}`}
     >
       <StarIcon aria-hidden="true" className="size-4 fill-warning text-warning" />
       {starsText(value)}
@@ -28,7 +29,7 @@ export function StarsValue({ value, count, label }: { value: number | null; coun
   );
 }
 
-const WORD = ["", "1 звезда", "2 звезды", "3 звезды", "4 звезды", "5 звёзд"];
+const word = (n: number) => `${n} ${plural(n, "звезда", "звезды", "звёзд")}`;
 
 /**
  * Пять звёзд для оценки. Нажатие (и Enter на звезде) ставит оценку; стрелки переносят фокус и выделение
@@ -38,7 +39,7 @@ export function StarPicker({
   current,
   onPick,
   disabled,
-  label = "Оценка",
+  label = t("Оценка", "stars"),
 }: {
   current: number | null;
   onPick: (stars: number) => void;
@@ -83,8 +84,8 @@ export function StarPicker({
           type="button"
           role="radio"
           aria-checked={current === n}
-          aria-label={WORD[n]}
-          title={`${WORD[n]}: ${STARS_MEANING[n as 1 | 2 | 3 | 4 | 5]}`}
+          aria-label={word(n)}
+          title={`${word(n)}: ${t(STARS_MEANING[n as 1 | 2 | 3 | 4 | 5])}`}
           tabIndex={tabStop === n ? 0 : -1}
           disabled={disabled}
           onClick={() => onPick(n)}
@@ -109,7 +110,7 @@ export function RatingFields({
   why,
   onWhy,
   disabled,
-  starsLabel = "Оценка работы",
+  starsLabel = t("Оценка работы"),
 }: {
   stars: number | null;
   onStars: (stars: number) => void;
@@ -122,8 +123,8 @@ export function RatingFields({
     <>
       <StarPicker current={stars} onPick={onStars} disabled={disabled} label={starsLabel} />
       <Input
-        aria-label="Почему такая оценка"
-        placeholder="Почему? (необязательно)"
+        aria-label={t("Почему такая оценка")}
+        placeholder={t("Почему? (необязательно)")}
         value={why}
         maxLength={4000}
         disabled={disabled}

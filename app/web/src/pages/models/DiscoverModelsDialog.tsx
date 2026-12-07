@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DiscoveredModel, EngineModelsDiscovery } from "@sheberhana/shared";
 import { createModel, discoverModels, qk } from "../../api.ts";
+import { t } from "@/i18n";
 import { ErrorState, InlineError, LoadingState, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -45,14 +46,14 @@ function EngineBlock({
             size="sm"
             onClick={() => d.fresh.forEach((m) => onToggle({ ...m, engine: d.engine }, !allOn))}
           >
-            {allOn ? "Снять все" : "Выбрать все"}
+            {allOn ? t("Снять все") : t("Выбрать все")}
           </Button>
         ) : null}
       </div>
       {d.error ? (
-        <p className="m-0 text-sm text-destructive">Список не получен: {d.error}</p>
+        <p className="m-0 text-sm text-destructive">{t("Список не получен: {error}", { error: d.error })}</p>
       ) : d.fresh.length === 0 ? (
-        <p className="m-0 text-sm text-muted-foreground">Новых нет — все {d.total} моделей CLI уже в списке.</p>
+        <p className="m-0 text-sm text-muted-foreground">{t("Новых нет — все {n} моделей CLI уже в списке.", { n: d.total })}</p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {d.fresh.map((m, i) => {
@@ -103,7 +104,7 @@ export function DiscoverModelsDialog({ labelFor, onClose }: { labelFor: (engine:
     },
     onSettled: () => client.invalidateQueries({ queryKey: qk.models() }),
     onSuccess: (n) => {
-      notifyOk(n === 1 ? "Модель добавлена" : `Добавлено моделей: ${n}`);
+      notifyOk(n === 1 ? t("Модель добавлена") : t("Добавлено моделей: {n}", { n }));
       onClose();
     },
   });
@@ -115,9 +116,9 @@ export function DiscoverModelsDialog({ labelFor, onClose }: { labelFor: (engine:
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Новые модели в CLI движков</DialogTitle>
+          <DialogTitle>{t("Новые модели в CLI движков")}</DialogTitle>
           <DialogDescription>
-            Отметьте, какие добавить. Уровень и цены у новых моделей пустые — их можно задать потом.
+            {t("Отметьте, какие добавить. Уровень и цены у новых моделей пустые — их можно задать потом.")}
           </DialogDescription>
         </DialogHeader>
         {q.isPending ? (
@@ -131,7 +132,7 @@ export function DiscoverModelsDialog({ labelFor, onClose }: { labelFor: (engine:
             ))}
             {unsupported.length > 0 ? (
               <p className="m-0 text-sm text-muted-foreground">
-                {unsupported.join(", ")}: CLI не показывает список моделей — их добавляют вручную.
+                {t("{engines}: CLI не показывает список моделей — их добавляют вручную.", { engines: unsupported.join(", ") })}
               </p>
             ) : null}
           </div>
@@ -139,7 +140,7 @@ export function DiscoverModelsDialog({ labelFor, onClose }: { labelFor: (engine:
         <InlineError error={add.error} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            Закрыть
+            {t("Закрыть")}
           </Button>
           <Button
             type="button"
@@ -148,7 +149,7 @@ export function DiscoverModelsDialog({ labelFor, onClose }: { labelFor: (engine:
             onClick={() => add.mutate([...picked.values()])}
           >
             {add.isPending ? <Spinner aria-hidden="true" /> : null}
-            {picked.size > 0 ? `Добавить выбранные (${picked.size})` : "Добавить выбранные"}
+            {picked.size > 0 ? t("Добавить выбранные ({n})", { n: picked.size }) : t("Добавить выбранные")}
           </Button>
         </DialogFooter>
       </DialogContent>

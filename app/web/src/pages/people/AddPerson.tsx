@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CreateRoomInviteSchema } from "@sheberhana/shared";
 import type { MemberRole, Project, ProjectMemberRole, RoomInvite } from "@sheberhana/shared";
 
+import { t, tNodes } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InlineError, SelectField, TextField } from "@/components/app";
@@ -70,12 +71,12 @@ export function AddPerson({ projects, onClose }: { projects: Project[]; onClose:
     enabled: pid !== null,
   });
   const parsed = CreateRoomInviteSchema.safeParse({ name, role: chatRole });
-  const nameError = touched && !parsed.success ? (parsed.error.issues[0]?.message ?? "проверьте имя") : undefined;
+  const nameError = touched && !parsed.success ? (parsed.error.issues[0]?.message ?? t("проверьте имя")) : undefined;
 
   const add = useMutation({
     mutationFn: () => addPerson(pid!, name.trim(), chatRole, role),
     onSuccess: async (invite) => {
-      setIssued({ invite, project: projects.find((p) => p.id === pid)?.name ?? `проект ${pid}`, role });
+      setIssued({ invite, project: projects.find((p) => p.id === pid)?.name ?? t("проект {pid}", { pid: pid ?? "" }), role });
       setName("");
       setTouched(false);
       await Promise.all([
@@ -97,16 +98,16 @@ export function AddPerson({ projects, onClose }: { projects: Project[]; onClose:
   return (
     <Card data-slot="add-person">
       <CardHeader>
-        <CardTitle>Добавить человека</CardTitle>
+        <CardTitle>{t("Добавить человека")}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {projects.length === 0 ? (
-          <p className="m-0 text-sm text-muted-foreground">Сначала подключите проект — человек входит в проект и его чат.</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("Сначала подключите проект — человек входит в проект и его чат.")}</p>
         ) : (
-          <form aria-label="Добавить человека" noValidate className="flex flex-col gap-3" onSubmit={submit}>
+          <form aria-label={t("Добавить человека")} noValidate className="flex flex-col gap-3" onSubmit={submit}>
             <TextField
-              label="Имя"
-              hint="Так человек будет подписан в чате, задачах и журнале"
+              label={t("Имя")}
+              hint={t("Так человек будет подписан в чате, задачах и журнале")}
               required
               maxLength={100}
               value={name}
@@ -117,21 +118,21 @@ export function AddPerson({ projects, onClose }: { projects: Project[]; onClose:
             />
             <div className="flex flex-wrap gap-3">
               <SelectField
-                label="Проект"
+                label={t("Проект")}
                 value={pid === null ? "" : String(pid)}
                 disabled={busy}
                 options={projects.map((p) => ({ value: String(p.id), label: p.name }))}
                 onValueChange={(v) => setPid(Number(v))}
               />
               <SelectField
-                label="Роль в проекте"
+                label={t("Роль в проекте")}
                 value={role}
                 disabled={busy}
                 options={PROJECT_ROLES.map((r) => ({ value: r, label: PROJECT_ROLE_LABEL[r] }))}
                 onValueChange={(v) => setRole(v as ProjectMemberRole)}
               />
               <SelectField
-                label="Роль в чате"
+                label={t("Роль в чате")}
                 value={chatRole}
                 disabled={busy}
                 options={INVITE_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
@@ -140,17 +141,19 @@ export function AddPerson({ projects, onClose }: { projects: Project[]; onClose:
             </div>
             {noBot ? (
               <p data-part="people-no-bot" className="m-0 text-sm">
-                Люди входят через Telegram: сначала настройте бота — <Link to={TELEGRAM_SETTINGS_URL}>Уведомления → Telegram</Link>.
+                {tNodes("Люди входят через Telegram: сначала настройте бота — {link}.", {
+                  link: <Link to={TELEGRAM_SETTINGS_URL}>{t("Уведомления → Telegram")}</Link>,
+                })}
               </p>
             ) : null}
-            <InlineError error={status.error} title="Состояние Telegram не загрузилось" />
-            <InlineError error={add.error} title="Человек не добавлен" />
+            <InlineError error={status.error} title={t("Состояние Telegram не загрузилось")} />
+            <InlineError error={add.error} title={t("Человек не добавлен")} />
             <div className="flex gap-2">
               <Button type="submit" disabled={busy || noBot} aria-busy={busy || undefined}>
-                Получить код
+                {t("Получить код")}
               </Button>
               <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
-                {issued ? "Готово" : "Отмена"}
+                {issued ? t("Готово") : t("Отмена")}
               </Button>
             </div>
           </form>
@@ -159,12 +162,18 @@ export function AddPerson({ projects, onClose }: { projects: Project[]; onClose:
         {issued ? (
           <div data-part="invite-code" className="flex min-w-0 flex-col gap-1 rounded-md bg-muted/50 p-2 text-sm">
             <p className="m-0 [overflow-wrap:anywhere]">
-              Передайте {issued.invite.name} команду. Её нужно написать в группе проекта «{issued.project}» в Telegram или
-              боту {issued.invite.bot ? `@${issued.invite.bot}` : "sheberhana"} в личку — после этого {issued.invite.name} в чате как{" "}
-              {ROLE_LABEL[issued.invite.role]}, в проекте — {PROJECT_ROLE_LABEL[issued.role]}. Чтобы войти на сайт, пусть потом
-              напишет боту в личку /login — придёт ссылка для входа.
+              {t(
+                "Передайте {name} команду. Её нужно написать в группе проекта «{project}» в Telegram или боту {bot} в личку — после этого {name} в чате как {chatRole}, в проекте — {projectRole}. Чтобы войти на сайт, пусть потом напишет боту в личку /login — придёт ссылка для входа.",
+                {
+                  name: issued.invite.name,
+                  project: issued.project,
+                  bot: issued.invite.bot ? `@${issued.invite.bot}` : "sheberhana",
+                  chatRole: ROLE_LABEL[issued.invite.role],
+                  projectRole: PROJECT_ROLE_LABEL[issued.role],
+                },
+              )}
             </p>
-            <CommandCode command={issued.invite.command} expires={issued.invite.expires} label={`Команда для ${issued.invite.name}`} />
+            <CommandCode command={issued.invite.command} expires={issued.invite.expires} label={t("Команда для {name}", { name: issued.invite.name })} />
           </div>
         ) : null}
       </CardContent>

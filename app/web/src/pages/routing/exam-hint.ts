@@ -1,4 +1,5 @@
 import type { Complexity, ExamSummaryRow, Model, RoutingRules } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { money } from "../../format.ts";
 import { COMPLEXITY_OF_MANY, modelLabel } from "../ratings/exam-bits.ts";
 
@@ -23,6 +24,14 @@ export function examHint(
   const sorted = [...mine].sort((a, b) => inRule(b) - inRule(a) || share(b) - share(a) || a.avg_cost_usd - b.avg_cost_usd);
   const parts = sorted
     .slice(0, EXAM_HINT_LIMIT)
-    .map((r) => `${modelLabel(models, r.model)} прошёл ${r.passed} из ${r.total} ${COMPLEXITY_OF_MANY[level]} за ${money(r.avg_cost_usd)} в среднем`);
-  return `экзамен: ${parts.join("; ")}`;
+    .map((r) =>
+      t("{model} прошёл {passed} из {total} {level} за {cost} в среднем", {
+        model: modelLabel(models, r.model),
+        passed: r.passed,
+        total: r.total,
+        level: COMPLEXITY_OF_MANY[level],
+        cost: money(r.avg_cost_usd),
+      }),
+    );
+  return t("экзамен: {parts}", { parts: parts.join("; ") });
 }

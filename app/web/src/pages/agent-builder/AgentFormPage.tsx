@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
+import { language, t } from "@/i18n";
 import { LevelBadge } from "./LevelBadge.tsx";
 import { BatchForm, sortRoles } from "./BatchForm.tsx";
 
@@ -39,7 +40,8 @@ const MAX_NAME = 40;
 
 const LEVEL_TIER: Record<AgentLevel, ModelTier> = { junior: "cheap", middle: "mid", senior: "strong" };
 // «джун» → «джуна»: в вопросе «Подставить модель для сеньора?» уровень в родительном падеже
-const levelGenitive = (l: AgentLevel) => `${LEVEL_LABELS[l]}а`;
+// по-английски падежа нет — берём обычное название уровня
+const levelGenitive = (l: AgentLevel) => (language() === "ru" ? `${LEVEL_LABELS[l]}а` : t(LEVEL_LABELS[l]));
 
 interface FormState {
   name: string;
@@ -88,24 +90,24 @@ type Errors = Partial<Record<"name" | "commands" | "budget_usd" | "budget_tokens
 function validate(form: FormState, editing: boolean): Errors {
   const e: Errors = {};
   if (!editing && !AgentNameSchema.safeParse(form.name.trim()).success) {
-    e.name = "Имя: латиница, цифры, «_», «.», «-»; начинается с буквы или цифры; до 40 символов";
+    e.name = t("Имя: латиница, цифры, «_», «.», «-»; начинается с буквы или цифры; до 40 символов");
   }
-  if (!form.engine) e.engine = "Выберите движок";
-  if (form.instruction.length > MAX_INSTRUCTION) e.instruction = `Не больше ${MAX_INSTRUCTION} символов`;
+  if (!form.engine) e.engine = t("Выберите движок");
+  if (form.instruction.length > MAX_INSTRUCTION) e.instruction = t("Не больше {max} символов", { max: MAX_INSTRUCTION });
   if (ROLE_RIGHTS[form.role].commands) {
     const rows = form.commands.split("\n");
     for (let i = 0; i < rows.length; i++) {
       if (!rows[i]!.trim()) continue;
       if (!AgentCommandSchema.safeParse(rows[i]).success) {
-        e.commands = `Строка ${i + 1}: в команде нельзя символы оболочки (; & | ` + "`" + ` $ < > ( ))`;
+        e.commands = t("Строка {n}: в команде нельзя символы оболочки ({chars})", { n: i + 1, chars: "; & | ` $ < > ( )" });
         break;
       }
     }
   }
   const usd = form.budget_usd.trim();
-  if (usd && !(Number(usd) > 0)) e.budget_usd = "Положительное число или пусто";
+  if (usd && !(Number(usd) > 0)) e.budget_usd = t("Положительное число или пусто");
   const tok = form.budget_tokens.trim();
-  if (tok && !(Number.isInteger(Number(tok)) && Number(tok) > 0)) e.budget_tokens = "Целое положительное число или пусто";
+  if (tok && !(Number.isInteger(Number(tok)) && Number(tok) > 0)) e.budget_tokens = t("Целое положительное число или пусто");
   return e;
 }
 
@@ -155,28 +157,30 @@ function PresetPicker({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Взять инструкцию из готового</DialogTitle>
-          <DialogDescription>{`Готовые агенты роли «${ROLE_RIGHTS[role].label}». Инструкцию можно доработать после подстановки.`}</DialogDescription>
+          <DialogTitle>{t("Взять инструкцию из готового")}</DialogTitle>
+          <DialogDescription>
+            {t("Готовые агенты роли «{role}». Инструкцию можно доработать после подстановки.", { role: t(ROLE_RIGHTS[role].label) })}
+          </DialogDescription>
         </DialogHeader>
         {chosen ? (
           <>
             <p className="m-0 text-ui" role="alert">
-              {`Текущая инструкция будет заменена инструкцией «${chosen.title}». Заменить?`}
+              {t("Текущая инструкция будет заменена инструкцией «{title}». Заменить?", { title: chosen.title })}
             </p>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setChosen(null)}>
-                Назад
+                {t("Назад")}
               </Button>
               <Button type="button" onClick={() => onPick(chosen)}>
-                Заменить
+                {t("Заменить", "agent")}
               </Button>
             </DialogFooter>
           </>
         ) : (
           <>
             {q.isPending ? <LoadingState rows={2} /> : null}
-            {q.isError ? <ErrorState error={q.error} title="Не удалось загрузить готовых агентов" onRetry={() => void q.refetch()} /> : null}
-            {q.isSuccess && rows.length === 0 ? <p className="m-0 text-ui text-muted-foreground">Для этой роли готовых агентов нет.</p> : null}
+            {q.isError ? <ErrorState error={q.error} title={t("Не удалось загрузить готовых агентов")} onRetry={() => void q.refetch()} /> : null}
+            {q.isSuccess && rows.length === 0 ? <p className="m-0 text-ui text-muted-foreground">{t("Для этой роли готовых агентов нет.")}</p> : null}
             <ul className="m-0 flex max-h-80 list-none flex-col gap-2 overflow-auto p-0">
               {rows.map((p) => (
                 <li key={p.key}>
@@ -281,7 +285,7 @@ export function AgentFormPage() {
     onSuccess: async (a) => {
       await client.invalidateQueries({ queryKey: qk.agents() });
       await client.invalidateQueries({ queryKey: qk.agent(a.id) });
-      notifyOk(editing ? "Сохранено" : "Агент создан");
+      notifyOk(editing ? t("Сохранено") : t("Агент создан"));
       navigate(`/agents/${a.id}`);
     },
     // после успеха замок остаётся: страница уходит на карточку, повторная отправка не нужна
@@ -358,9 +362,9 @@ export function AgentFormPage() {
   const provider = engineProvider(form.engine);
   const available = models.data.filter((m) => m.provider === provider);
   const current = models.data.find((m) => m.model_id === form.model);
-  const engineOptions = engines.data.map((x) => ({ value: x.name, label: x.installed ? x.name : `${x.name} (не установлен)` }));
+  const engineOptions = engines.data.map((x) => ({ value: x.name, label: x.installed ? x.name : t("{name} (не установлен)", { name: x.name }) }));
   if (form.engine && !engines.data.some((x) => x.name === form.engine)) {
-    engineOptions.push({ value: form.engine, label: `${form.engine} (неизвестный)` });
+    engineOptions.push({ value: form.engine, label: t("{name} (неизвестный)", { name: form.engine }) });
   }
 
   // модель для выбранного уровня: первая из каталога для движка; уже выбранную сами не трогаем
@@ -368,14 +372,14 @@ export function AgentFormPage() {
     askModelFor === null ? undefined : MODEL_TIER_CANDIDATES[LEVEL_TIER[askModelFor]].find((m) => available.some((x) => x.model_id === m));
   const askModel = askModelFor !== null && suggested !== undefined && suggested !== form.model;
 
-  const submitLabel = editing ? "Сохранить" : "Создать";
+  const submitLabel = editing ? t("Сохранить") : t("Создать");
   const tooLong = form.instruction.length > MAX_INSTRUCTION;
   const cancelTo = editing ? `/agents/${id}` : "/agents";
   const batchOnly = !editing && copyId === null;
   const actions = (
     <>
       <Button asChild variant="ghost" size="sm">
-        <Link to={cancelTo}>Отмена</Link>
+        <Link to={cancelTo}>{t("Отмена")}</Link>
       </Button>
       {!batchOnly ? (
         <Button type="submit" form="agent-form" size="sm" disabled={save.isPending} aria-busy={save.isPending || undefined}>
@@ -403,9 +407,9 @@ export function AgentFormPage() {
               aria-controls="agent-form"
               onClick={() => setManualOpen(!manualOpen)}
             >
-              Больше настроек
+              {t("Больше настроек")}
             </Button>
-            {manualOpen ? <p className="m-0 text-xs text-muted-foreground">Один агент: своё имя, свой движок и модель.</p> : null}
+            {manualOpen ? <p className="m-0 text-xs text-muted-foreground">{t("Один агент: своё имя, свой движок и модель.")}</p> : null}
           </div>
         </div>
       ) : null}
@@ -413,47 +417,55 @@ export function AgentFormPage() {
       <form id="agent-form" className="mx-auto flex w-full max-w-3xl flex-col gap-4" onSubmit={submit} noValidate>
         <Card>
           <CardHeader>
-            <CardTitle>Кто</CardTitle>
+            <CardTitle>{t("Кто")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {!editing ? (
               <TextField
-                label="Имя"
+                label={t("Имя")}
                 required
                 value={form.name}
                 error={errors.name}
-                hint="После создания имя не меняется."
+                hint={t("После создания имя не меняется.")}
                 onChange={(e) => set("name", e.target.value)}
               />
             ) : null}
             <SelectField
-              label="Роль команды"
+              label={t("Роль команды")}
               value={form.role_id}
-              hint={teamRole ? `Права берутся из роли: ${ROLE_RIGHTS[teamRole.rights].label}.` : "Без роли агент остаётся в группе «Без роли»."}
+              hint={
+                teamRole
+                  ? t("Права берутся из роли: {role}.", { role: t(ROLE_RIGHTS[teamRole.rights].label) })
+                  : t("Без роли агент остаётся в группе «Без роли».")
+              }
               options={[
-                { value: "", label: "без роли" },
+                { value: "", label: t("без роли") },
                 ...teamRoles.map((r) => ({ value: String(r.id), label: r.title })),
               ]}
               onValueChange={(v) => changeTeamRole(v)}
             />
             <SelectField
-              label="Вид прав"
+              label={t("Вид прав")}
               value={form.role}
               disabled={teamRole !== undefined}
-              options={(Object.keys(ROLE_RIGHTS) as AgentRole[]).map((r) => ({ value: r, label: ROLE_RIGHTS[r].label }))}
+              options={(Object.keys(ROLE_RIGHTS) as AgentRole[]).map((r) => ({ value: r, label: t(ROLE_RIGHTS[r].label) }))}
               onValueChange={(v) => set("role", v as AgentRole)}
             />
             <p className="m-0 rounded-md border border-border bg-muted/50 px-3 py-2 text-ui text-foreground" data-testid="role-text">
-              {rights.text}
-              {rights.launch ? "" : " — пока не запускается из приложения"}
+              {t(rights.text)}
+              {rights.launch ? "" : t(" — пока не запускается из приложения")}
             </p>
             <SelectField
-              label="Уровень"
+              label={t("Уровень")}
               value={form.level}
-              hint={form.level ? LEVEL_DESCRIPTIONS[form.level] : "Пометка и подсказка для выбора; на права и выбор модели по сложности не влияет."}
+              hint={
+                form.level
+                  ? t(LEVEL_DESCRIPTIONS[form.level])
+                  : t("Пометка и подсказка для выбора; на права и выбор модели по сложности не влияет.")
+              }
               options={[
-                { value: "", label: "не задан" },
-                ...AgentLevelSchema.options.map((l) => ({ value: l, label: `${LEVEL_LABELS[l]} — ${LEVEL_DESCRIPTIONS[l]}` })),
+                { value: "", label: t("не задан") },
+                ...AgentLevelSchema.options.map((l) => ({ value: l, label: `${t(LEVEL_LABELS[l])} — ${t(LEVEL_DESCRIPTIONS[l])}` })),
               ]}
               onValueChange={(v) => changeLevel(v)}
             />
@@ -462,11 +474,11 @@ export function AgentFormPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Чем работает</CardTitle>
+            <CardTitle>{t("Чем работает")}</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <SelectField
-              label="Движок"
+              label={t("Движок")}
               required
               value={form.engine}
               error={errors.engine}
@@ -474,14 +486,18 @@ export function AgentFormPage() {
               onValueChange={(v) => changeEngine(v)}
             />
             <SelectField
-              label="Модель"
+              label={t("Модель")}
               value={form.model}
-              hint={current?.connection === "api_key" ? "Запуск по ключу API пока не поддерживается." : "Только модели провайдера движка."}
+              hint={
+                current?.connection === "api_key"
+                  ? t("Запуск по ключу API пока не поддерживается.")
+                  : t("Только модели провайдера движка.")
+              }
               options={[
-                { value: "", label: "по умолчанию движка" },
+                { value: "", label: t("по умолчанию движка") },
                 ...available.map((m) => ({
                   value: m.model_id,
-                  label: m.connection === "api_key" ? `${m.model_id} (запуск по ключу API пока не поддерживается)` : m.model_id,
+                  label: m.connection === "api_key" ? t("{id} (запуск по ключу API пока не поддерживается)", { id: m.model_id }) : m.model_id,
                 })),
               ]}
               onValueChange={(v) => {
@@ -492,7 +508,7 @@ export function AgentFormPage() {
             {askModel && askModelFor !== null ? (
               <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-ui sm:col-span-2">
                 <span className="flex-1">
-                  {`Подставить модель для ${levelGenitive(askModelFor)}?`} <span className="font-mono text-xs">{suggested}</span>
+                  {t("Подставить модель для {level}?", { level: levelGenitive(askModelFor) })} <span className="font-mono text-xs">{suggested}</span>
                 </span>
                 <Button
                   type="button"
@@ -502,10 +518,10 @@ export function AgentFormPage() {
                     setAskModelFor(null);
                   }}
                 >
-                  Подставить
+                  {t("Подставить")}
                 </Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => setAskModelFor(null)}>
-                  Оставить как есть
+                  {t("Оставить как есть")}
                 </Button>
               </div>
             ) : null}
@@ -514,17 +530,17 @@ export function AgentFormPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Инструкция</CardTitle>
-            <CardDescription>Что агент должен знать о своей работе. Необязательно.</CardDescription>
+            <CardTitle>{t("Инструкция")}</CardTitle>
+            <CardDescription>{t("Что агент должен знать о своей работе. Необязательно.")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div>
               <Button type="button" size="sm" variant="outline" onClick={() => setPicking(true)}>
-                Взять инструкцию из готового
+                {t("Взять инструкцию из готового")}
               </Button>
             </div>
             <TextAreaField
-              label="Инструкция"
+              label={t("Инструкция")}
               rows={6}
               value={form.instruction}
               error={errors.instruction}
@@ -540,37 +556,37 @@ export function AgentFormPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Права и потолки</CardTitle>
+            <CardTitle>{t("Права и потолки")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <TextAreaField
-              label="Разрешённые команды"
+              label={t("Разрешённые команды")}
               mono
               value={form.commands}
               disabled={!rights.commands}
               error={errors.commands}
               hint={
                 rights.commands
-                  ? "По одной в строке; добавляются к командам проекта. Без символов оболочки."
-                  : "У этой роли команд нет: команды агента добавляются к командам проекта только исполнителю."
+                  ? t("По одной в строке; добавляются к командам проекта. Без символов оболочки.")
+                  : t("У этой роли команд нет: команды агента добавляются к командам проекта только исполнителю.")
               }
               onChange={(e) => set("commands", e.target.value)}
             />
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
-                label="Потолок, $"
+                label={t("Потолок, $")}
                 inputMode="decimal"
                 value={form.budget_usd}
                 error={errors.budget_usd}
-                hint="Пусто — без потолка."
+                hint={t("Пусто — без потолка.")}
                 onChange={(e) => set("budget_usd", e.target.value)}
               />
               <TextField
-                label="Потолок, токены"
+                label={t("Потолок, токены")}
                 inputMode="numeric"
                 value={form.budget_tokens}
                 error={errors.budget_tokens}
-                hint="Пусто — без потолка."
+                hint={t("Пусто — без потолка.")}
                 onChange={(e) => set("budget_tokens", e.target.value)}
               />
             </div>
@@ -580,10 +596,10 @@ export function AgentFormPage() {
         <InlineError error={save.error} />
         <div className="flex items-center justify-end gap-2">
           <span className="mr-auto text-xs text-muted-foreground">
-            <Kbd>{isMac() ? "⌘↵" : "Ctrl+↵"}</Kbd> — {editing ? "сохранить" : "создать"}
+            <Kbd>{isMac() ? "⌘↵" : "Ctrl+↵"}</Kbd> — {editing ? t("сохранить") : t("создать")}
           </span>
           <Button asChild variant="ghost">
-            <Link to={cancelTo}>Отмена</Link>
+            <Link to={cancelTo}>{t("Отмена")}</Link>
           </Button>
           <Button type="submit" disabled={save.isPending} aria-busy={save.isPending || undefined}>
             {submitLabel}

@@ -2,6 +2,7 @@ import { COMPLEXITY_LABEL, COMPLEXITY_ORDER, engineProvider } from "@sheberhana/
 import type { Complexity, Model, RoutingRules } from "@sheberhana/shared";
 import type { ReactNode } from "react";
 import { ComplexityBadge, SelectField } from "@/components/app";
+import { t } from "@/i18n";
 
 export interface RulesEditorProps {
   value: RoutingRules;
@@ -31,7 +32,7 @@ export function RulesEditor({ value, onChange, engines, models, emptyLabel, disa
         const engineList = rule && !engines.includes(rule.engine) ? [...engines, rule.engine] : engines;
         const modelList = rule ? modelsOf(models, rule.engine) : [];
         if (rule && !modelList.includes(rule.model)) modelList.push(rule.model);
-        const name = COMPLEXITY_LABEL[level];
+        const name = t(COMPLEXITY_LABEL[level]);
         const note = hint?.(level, rule);
         return (
           <div key={level} data-level={level} className="grid grid-cols-[7rem_1fr_1fr] items-end gap-x-3 gap-y-1">
@@ -39,7 +40,7 @@ export function RulesEditor({ value, onChange, engines, models, emptyLabel, disa
               <ComplexityBadge level={level} />
             </div>
             <SelectField
-              label={`Движок: ${name}`}
+              label={t("Движок: {name}", { name })}
               value={rule?.engine ?? ""}
               disabled={disabled}
               options={[{ value: "", label: emptyLabel(level) }, ...engineList.map((e) => ({ value: e, label: e }))]}
@@ -50,7 +51,7 @@ export function RulesEditor({ value, onChange, engines, models, emptyLabel, disa
               }}
             />
             <SelectField
-              label={`Модель: ${name}`}
+              label={t("Модель: {name}", { name })}
               value={rule?.model ?? ""}
               disabled={disabled || !rule}
               options={

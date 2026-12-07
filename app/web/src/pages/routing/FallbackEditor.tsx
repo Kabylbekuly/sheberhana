@@ -9,13 +9,14 @@ import {
   reliabilityKey,
 } from "@sheberhana/shared";
 import type { FallbackChain, FallbackLink, Model } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { getFallback, qk, updateFallback } from "../../api.ts";
 import { ErrorState, IconButton, InlineError, LoadingState, SelectField, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
-export const DEFAULT_MODEL_LABEL = "модель движка по умолчанию";
-export const DEFAULT_ORDER = "по умолчанию: движки агентов-исполнителей, затем остальные движки сервиса";
+export const DEFAULT_MODEL_LABEL = t("модель движка по умолчанию");
+export const DEFAULT_ORDER = t("по умолчанию: движки агентов-исполнителей, затем остальные движки сервиса");
 
 /** Модели движка, которые можно поставить в звено: запуск по ключу API сервис в цепочку не принимает. */
 function modelsOf(models: Model[], engine: string): string[] {
@@ -86,10 +87,10 @@ export function FallbackChainFields({
     <>
       {links.length === 0 ? (
         <p data-slot="fallback-default" className="m-0 text-muted-foreground">
-          Звеньев нет — порядок {DEFAULT_ORDER}.
+          {t("Звеньев нет — порядок {order}.", { order: DEFAULT_ORDER })}
         </p>
       ) : (
-        <ol aria-label="Звенья запасной цепочки" className="m-0 flex list-none flex-col gap-3 p-0">
+        <ol aria-label={t("Звенья запасной цепочки")} className="m-0 flex list-none flex-col gap-3 p-0">
           {links.map((link, i) => {
             const n = i + 1;
             const engineList = engines.includes(link.engine) ? engines : [...engines, link.engine];
@@ -107,15 +108,15 @@ export function FallbackChainFields({
                   {n}.
                 </span>
                 <SelectField
-                  label={`Движок звена ${n}`}
+                  label={t("Движок звена {n}", { n })}
                   value={link.engine}
                   disabled={disabled}
-                  error={dupe ? "такое звено уже есть в цепочке" : undefined}
+                  error={dupe ? t("такое звено уже есть в цепочке") : undefined}
                   options={engineList.map((e) => ({ value: e, label: e }))}
                   onValueChange={(v) => onChangeLinks(links.map((l, j) => (j === i ? { engine: v } : l)))}
                 />
                 <SelectField
-                  label={`Модель звена ${n}`}
+                  label={t("Модель звена {n}", { n })}
                   value={link.model ?? ""}
                   disabled={disabled}
                   options={[{ value: "", label: DEFAULT_MODEL_LABEL }, ...modelList.map((m) => ({ value: m, label: m }))]}
@@ -129,21 +130,21 @@ export function FallbackChainFields({
                 <div className="flex gap-1 pt-6">
                   <IconButton
                     type="button"
-                    label={`Звено ${n} выше`}
+                    label={t("Звено {n} выше", { n })}
                     icon={<ArrowUpIcon />}
                     disabled={disabled || i === 0}
                     onClick={() => onChangeLinks(move(links, i, -1))}
                   />
                   <IconButton
                     type="button"
-                    label={`Звено ${n} ниже`}
+                    label={t("Звено {n} ниже", { n })}
                     icon={<ArrowDownIcon />}
                     disabled={disabled || i === links.length - 1}
                     onClick={() => onChangeLinks(move(links, i, 1))}
                   />
                   <IconButton
                     type="button"
-                    label={`Убрать звено ${n}`}
+                    label={t("Убрать звено {n}", { n })}
                     icon={<Trash2Icon />}
                     disabled={disabled}
                     onClick={() => onChangeLinks(links.filter((_, j) => j !== i))}
@@ -165,29 +166,32 @@ export function FallbackChainFields({
           }}
         >
           <PlusIcon aria-hidden="true" />
-          Добавить звено
+          {t("Добавить звено")}
         </Button>
         <span className="text-xs text-muted-foreground">
           {fresh === null
-            ? "В сервисе нет движков — добавить нечего."
+            ? t("В сервисе нет движков — добавить нечего.")
             : full
-              ? `В цепочке не больше ${FALLBACK_LINKS_MAX} звеньев.`
-              : `Звеньев: ${links.length} из ${FALLBACK_LINKS_MAX}.`}
+              ? t("В цепочке не больше {max} звеньев.", { max: FALLBACK_LINKS_MAX })
+              : t("Звеньев: {n} из {max}.", { n: links.length, max: FALLBACK_LINKS_MAX })}
         </span>
       </div>
       <div className="max-w-xs">
         <SelectField
-          label="Попыток на звено"
+          label={t("Попыток на звено")}
           value={String(retries)}
           disabled={disabled}
-          hint={`От ${FALLBACK_RETRIES_MIN} до ${FALLBACK_RETRIES_MAX}: сколько раз задача запускается на звене, прежде чем уйти на следующее.`}
+          hint={t("От {min} до {max}: сколько раз задача запускается на звене, прежде чем уйти на следующее.", {
+            min: FALLBACK_RETRIES_MIN,
+            max: FALLBACK_RETRIES_MAX,
+          })}
           options={RETRIES.map((r) => ({ value: r, label: r }))}
           onValueChange={(v) => onChangeRetries(Number(v))}
         />
       </div>
       {dupes.size > 0 ? (
         <p role="status" className="m-0 text-xs text-destructive">
-          В цепочке есть одинаковые звенья (движок и модель совпадают) — уберите повтор, чтобы сохранить.
+          {t("В цепочке есть одинаковые звенья (движок и модель совпадают) — уберите повтор, чтобы сохранить.")}
         </p>
       ) : null}
     </>
@@ -205,7 +209,7 @@ function Editor({ initial, engines, models }: { initial: FallbackChain; engines:
       client.setQueryData(qk.fallback(), saved);
       setLinks(saved.links);
       setRetries(saved.retries);
-      notifyOk("Цепочка сохранена");
+      notifyOk(t("Цепочка сохранена"));
     },
   });
 
@@ -235,11 +239,11 @@ function Editor({ initial, engines, models }: { initial: FallbackChain; engines:
           setRetries(next);
         }}
       />
-      <InlineError error={save.error} title="Цепочка не сохранена" />
+      <InlineError error={save.error} title={t("Цепочка не сохранена")} />
       <div>
         <Button type="submit" disabled={busy || dupes.size > 0} aria-busy={busy || undefined}>
           {busy ? <Spinner aria-hidden="true" /> : null}
-          Сохранить цепочку
+          {t("Сохранить цепочку")}
         </Button>
       </div>
     </form>
@@ -251,15 +255,15 @@ export function FallbackEditor({ engines, models }: { engines: string[]; models:
   const fallback = useQuery({ queryKey: qk.fallback(), queryFn: getFallback });
 
   return (
-    <section aria-label="Запасная цепочка" className="flex max-w-3xl flex-col gap-3">
-      <h3 className="m-0">Запасная цепочка</h3>
+    <section aria-label={t("Запасная цепочка")} className="flex max-w-3xl flex-col gap-3">
+      <h3 className="m-0">{t("Запасная цепочка")}</h3>
       <p className="m-0 text-muted-foreground">
-        Куда уходит задача, если движок упал, вышел, не закрыв задачу, или упёрся в лимит: звенья пробуются сверху вниз.
+        {t("Куда уходит задача, если движок упал, вышел, не закрыв задачу, или упёрся в лимит: звенья пробуются сверху вниз.")}
       </p>
       {fallback.error ? (
         <ErrorState error={fallback.error} onRetry={() => void fallback.refetch()} />
       ) : !fallback.data ? (
-        <LoadingState rows={2} text="загрузка цепочки…" />
+        <LoadingState rows={2} text={t("загрузка цепочки…")} />
       ) : (
         <Editor initial={fallback.data} engines={engines} models={models} />
       )}

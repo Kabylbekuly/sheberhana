@@ -5,15 +5,16 @@ import { ShieldCheckIcon, TriangleAlertIcon } from "lucide-react";
 import type { AuditEntry } from "@sheberhana/shared";
 import { EmptyState, ErrorState, InlineError, LoadingState, Page, PageHeader, SelectField } from "@/components/app";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { listAudit, listProjects, qk, verifyAudit, type AuditFilter } from "../../api.ts";
 
 /** Кто: `owner` → «Владелец», `mcp` → «Внешний ИИ», `agent:имя` → «имя», `automation:3` → «Автоматизация 3». */
 export function actorLabel(actor: string): string {
-  if (actor === "owner") return "Владелец";
-  if (actor === "mcp") return "Внешний ИИ";
-  if (actor === "system") return "Сервис";
+  if (actor === "owner") return t("Владелец");
+  if (actor === "mcp") return t("Внешний ИИ");
+  if (actor === "system") return t("Сервис");
   if (actor.startsWith("agent:")) return actor.slice("agent:".length);
-  if (actor.startsWith("automation:")) return `Автоматизация ${actor.slice("automation:".length)}`;
+  if (actor.startsWith("automation:")) return t("Автоматизация {n}", { n: actor.slice("automation:".length) });
   return actor;
 }
 
@@ -41,8 +42,8 @@ export function targetUrl(target: string, pid: number | null): string | null {
 /** Состояние цепочки хешей над лентой. */
 function ChainState() {
   const v = useQuery({ queryKey: qk.auditVerify(), queryFn: verifyAudit });
-  if (v.isPending) return <LoadingState text="Проверяю цепочку журнала…" rows={1} />;
-  if (v.isError) return <InlineError error={v.error} title="Не удалось проверить цепочку журнала" />;
+  if (v.isPending) return <LoadingState text={t("Проверяю цепочку журнала…")} rows={1} />;
+  if (v.isError) return <InlineError error={v.error} title={t("Не удалось проверить цепочку журнала")} />;
   if (v.data.ok)
     return (
       <p
@@ -50,7 +51,7 @@ function ChainState() {
         className="m-0 flex items-center gap-2 rounded-md border border-success/50 bg-success/10 px-3 py-1.5 text-sm text-success"
       >
         <ShieldCheckIcon className="size-4 shrink-0" aria-hidden="true" />
-        Цепочка цела, проверено записей: {v.data.checked}
+        {t("Цепочка цела, проверено записей: {n}", { n: v.data.checked })}
       </p>
     );
   return (
@@ -61,8 +62,10 @@ function ChainState() {
     >
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
-        Цепочка нарушена на записи №{v.data.broken_at ?? "?"}: её или запись до неё изменили в базе в обход сервиса.
-        Проверено записей: {v.data.checked}.
+        {t("Цепочка нарушена на записи №{at}: её или запись до неё изменили в базе в обход сервиса. Проверено записей: {n}.", {
+          at: v.data.broken_at ?? "?",
+          n: v.data.checked,
+        })}
       </span>
     </p>
   );
@@ -81,7 +84,7 @@ function Row({ e, projectName }: { e: AuditEntry; projectName: string | null }) 
         {e.target === "" ? null : url ? <Link to={url}>{e.target}</Link> : <span>{e.target}</span>}
       </span>
       {projectName ? <span className="shrink-0 text-xs text-muted-foreground">{projectName}</span> : null}
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">№{e.id}</span>
+      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{t("№{id}", { id: e.id })}</span>
     </li>
   );
 }
@@ -119,24 +122,24 @@ export function AuditPage() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-56">
             <SelectField
-              label="Проект"
+              label={t("Проект")}
               size="sm"
               value={project}
               onValueChange={(v) => setProject(v)}
               options={[
-                { value: "", label: "Все проекты" },
+                { value: "", label: t("Все проекты") },
                 ...(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.name })),
               ]}
             />
           </div>
           <div className="w-56">
             <SelectField
-              label="Кто"
+              label={t("Кто")}
               size="sm"
               value={actor}
               onValueChange={(v) => setActor(v)}
               options={[
-                { value: "", label: "Все" },
+                { value: "", label: t("Все") },
                 ...[...ACTORS, ...seen].map((a) => ({ value: a, label: actorLabel(a) })),
               ]}
             />
@@ -150,29 +153,29 @@ export function AuditPage() {
                 setActor("");
               }}
             >
-              Сбросить
+              {t("Сбросить")}
             </Button>
           ) : null}
         </div>
         {q.isPending ? (
-          <LoadingState text="Загрузка журнала…" />
+          <LoadingState text={t("Загрузка журнала…")} />
         ) : !q.data ? (
           // ошибка подгрузки следующей страницы списка не прячет — она ниже, у кнопки
-          <ErrorState error={q.error} title="Не удалось загрузить журнал" onRetry={() => void q.refetch()} />
+          <ErrorState error={q.error} title={t("Не удалось загрузить журнал")} onRetry={() => void q.refetch()} />
         ) : items.length === 0 ? (
           <EmptyState
             className="rounded-md border border-dashed border-border"
-            title={project || actor ? "Под фильтр ничего не подошло" : "Журнал пуст"}
-            description="Здесь появляются действия владельца, исполнителей, автоматизаций и внешних ИИ."
+            title={project || actor ? t("Под фильтр ничего не подошло") : t("Журнал пуст")}
+            description={t("Здесь появляются действия владельца, исполнителей, автоматизаций и внешних ИИ.")}
           />
         ) : (
           <>
-            <ul aria-label="Записи журнала" className="m-0 list-none divide-y divide-border rounded-lg border border-border p-0">
+            <ul aria-label={t("Записи журнала")} className="m-0 list-none divide-y divide-border rounded-lg border border-border p-0">
               {items.map((e) => (
                 <Row key={e.id} e={e} projectName={e.project_id === null ? null : (names.get(e.project_id) ?? null)} />
               ))}
             </ul>
-            {nextError ? <InlineError error={nextError} title="Не удалось подгрузить записи" /> : null}
+            {nextError ? <InlineError error={nextError} title={t("Не удалось подгрузить записи")} /> : null}
             {q.hasNextPage ? (
               <Button
                 variant="outline"
@@ -182,7 +185,7 @@ export function AuditPage() {
                 aria-busy={q.isFetchingNextPage || undefined}
                 onClick={() => void q.fetchNextPage()}
               >
-                Показать ещё
+                {t("Показать ещё")}
               </Button>
             ) : null}
           </>

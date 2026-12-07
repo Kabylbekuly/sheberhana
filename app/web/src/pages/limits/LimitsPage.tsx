@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DEFAULT_ENGINE_LIMIT, QUOTA_ENGINES } from "@sheberhana/shared";
 import type { EngineLimit, EngineLimits, EngineQuota, QuotaPeriod } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { getLimits, getQuota, qk, updateLimits } from "../../api.ts";
 import {
   ErrorState,
@@ -19,7 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { money, tokens } from "../../format.ts";
 
-const WEEKDAYS = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
+const WEEKDAYS = [t("пн"), t("вт"), t("ср"), t("чт"), t("пт"), t("сб"), t("вс")];
 
 interface Draft {
   enabled: boolean;
@@ -51,18 +52,18 @@ function toDraft(limit: EngineLimit | undefined): Draft {
 }
 
 function parseTokens(s: string): number | null | undefined {
-  const t = s.trim();
-  if (t === "") return null;
-  if (!/^\d+$/.test(t)) return undefined;
-  const n = Number(t);
+  const raw = s.trim();
+  if (raw === "") return null;
+  if (!/^\d+$/.test(raw)) return undefined;
+  const n = Number(raw);
   return Number.isSafeInteger(n) && n > 0 ? n : undefined;
 }
 
 function parseUsd(s: string): number | null | undefined {
-  const t = s.trim().replace(",", ".");
-  if (t === "") return null;
-  if (!/^\d+(\.\d+)?$/.test(t)) return undefined;
-  const n = Number(t);
+  const raw = s.trim().replace(",", ".");
+  if (raw === "") return null;
+  if (!/^\d+(\.\d+)?$/.test(raw)) return undefined;
+  const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
@@ -71,17 +72,17 @@ function validate(d: Draft): { limit?: EngineLimit; errors: Errors } {
   const errors: Errors = {};
   const hoursText = d.hours.trim();
   const hours = Number(hoursText);
-  if (!/^\d+$/.test(hoursText) || hours < 1 || hours > 168) errors.hours = "Целое число от 1 до 168";
+  if (!/^\d+$/.test(hoursText) || hours < 1 || hours > 168) errors.hours = t("Целое число от 1 до 168");
   const winTokens = parseTokens(d.winTokens);
-  if (winTokens === undefined) errors.winTokens = "Целое число больше 0 или пусто";
+  if (winTokens === undefined) errors.winTokens = t("Целое число больше 0 или пусто");
   const weekTokens = parseTokens(d.weekTokens);
-  if (weekTokens === undefined) errors.weekTokens = "Целое число больше 0 или пусто";
+  if (weekTokens === undefined) errors.weekTokens = t("Целое число больше 0 или пусто");
   const winUsd = parseUsd(d.winUsd);
-  if (winUsd === undefined) errors.winUsd = "Число больше 0 или пусто";
+  if (winUsd === undefined) errors.winUsd = t("Число больше 0 или пусто");
   const weekUsd = parseUsd(d.weekUsd);
-  if (weekUsd === undefined) errors.weekUsd = "Число больше 0 или пусто";
+  if (weekUsd === undefined) errors.weekUsd = t("Число больше 0 или пусто");
   const time = d.time.trim();
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) errors.time = "Время в виде ЧЧ:ММ";
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) errors.time = t("Время в виде ЧЧ:ММ");
   if (Object.keys(errors).length > 0) return { errors };
   return {
     errors,
@@ -98,18 +99,18 @@ function validate(d: Draft): { limit?: EngineLimit; errors: Errors } {
 
 function periodLine(label: string, p: QuotaPeriod): string | null {
   const parts: string[] = [];
-  if (p.limit_tokens !== null) parts.push(`${tokens(p.spent_tokens)} из ${tokens(p.limit_tokens)}`);
-  if (p.limit_usd !== null) parts.push(`${money(p.spent_usd)} из ${money(p.limit_usd)}`);
+  if (p.limit_tokens !== null) parts.push(t("{spent} из {limit}", { spent: tokens(p.spent_tokens), limit: tokens(p.limit_tokens) }));
+  if (p.limit_usd !== null) parts.push(t("{spent} из {limit}", { spent: money(p.spent_usd), limit: money(p.limit_usd) }));
   if (parts.length === 0) return null;
-  const reset = p.resets_at ? `, сброс в ${p.resets_at.slice(11, 16)}` : "";
-  return `${label}: потрачено ${parts.join(" и ")}${reset}`;
+  const reset = p.resets_at ? t(", сброс в {time}", { time: p.resets_at.slice(11, 16) }) : "";
+  return t("{label}: потрачено {parts}{reset}", { label, parts: parts.join(t(" и ")), reset });
 }
 
 function QuotaLines({ q }: { q: EngineQuota }) {
-  const lines = [periodLine("окно", q.window), periodLine("неделя", q.week)].filter((l): l is string => l !== null);
+  const lines = [periodLine(t("окно"), q.window), periodLine(t("неделя"), q.week)].filter((l): l is string => l !== null);
   if (lines.length === 0) return null;
   return (
-    <ul aria-label={`Запас: ${q.engine}`} className="m-0 flex list-none flex-col gap-0.5 p-0 text-muted-foreground">
+    <ul aria-label={t("Запас: {engine}", { engine: q.engine })} className="m-0 flex list-none flex-col gap-0.5 p-0 text-muted-foreground">
       {lines.map((l) => (
         <li key={l}>{l}</li>
       ))}
@@ -138,23 +139,23 @@ function EngineCard({
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <SwitchField
-          label={`Учитывать лимиты ${engine}`}
+          label={t("Учитывать лимиты {engine}", { engine })}
           checked={draft.enabled}
           disabled={disabled}
           onCheckedChange={(enabled) => onChange({ enabled })}
         />
         <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-[repeat(4,160px)]" data-testid="limit-fields">
           <TextField
-            label="Окно, часов"
+            label={t("Окно, часов")}
             inputMode="numeric"
-            hint={`по умолчанию ${DEFAULT_ENGINE_LIMIT.window_hours}`}
+            hint={t("по умолчанию {n}", { n: DEFAULT_ENGINE_LIMIT.window_hours })}
             value={draft.hours}
             error={errors.hours}
             disabled={off}
             onChange={(e) => onChange({ hours: e.target.value })}
           />
           <TextField
-            label="На окно: токенов"
+            label={t("На окно: токенов")}
             inputMode="numeric"
             value={draft.winTokens}
             error={errors.winTokens}
@@ -162,7 +163,7 @@ function EngineCard({
             onChange={(e) => onChange({ winTokens: e.target.value })}
           />
           <TextField
-            label="На окно: $"
+            label={t("На окно: $")}
             inputMode="decimal"
             value={draft.winUsd}
             error={errors.winUsd}
@@ -172,7 +173,7 @@ function EngineCard({
           {/* окно — первая строка, неделя — вторая */}
           <div className="hidden sm:block" />
           <TextField
-            label="На неделю: токенов"
+            label={t("На неделю: токенов")}
             inputMode="numeric"
             value={draft.weekTokens}
             error={errors.weekTokens}
@@ -180,7 +181,7 @@ function EngineCard({
             onChange={(e) => onChange({ weekTokens: e.target.value })}
           />
           <TextField
-            label="На неделю: $"
+            label={t("На неделю: $")}
             inputMode="decimal"
             value={draft.weekUsd}
             error={errors.weekUsd}
@@ -188,17 +189,17 @@ function EngineCard({
             onChange={(e) => onChange({ weekUsd: e.target.value })}
           />
           <SelectField
-            label="Неделя начинается: день"
+            label={t("Неделя начинается: день")}
             value={draft.weekday}
-            hint={`по умолчанию ${WEEKDAYS[DEFAULT_ENGINE_LIMIT.week_start.weekday - 1]}`}
+            hint={t("по умолчанию {n}", { n: WEEKDAYS[DEFAULT_ENGINE_LIMIT.week_start.weekday - 1] ?? "" })}
             disabled={off}
             options={WEEKDAYS.map((label, i) => ({ value: String(i + 1), label }))}
             onValueChange={(v) => onChange({ weekday: v })}
           />
           <TextField
-            label="Неделя начинается: время"
-            placeholder="ЧЧ:ММ"
-            hint={`по умолчанию ${DEFAULT_ENGINE_LIMIT.week_start.time}`}
+            label={t("Неделя начинается: время")}
+            placeholder={t("ЧЧ:ММ")}
+            hint={t("по умолчанию {n}", { n: DEFAULT_ENGINE_LIMIT.week_start.time })}
             value={draft.time}
             error={errors.time}
             disabled={off}
@@ -229,7 +230,7 @@ function Form({ initial, quota }: { initial: EngineLimits; quota: EngineQuota[] 
         client.invalidateQueries({ queryKey: qk.limits() }),
         client.invalidateQueries({ queryKey: qk.quota() }),
       ]);
-      notifyOk("Сохранено");
+      notifyOk(t("Сохранено"));
     },
   });
 
@@ -282,11 +283,11 @@ function Form({ initial, quota }: { initial: EngineLimits; quota: EngineQuota[] 
       <div>
         <Button type="submit" disabled={save.isPending} aria-busy={save.isPending || undefined}>
           {save.isPending ? <Spinner aria-hidden="true" /> : null}
-          Сохранить
+          {t("Сохранить")}
         </Button>
       </div>
       {shown.length > 0 ? (
-        <section aria-label="Текущий запас" className="flex flex-col gap-2">
+        <section aria-label={t("Текущий запас")} className="flex flex-col gap-2">
           {shown.map((q) => (
             <div key={q.engine}>
               <strong>{q.engine}</strong>
@@ -307,10 +308,10 @@ export function LimitsPage() {
     <Page header={<PageHeader />}>
       <div className="flex max-w-3xl flex-col gap-1 text-muted-foreground">
         <p className="m-0">
-          Приложение считает расход по своим запускам; CLI свой остаток не сообщает. Пустое поле — лимит не задан.
+          {t("Приложение считает расход по своим запускам; CLI свой остаток не сообщает. Пустое поле — лимит не задан.")}
         </p>
         <p className="m-0">
-          Токены считаются как на странице «Расход»: вход + выход + кэш (чтение и запись). Доллары — расчётная цена.
+          {t("Токены считаются как на странице «Расход»: вход + выход + кэш (чтение и запись). Доллары — расчётная цена.")}
         </p>
       </div>
       {limits.error ? (

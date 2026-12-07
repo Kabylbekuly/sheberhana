@@ -10,11 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { plural, t } from "@/i18n";
 import { RIGHTS_GROUP, RIGHTS_ORDER } from "../roles/RoleDialog.tsx";
 
 const MAX_INSTRUCTION = 4000;
 
-export const TIER_LABEL: Record<ModelTier, string> = { cheap: "дешёвая", mid: "средняя", strong: "сильная" };
+export const TIER_LABEL: Record<ModelTier, string> = { cheap: t("дешёвая"), mid: t("средняя"), strong: t("сильная") };
 
 /** Имя агента по умолчанию — так же его строит сервис: `<ключ роли>-<имя модели>` в нижнем регистре. */
 export function futureName(role: Role, model: Pick<Model, "name" | "model_id">): string {
@@ -27,15 +28,8 @@ export function modelEngine(m: Model): string {
   return m.engine || engineProvider(m.provider);
 }
 
-function plural(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 >= 1 && m10 <= 4 && (m100 < 11 || m100 > 14)) return "агента";
-  return "агентов";
-}
-
 export function createLabel(n: number): string {
-  return n === 0 ? "Создать агентов" : `Создать ${n} ${plural(n)}`;
+  return n === 0 ? t("Создать агентов") : t("Создать {n} {agents}", { n, agents: plural(n, "агента", "агента", "агентов") });
 }
 
 /** Первая роль по порядку страницы «Роли»: группы по правам, внутри — по position. */
@@ -45,10 +39,10 @@ export function sortRoles(roles: Role[]): Role[] {
 
 function Result({ result }: { result: BatchAgentsResult }) {
   return (
-    <section aria-label="Итог создания" className="flex flex-col gap-3 rounded-lg border p-3" data-testid="batch-result">
+    <section aria-label={t("Итог создания")} className="flex flex-col gap-3 rounded-lg border p-3" data-testid="batch-result">
       <h3 className="m-0 text-sm font-semibold">
-        {result.created.length > 0 ? `Создано: ${result.created.length}` : "Ничего не создано"}
-        {result.skipped.length > 0 ? `, пропущено: ${result.skipped.length}` : ""}
+        {result.created.length > 0 ? t("Создано: {n}", { n: result.created.length }) : t("Ничего не создано")}
+        {result.skipped.length > 0 ? t(", пропущено: {n}", { n: result.skipped.length }) : ""}
       </h3>
       {result.created.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
@@ -60,7 +54,7 @@ function Result({ result }: { result: BatchAgentsResult }) {
         </ul>
       ) : null}
       {result.skipped.length > 0 ? (
-        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-muted-foreground" aria-label="Пропущены">
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-muted-foreground" aria-label={t("Пропущены")}>
           {result.skipped.map((s) => (
             <li key={s.model}>
               <span className="font-mono text-xs text-foreground">{s.name}</span>
@@ -71,7 +65,7 @@ function Result({ result }: { result: BatchAgentsResult }) {
       ) : null}
       <div>
         <Button asChild size="sm" variant="outline">
-          <Link to="/agents">К списку агентов</Link>
+          <Link to="/agents">{t("К списку агентов")}</Link>
         </Button>
       </div>
     </section>
@@ -105,7 +99,7 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
     },
     onSuccess: async (r) => {
       await client.invalidateQueries({ queryKey: qk.agents() });
-      notifyOk(r.created.length > 0 ? `Создано агентов: ${r.created.length}` : "Новых агентов нет");
+      notifyOk(r.created.length > 0 ? t("Создано агентов: {n}", { n: r.created.length }) : t("Новых агентов нет"));
       // всё создано — сразу к списку; иначе остаёмся и показываем, что пропущено
       if (r.skipped.length === 0 && r.created.length > 0) navigate("/agents");
     },
@@ -125,11 +119,11 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
   function run() {
     if (sending.current || save.isPending) return;
     const e: typeof errors = {};
-    if (!role) e.role = "Выберите роль";
-    if (picked.length === 0) e.models = "Отметьте хотя бы одну модель";
-    if (instruction.length > MAX_INSTRUCTION) e.instruction = `Не больше ${MAX_INSTRUCTION} символов`;
+    if (!role) e.role = t("Выберите роль");
+    if (picked.length === 0) e.models = t("Отметьте хотя бы одну модель");
+    if (instruction.length > MAX_INSTRUCTION) e.instruction = t("Не больше {max} символов", { max: MAX_INSTRUCTION });
     const v = usd.trim();
-    if (v && !(Number(v) > 0)) e.usd = "Положительное число или пусто";
+    if (v && !(Number(v) > 0)) e.usd = t("Положительное число или пусто");
     setErrors(e);
     if (Object.keys(e).length > 0) return;
     sending.current = true;
@@ -147,17 +141,17 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
     <form id="agent-batch-form" className="flex flex-col gap-4" onSubmit={submit} noValidate>
       <Card>
         <CardHeader>
-          <CardTitle>Роль</CardTitle>
+          <CardTitle>{t("Роль")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="batch-role">
-              Роль команды <span aria-hidden="true">*</span>
+              {t("Роль команды")} <span aria-hidden="true">*</span>
             </Label>
             <Select
               id="batch-role"
               className="w-full"
-              placeholder="выберите роль"
+              placeholder={t("выберите роль")}
               value={roleId === null ? "" : String(roleId)}
               aria-invalid={errors.role ? true : undefined}
               options={RIGHTS_ORDER.flatMap((g) =>
@@ -172,9 +166,9 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
           </div>
           {role && rights ? (
             <p className="m-0 rounded-md border border-border bg-muted/50 px-3 py-2 text-ui text-foreground" data-testid="role-line">
-              <span className="font-medium">{rights.label}</span>
-              {`: ${role.summary || rights.text}`}
-              {rights.launch ? "" : " — пока не запускается из приложения"}
+              <span className="font-medium">{t(rights.label)}</span>
+              {`: ${role.summary || t(rights.text)}`}
+              {rights.launch ? "" : t(" — пока не запускается из приложения")}
             </p>
           ) : null}
         </CardContent>
@@ -183,13 +177,13 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
       <Card>
         <CardHeader>
           <CardTitle>
-            Модели <span aria-hidden="true">*</span>
-            <span className="sr-only">обязательно выбрать хотя бы одну</span>
+            {t("Модели")} <span aria-hidden="true">*</span>
+            <span className="sr-only">{t("обязательно выбрать хотя бы одну")}</span>
           </CardTitle>
-          <CardDescription>На каждую отмеченную модель будет свой агент этой роли — их удобно сравнивать.</CardDescription>
+          <CardDescription>{t("На каждую отмеченную модель будет свой агент этой роли — их удобно сравнивать.")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {models.length === 0 ? <p className="m-0 text-ui text-muted-foreground">В каталоге нет моделей.</p> : null}
+          {models.length === 0 ? <p className="m-0 text-ui text-muted-foreground">{t("В каталоге нет моделей.")}</p> : null}
           {engines.map((engine) => (
             <fieldset key={engine} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
               <legend className="mb-1 p-0 text-xs font-semibold text-muted-foreground">{engine}</legend>
@@ -210,7 +204,7 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
                         role && picked.includes(m.id) ? (
                           <span className="font-mono">{futureName(role, m)}</span>
                         ) : m.connection === "api_key" ? (
-                          "запуск по ключу API пока не поддерживается"
+                          t("запуск по ключу API пока не поддерживается")
                         ) : undefined
                       }
                       checked={picked.includes(m.id)}
@@ -226,7 +220,7 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
           {errors.models ? <p className="m-0 text-xs text-destructive">{errors.models}</p> : null}
           {role && chosen.length > 0 ? (
             <div className="flex flex-col gap-1" data-testid="future-names">
-              <span className="text-xs text-muted-foreground">Будут созданы:</span>
+              <span className="text-xs text-muted-foreground">{t("Будут созданы:")}</span>
               <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
                 {chosen.map((m) => (
                   <li key={m.id} className="rounded-md border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs">
@@ -241,12 +235,12 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
 
       <Card>
         <CardHeader>
-          <CardTitle>Добавки</CardTitle>
-          <CardDescription>Необязательно. Инструкция роли подставляется сама.</CardDescription>
+          <CardTitle>{t("Добавки")}</CardTitle>
+          <CardDescription>{t("Необязательно. Инструкция роли подставляется сама.")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <TextAreaField
-            label="Своя добавка к инструкции"
+            label={t("Своя добавка к инструкции")}
             rows={4}
             value={instruction}
             error={errors.instruction}
@@ -255,11 +249,11 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
           />
           <div className="sm:max-w-xs">
             <TextField
-              label="Потолок на агента, $"
+              label={t("Потолок на агента, $")}
               inputMode="decimal"
               value={usd}
               error={errors.usd}
-              hint="Пусто — без потолка."
+              hint={t("Пусто — без потолка.")}
               onChange={(e) => setUsd(e.target.value)}
             />
           </div>
@@ -270,7 +264,7 @@ export function BatchForm({ roles, models, initialRole }: { roles: Role[]; model
       {save.data ? <Result result={save.data} /> : null}
       <div className="flex items-center justify-end gap-2">
         <Button asChild variant="ghost">
-          <Link to="/agents">Отмена</Link>
+          <Link to="/agents">{t("Отмена")}</Link>
         </Button>
         <Button type="submit" disabled={save.isPending} aria-busy={save.isPending || undefined}>
           {createLabel(chosen.length)}

@@ -4,6 +4,7 @@ import { COST_DRIFT_PCT, type CostDrift } from "@sheberhana/shared";
 import { getUsageReconcile, qk, reconcileUsage } from "../../api.ts";
 import { ago, money } from "../../format.ts";
 import { cn } from "@/lib/utils";
+import { t } from "@/i18n";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ function formatDay(day: string): string {
 
 /** Плашка «цена дня расходится с ccusage» над таблицей сверки. */
 function DriftBanner({ drift }: { drift: CostDrift }) {
-  const pct = drift.diff_pct === null ? "у ccusage $0" : formatDiffPct(drift.diff_pct);
+  const pct = drift.diff_pct === null ? t("у ccusage $0") : formatDiffPct(drift.diff_pct);
   return (
     <div
       role="status"
@@ -28,11 +29,15 @@ function DriftBanner({ drift }: { drift: CostDrift }) {
       className="flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-sm text-warning"
     >
       <p className="m-0 font-semibold">
-        Цена {formatDay(drift.day)} расходится с ccusage: у нас {money(drift.ours_usd)}, ccusage{" "}
-        {money(drift.ccusage_usd)} ({pct})
+        {t("Цена {day} расходится с ccusage: у нас {ours}, ccusage {theirs} ({pct})", {
+          day: formatDay(drift.day),
+          ours: money(drift.ours_usd),
+          theirs: money(drift.ccusage_usd),
+          pct,
+        })}
       </p>
       <p className="m-0 text-xs text-muted-foreground">
-        {drift.engine} · проверено {ago(drift.checked)}
+        {drift.engine} · {t("проверено {when}", { when: ago(drift.checked) })}
       </p>
     </div>
   );
@@ -75,9 +80,9 @@ export function UsageReconcile() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 id="usage-reconcile-title" className="m-0 text-base font-semibold">
-            Сверка с ccusage
+            {t("Сверка с ccusage")}
           </h2>
-          {lastChecked ? <span className="text-xs text-muted-foreground">проверено {ago(lastChecked)}</span> : null}
+          {lastChecked ? <span className="text-xs text-muted-foreground">{t("проверено {when}", { when: ago(lastChecked) })}</span> : null}
         </div>
         {q.data?.available ? (
           <Button
@@ -92,36 +97,36 @@ export function UsageReconcile() {
               aria-hidden="true"
               className={cn("size-3.5", run.isPending && "animate-spin motion-reduce:animate-none")}
             />
-            {run.isPending ? "Сверка…" : "Сверить сейчас"}
+            {run.isPending ? t("Сверка…") : t("Сверить сейчас")}
           </Button>
         ) : null}
       </div>
 
       {q.isPending ? <LoadingState /> : null}
       {q.error ? (
-        <ErrorState error={q.error} title="Не удалось загрузить сверку с ccusage" onRetry={() => void q.refetch()} />
+        <ErrorState error={q.error} title={t("Не удалось загрузить сверку с ccusage")} onRetry={() => void q.refetch()} />
       ) : null}
-      {run.error ? <InlineError error={run.error} title="Не удалось сверить расход с ccusage" /> : null}
+      {run.error ? <InlineError error={run.error} title={t("Не удалось сверить расход с ccusage")} /> : null}
       {q.data?.available && q.data.drift ? <DriftBanner drift={q.data.drift} /> : null}
 
       {q.data ? (
         !q.data.available ? (
-          <p className="m-0 text-sm text-muted-foreground">ccusage не установлен</p>
+          <p className="m-0 text-sm text-muted-foreground">{t("ccusage не установлен")}</p>
         ) : rows.length === 0 ? (
           <EmptyState
-            title="сверки пока нет"
-            description="Нажмите «Сверить сейчас», чтобы сравнить наш расход с ccusage."
+            title={t("сверки пока нет")}
+            description={t("Нажмите «Сверить сейчас», чтобы сравнить наш расход с ccusage.")}
           />
         ) : (
           <div className="overflow-auto rounded-md border border-border">
-            <table aria-label="Сверка с ccusage" className="w-full caption-bottom border-collapse text-ui">
+            <table aria-label={t("Сверка с ccusage")} className="w-full caption-bottom border-collapse text-ui">
               <TableHeader>
                 <TableRow>
-                  <TableHead>День</TableHead>
-                  <TableHead>Движок</TableHead>
-                  <TableHead className="text-right">Наш итог</TableHead>
-                  <TableHead className="text-right">Итог ccusage</TableHead>
-                  <TableHead className="text-right">Расхождение</TableHead>
+                  <TableHead>{t("День")}</TableHead>
+                  <TableHead>{t("Движок")}</TableHead>
+                  <TableHead className="text-right">{t("Наш итог")}</TableHead>
+                  <TableHead className="text-right">{t("Итог ccusage")}</TableHead>
+                  <TableHead className="text-right">{t("Расхождение")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

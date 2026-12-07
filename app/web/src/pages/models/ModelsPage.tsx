@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { engineProvider, type EngineInfo, type Model, type ModelTier } from "@sheberhana/shared";
+import { t } from "@/i18n";
 import { createModel, listEngines, listModels, qk, updateModel } from "../../api.ts";
 import { money } from "../../format.ts";
 import { PencilIcon } from "lucide-react";
@@ -42,21 +43,21 @@ const ENGINE_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex",
 const engineLabel = (engine: string) => ENGINE_LABEL[engine] ?? engine;
 
 const TIERS: ModelTier[] = ["strong", "mid", "cheap"];
-const TIER_LABEL: Record<ModelTier, string> = { cheap: "дешёвая", mid: "средняя", strong: "сильная" };
+const TIER_LABEL: Record<ModelTier, string> = { cheap: t("дешёвая"), mid: t("средняя"), strong: t("сильная") };
 const TIER_RANK: Record<ModelTier, number> = { strong: 0, mid: 1, cheap: 2 };
 const NO_TIER_RANK = 3;
-const TIER_OPTIONS = [{ value: "", label: "без уровня" }, ...TIERS.map((value) => ({ value, label: TIER_LABEL[value] }))];
+const TIER_OPTIONS = [{ value: "", label: t("без уровня") }, ...TIERS.map((value) => ({ value, label: TIER_LABEL[value] }))];
 
 const PRICES: { key: PriceKey; label: string }[] = [
-  { key: "price_input", label: "Цена входа, $ за 1 млн" },
-  { key: "price_output", label: "Цена выхода, $ за 1 млн" },
-  { key: "price_cache_read", label: "Цена чтения кэша, $ за 1 млн" },
-  { key: "price_cache_write", label: "Цена записи кэша, $ за 1 млн" },
+  { key: "price_input", label: t("Цена входа, $ за 1 млн") },
+  { key: "price_output", label: t("Цена выхода, $ за 1 млн") },
+  { key: "price_cache_read", label: t("Цена чтения кэша, $ за 1 млн") },
+  { key: "price_cache_write", label: t("Цена записи кэша, $ за 1 млн") },
 ];
 
 const CONNECTION_LABEL: Record<Connection, string> = {
-  cli: "подписка через CLI",
-  api_key: "ключ API (запуск пока не поддерживается)",
+  cli: t("подписка через CLI"),
+  api_key: t("ключ API (запуск пока не поддерживается)"),
 };
 
 const CONNECTION_OPTIONS = (Object.keys(CONNECTION_LABEL) as Connection[]).map((value) => ({
@@ -118,7 +119,7 @@ function price(usd: number) {
   return usd === 0 ? (
     <span className="text-muted-foreground">
       <span aria-hidden="true">—</span>
-      <span className="sr-only">не задана</span>
+      <span className="sr-only">{t("не задана")}</span>
     </span>
   ) : (
     money(usd)
@@ -166,7 +167,7 @@ function ModelDialog({
           }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: qk.models() });
-      notifyOk(editing ? "Сохранено" : "Модель добавлена");
+      notifyOk(editing ? t("Сохранено") : t("Модель добавлена"));
       onClose();
     },
   });
@@ -177,16 +178,16 @@ function ModelDialog({
     const provider = form.provider.trim();
     const model_id = form.model_id.trim();
     const name = form.name.trim();
-    if (!name) next.name = "Укажите имя";
+    if (!name) next.name = t("Укажите имя");
     if (!editing) {
-      if (!form.engine) next.engine = "Выберите движок";
-      if (!provider) next.provider = "Укажите провайдера";
-      if (!model_id) next.model_id = "Укажите идентификатор модели";
+      if (!form.engine) next.engine = t("Выберите движок");
+      if (!provider) next.provider = t("Укажите провайдера");
+      if (!model_id) next.model_id = t("Укажите идентификатор модели");
     }
     const prices = {} as Record<PriceKey, number>;
     for (const { key } of PRICES) {
       const n = parsePrice(form.prices[key]);
-      if (n === null) next[key] = "Цена — число не меньше 0";
+      if (n === null) next[key] = t("Цена — число не меньше 0");
       else prices[key] = n;
     }
     setErrors(next);
@@ -207,16 +208,18 @@ function ModelDialog({
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
-            {editing ? `Изменить модель ${editing.provider} / ${editing.model_id}` : "Добавить модель"}
+            {editing
+              ? t("Изменить модель {provider} / {id}", { provider: editing.provider, id: editing.model_id })
+              : t("Добавить модель")}
           </DialogTitle>
-          <DialogDescription className="sr-only">Параметры модели и цены за 1 млн токенов.</DialogDescription>
+          <DialogDescription className="sr-only">{t("Параметры модели и цены за 1 млн токенов.")}</DialogDescription>
         </DialogHeader>
         <form id="model-form" className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
           {editing ? null : (
             <>
               <div className="grid grid-cols-2 gap-3">
                 <SelectField
-                  label="Движок"
+                  label={t("Движок")}
                   required
                   options={engineOptions}
                   value={form.engine}
@@ -231,7 +234,7 @@ function ModelDialog({
                   }}
                 />
                 <TextField
-                  label="Провайдер"
+                  label={t("Провайдер")}
                   required
                   list="models-providers"
                   value={form.provider}
@@ -244,33 +247,33 @@ function ModelDialog({
                   <option value="openai" />
                 </datalist>
                 <TextField
-                  label="Идентификатор"
+                  label={t("Идентификатор")}
                   required
                   value={form.model_id}
                   error={errors.model_id}
                   onChange={(e) => setForm((f) => ({ ...f, model_id: e.target.value }))}
                 />
                 <TextField
-                  label="Имя"
+                  label={t("Имя")}
                   required
                   value={form.name}
                   error={errors.name}
-                  hint="Короткое имя в списке, например Opus."
+                  hint={t("Короткое имя в списке, например Opus.")}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <SelectField
-                  label="Уровень"
+                  label={t("Уровень")}
                   options={TIER_OPTIONS}
                   value={form.tier}
                   onValueChange={(v) => setForm((f) => ({ ...f, tier: v as "" | ModelTier }))}
                 />
                 <SelectField
-                  label="Подключение"
+                  label={t("Подключение")}
                   value={form.connection}
                   options={CONNECTION_OPTIONS}
-                  hint="Сам ключ API на сайте не вводится."
+                  hint={t("Сам ключ API на сайте не вводится.")}
                   onValueChange={(v) => setForm((f) => ({ ...f, connection: v as Connection }))}
                 />
               </div>
@@ -280,24 +283,24 @@ function ModelDialog({
             <>
               <div className="grid grid-cols-2 gap-3">
                 <TextField
-                  label="Имя"
+                  label={t("Имя")}
                   required
                   value={form.name}
                   error={errors.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 />
                 <SelectField
-                  label="Уровень"
+                  label={t("Уровень")}
                   options={TIER_OPTIONS}
                   value={form.tier}
                   onValueChange={(v) => setForm((f) => ({ ...f, tier: v as "" | ModelTier }))}
                 />
               </div>
               <SelectField
-                label="Подключение"
+                label={t("Подключение")}
                 value={form.connection}
                 options={CONNECTION_OPTIONS}
-                hint="Сам ключ API на сайте не вводится."
+                hint={t("Сам ключ API на сайте не вводится.")}
                 onValueChange={(v) => setForm((f) => ({ ...f, connection: v as Connection }))}
               />
             </>
@@ -310,7 +313,7 @@ function ModelDialog({
                 inputMode="decimal"
                 value={form.prices[key]}
                 error={errors[key]}
-                hint={editing ? undefined : "Пусто — 0 (не задана)."}
+                hint={editing ? undefined : t("Пусто — 0 (не задана).")}
                 onChange={(e) => setForm((f) => ({ ...f, prices: { ...f.prices, [key]: e.target.value } }))}
               />
             ))}
@@ -318,11 +321,11 @@ function ModelDialog({
           <InlineError error={save.error} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              Отмена
+              {t("Отмена")}
             </Button>
             <Button type="submit" disabled={save.isPending} aria-busy={save.isPending || undefined}>
               {save.isPending ? <Spinner aria-hidden="true" /> : null}
-              {editing ? "Сохранить" : "Добавить"}
+              {editing ? t("Сохранить") : t("Добавить")}
             </Button>
           </DialogFooter>
         </form>
@@ -344,13 +347,13 @@ function ConnectionBadge({ connection }: { connection: Connection }) {
           {CONNECTION_LABEL.api_key}
         </Badge>
       </TooltipTrigger>
-      <TooltipContent>запуск пока не поддерживается</TooltipContent>
+      <TooltipContent>{t("запуск пока не поддерживается")}</TooltipContent>
     </Tooltip>
   );
 }
 
 function TierBadge({ tier }: { tier: ModelTier | null | undefined }) {
-  if (!tier) return <span className="text-xs text-muted-foreground">без уровня</span>;
+  if (!tier) return <span className="text-xs text-muted-foreground">{t("без уровня")}</span>;
   return (
     <Badge variant={tier === "strong" ? "default" : tier === "mid" ? "secondary" : "outline"}>{TIER_LABEL[tier]}</Badge>
   );
@@ -363,7 +366,7 @@ function EngineStatus({ info }: { info: EngineInfo }) {
         aria-hidden="true"
         className={info.installed ? "size-2 rounded-full bg-success" : "size-2 rounded-full bg-warning"}
       />
-      <span>{info.installed ? "установлен" : "не установлен"}</span>
+      <span>{info.installed ? t("установлен") : t("не установлен")}</span>
       {info.version ? <span className="font-mono text-xs text-muted-foreground">{info.version}</span> : null}
     </span>
   );
@@ -418,22 +421,22 @@ function EngineSection({
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 id={headingId} className="m-0 text-base font-semibold">
-          {key ? engineLabel(key) : "Без движка"}
+          {key ? engineLabel(key) : t("Без движка")}
         </h2>
         {info ? <EngineStatus info={info} /> : null}
         {key ? (
           <Link to="/engines" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
-            Движки
+            {t("Движки")}
           </Link>
         ) : null}
       </div>
       {models.length === 0 ? (
         known ? (
           <EmptyState
-            title="Моделей нет"
+            title={t("Моделей нет")}
             action={
               <Button size="sm" onClick={() => onAdd(key)}>
-                Добавить модель
+                {t("Добавить модель")}
               </Button>
             }
           />
@@ -442,13 +445,13 @@ function EngineSection({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Модель</TableHead>
-              <TableHead>Уровень</TableHead>
-              <TableHead>Подключение</TableHead>
-              <TableHead className="text-right">Вход</TableHead>
-              <TableHead className="text-right">Выход</TableHead>
-              <TableHead className="text-right">Кэш чтение</TableHead>
-              <TableHead className="text-right">Кэш запись</TableHead>
+              <TableHead>{t("Модель")}</TableHead>
+              <TableHead>{t("Уровень")}</TableHead>
+              <TableHead>{t("Подключение")}</TableHead>
+              <TableHead className="text-right">{t("Вход", "tokens")}</TableHead>
+              <TableHead className="text-right">{t("Выход")}</TableHead>
+              <TableHead className="text-right">{t("Кэш чтение")}</TableHead>
+              <TableHead className="text-right">{t("Кэш запись")}</TableHead>
               <TableHead />
             </TableRow>
           </TableHeader>
@@ -476,13 +479,13 @@ function EngineSection({
                     <Button
                       variant="outline"
                       size="sm"
-                      aria-label={`Задать цены ${m.model_id}`}
+                      aria-label={t("Задать цены {id}", { id: m.model_id })}
                       onClick={() => onEdit(m)}
                     >
-                      Задать цены
+                      {t("Задать цены")}
                     </Button>
                   ) : null}
-                  <IconButton label={`Изменить ${m.model_id}`} icon={<PencilIcon />} onClick={() => onEdit(m)} />
+                  <IconButton label={t("Изменить {id}", { id: m.model_id })} icon={<PencilIcon />} onClick={() => onEdit(m)} />
                 </TableCell>
               </TableRow>
             ))}
@@ -511,20 +514,21 @@ export function ModelsPage() {
           actions={
             <>
               <Button size="sm" variant="outline" onClick={() => setDiscovering(true)}>
-                Найти новые модели
+                {t("Найти новые модели")}
               </Button>
               <Button size="sm" onClick={() => add()}>
-                Добавить модель
+                {t("Добавить модель")}
               </Button>
             </>
           }
         />
       }
     >
-      <p className="m-0 text-muted-foreground">Цены — $ за 1 млн токенов; по подписке расход расчётный.</p>
+      <p className="m-0 text-muted-foreground">{t("Цены — $ за 1 млн токенов; по подписке расход расчётный.")}</p>
       <p className="m-0 max-w-3xl text-muted-foreground">
-        Пока цена не задана (прочерк), расход этой модели считается по цене, которую сообщает движок, а сравнение
-        «всё на сильной модели» не считается.
+        {t(
+          "Пока цена не задана (прочерк), расход этой модели считается по цене, которую сообщает движок, а сравнение «всё на сильной модели» не считается.",
+        )}
       </p>
       {q.isPending ? (
         <LoadingState />
