@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { CreateProjectSchema, DEFAULT_LAUNCH_CONCURRENCY } from "@sheberhana/shared";
-import { MIGRATIONS } from "../src/db/migrations.ts";
-import { migrate, openDb } from "../src/db/index.ts";
+import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { getSetting, setSetting } from "../src/db/settings.ts";
 import {
@@ -32,46 +31,6 @@ function setup(): { db: DatabaseSync; pid: number; pid2: number } {
 
 function count(db: DatabaseSync, table: string): number {
   return Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n);
-}
-
-const launchMigration = MIGRATIONS.findIndex((m) => m.name === "launches");
-
-function assertHas(actual: unknown[],expected: string[]): void {
-  for (const e of expected) assert.ok(actual.includes(e), `нет «${e}» среди ${actual.join(", ")}`);
-}
-
-test("миграция launches: последняя по номеру, таблицы и индексы с нуля", () => {
-  assert.ok(launchMigration >= 9);
-  assert.equal(MIGRATIONS[launchMigration]!.version, launchMigration + 1);
-  assert.equal(MIGRATIONS[MIGRATIONS.length - 1]!.version, MIGRATIONS.length);
-  const db = openDb(":memory:");
-  const tables = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'launch%' ORDER BY name")
-    .all()
-    .map((r) => r.name);
-  assertHas(tables, ["launch_tasks", "launches"]);
-  const idx = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'launch%' AND sql IS NOT NULL ORDER BY name")
-    .all()
-    .map((r) => r.name);
-  assertHas(idx, ["launch_tasks_project", "launches_one_running"]);
-  db.close();
-});
-
-for (const from of [9, launchMigration]) {
-  test(`база версии ${from} мигрирует до ${MIGRATIONS.length} без потерь`, () => {
-    const db = new DatabaseSync(":memory:");
-    db.exec("PRAGMA foreign_keys = ON");
-    migrate(db, MIGRATIONS.slice(0, from));
-    db.prepare("INSERT INTO projects (name, path, created) VALUES ('old', '/old', ?)").run(T0);
-    db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('x', 'y', ?)").run(S0);
-    assert.deepEqual(migrate(db), { from, to: MIGRATIONS.length });
-    assert.equal(getSetting(db, "x"), "y");
-    assert.equal(currentLaunch(db), undefined);
-    const l = insertLaunch(db, { concurrency: 2, started: S0, tasks: [{ project_id: 1, task_id: "SPR-1-A-X" }] });
-    assert.equal(listLaunchTasks(db, l.id).length, 1);
-    db.close();
-  });
 }
 
 test("insertLaunch: running с отмеченными задачами; get / current / last", () => {

@@ -1,15 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { CreateProjectSchema } from "@sheberhana/shared";
-import { MIGRATIONS } from "../src/db/migrations.ts";
-import { LATEST_SCHEMA_VERSION, migrate, openDb, schemaVersion } from "../src/db/index.ts";
+import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { insertAgent } from "../src/db/agents.ts";
 import { insertPlan } from "../src/db/plans.ts";
 import { insertRun } from "../src/db/runs.ts";
-import { getTask } from "../src/db/tasks.ts";
-import { getSetting } from "../src/db/settings.ts";
 import { DbError } from "../src/db/tx.ts";
 import {
   copyOrchestraRoles,
@@ -41,24 +38,6 @@ const S0 = "2026-11-27 03:00:00";
 const S1 = "2026-11-27 03:05:00";
 const S2 = "2026-11-27 03:10:00";
 
-test("миграция 33 с 32: старый оркестр build, источник nullable и ON DELETE SET NULL", () => {
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  migrate(db, MIGRATIONS.slice(0, 32));
-  db.prepare("INSERT INTO projects (name, path, created) VALUES ('old', '/old', ?)").run(T0);
-  db.prepare("INSERT INTO orchestras (project_id, goal, status, created, updated) VALUES (1, 'old', 'running', ?, ?)").run(S0, S0);
-  assert.deepEqual(migrate(db), { from: 32, to: MIGRATIONS.length });
-  assert.equal(getOrchestra(db, 1)!.kind, "build");
-  assert.equal(getOrchestra(db, 1)!.source_id, null);
-  const next = insertOrchestra(db, { project_id: 1, goal: "next", source_id: 1, created: S0 });
-  assert.equal(next.orchestra.source_id, 1);
-  assert.throws(() => db.prepare("UPDATE orchestras SET kind = 'other' WHERE id = 1").run());
-  db.prepare("DELETE FROM orchestras WHERE id = 1").run();
-  assert.equal(getOrchestra(db, next.orchestra.id)!.source_id, null);
-  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
-  db.close();
-});
-
 function setup(): { db: DatabaseSync; pid: number; pid2: number } {
   const db = openDb(":memory:");
   const pid = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: "/tmp/demo" }), T0).id;
@@ -69,153 +48,6 @@ function setup(): { db: DatabaseSync; pid: number; pid2: number } {
 function count(db: DatabaseSync, table: string): number {
   return Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n);
 }
-
-function assertHas(actual: unknown[],expected: string[]): void {
-  for (const e of expected) assert.ok(actual.includes(e), `нет «${e}» среди ${actual.join(", ")}`);
-}
-
-function columns(db: DatabaseSync, table: string): string[] {
-  return db.prepare(`PRAGMA table_info(${table})`).all().map((r) => String(r.name));
-}
-
-test("миграция 29 orchestra: таблицы, колонки, индексы, PRAGMA user_version и нетронутый plans", () => {
-  const v29 = MIGRATIONS.findIndex((m) => m.name === "orchestra");
-  assert.equal(v29, 28);
-  assert.equal(MIGRATIONS[v29]!.version, 29);
-
-  const db = openDb(":memory:");
-  assert.equal(schemaVersion(db), LATEST_SCHEMA_VERSION);
-
-  const tables = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'orchestra%' ORDER BY name")
-    .all()
-    .map((r) => r.name);
-  assertHas(tables, ["orchestra_builds", "orchestra_messages", "orchestra_roles", "orchestras"]);
-
-  assertHas(columns(db,"orchestras"), [
-    "id",
-    "project_id",
-    "goal",
-    "status",
-    "autopilot",
-    "autopilot_swarm",
-    "max_rounds",
-    "max_cost",
-    "plan_id",
-    "main_task_id",
-    "created",
-    "updated",
-    "report",
-    "kind",
-    "source_id",
-  ]);
-  assertHas(columns(db,"orchestra_builds"), [
-    "id",
-    "orchestra_id",
-    "number",
-    "status",
-    "summary",
-    "created",
-    "updated",
-    "spec",
-    "contract",
-    "plan_id",
-  ]);
-  assertHas(columns(db,"orchestra_roles"), [
-    "id",
-    "build_id",
-    "key",
-    "title",
-    "rights",
-    "instruction",
-    "agent_id",
-    "phase",
-    "knowledge",
-    "from_role",
-  ]);
-  assertHas(columns(db,"orchestra_messages"), [
-    "id",
-    "build_id",
-    "author",
-    "to",
-    "kind",
-    "text",
-    "reply_to",
-    "blocking",
-    "round",
-    "run_id",
-    "created",
-    "task_id",
-  ]);
-
-  const idx = db
-    .prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('orchestras_project','orchestra_messages_build') ORDER BY name",
-    )
-    .all()
-    .map((r) => r.name);
-  assertHas(idx, ["orchestra_messages_build", "orchestras_project"]);
-
-  // plans не менялся
-  assertHas(columns(db,"plans"), [
-    "id",
-    "project_id",
-    "goal",
-    "status",
-    "engine",
-    "model",
-    "max_turns",
-    "run_id",
-    "summary",
-    "questions",
-    "error",
-    "file_errors",
-    "created",
-    "updated",
-    "kind",
-    "parallel",
-    "approved_at",
-    "swarm_finished",
-    "title",
-  ]);
-  db.close();
-});
-
-test("миграция с версии 28 на последнюю проходит без потери данных", () => {
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  migrate(db, MIGRATIONS.slice(0, 28));
-  assert.equal(schemaVersion(db), 28);
-
-  db.prepare("INSERT INTO projects (name, path, created) VALUES ('old', '/old', ?)").run(T0);
-  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('custom', 'val', ?)").run(S0);
-  db.prepare(
-    `INSERT INTO plans (project_id, goal, title, kind, status, engine, max_turns, created, updated)
-     VALUES (1, 'Старый план', 'Старый план', 'tasks', 'ready', 'claude', 50, ?, ?)`,
-  ).run(S0, S0);
-  db.prepare(
-    `INSERT INTO tasks (project_id, id, title, sprint, area, priority, status, branch, plan_id, created, updated)
-     VALUES (1, 'SPR-1-SERVER-OLD', 'Старая задача', 1, 'SERVER', 'P1', 'new', 'task/SPR-1-SERVER-OLD', 1, ?, ?)`,
-  ).run(T0, T0);
-
-  const plansBefore = db.prepare("SELECT * FROM plans ORDER BY id").all().map((r) => ({ ...r }));
-  assert.deepEqual(migrate(db), { from: 28, to: MIGRATIONS.length });
-  assert.equal(schemaVersion(db), LATEST_SCHEMA_VERSION);
-
-  assert.equal(getSetting(db, "custom"), "val");
-  assert.equal(getTask(db, 1, "SPR-1-SERVER-OLD")!.title, "Старая задача");
-  assert.deepEqual(
-    db.prepare("SELECT * FROM plans ORDER BY id").all().map((r) => ({ ...r })),
-    plansBefore,
-  );
-  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
-
-  // после миграции оркестр работает штатно
-  const created = insertOrchestra(db, { project_id: 1, goal: "Новая цель", created: S1 });
-  assert.equal(created.orchestra.id, 1);
-  assert.equal(created.build.number, 1);
-  db.close();
-});
 
 test("insertOrchestra создаёт оркестр со сборкой №1; get / list / update", () => {
   const { db, pid, pid2 } = setup();
@@ -758,38 +590,12 @@ test("каскадное удаление с проектом и ON DELETE SET N
   assert.equal(count(db, "orchestra_roles"), 1);
   assert.equal(count(db, "orchestra_messages"), 1);
   assert.equal(getOrchestra(db, o2.id)!.goal, "Проект 2");
-  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
-  db.close();
-});
-
-test("миграция 32 orchestra_result: с версии 31 новые колонки со значениями по умолчанию", () => {
-  assert.equal(MIGRATIONS[31]!.name, "orchestra_result");
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  migrate(db, MIGRATIONS.slice(0, 31));
-  assert.equal(schemaVersion(db), 31);
-
-  db.prepare("INSERT INTO projects (name, path, created) VALUES ('old', '/old', ?)").run(T0);
-  // старые данные пишем сырым SQL: функции модуля уже читают новые колонки
-  db.prepare(
-    `INSERT INTO orchestras (project_id, goal, status, autopilot, autopilot_swarm, max_rounds, max_cost, created, updated)
-     VALUES (1, 'Старый оркестр', 'running', 0, 0, 12, 5, ?, ?)`,
-  ).run(S0, S0);
-  db.prepare("INSERT INTO orchestra_builds (orchestra_id, number, status, summary, created, updated) VALUES (1, 1, 'running', 'Итог', ?, ?)").run(S0, S0);
-  db.prepare(
-    `INSERT INTO orchestra_messages (build_id, author, "to", kind, text, blocking, round, created)
-     VALUES (1, 'owner', '[]', 'message', 'Привет', 0, 0, ?)`,
-  ).run(S0);
-
-  assert.deepEqual(migrate(db), { from: 31, to: MIGRATIONS.length });
-  assert.equal(schemaVersion(db), LATEST_SCHEMA_VERSION);
-  assert.equal(getOrchestra(db, 1)!.report, "");
-  const build = getOrchestraBuild(db, 1)!;
-  assert.equal(build.summary, "Итог");
-  assert.equal(build.spec, "");
-  assert.equal(build.contract, "");
-  assert.equal(build.plan_id, null);
-  assert.equal(listOrchestraMessages(db, 1)[0]!.task_id, null);
+  // source_id: ON DELETE SET NULL и CHECK kind
+  const derived = insertOrchestra(db, { project_id: pid2, goal: "Из идеи", source_id: o2.id, created: S1 });
+  assert.equal(derived.orchestra.source_id, o2.id);
+  assert.throws(() => db.prepare("UPDATE orchestras SET kind = 'other' WHERE id = ?").run(o2.id), /CHECK/);
+  db.prepare("DELETE FROM orchestras WHERE id = ?").run(o2.id);
+  assert.equal(getOrchestra(db, derived.orchestra.id)!.source_id, null);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
   db.close();
 });

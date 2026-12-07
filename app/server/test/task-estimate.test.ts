@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import type { DatabaseSync } from "node:sqlite";
 import { CreateProjectSchema } from "@sheberhana/shared";
 import type { Task } from "@sheberhana/shared";
-import { MIGRATIONS } from "../src/db/migrations.ts";
 import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { insertPlan } from "../src/db/plans.ts";
@@ -45,8 +44,7 @@ function mk(db: DatabaseSync, pid: number, extra: Partial<Task> = {}, secs: numb
 const PLAIN_FILE = (estimate: string | null) =>
   `---\nid: SPR-9-SERVER-X\ntitle: Задача\n${estimate === null ? "" : `estimate: ${estimate}\n`}scope: a.ts\n---\n\n# SPR-9-SERVER-X — Задача\n\n## Цель\nСделать.\n`;
 
-test("миграция 27: tasks.estimate_min, у старой задачи NULL и поля нет в API", () => {
-  assert.equal(MIGRATIONS[26]!.name, "task_estimate");
+test("tasks.estimate_min: без оценки поля нет в API, правка и сброс в null", () => {
   const { db, pid } = setup();
   const t = mk(db, pid, { status: "new" });
   assert.ok(!("estimate_min" in t));

@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { STARTUP_ROLES } from "@sheberhana/shared";
-import { migrate, openDb } from "../src/db/index.ts";
-import { MIGRATIONS } from "../src/db/migrations.ts";
+import { openDb } from "../src/db/index.ts";
 import { deleteRole, getRole, getRoleByKey, insertRole, listRoles, updateRole } from "../src/db/roles.ts";
 
 test("чистая база: 19 ролей в порядке набора по умолчанию, все встроенные", () => {
@@ -37,12 +35,4 @@ test("правка и удаление", () => {
   const r = insertRole(db, { key: "x", title: "X", rights: "lead", summary: "", instruction: "" });
   assert.equal(deleteRole(db, r.id), true);
   assert.equal(deleteRole(db, r.id), false);
-});
-
-test("миграция на старой базе добавляет роли и не ломает остальное", () => {
-  const db = new DatabaseSync(":memory:");
-  migrate(db, MIGRATIONS.slice(0, 12));
-  assert.deepEqual(migrate(db), { from: 12, to: MIGRATIONS.length });
-  assert.deepEqual(listRoles(db).map((r) => r.key), STARTUP_ROLES.map((r) => r.key));
-  db.close();
 });

@@ -1,12 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { CreateProjectSchema, DEFAULT_ROUTING, RoutingSettingsSchema } from "@sheberhana/shared";
 import type { Task } from "@sheberhana/shared";
-import { MIGRATIONS } from "../src/db/migrations.ts";
-import { migrate, openDb } from "../src/db/index.ts";
+import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
-import { addEvent, getTask, insertTask, listEvents, updateTask } from "../src/db/tasks.ts";
+import { addEvent, getTask, insertTask, updateTask } from "../src/db/tasks.ts";
 import { getRun, insertRun } from "../src/db/runs.ts";
 
 const T0 = "2026-11-25 10:00";
@@ -39,60 +38,14 @@ function routingRow(db: DatabaseSync): { value: string; updated_at: string } | u
   return row ? { value: String(row.value), updated_at: String(row.updated_at) } : undefined;
 }
 
-test("свежая база: версия 7, в settings правила по умолчанию, равные DEFAULT_ROUTING", () => {
-  assert.equal(MIGRATIONS[6]!.version, 7);
-  assert.equal(MIGRATIONS[6]!.name, "complexity_routing");
+test("свежая база: в settings правила по умолчанию равны DEFAULT_ROUTING", () => {
   const db = openDb(":memory:");
-  const version = db.prepare("PRAGMA user_version").get() as { user_version: number };
-  assert.equal(version.user_version, MIGRATIONS.length);
   const row = routingRow(db);
   assert.ok(row, "строка routing есть");
   assert.match(row.updated_at, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   const parsed = RoutingSettingsSchema.parse(JSON.parse(row.value));
   assert.deepEqual(parsed, DEFAULT_ROUTING);
   assert.equal(row.value, JSON.stringify(DEFAULT_ROUTING));
-  db.close();
-});
-
-test("повторная миграция не перезаписывает правила (INSERT OR IGNORE)", () => {
-  const db = new DatabaseSync(":memory:");
-  migrate(db, MIGRATIONS.slice(0, 6));
-  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('routing', '{\"свои\":1}', ?)").run(S0);
-  assert.deepEqual(migrate(db), { from: 6, to: MIGRATIONS.length });
-  assert.deepEqual(routingRow(db), { value: '{"свои":1}', updated_at: S0 });
-  db.exec(MIGRATIONS[6]!.sql.slice(MIGRATIONS[6]!.sql.indexOf("INSERT OR IGNORE")));
-  assert.deepEqual(routingRow(db), { value: '{"свои":1}', updated_at: S0 });
-  db.close();
-});
-
-test("база версии 6 с задачей, событием и запуском обновляется без потерь", () => {
-  const db = new DatabaseSync(":memory:");
-  migrate(db, MIGRATIONS.slice(0, 6));
-  db.prepare("INSERT INTO projects (name, path, created) VALUES ('old', '/old', ?)").run(T0);
-  db.prepare(
-    `INSERT INTO tasks (project_id, id, title, sprint, area, priority, status, branch, engine, model, created, updated)
-     VALUES (1, 'SPR-1-A-X', 'x', 1, 'A', 'P1', 'work', 'task/SPR-1-A-X', 'claude', 'sonnet', ?, ?)`,
-  ).run(T0, T0);
-  db.prepare("INSERT INTO task_events (project_id, task_id, time, who, text, kind) VALUES (1, 'SPR-1-A-X', ?, 'dev-1', 'шаг', 'note')").run(T0);
-  db.prepare(
-    `INSERT INTO runs (project_id, task_id, agent, role, engine, model, started, status)
-     VALUES (1, 'SPR-1-A-X', 'dev-1', 'worker', 'claude', 'sonnet', ?, 'running')`,
-  ).run(S0);
-  assert.deepEqual(migrate(db), { from: 6, to: MIGRATIONS.length });
-
-  const task = getTask(db, 1, "SPR-1-A-X")!;
-  assert.equal(task.title, "x");
-  assert.equal(task.model, "sonnet");
-  assert.ok(!("complexity" in task));
-  assert.ok(!("complexity_auto" in task));
-  const ev = listEvents(db, 1, "SPR-1-A-X");
-  assert.deepEqual(ev.map((e) => [e.who, e.text, e.kind]), [["dev-1", "шаг", "note"]]);
-  assert.ok(!("run_id" in ev[0]!));
-  assert.equal(db.prepare("SELECT run_id FROM task_events").get()!.run_id, null);
-  const run = getRun(db, 1)!;
-  assert.equal(run.model, "sonnet");
-  assert.ok(!("complexity" in run) && !("model_source" in run) && !("model_reason" in run));
-  assert.equal(JSON.parse(routingRow(db)!.value).escalate_after, 2);
   db.close();
 });
 

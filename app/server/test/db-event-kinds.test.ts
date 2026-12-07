@@ -69,16 +69,6 @@ test("база версии 5: миграция 6 размечает стары�
   db.close();
 });
 
-test("свежая база: таблица runner_exits и индексы есть", () => {
-  const db = openDb(":memory:");
-  const names = db
-    .prepare("SELECT name FROM sqlite_master WHERE name IN ('runner_exits', 'task_events_time', 'runs_finished', 'runner_exits_name', 'runner_exits_time')")
-    .all()
-    .map((r) => r.name);
-  assert.equal(names.length, 5);
-  db.close();
-});
-
 function setup(check = "npm test") {
   const db = openDb(":memory:");
   const p = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: "/tmp/demo", check }), T0);

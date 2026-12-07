@@ -1,4 +1,4 @@
-// Проверка задачи: typecheck и только тесты рядом с её изменениями. Запуск из app/: npm run check:related [основная-ветка].
+// Проверка задачи: typecheck, правила (scripts/check-rules.ts) и только тесты рядом с её изменениями. Запуск из app/: npm run check:related [основная-ветка].
 // Полный прогон идёт отдельно, частями (scripts/test-part.ts); здесь — быстрый фильтр, который ловит поломку до слияния.
 // Подбор по изменённым файлам (git diff от merge-base с основной плюс незакоммиченное):
 //  - app/server, app/shared, app/scripts — тесты, которые импортируют изменённый файл напрямую или через один файл,
@@ -233,6 +233,7 @@ export function planRelated(
     steps.push({ cwd: ".", cmd: ["npm", "test"] });
     return { reasons: ["typecheck всех областей", ...reasons], steps };
   }
+  steps.push({ cwd: ".", cmd: ["node", "scripts/check-rules.ts"] });
   const extra = matchedExtraTests(files, tree, rules);
   // область, каталог её тестов, откуда запускать, искать ли тесты, читающие исходники
   const areas: [string, string, string, boolean][] = [
@@ -262,7 +263,7 @@ export function planRelated(
     if (r.all) steps.push({ cwd: "web", cmd: ["npx", "vitest", "run", `--maxWorkers=${workers}`] });
     else if (tests.length > 0) steps.push({ cwd: "web", cmd: ["npx", "vitest", "run", `--maxWorkers=${workers}`, ...tests.map((t) => t.slice("web/".length))] });
   }
-  return { reasons: ["typecheck всех областей — есть изменения в app/", ...reasons], steps };
+  return { reasons: ["typecheck всех областей и check-rules — есть изменения в app/", ...reasons], steps };
 }
 
 /** Файлы под app/<dir> (без node_modules и dist), пути от app/. */

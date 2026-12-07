@@ -37,7 +37,10 @@ export function planPart(part: Part, workers = WORKERS): Step[] {
     cmd: ["node", "--test", `--test-concurrency=${workers}`, `--test-shard=${shard}`, glob],
   });
   const steps: Step[] = [];
-  if (part.index === 1) steps.push({ cwd: ".", cmd: ["npm", "run", "typecheck"] });
+  if (part.index === 1) {
+    steps.push({ cwd: ".", cmd: ["npm", "run", "typecheck"] });
+    steps.push({ cwd: ".", cmd: ["node", "scripts/check-rules.ts"] });
+  }
   steps.push(
     nodeTests(".", "scripts/*.test.ts"),
     nodeTests("shared", "test/**/*.test.ts"),

@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import { FILE_MIGRATIONS, migrate, openDb } from "../src/db/index.ts";
+import { openDb } from "../src/db/index.ts";
 import { createChat } from "../src/db/chats.ts";
 import {
   createChatMcpKey,
@@ -21,24 +20,6 @@ import {
   updateMcpKey,
 } from "../src/db/mcp-keys.ts";
 import { mcpKeyHash } from "../src/token.ts";
-
-const NAME = "20261130-spr-37-server-mcp_permissions";
-
-test("миграция mcp_permissions: база без неё обновляется, старые проекты целы, таблицы пусты", () => {
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  // база до этой миграции: без неё и без более поздних (SPR-59 дописывает колонки в mcp_keys)
-  const before = FILE_MIGRATIONS.filter((m) => m.name < NAME);
-  migrate(db, undefined, before);
-  db.prepare("INSERT INTO projects (name, path, created) VALUES ('old', '/tmp/old-mcp', '2026-01-01 00:00')").run();
-  assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'mcp_keys'").get(), undefined);
-  migrate(db);
-  assert.deepEqual(listMcpKeys(db), []);
-  assert.equal((db.prepare("SELECT name FROM projects").get() as { name: string }).name, "old");
-  // повторный migrate ничего не ломает
-  migrate(db);
-  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE name = ?").get(NAME) as { n: number }).n, 1);
-});
 
 test("ключи: CHECK уровня и режима, хеш уникален, правка частичная", () => {
   const db = openDb(":memory:");

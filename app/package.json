@@ -15,8 +15,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test \"scripts/*.test.ts\" && npm test --workspaces --if-present",
+    "test": "node scripts/check-rules.ts && node --test \"scripts/*.test.ts\" && npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "check:rules": "node scripts/check-rules.ts",
     "check:affected": "node scripts/check-affected.ts",
     "check:related": "node scripts/check-related.ts",
     "test:part": "node scripts/test-part.ts",

@@ -12,9 +12,10 @@ test("parsePart: k/N в пределах; мусор, ноль и выход з�
   }
 });
 
-test("planPart: первая часть — typecheck и доли всех областей; остальные — без typecheck", () => {
+test("planPart: первая часть — typecheck, check-rules и доли всех областей; остальные — без них", () => {
   assert.deepEqual(planPart({ index: 1, count: 10 }).map(showStep), [
     "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
     "$ node --test --test-concurrency=2 --test-shard=1/10 scripts/*.test.ts",
     "$ (cd shared && node --test --test-concurrency=2 --test-shard=1/10 test/**/*.test.ts)",
     "$ (cd server && node --test --test-concurrency=2 --test-shard=1/10 test/**/*.test.ts)",
@@ -22,7 +23,7 @@ test("planPart: первая часть — typecheck и доли всех об�
   ]);
   const later = planPart({ index: 7, count: 10 }, 3).map(showStep);
   assert.equal(later.length, 4);
-  assert.ok(later.every((s) => !s.includes("typecheck")));
+  assert.ok(later.every((s) => !s.includes("typecheck") && !s.includes("check-rules")));
   assert.ok(later.every((s) => s.includes("7/10")));
   assert.ok(later.every((s) => s.includes("=3")));
 });
