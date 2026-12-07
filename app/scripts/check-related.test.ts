@@ -84,10 +84,12 @@ function hubTree(direct: number, viaMid: number): Record<string, string> {
   return files;
 }
 const testsIn = (step: string) => step.match(/test\/[\w.-]+\.test\.ts/g) ?? [];
+// шаг с тестами сервера: ищем по папке, не по номеру (перед ним typecheck и check-rules)
+const serverStep = <S extends { cwd: string }>(steps: S[]): S => steps.find((s) => s.cwd === "server")!;
 
 test("узел выше порога: только прямые и тот же stem, в выводе «взято N из M»", () => {
   const plan = planRelated(["app/server/src/core/board.ts"], fakeTree(hubTree(HUB_CAP, HUB_TESTS)));
-  const picked = testsIn(showStep(plan.steps[1]!));
+  const picked = testsIn(showStep(serverStep(plan.steps)));
   assert.equal(picked.length, HUB_CAP + 1);
   assert.ok(picked.includes("test/board-stem.test.ts") && picked.includes("test/d-0.test.ts"));
   assert.ok(!picked.some((t) => t.startsWith("test/m-")));
@@ -96,14 +98,14 @@ test("узел выше порога: только прямые и тот же s
 
 test("узел ниже порога: подбор как раньше, строки «узел» нет", () => {
   const plan = planRelated(["app/server/src/core/board.ts"], fakeTree(hubTree(5, 10)));
-  assert.equal(testsIn(showStep(plan.steps[1]!)).length, 16);
+  assert.equal(testsIn(showStep(serverStep(plan.steps))).length, 16);
   assert.ok(!plan.reasons.some((r) => r.startsWith("узел ")));
 });
 
 test("узел выше порога + правило сценариев: ближние и scenarios-*, без дальних", () => {
   const files = { ...hubTree(15, HUB_TESTS), "server/test/scenarios-a.test.ts": "// сценарий" };
   const withRule = planRelated(["app/server/src/core/board.ts", "app/server/src/runner/x.ts"], fakeTree({ ...files, "server/src/runner/x.ts": "" }));
-  const got = testsIn(showStep(withRule.steps[1]!));
+  const got = testsIn(showStep(serverStep(withRule.steps)));
   assert.ok(got.includes("test/scenarios-a.test.ts") && !got.some((t) => t.startsWith("test/m-")));
   assert.ok(withRule.reasons.some((r) => r.startsWith("узел app/server/src/core/board.ts: взято 17 из")));
 });
