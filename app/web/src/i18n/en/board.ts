@@ -107,8 +107,13 @@ export default {
 
   // большая задача
   "Прогресс подзадач": "Subtask progress",
+  "идут параллельно {n}": "in parallel {n}",
   "на проверке {n}": "in review {n}",
   "на паузе {n}": "on hold {n}",
+  "готовы {n}": "ready {n}",
+  "ждут других {n}": "waiting on others {n}",
+  "держит {id}": "blocked by {id}",
+  "ждут {n} подзадач": "{n} subtasks waiting",
   "ждут {n}": "waiting {n}",
   "влито {merged} из {total}": "merged {merged} of {total}",
   "расход подзадач и самой задачи": "spending of the subtasks and the task itself",
