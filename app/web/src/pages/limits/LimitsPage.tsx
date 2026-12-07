@@ -5,6 +5,7 @@ import type { EngineLimit, EngineLimits, EngineQuota, QuotaPeriod } from "@shebe
 import { t } from "@/i18n";
 import { getLimits, getQuota, qk, updateLimits } from "../../api.ts";
 import {
+  Disclosure,
   ErrorState,
   InlineError,
   LoadingState,
@@ -118,6 +119,80 @@ function QuotaLines({ q }: { q: EngineQuota }) {
   );
 }
 
+function engineNames(limits: EngineLimits): string[] {
+  return [
+    ...QUOTA_ENGINES,
+    ...Object.keys(limits.engines).filter((n) => !(QUOTA_ENGINES as readonly string[]).includes(n)),
+  ];
+}
+
+function capPart(tok: number | null, usd: number | null): string | null {
+  const parts = [tok !== null ? tokens(tok) : null, usd !== null ? money(usd) : null].filter((p): p is string => p !== null);
+  return parts.length > 0 ? parts.join(" / ") : null;
+}
+
+function capsText(limit: EngineLimit | undefined): string {
+  if (!limit) return t("не задан");
+  const parts: string[] = [];
+  const win = capPart(limit.window_tokens, limit.window_usd);
+  if (win) parts.push(t("окно: {value}", { value: win }));
+  const week = capPart(limit.week_tokens, limit.week_usd);
+  if (week) parts.push(t("неделя: {value}", { value: week }));
+  return parts.length > 0 ? t("потолок: {caps}", { caps: parts.join(", ") }) : t("не задан");
+}
+
+function spentPart(p: QuotaPeriod): string {
+  return `${tokens(p.spent_tokens)} / ${money(p.spent_usd)}`;
+}
+
+function LimitsSummary({
+  limits,
+  quota,
+  quotaError,
+  onRetryQuota,
+}: {
+  limits: EngineLimits;
+  quota: EngineQuota[] | undefined;
+  quotaError: boolean;
+  onRetryQuota: () => void;
+}) {
+  return (
+    <section aria-label={t("Сводка по движкам")} data-slot="limits-summary" className="flex max-w-3xl flex-col gap-1">
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+        {engineNames(limits).map((name) => {
+          const q = quota?.find((x) => x.engine === name);
+          const spent = q
+            ? t("потрачено: {spent}", {
+                spent: [
+                  t("окно: {value}", { value: spentPart(q.window) }),
+                  t("неделя: {value}", { value: spentPart(q.week) }),
+                ].join(", "),
+              })
+            : quotaError
+              ? t("расход не загрузился")
+              : t("загрузка…");
+          return (
+            <li key={name} className="flex flex-wrap items-baseline gap-x-2">
+              <strong className="capitalize">{name}</strong>
+              <span className="text-muted-foreground">
+                {capsText(limits.engines[name])} · {spent}
+                {q?.level === "over" ? ` · ${t("потолок превышен")}` : ""}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {quotaError ? (
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={onRetryQuota}>
+            {t("Повторить")}
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function EngineCard({
   engine,
   draft,
@@ -213,10 +288,7 @@ function EngineCard({
 
 function Form({ initial, quota }: { initial: EngineLimits; quota: EngineQuota[] | undefined }) {
   const client = useQueryClient();
-  const names: string[] = [
-    ...QUOTA_ENGINES,
-    ...Object.keys(initial.engines).filter((n) => !(QUOTA_ENGINES as readonly string[]).includes(n)),
-  ];
+  const names = engineNames(initial);
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     Object.fromEntries(names.map((n) => [n, toDraft(initial.engines[n])])),
   );
@@ -262,23 +334,32 @@ function Form({ initial, quota }: { initial: EngineLimits; quota: EngineQuota[] 
     save.mutate(body);
   }
 
-  const shown = names
-    .filter((n) => drafts[n]!.enabled)
-    .map((n) => quota?.find((q) => q.engine === n))
-    .filter((q): q is EngineQuota => q !== undefined);
-
   return (
-    <form className="m-0 flex flex-col gap-4" onSubmit={submit} noValidate>
-      {names.map((name) => (
-        <EngineCard
-          key={name}
-          engine={name}
-          draft={drafts[name]!}
-          errors={errors[name] ?? {}}
-          disabled={save.isPending}
-          onChange={(patch) => change(name, patch)}
-        />
-      ))}
+    <form className="m-0 flex flex-col gap-2" onSubmit={submit} noValidate>
+      {names.map((name) => {
+        const q = quota?.find((x) => x.engine === name);
+        const hasErrors = Object.keys(errors[name] ?? {}).length > 0;
+        // потолок превышен или ошибка проверки — карточка должна быть раскрыта;
+        // смена ключа пересоздаёт Disclosure, черновики живут в Form и не теряются
+        const open = hasErrors || q?.level === "over";
+        return (
+          <Disclosure
+            key={`${name}:${open ? "open" : "shut"}`}
+            title={<span className="capitalize">{name}</span>}
+            defaultOpen={open}
+            contentClassName="flex flex-col gap-2 pt-2"
+          >
+            <EngineCard
+              engine={name}
+              draft={drafts[name]!}
+              errors={errors[name] ?? {}}
+              disabled={save.isPending}
+              onChange={(patch) => change(name, patch)}
+            />
+            {drafts[name]!.enabled && q ? <QuotaLines q={q} /> : null}
+          </Disclosure>
+        );
+      })}
       <InlineError error={save.error} />
       <div>
         <Button type="submit" disabled={save.isPending} aria-busy={save.isPending || undefined}>
@@ -286,16 +367,6 @@ function Form({ initial, quota }: { initial: EngineLimits; quota: EngineQuota[] 
           {t("Сохранить")}
         </Button>
       </div>
-      {shown.length > 0 ? (
-        <section aria-label={t("Текущий запас")} className="flex flex-col gap-2">
-          {shown.map((q) => (
-            <div key={q.engine}>
-              <strong>{q.engine}</strong>
-              <QuotaLines q={q} />
-            </div>
-          ))}
-        </section>
-      ) : null}
     </form>
   );
 }
@@ -306,21 +377,29 @@ export function LimitsPage() {
 
   return (
     <Page header={<PageHeader />}>
-      <div className="flex max-w-3xl flex-col gap-1 text-muted-foreground">
-        <p className="m-0">
-          {t("Приложение считает расход по своим запускам; CLI свой остаток не сообщает. Пустое поле — лимит не задан.")}
-        </p>
-        <p className="m-0">
-          {t("Токены считаются как на странице «Расход»: вход + выход + кэш (чтение и запись). Доллары — расчётная цена.")}
-        </p>
-      </div>
       {limits.error ? (
         <ErrorState error={limits.error} onRetry={() => void limits.refetch()} />
       ) : !limits.data ? (
         <LoadingState />
       ) : (
-        <Form initial={limits.data} quota={quota.data?.engines} />
+        <LimitsSummary
+          limits={limits.data}
+          quota={quota.data?.engines}
+          quotaError={quota.isError}
+          onRetryQuota={() => void quota.refetch()}
+        />
       )}
+      <Disclosure title={t("Как считается")} contentClassName="pt-1">
+        <div className="flex max-w-3xl flex-col gap-1 text-muted-foreground">
+          <p className="m-0">
+            {t("Приложение считает расход по своим запускам; CLI свой остаток не сообщает. Пустое поле — лимит не задан.")}
+          </p>
+          <p className="m-0">
+            {t("Токены считаются как на странице «Расход»: вход + выход + кэш (чтение и запись). Доллары — расчётная цена.")}
+          </p>
+        </div>
+      </Disclosure>
+      {limits.data ? <Form initial={limits.data} quota={quota.data?.engines} /> : null}
     </Page>
   );
 }
