@@ -34,6 +34,36 @@ export function createBoard(deps: BoardDeps) {
   const { db, now, op, needProject, needTask, needText, move, prPinned, takeIn } = core;
   const { getQuestion, getQuestionDetails, dropQuestion, holdIn, askIn, resumeIn } = core;
 
+  // Общая часть ответа на паузу (answer и answerByJudge): проверка hold, выбор варианта, текст ответа.
+  function resolveAnswer(projectId: number, id: string, input: AnswerTask): { reply: string; option: number | undefined } {
+    const task = needTask(projectId, id);
+    if (task.status !== "hold") throw new BoardError("conflict", `${id} нет в hold/ — отвечать не на что`);
+    const text = (input.text ?? "").trim();
+    let reply = text;
+    let option = input.option;
+    let hint = "";
+    if (option === undefined && text !== "") {
+      const guessed = parseAnswerIntent(text, getQuestion(projectId, id)?.options ?? []);
+      if (guessed !== null) {
+        option = guessed;
+        hint = ` (понято из «${text}»)`;
+      }
+    }
+    if (option !== undefined) {
+      const options = getQuestion(projectId, id)?.options ?? [];
+      const chosen = options[option - 1];
+      if (chosen === undefined) {
+        throw new BoardError(
+          "bad_request",
+          options.length === 0 ? `у вопроса ${id} нет вариантов — ответьте текстом` : `варианта ${option} нет: их ${options.length}`,
+        );
+      }
+      reply = hint !== "" ? `${chosen}${hint}` : text === "" ? chosen : `${chosen} — ${text}`;
+    }
+    needText(reply, "нужен вариант (option) или текст ответа (text)");
+    return { reply, option };
+  }
+
   return {
     // Создание и правка задач, черновики — board-create.ts.
     create(projectId: number, data: CreateTask, opts?: { planId?: number }): Task {
@@ -149,36 +179,25 @@ export function createBoard(deps: BoardDeps) {
     // Ответ владельца на паузу: заметка «владелец: …» в журнал, затем снятие с паузы (как resume).
     answer(projectId: number, id: string, input: AnswerTask): Task {
       return op((log) => {
-        const task = needTask(projectId, id);
-        if (task.status !== "hold") throw new BoardError("conflict", `${id} нет в hold/ — отвечать не на что`);
-        const text = (input.text ?? "").trim();
-        let reply = text;
-        let option = input.option;
-        let hint = "";
-        if (option === undefined && text !== "") {
-          const guessed = parseAnswerIntent(text, getQuestion(projectId, id)?.options ?? []);
-          if (guessed !== null) {
-            option = guessed;
-            hint = ` (понято из «${text}»)`;
-          }
-        }
-        if (option !== undefined) {
-          const options = getQuestion(projectId, id)?.options ?? [];
-          const chosen = options[option - 1];
-          if (chosen === undefined) {
-            throw new BoardError(
-              "bad_request",
-              options.length === 0 ? `у вопроса ${id} нет вариантов — ответьте текстом` : `варианта ${option} нет: их ${options.length}`,
-            );
-          }
-          reply = hint !== "" ? `${chosen}${hint}` : text === "" ? chosen : `${chosen} — ${text}`;
-        }
-        needText(reply, "нужен вариант (option) или текст ответа (text)");
+        const { reply, option } = resolveAnswer(projectId, id, input);
         ownerAnswers.add(log.event(projectId, id, "owner", `владелец: ${reply}`, "note"));
         // вопрос о разрешении команды: вариант меняет команды проекта (в той же транзакции, что ответ)
         const permission = option !== undefined ? parsePermissionDetails(getQuestionDetails(projectId, id)) : null;
         const effect = permission ? applyPermissionAnswer(db, projectId, permission, option!) : null;
         if (effect) log.event(projectId, id, "sheber", effect, "note");
+        return resumeIn(projectId, id, log);
+      });
+    },
+
+    // Ответ судьи за владельца: тот же выбор варианта/текста и снятие с паузы, но заметка от by.who
+    // «решил <label> за владельца: … — <причина>»; в ownerAnswers событие не попадает, права команд судья не меняет.
+    answerByJudge(projectId: number, id: string, input: AnswerTask, by: { who: string; label: string; reason: string }): Task {
+      return op((log) => {
+        if (parsePermissionDetails(getQuestionDetails(projectId, id)) !== null) {
+          throw new BoardError("forbidden", `${id}: вопрос о разрешении команды решает только владелец`);
+        }
+        const { reply } = resolveAnswer(projectId, id, input);
+        log.event(projectId, id, by.who, `решил ${by.label} за владельца: ${reply} — ${by.reason}`, "note");
         return resumeIn(projectId, id, log);
       });
     },
