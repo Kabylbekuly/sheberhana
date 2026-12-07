@@ -2,10 +2,11 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NOTIFICATION_KINDS, NOTIFICATION_KIND_LABEL } from "@sheberhana/shared";
-import type { NotificationKind, NotificationRules, NotificationSettings, Project } from "@sheberhana/shared";
+import type { NotificationKind, NotificationRules, NotificationSettings } from "@sheberhana/shared";
 import { getNotificationSettings, listProjects, putNotificationSettings, qk } from "../../api.ts";
 import {
   CheckboxField,
+  Disclosure,
   ErrorState,
   InlineError,
   LoadingState,
@@ -22,8 +23,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { t, tNodes } from "@/i18n";
-import { TELEGRAM_BLOCK_ID, TelegramBlock, goToTelegramBlock } from "./telegram.tsx";
-import { PERMISSION_LABEL, openUrl, showBrowserNotification, useBrowserPermission } from "./browser.ts";
+import { TELEGRAM_BLOCK_ID, TelegramBlock, goToTelegramBlock, telegramWaiting } from "./telegram.tsx";
+import { PERMISSION_LABEL, openUrl, showBrowserNotification, useBrowserPermission, type BrowserPermission } from "./browser.ts";
 import { PhoneBlock } from "../../pwa/PhoneBlock.tsx";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -49,8 +50,23 @@ function toDraft(s: NotificationSettings): Draft {
   };
 }
 
-function Permission() {
-  const { permission, request } = useBrowserPermission();
+function NotificationsSummary({ settings, permission }: { settings: NotificationSettings; permission: BrowserPermission }) {
+  const parts = [
+    permission === "granted" ? t("браузер: вкл") : t("браузер: выкл"),
+    settings.telegram?.paired === true ? t("Telegram привязан") : t("Telegram не привязан"),
+    settings.quiet_hours
+      ? t("тихие часы {from}–{to}", { from: settings.quiet_hours.from, to: settings.quiet_hours.to })
+      : t("тихие часы выключены"),
+    settings.projects.length === 0 ? t("все проекты") : t("проектов: {n}", { n: settings.projects.length }),
+  ];
+  return (
+    <section aria-label={t("Сводка")} data-slot="notifications-summary" className="max-w-3xl">
+      <p className="m-0">{parts.join(" · ")}</p>
+    </section>
+  );
+}
+
+function Permission({ permission, request }: { permission: BrowserPermission; request: () => Promise<BrowserPermission> }) {
   const navigate = useNavigate();
   return (
     <Card role="region" aria-label={t("Уведомления браузера")} className="max-w-3xl">
@@ -178,16 +194,62 @@ function RulesTable({
   );
 }
 
-/** `projects`: `undefined` — грузится, `null` — не загрузился. */
-function Form({
-  initial,
-  projects,
-  telegramReady,
+/** Список проектов грузится только при монтировании — то есть при раскрытии «Проектов». */
+function ProjectsSection({
+  selected,
+  busy,
+  onToggle,
+  onAll,
 }: {
-  initial: NotificationSettings;
-  projects: Project[] | undefined | null;
-  telegramReady: boolean;
+  selected: number[];
+  busy: boolean;
+  onToggle: (id: number, on: boolean) => void;
+  onAll: () => void;
 }) {
+  const query = useQuery({ queryKey: qk.projects(), queryFn: () => listProjects() });
+  /** `undefined` — грузится, `null` — не загрузился. */
+  const projects = query.isError ? null : query.data;
+  return (
+    <Card role="region" aria-label={t("Проекты")} className="max-w-3xl">
+      <CardHeader>
+        <CardTitle>{t("Проекты")}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        <p className="m-0 text-muted-foreground">
+          {selected.length === 0
+            ? t("Уведомления приходят по всем проектам. Отметьте проекты, чтобы получать только по ним.")
+            : t("Уведомления приходят только по отмеченным проектам.")}
+        </p>
+        {projects === null ? (
+          <p className="m-0 text-destructive">{t("Не удалось загрузить список проектов.")}</p>
+        ) : projects === undefined ? (
+          <LoadingState rows={2} />
+        ) : projects.length === 0 ? (
+          <p className="m-0 text-muted-foreground">{t("Проектов пока нет.")}</p>
+        ) : (
+          projects.map((p) => (
+            <CheckboxField
+              key={p.id}
+              label={p.name}
+              checked={selected.includes(p.id)}
+              disabled={busy}
+              onCheckedChange={(on) => onToggle(p.id, on)}
+            />
+          ))
+        )}
+        {selected.length > 0 ? (
+          <div>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onAll}>
+              {t("Все проекты")}
+            </Button>
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Form({ initial, telegramReady }: { initial: NotificationSettings; telegramReady: boolean }) {
   const client = useQueryClient();
   const [draft, setDraft] = useState<Draft>(() => toDraft(initial));
   const [errors, setErrors] = useState<Errors>({});
@@ -263,42 +325,18 @@ function Form({
           </div>
         </CardContent>
       </Card>
-      <Card role="region" aria-label={t("Проекты")} className="max-w-3xl">
-        <CardHeader>
-          <CardTitle>{t("Проекты")}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          <p className="m-0 text-muted-foreground">
-            {draft.projects.length === 0
-              ? t("Уведомления приходят по всем проектам. Отметьте проекты, чтобы получать только по ним.")
-              : t("Уведомления приходят только по отмеченным проектам.")}
-          </p>
-          {projects === null ? (
-            <p className="m-0 text-destructive">{t("Не удалось загрузить список проектов.")}</p>
-          ) : projects === undefined ? (
-            <LoadingState rows={2} />
-          ) : projects.length === 0 ? (
-            <p className="m-0 text-muted-foreground">{t("Проектов пока нет.")}</p>
-          ) : (
-            projects.map((p) => (
-              <CheckboxField
-                key={p.id}
-                label={p.name}
-                checked={draft.projects.includes(p.id)}
-                disabled={busy}
-                onCheckedChange={(on) => toggleProject(p.id, on)}
-              />
-            ))
-          )}
-          {draft.projects.length > 0 ? (
-            <div>
-              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setDraft((d) => ({ ...d, projects: [] }))}>
-                {t("Все проекты")}
-              </Button>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
+      <Disclosure
+        title={t("Проекты")}
+        summary={draft.projects.length === 0 ? t("все проекты") : t("проектов: {n}", { n: draft.projects.length })}
+        contentClassName="pt-2"
+      >
+        <ProjectsSection
+          selected={draft.projects}
+          busy={busy}
+          onToggle={toggleProject}
+          onAll={() => setDraft((d) => ({ ...d, projects: [] }))}
+        />
+      </Disclosure>
       <InlineError error={save.error} />
       <div>
         <Button type="submit" disabled={busy} aria-busy={busy || undefined}>
@@ -312,26 +350,30 @@ function Form({
 
 export function NotificationSettingsPage() {
   const settings = useQuery({ queryKey: qk.notificationSettings(), queryFn: getNotificationSettings });
-  const projects = useQuery({ queryKey: qk.projects(), queryFn: () => listProjects() });
+  // разрешение одно на страницу: сводка и карточка браузера показывают одно состояние
+  const { permission, request } = useBrowserPermission();
 
   return (
     <Page header={<PageHeader />}>
+      {settings.data ? <NotificationsSummary settings={settings.data} permission={permission} /> : null}
       <p className="m-0 max-w-3xl text-muted-foreground">
         {tNodes("Какие события куда слать и когда молчать. Все уведомления — в колокольчике в шапке и на странице {link}.", {
           link: <Link to="/notifications/all">{t("«Все уведомления»")}</Link>,
         })}
       </p>
-      <Permission />
+      <Permission permission={permission} request={request} />
       {settings.data ? (
         // данные уже есть — сбой фонового опроса (ждём привязку Telegram) форму не прячет
         <>
-          <PhoneBlock />
-          <TelegramBlock />
-          <Form
-            initial={settings.data}
-            projects={projects.isError ? null : projects.data}
-            telegramReady={settings.data.telegram?.paired === true}
-          />
+          <Disclosure title={t("Телефон")} contentClassName="pt-2">
+            <PhoneBlock />
+          </Disclosure>
+          <div data-slot="telegram-disclosure">
+            <Disclosure title="Telegram" defaultOpen={telegramWaiting(settings.data.telegram)} contentClassName="pt-2">
+              <TelegramBlock />
+            </Disclosure>
+          </div>
+          <Form initial={settings.data} telegramReady={settings.data.telegram?.paired === true} />
         </>
       ) : settings.error ? (
         <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />
