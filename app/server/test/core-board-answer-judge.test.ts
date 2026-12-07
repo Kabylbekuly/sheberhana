@@ -34,7 +34,7 @@ test("answerByJudge с option: задача new, вопрос снят, заме
   s.board.ask(s.pid, ID, { question: "Какую базу брать?", options: ["sqlite", "postgres"] });
   const t = s.board.answerByJudge(s.pid, ID, { option: 2 }, BY);
   assert.equal(t.status, "new");
-  assert.equal(t.hold_reason, "");
+  assert.equal(t.hold_reason, undefined);
   assert.equal(s.question(), undefined, "вопрос снят вместе с паузой");
   const note = s.events().find((e) => e.text.startsWith("решил "))!;
   assert.equal(note.who, "judge");
@@ -72,6 +72,17 @@ test("событие ответа судьи не проходит isOwnerAnswer
   s.board.answer(s.pid, ID, { option: 1 });
   const ownerNote = notes.find((e) => e.text.startsWith("владелец:"))!;
   assert.equal(isOwnerAnswer(ownerNote), true);
+});
+
+test("answerByJudge распознаёт вариант из текста через общий разбор ответа", (t) => {
+  const s = setup();
+  t.after(() => s.db.close());
+  s.board.ask(s.pid, ID, { question: "Какую базу брать?", options: ["sqlite", "postgres"] });
+  const task = s.board.answerByJudge(s.pid, ID, { text: "  второй вариант  " }, BY);
+  assert.equal(task.status, "new");
+  assert.equal(s.question(), undefined);
+  assert.ok(s.events().some((e) => e.text ===
+    "решил claude/opus за владельца: postgres (понято из «второй вариант») — вариант дешевле и обратим"));
 });
 
 test("вопрос о разрешении команды: отказ forbidden, задача hold, команды и журнал прежние", () => {
