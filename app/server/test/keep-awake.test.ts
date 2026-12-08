@@ -13,12 +13,37 @@ import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
 import { gitOk } from "../src/git/exec.ts";
 import { createFakeAdapter } from "../src/engines/fake.ts";
+import { allowUnsandboxed, probeSandbox, SANDBOX_MARKER, type ProbeResult } from "../src/engines/sandbox.ts";
 import { runCheck } from "../src/runner/check.ts";
 import { createKeepAwake, createSleepWatch } from "../src/runner/keep-awake.ts";
 import type { AwakeChild, ClockSample, KeepAwakeDeps } from "../src/runner/keep-awake.ts";
 import { createMergeQueue } from "../src/runner/merge-queue.ts";
 import { createPool } from "../src/runner/pool.ts";
 import { runWorker } from "../src/runner/worker.ts";
+
+// Проверки запускают настоящую shell-команду. Чужую песочницу не выдаём за свою
+// и не включаем разрешение запуска без защиты ради зелёного теста.
+function checkUnavailable(probe: ProbeResult, env: NodeJS.ProcessEnv): string | false {
+  if (probe === "missing" && !allowUnsandboxed(env)) return "нет sandbox-exec и разрешения запуска без песочницы";
+  if (probe === "nested" && !(env[SANDBOX_MARKER] === "1" && allowUnsandboxed(env))) {
+    return "sandbox-exec: вложенная песочница недоступна, нет маркера SHEBERHANA_SANDBOXED=1 или явного разрешения";
+  }
+  return false;
+}
+
+const checkSkip = checkUnavailable(await probeSandbox(), process.env);
+
+test("доступность проверки: пропуск только для missing/nested без разрешённого запуска", () => {
+  for (const marker of [undefined, "0", "1"]) {
+    for (const allow of [undefined, "0", "1"]) {
+      const env = { SHEBERHANA_SANDBOXED: marker, SHEBERHANA_ALLOW_UNSANDBOXED: allow };
+      assert.equal(checkUnavailable("ok", env), false);
+      assert.equal(checkUnavailable("failed", env), false, "сбой пробы не скрывается пропуском");
+      assert.equal(Boolean(checkUnavailable("missing", env)), allow !== "1");
+      assert.equal(Boolean(checkUnavailable("nested", env)), marker !== "1" || allow !== "1");
+    }
+  }
+});
 
 interface FakeChild extends AwakeChild {
   cmd: string;
@@ -155,7 +180,7 @@ test("during снимает удержание и при ошибке; shutdown 
   assert.equal(s.k.holds(), 0);
 });
 
-test("проверка держит caffeinate, пока идёт", async () => {
+test("проверка держит caffeinate, пока идёт", { skip: checkSkip }, async () => {
   const s = mac();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sheber-awake-check-"));
   try {
@@ -164,7 +189,7 @@ test("проверка держит caffeinate, пока идёт", async () => 
     await until(() => s.k.active());
     during = true;
     const r = await p;
-    assert.equal(r.ok, true);
+    assert.equal(r.ok, true, r.output);
     assert.equal(during, true);
     assert.equal(s.k.active(), false);
     // пустая проверка — работы нет, ничего не запускаем
@@ -245,7 +270,7 @@ test("сон между шагами: разрыв настенных и мон�
   assert.equal(w.tick(), null); // пустой шаг
 });
 
-test("исполнитель пишет в журнал задачи «компьютер спал N мин»", async (t) => {
+test("исполнитель пишет в журнал задачи «компьютер спал N мин»", { skip: checkSkip }, async (t) => {
   const s = await project(t);
   let calls = 0;
   // третий замер — после сна на 25 минут: настенные часы ушли, монотонные нет
@@ -272,12 +297,13 @@ test("исполнитель пишет в журнал задачи «комп�
     log: () => {},
   };
   await runWorker({ ...base, clock });
-  assert.equal(getTask(s.db, s.pid, "SPR-1-A-ONE")!.status, "done");
+  assert.equal(getTask(s.db, s.pid, "SPR-1-A-ONE")!.status, "done", JSON.stringify(listEvents(s.db, s.pid, "SPR-1-A-ONE")));
   const slept = listEvents(s.db, s.pid, "SPR-1-A-ONE").filter((e) => e.text.startsWith("компьютер спал"));
   assert.deepEqual(slept.map((e) => `${e.who} · ${e.text}`), ["sheber · компьютер спал 25 мин"]);
 
   // без сна записи нет
   s.mk("SPR-1-A-TWO");
   await runWorker(base);
+  assert.equal(getTask(s.db, s.pid, "SPR-1-A-TWO")!.status, "done", JSON.stringify(listEvents(s.db, s.pid, "SPR-1-A-TWO")));
   assert.equal(listEvents(s.db, s.pid, "SPR-1-A-TWO").filter((e) => e.text.startsWith("компьютер спал")).length, 0);
 });
