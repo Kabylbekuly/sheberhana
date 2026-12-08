@@ -14,6 +14,8 @@ export default {
   "Цена задачи": "Task cost",
   "влита: {sha}": "merged: {sha}",
   Свойства: "Properties",
+  Строгость: "Strictness",
+  "на доверии — без проверок": "trusted — no checks",
   "Часть задачи {link}": "Part of task {link}",
   "Причина паузы:": "Hold reason:",
   "Исполнитель не возьмёт:": "Runner won't pick it up:",

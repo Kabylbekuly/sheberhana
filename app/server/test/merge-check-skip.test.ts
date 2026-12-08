@@ -56,7 +56,7 @@ async function setup(t: { after: (fn: () => void) => void }, project: Record<str
   const makeDone = async (id: string, files: Record<string, string>, checked = true) => {
     const wt = await ensureTaskWorktree(repo, id);
     await commit(wt.path, files, "work " + id);
-    board.create(pid, CreateTaskSchema.parse({ id, title: "Задача " + id, scope: Object.keys(files), check: "npm test" }));
+    board.create(pid, CreateTaskSchema.parse({ id, title: "Задача " + id, scope: Object.keys(files), check: "npm test", strict_tests: true }));
     board.take(pid, id, "dev-1");
     await board.done(pid, id, { force: true, review: false, guards: { isClean: async () => true, check: async () => ({ ok: true, skipped: true, output: "" }) } });
     if (checked) rememberCheckedTree(db, pid, await treeOf(taskWorktree(repo, id)));

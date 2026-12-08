@@ -9,7 +9,7 @@ import { priceUsage, usageLine } from "./budget.ts";
 import { nowSecond } from "./time.ts";
 import { getModelByKey } from "../db/agents.ts";
 import { getProject } from "../db/projects.ts";
-import { chainComplexity, epicKids, findingOwner, isEpicParent, isLanded } from "./rules.ts";
+import { chainComplexity, chainStrictSecurity, epicKids, findingOwner, isEpicParent, isLanded } from "./rules.ts";
 import { anchored, diffAnchors, fileDiff, findingLines, isBlocking, lensPrompt, lensesFor, parseFindings } from "./lenses-text.ts";
 import type { LensPromptMemory } from "./lenses-text.ts";
 import { deltaHunks, guardFindings, knownLimits, limitRefs, mapLine, refMatches } from "./lens-memory.ts";
@@ -185,7 +185,8 @@ export function createLensRunner(deps: LensRunnerDeps) {
     const project = getProject(db, pid);
     if (!task || !project || !task.lenses_pending) return { stopped: false, findings: [] };
     // флаг уже стоит: решение «запускать» принято при закрытии; у конца цепочки сложность — по всей стопке
-    const lenses = lensesFor(project, { complexity: chainComplexity(task, listTasks(db, pid)) });
+    const tasks = listTasks(db, pid);
+    const lenses = lensesFor(project, { complexity: chainComplexity(task, tasks), strict_security: chainStrictSecurity(task, tasks) });
     const notes: string[] = [];
     let all: LensFinding[] = [];
     let patch: string | null = null;

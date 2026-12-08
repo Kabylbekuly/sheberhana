@@ -1,4 +1,4 @@
-import { formatReturnMessage } from "@sheberhana/shared";
+import { formatReturnMessage, isTrusted } from "@sheberhana/shared";
 import type { AnswerTask, CreateTask, ReturnTask } from "@sheberhana/shared";
 import type { Task, TaskEvent, TaskStatus, UpdateTask } from "@sheberhana/shared";
 import { getTaskDetail, listTasks, updateTask } from "../db/tasks.ts";
@@ -255,7 +255,8 @@ export function createBoard(deps: BoardDeps) {
         const detail = getTaskDetail(db, projectId, id)!;
         const body = `${detail.body.replace(/\s+$/, "")}\n\n${ownerReturnSection(n, input)}`;
         const patch: TaskPatch = { status: "new", owner: "", reviewer: "", returns: task.returns + 1, body };
-        if (n >= OWNER_RETURN_MAX) {
+        // задача на доверии — без предела возвратов
+        if (n >= OWNER_RETURN_MAX && !isTrusted(task)) {
           patch.status = "hold";
           patch.hold_reason = OWNER_RETURN_HOLD;
         }

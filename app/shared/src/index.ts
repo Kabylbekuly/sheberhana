@@ -51,6 +51,9 @@ export type {
 // ── ./task.ts — задачи для человека (SPR-46)
 export { TaskKindSchema, isHumanTask, DoneHumanSchema, AssignTaskSchema } from "./task.ts";
 export type { TaskKind, DoneHuman, AssignTask } from "./task.ts";
+// ── ./task.ts — галочки строгости (доверять агенту по умолчанию, 09.12.2026)
+export { isTrusted, defaultVerifyAgent } from "./task.ts";
+export type { StrictFlags } from "./task.ts";
 // ── ./routing.ts
 export {
   COMPLEXITY_ORDER,

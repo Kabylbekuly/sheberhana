@@ -50,7 +50,7 @@ function world(t: { after: (fn: () => void) => void }, checkFast?: string, appen
   );
   const board = createBoard({ db, bus: new EventBus(), now: () => T0 });
   const id = "SPR-38-SERVER-X";
-  board.create(p.id, CreateTaskSchema.parse({ id, title: "x", scope: ["a.ts"], body: BODY }));
+  board.create(p.id, CreateTaskSchema.parse({ id, title: "x", scope: ["a.ts"], body: BODY, strict_tests: true }));
   board.take(p.id, id, "dev-1");
   const task = getTask(db, p.id, id)!;
   const session = (fast?: string) =>

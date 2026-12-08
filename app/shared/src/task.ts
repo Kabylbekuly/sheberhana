@@ -97,11 +97,33 @@ export const TaskSchema = z.object({
   assignee_user_id: z.number().int().positive().optional(),
   /** Кто из людей закрыл задачу для человека (users.id). */
   closed_by: z.number().int().positive().optional(),
+  /**
+   * Галочки строгости (по умолчанию задача на доверии: агент в песочнице запускает любые команды, done требует только
+   * коммит и чистое дерево, линз и предела возвратов нет, детектор зацикливания только пишет событие, слияние без тестов).
+   * strict_tests — проверка check при done и тесты в очереди слияния; strict_security — линза security и строгий профиль
+   * песочницы; verify_agent — проверка другим агентом. Сервис отдаёт всегда; нет поля — false.
+   */
+  strict_tests: z.boolean().optional(),
+  strict_security: z.boolean().optional(),
+  verify_agent: z.boolean().optional(),
   created: DateTimeSchema,
   updated: DateTimeSchema,
 });
 
 export type Task = z.infer<typeof TaskSchema>;
+
+/** Галочки строгости задачи. */
+export type StrictFlags = Pick<Task, "strict_tests" | "strict_security" | "verify_agent">;
+
+/** Задача на доверии: ни одной галочки строгости — без проверок на пути (линз, предела возвратов, паузы детектора). */
+export function isTrusted(t: StrictFlags): boolean {
+  return t.strict_tests !== true && t.strict_security !== true && t.verify_agent !== true;
+}
+
+/** «Проверка другим агентом» ставится сама при сложности hard (снять можно). */
+export function defaultVerifyAgent(complexity: Task["complexity"]): boolean {
+  return complexity === "hard";
+}
 
 /** Scope пуст или «-»: файлы задачи не указаны. */
 export function isFreeScope(scope: string[]): boolean {

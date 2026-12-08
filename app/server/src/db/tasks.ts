@@ -24,6 +24,8 @@ export type TaskPatch = Omit<Partial<Task>, "complexity" | "parent_id" | "estima
 };
 
 const OPTIONAL = ["pr_number", "pr_url", "pr_return_owner", "max_turns", "engine", "model", "owner", "hold_reason", "merged", "reviewer", "complexity", "estimate_min", "plan_id", "parent_id", "assignee_user_id", "closed_by"] as const;
+/** Галочки строгости задачи (миграция 20261215-trust-strict_flags): INTEGER 0/1 ↔ boolean. */
+const STRICT_FLAGS = ["strict_tests", "strict_security", "verify_agent"] as const;
 const NULLABLE_TEXT = ["owner", "reviewer", "hold_reason", "merged"] as const;
 const PLAIN = [
   "pr_number", "pr_url", "pr_return_owner",
@@ -172,6 +174,7 @@ function toTask(db: DatabaseSync, row: Row, counts?: Counts, actuals?: Actuals):
   if (row.complexity_auto === 1) obj.complexity_auto = true;
   if (row.lenses_pending === 1) obj.lenses_pending = true;
   if (row.kind === "human") obj.kind = "human";
+  for (const key of STRICT_FLAGS) if (row[key] !== undefined) obj[key] = row[key] === 1;
   if (row.pr_number != null) obj.pr_ready = row.pr_ready === 1;
   if (row.status === "done") {
     const secs = actuals ? (actuals.get(pairKey(row.project_id, row.id)) ?? 0) : actualSeconds(db, row.project_id, row.id);
@@ -241,6 +244,11 @@ export function insertTask(db: DatabaseSync, task: Task, body: string): Task {
     rethrowConflict(err, `Задача ${task.id}`);
   }
   storeCardGaps(db, task.project_id, task.id, body);
+  // база до миграции галочек (тесты миграций) — нечего писать
+  const flags = STRICT_FLAGS.filter((k) => task[k] === true && taskColumns(db).includes(k));
+  if (flags.length > 0) {
+    db.prepare(`UPDATE tasks SET ${flags.map((k) => `${k} = 1`).join(", ")} WHERE project_id = ? AND id = ?`).run(task.project_id, task.id);
+  }
   return getTask(db, task.project_id, task.id)!;
 }
 
@@ -372,6 +380,11 @@ function buildSet(patch: TaskPatch): { sets: string[]; values: SqlValue[] } {
   if (patch.lenses_pending !== undefined) {
     sets.push("lenses_pending = ?");
     values.push(patch.lenses_pending ? 1 : 0);
+  }
+  for (const key of STRICT_FLAGS) {
+    if (patch[key] === undefined) continue;
+    sets.push(`${key} = ?`);
+    values.push(patch[key] ? 1 : 0);
   }
   if (patch.pr_ready !== undefined) {
     sets.push("pr_ready = ?");

@@ -44,7 +44,8 @@ async function setup(t: { after: (fn: () => void) => void }) {
   bus.on((e) => seen.push(e));
   const board = createBoard({ db, bus });
   const pid = p.id;
-  const mk = (id: string) => board.create(pid, CreateTaskSchema.parse({ id, title: id, scope: [`src/${id}/`] }));
+  // с галочкой «Тесты»: done проверяет «Итог» и check, как раньше (задача на доверии — trust-by-default.test.ts)
+  const mk = (id: string) => board.create(pid, CreateTaskSchema.parse({ id, title: id, scope: [`src/${id}/`], strict_tests: true }));
   const lines: string[] = [];
   const done: string[] = [];
   const opts = (extra: Partial<WorkerOptions> = {}): WorkerOptions => ({

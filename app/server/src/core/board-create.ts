@@ -1,4 +1,4 @@
-import { COMPLEXITY_LABEL, TaskIdSchema } from "@sheberhana/shared";
+import { COMPLEXITY_LABEL, TaskIdSchema, defaultVerifyAgent } from "@sheberhana/shared";
 import type { ComplexityEstimateRequest, CreateTask, Task, UpdateTask } from "@sheberhana/shared";
 import { getProject } from "../db/projects.ts";
 import { deletePlanDrafts, getTask, insertTask, listPlanTasks, listTasks, updateTask } from "../db/tasks.ts";
@@ -62,6 +62,10 @@ export function createOp(core: BoardCore, projectId: number, data: CreateTask, o
       task.complexity_auto = true;
       auto = `сложность предложена автоматически: ${est.reason}`;
     }
+    // галочки строгости: нет — задача на доверии; «проверка другим агентом» сама при сложности hard
+    task.strict_tests = data.strict_tests === true;
+    task.strict_security = data.strict_security === true;
+    task.verify_agent = data.verify_agent ?? defaultVerifyAgent(task.complexity);
     const t = insertTask(db, task, body);
     taskChanged(db, projectId, t.id, { created: true });
     log.event(projectId, t.id, "lead", "создана", "created");
@@ -112,11 +116,26 @@ export function updateOp(core: BoardCore, projectId: number, id: string, data: U
     const t = updateTask(db, projectId, id, patch);
     if (data.body !== undefined) taskChanged(db, projectId, id);
     if (changedNote) log.event(projectId, id, "lead", changedNote, "note");
+    const flags = strictChangeNote(before, t);
+    if (flags) log.event(projectId, id, "lead", flags, "note");
     log.changed(t);
     if (detachedFrom) parentEvent(projectId, detachedFrom, `отвязана подзадача ${id}`, log);
     if (attachedTo) parentEvent(projectId, attachedTo, `добавлена подзадача ${id}: ${t.title}`, log);
     return t;
   });
+}
+
+const STRICT_LABEL = { strict_tests: "тесты", strict_security: "безопасность", verify_agent: "проверка другим агентом" } as const;
+
+/** Запись журнала о смене галочек строгости; не менялись — null. */
+function strictChangeNote(before: Task, after: Task): string | null {
+  const parts: string[] = [];
+  for (const key of Object.keys(STRICT_LABEL) as (keyof typeof STRICT_LABEL)[]) {
+    const was = before[key] === true;
+    const now = after[key] === true;
+    if (was !== now) parts.push(`${now ? "+" : "−"}${STRICT_LABEL[key]}`);
+  }
+  return parts.length > 0 ? `строгость: ${parts.join(", ")}` : null;
 }
 
 // Снимает черновик без проверки заполненности (как cmd_ready). Возвращает снятые ID.

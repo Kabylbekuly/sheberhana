@@ -77,6 +77,13 @@ export default {
   "Действие и объект": "Action and object",
   "например {code}": "e.g. {code}",
   "Черновик — исполнителям пока не достаётся": "Draft — runners don’t get it yet",
+  // галочки строгости (без них — задача на доверии)
+  Тесты: "Tests",
+  Безопасность: "Security",
+  "Проверка другим агентом": "Review by another agent",
+  "закрытие ждёт проверку задачи, слияние — тесты": "closing waits for the task check, merging runs tests",
+  "линза security и строгий профиль песочницы": "security lens and the strict sandbox profile",
+  "ставится сама при сложности «Сложная»": "set automatically for “hard” complexity",
 
   // свойства
   Свойства: "Properties",

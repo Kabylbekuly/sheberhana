@@ -96,6 +96,15 @@ export interface EngineJob {
   maxTurns: number;
   mainBranch: string;
   allowedCommands: string[];
+  /**
+   * Исполнитель задачи на доверии (без галочки «Безопасность»): в песочнице разрешены любые команды, allowedCommands
+   * не ограничивает. Нет поля — только git, доска и allowedCommands.
+   */
+  openCommands?: boolean;
+  /** Задача без галочки «Тесты»: done требует только коммит и чистое дерево (задание исполнителя говорит так). */
+  trustedDone?: boolean;
+  /** Галочка «Безопасность» у задачи: строгий профиль песочницы (sandbox-strict.ts) при любом sandbox_mode. */
+  strictSandbox?: boolean;
   session: EngineSession;
   signal: AbortSignal;
   /**
