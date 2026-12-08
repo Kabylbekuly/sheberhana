@@ -1,6 +1,14 @@
 import type { Dict } from "../index.ts";
 
 export default {
+  "Загружаю ответы судьи…": "Loading judge answers…",
+  "Не удалось загрузить ответы судьи": "Could not load judge answers",
+  "Решено без вас": "Resolved for you",
+  "Ответ судьи": "Judge answer",
+  "Вопрос": "Question",
+  "Кто решил": "Resolved by",
+  "Уверенность": "Confidence",
+  "Отменить ответ судьи?": "Undo judge answer?",
   "Решить": "Decide",
   "Принять": "Accept",
   "Сбои": "Failures",
