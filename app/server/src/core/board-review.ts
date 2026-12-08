@@ -1,3 +1,4 @@
+import { isTrusted } from "@sheberhana/shared";
 import type { Task } from "@sheberhana/shared";
 import { findingLines, isBlocking, lensReturnSection } from "./lenses.ts";
 import { getTaskDetail, listTasks, updateTask } from "../db/tasks.ts";
@@ -59,7 +60,8 @@ export function rejectOp(core: BoardCore, projectId: number, id: string, agent: 
     const task = needTask(projectId, id);
     const why = judgeBlocker(task, agent);
     if (why) throw reviewError(task, why);
-    const out = rejectOutcome(task.returns, max, countedReturns(db, projectId, task));
+    // задача на доверии — без предела возвратов: пауза по SHEBER_REVIEW_MAX только у задач с галочками строгости
+    const out = rejectOutcome(task.returns, isTrusted(task) ? Number.POSITIVE_INFINITY : max, countedReturns(db, projectId, task));
     const patch: TaskPatch = { status: out.to, owner: "", reviewer: "", returns: out.returns };
     if (out.holdReason) patch.hold_reason = out.holdReason;
     const t = move(projectId, id, ["review"], patch, `${id} нет в review/`);

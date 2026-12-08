@@ -179,6 +179,8 @@ export async function makeScenario(
           priority: prio,
           scope: [scope],
           check: 'test "$(cat shared.txt)" != bad',
+          // сценарии run.sh проверяют строгий путь (Итог, check, предел возвратов): галочка «Тесты»
+          strict_tests: true,
           ...extra,
         });
         return task(id);

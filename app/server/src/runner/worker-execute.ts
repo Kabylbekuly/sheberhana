@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { engineProvider } from "@sheberhana/shared";
+import { engineProvider, isTrusted } from "@sheberhana/shared";
 import type { Agent, EngineEvent, Project, Task } from "@sheberhana/shared";
 import { priceUsage, usageLine } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
@@ -87,8 +87,23 @@ export async function launch(
   const stuckAbort = new AbortController();
   const detector = role === "worker" ? createStuckDetector() : null;
   let stuck: StuckSignal | null = null;
+  // задача на доверии (без галочек строгости): зацикливание только записывается в журнал, запуск идёт дальше, паузы нет;
+  // сторож запуска (предел времени и тишины) прерывает всегда
+  const trusted = isTrusted(task);
+  let stuckNoted = false;
   const onStuck = (s: StuckSignal | null) => {
     if (!s || stuck) return;
+    if (trusted && s.kind !== "watchdog") {
+      if (stuckNoted) return;
+      stuckNoted = true;
+      opts.log(`${id}: ${s.reason} (задача на доверии — без паузы)`);
+      try {
+        board.note(pid, id, "sheber", `${s.reason} — задача на доверии: запуск не прерван, паузы нет`);
+      } catch {
+        /* журнал — справка: запуск из-за записи не роняем */
+      }
+      return;
+    }
     stuck = s;
     opts.log(`${id}: ${s.reason}`);
     stuckAbort.abort();

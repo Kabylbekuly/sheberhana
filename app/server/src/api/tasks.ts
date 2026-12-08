@@ -51,7 +51,7 @@ import type { AutoStart } from "../runner/autostart.ts";
 import type { Pool } from "../runner/pool.ts";
 import { stillWorking } from "../runner/task-abort.ts";
 import { swarmStats } from "../runner/swarm.ts";
-import { discoverTask, doneRules, expandTaskScope, taskRunStep } from "../runner/session.ts";
+import { discoverTask, doneRules, expandTaskScope, hasBranchCommits, taskRunStep } from "../runner/session.ts";
 import { parseBody } from "./errors.ts";
 
 const ReadySchema = z.union([
@@ -328,6 +328,7 @@ export function registerTasks(
           return r;
         },
         rules: () => doneRules(dir(), p.main_branch),
+        committed: () => hasBranchCommits(dir(), p.main_branch),
       },
     });
     return TaskSchema.parse(res.task);

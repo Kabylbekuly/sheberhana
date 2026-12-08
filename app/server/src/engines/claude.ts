@@ -164,9 +164,14 @@ export function claudeArgs(job: EngineJob): string[] {
     mode = "default";
     allow = ["Read", "Glob", "Grep", `Bash(${sheber}:*)`, "Bash(git log:*)", "Bash(git diff:*)", "Bash(git show:*)"];
   } else {
-    allow = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)", `Bash(${sheber}:*)`];
-    // звёздочка — только у префиксов из PREFIX_TABLE; остальные команды проекта разрешаются целиком
-    for (const c of job.allowedCommands) allow.push(permissionRule(c));
+    if (job.openCommands === true) {
+      // задача на доверии: в песочнице любые команды (Bash без правила — весь Bash)
+      allow = ["Read", "Edit", "Write", "Glob", "Grep", "Bash"];
+    } else {
+      allow = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)", `Bash(${sheber}:*)`];
+      // звёздочка — только у префиксов из PREFIX_TABLE; остальные команды проекта разрешаются целиком
+      for (const c of job.allowedCommands) allow.push(permissionRule(c));
+    }
   }
   const resuming = resumeOf(job);
   const args = ["-p", resuming ? resuming.prompt : job.prompt, "--model", job.model ?? "sonnet", "--permission-mode", mode];
@@ -259,7 +264,8 @@ export function createClaudeAdapter({
       let loginEnv: Record<string, string> = {};
       let oauth = "";
       try {
-        if (claudeStrictRun(job, sandboxMode()) !== undefined) {
+        // галочка «Безопасность» у задачи (job.strictSandbox) — строгий профиль и при sandbox_mode = legacy
+        if (claudeStrictRun(job, job.strictSandbox === true ? "strict" : sandboxMode()) !== undefined) {
           // строгий запуск: вход по долгому токену (по подписке) и своя папка состояния; к связке ключей не возвращаемся
           const l = await claudeStrictLaunch(job, sheberhanaHome(env), login);
           if ("error" in l) {

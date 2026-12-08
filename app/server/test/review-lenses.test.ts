@@ -108,8 +108,13 @@ async function setup(t: { after: (fn: () => void) => void }, answer: Answer, pro
   const engines = { fake: eng.adapter };
   const lenses = createLensRunner({ db, board, bus, engines, jev });
   const pid = p.id;
+  // линзы с 09.12.2026 — только security и только у задачи с галочкой «Безопасность» (здесь — у «сложной»);
+  // «Тесты» — чтобы закрытие проверяло «Итог» и check, как раньше
   const mk = (id: string, complexity: "easy" | "normal" | "hard" = "hard") =>
-    board.create(pid, CreateTaskSchema.parse({ id, title: id, scope: [`src/${id}/`], complexity }));
+    board.create(
+      pid,
+      CreateTaskSchema.parse({ id, title: id, scope: [`src/${id}/`], complexity, strict_tests: true, strict_security: complexity === "hard" }),
+    );
   const done: { id: string; status: string; pending: boolean }[] = [];
   const opts = (extra: Partial<WorkerOptions> = {}): WorkerOptions => ({
     db,
@@ -139,7 +144,7 @@ async function setup(t: { after: (fn: () => void) => void }, answer: Answer, pro
   return { db, pid, repo, board, bus, lenses, engines, jobs: eng.jobs, mk, done, opts, events, lensRuns };
 }
 
-test("сложная задача: три линзы, major — один возврат с замечанием к строке; во втором раунде чисто — задача идёт дальше", async (t) => {
+test("задача с «Безопасностью»: линза security, major — один возврат с замечанием к строке; во втором раунде чисто — задача идёт дальше", async (t) => {
   const ID = "SPR-1-A-HARD";
   const s = await setup(t, (lens, round) =>
     lens === "security" && round === 1
@@ -154,10 +159,10 @@ test("сложная задача: три линзы, major — один воз�
   const r = await runWorker(s.opts());
   assert.equal(r.reason, "задач больше нет, выхожу");
 
-  // первый раунд — три линзы параллельно, второй — снова три
+  // первый раунд — линза security, второй — снова она
   const runs = s.lensRuns();
-  assert.equal(runs.length, 6);
-  assert.deepEqual([...new Set(runs.map((x) => x.agent))].sort(), ["lens-errors", "lens-security", "lens-tests"]);
+  assert.equal(runs.length, 2);
+  assert.deepEqual([...new Set(runs.map((x) => x.agent))].sort(), ["lens-security"]);
   assert.ok(runs.every((x) => x.role === "reviewer" && x.engine === "fake" && x.status === "ok"));
 
   const ev = s.events(ID);
@@ -185,18 +190,18 @@ test("сложная задача: три линзы, major — один воз�
 
 test("только minor — запись в журнал, задача сразу идёт дальше; находки отдаются в задаче", async (t) => {
   const ID = "SPR-1-A-MINOR";
-  const s = await setup(t, (lens) => (lens === "tests" ? [{ path: "shared.txt", line: 1, severity: "minor", text: "нет теста" }] : []));
+  const s = await setup(t, (lens) => (lens === "security" ? [{ path: "shared.txt", line: 1, severity: "minor", text: "нет теста" }] : []));
   s.mk(ID);
   await runWorker(s.opts());
-  assert.equal(s.lensRuns().length, 3);
+  assert.equal(s.lensRuns().length, 1);
   const task = TaskDetailSchema.parse(getTaskDetail(s.db, s.pid, ID));
   assert.equal(task.status, "done");
   assert.equal(task.returns, 0);
-  assert.deepEqual(task.findings, [{ lens: "tests", path: "shared.txt", line: 1, severity: "minor", text: "нет теста" }]);
+  assert.deepEqual(task.findings, [{ lens: "security", path: "shared.txt", line: 1, severity: "minor", text: "нет теста" }]);
   const ev = s.events(ID);
   assert.ok(!ev.some((e) => e.kind === "reject"));
-  assert.ok(ev.some((e) => e.text === "линзы: только мелкие замечания (1) — задача идёт дальше\n- shared.txt:1 — [tests, minor] нет теста"));
-  assert.ok(ev.some((e) => e.who === "lens-tests" && e.kind === "usage" && e.text.startsWith("расход линзы tests: fake fake-cheap")), "расход линзы в журнале");
+  assert.ok(ev.some((e) => e.text === "линзы: только мелкие замечания (1) — задача идёт дальше\n- shared.txt:1 — [security, minor] нет теста"));
+  assert.ok(ev.some((e) => e.who === "lens-security" && e.kind === "usage" && e.text.startsWith("расход линзы security: fake fake-cheap")), "расход линзы в журнале");
   assert.deepEqual(s.done, [{ id: ID, status: "done", pending: false }]);
 });
 
@@ -218,7 +223,7 @@ test("с проверкой: пока идут линзы, задача в revie
   };
   await runWorker(s.opts({ review: true, only: (x) => x.id === ID }));
   assert.equal(checked, true);
-  assert.equal(s.lensRuns().length, 3);
+  assert.equal(s.lensRuns().length, 1);
   const task = getTask(s.db, s.pid, ID)!;
   assert.equal(task.status, "review");
   assert.equal(task.lenses_pending, undefined);
@@ -253,7 +258,7 @@ test("линзы не могут менять файлы: задание тол�
   const s = await setup(t, () => []);
   s.mk("SPR-1-A-RO");
   await runWorker(s.opts());
-  assert.equal(s.jobs.length, 3);
+  assert.equal(s.jobs.length, 1);
   for (const job of s.jobs) {
     assert.equal(job.readOnly, true);
     assert.equal(job.role, "reviewer");
@@ -282,7 +287,7 @@ test("барьер доски: done с линзами ставит флаг, о�
   const r = await s.board.done(s.pid, "SPR-1-A-BAR", { force: true, review: false, guards, lenses: true });
   assert.equal(r.task.status, "done");
   assert.equal(r.task.lenses_pending, true);
-  assert.ok(s.events("SPR-1-A-BAR").some((e) => e.text === "идут линзы: security, errors, tests — слияние ждёт их итога"));
+  assert.ok(s.events("SPR-1-A-BAR").some((e) => e.text === "идут линзы: security — слияние ждёт их итога"));
   const keepAwake = { during: <T>(f: () => Promise<T>) => f(), hold: () => () => {}, holds: () => 0, active: () => false, shutdown: () => {} };
   const mq = createMergeQueue({ db: s.db, board: s.board, keepAwake });
   const one = await mq.mergeOne(s.pid, "SPR-1-A-BAR");
@@ -325,7 +330,7 @@ test("перезапуск посреди линз: сирота с флагом
   assert.equal(wait.stopped, false);
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(after, [ID]);
-  assert.equal(s.lensRuns().length, 3);
+  assert.equal(s.lensRuns().length, 1);
   const task = getTask(s.db, s.pid, ID)!;
   assert.equal(task.status, "new");
   assert.equal(task.lenses_pending, undefined);
@@ -352,11 +357,11 @@ test("остановка посреди линз: флаг остаётся, з�
 });
 
 test("линза не ответила массивом — заметка, задача идёт дальше", async (t) => {
-  const s = await setup(t, (lens) => (lens === "errors" ? "не смогла разобраться" : []));
+  const s = await setup(t, (lens) => (lens === "security" ? "не смогла разобраться" : []));
   s.mk("SPR-1-A-NOANS");
   await runWorker(s.opts());
   const ev = s.events("SPR-1-A-NOANS");
-  assert.ok(ev.some((e) => e.text === "линза errors не дала результата: ответ не JSON-массив находок"));
+  assert.ok(ev.some((e) => e.text === "линза security не дала результата: ответ не JSON-массив находок"));
   assert.equal(getTask(s.db, s.pid, "SPR-1-A-NOANS")!.status, "done");
 });
 
@@ -367,19 +372,18 @@ test("модель линзы — по правилу сложности easy", 
   setProjectRouting(s.db, s.pid, { ...EMPTY_PROJECT_ROUTING, rules: { easy: { engine: "fake", model: "fake-mini" }, normal: null, hard: null } });
   s.mk("SPR-1-A-MODEL");
   await runWorker(s.opts());
-  assert.ok(s.jobs.length === 3 && s.jobs.every((j) => j.model === "fake-mini"));
+  assert.ok(s.jobs.length === 1 && s.jobs.every((j) => j.model === "fake-mini"));
   assert.ok(s.lensRuns().every((r) => r.model === "fake-mini" && r.model_source === "project_rule"));
 });
 
 // ---------- чистые функции ----------
 
-test("lensesFor: порог сложности и пустой список", () => {
-  assert.deepEqual(lensesFor({}, { complexity: "hard" }), ["security", "errors", "tests"]);
-  assert.deepEqual(lensesFor({}, { complexity: "normal" }), []);
+test("lensesFor: только security и только с галочкой «Безопасность»; проект может выключить", () => {
+  assert.deepEqual(lensesFor({}, { complexity: "hard" }), []);
   assert.deepEqual(lensesFor({}, {}), []);
-  assert.deepEqual(lensesFor({ review_lenses: [] }, { complexity: "hard" }), []);
-  assert.deepEqual(lensesFor({ review_lenses: ["tests"], review_lenses_from: "normal" }, {}), ["tests"]);
-  assert.deepEqual(lensesFor({ review_lenses_from: "easy" }, { complexity: "easy" }).length, 3);
+  assert.deepEqual(lensesFor({}, { complexity: "easy", strict_security: true }), ["security"]);
+  assert.deepEqual(lensesFor({ review_lenses: [] }, { complexity: "hard", strict_security: true }), []);
+  assert.deepEqual(lensesFor({ review_lenses: ["tests"], review_lenses_from: "normal" }, { strict_security: true }), []);
 });
 
 test("parseFindings: последний JSON-массив, битые записи пропускаются", () => {
