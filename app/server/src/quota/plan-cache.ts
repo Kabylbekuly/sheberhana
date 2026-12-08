@@ -1,0 +1,106 @@
+import type { PlanWindow } from "@sheberhana/shared";
+import { nowSecond } from "../core/time.ts";
+import { parseClaudeUsage } from "./plan-claude.ts";
+import type { RunClaudeUsage } from "./plan-claude.ts";
+import { codexWindows, latestCodexLimits } from "./plan-codex.ts";
+import type { CodexLimits } from "./plan-codex.ts";
+
+/**
+ * Кэш ответов провайдеров о лимитах подписки — без базы: им пользуются и сводка (plan-usage.ts), и запас движков
+ * (db/quota.ts), где настоящий процент заменяет оценку по нашим запускам.
+ */
+
+/** Сколько живёт кэш: дольше — обновление в фоне при следующем запросе. */
+export const PLAN_TTL_MS = 90_000;
+
+export interface PlanUsageSources {
+  /** Запуск `claude -p /usage`; нет — Claude только по потоку запусков. */
+  claude?: RunClaudeUsage;
+  /** Папки CODEX_HOME, где искать журналы сессий. */
+  codexHomes?: string[];
+}
+
+export interface Raw {
+  at: number;
+  claude: { windows: PlanWindow[]; reason?: string; error?: string } | null;
+  codex: { limits: CodexLimits | null; error?: string } | null;
+}
+
+let sources: PlanUsageSources = {};
+let cache: Raw | null = null;
+let inFlight: Promise<Raw> | null = null;
+
+/** Источники сервиса (main.ts) или подмена в тестах; сбрасывает кэш. Без вызова — ничего не запускается. */
+export function configurePlanUsage(s: PlanUsageSources): void {
+  sources = s;
+  cache = null;
+  inFlight = null;
+}
+
+export function planCache(): Raw | null {
+  return cache;
+}
+
+function errText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+async function fetchRaw(): Promise<Raw> {
+  const [claude, codex] = await Promise.all([
+    sources.claude
+      ? sources.claude().then(
+          (text) => parseClaudeUsage(text),
+          (e: unknown) => ({ windows: [] as PlanWindow[], error: errText(e) }),
+        )
+      : Promise.resolve(null),
+    sources.codexHomes && sources.codexHomes.length > 0
+      ? latestCodexLimits(sources.codexHomes).then(
+          (limits) => ({ limits }),
+          (e: unknown) => ({ limits: null, error: errText(e) }),
+        )
+      : Promise.resolve(null),
+  ]);
+  return { at: Date.now(), claude, codex };
+}
+
+/** Обновить сейчас (одно обновление на всех: второй вызов ждёт идущее). */
+export function refreshPlanUsage(): Promise<void> {
+  if (!inFlight) {
+    const mine = fetchRaw();
+    inFlight = mine;
+    mine
+      .then((r) => {
+        if (inFlight === mine) cache = r;
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (inFlight === mine) inFlight = null;
+      });
+  }
+  return inFlight.then(() => undefined);
+}
+
+/** Кэш старше `maxAgeMs` (или его нет) — обновить в фоне; ошибки не выходят наружу. */
+export function ensurePlanUsage(maxAgeMs: number = PLAN_TTL_MS): void {
+  if (!sources.claude && !(sources.codexHomes && sources.codexHomes.length > 0)) return;
+  if (inFlight || (cache && Date.now() - cache.at < maxAgeMs)) return;
+  refreshPlanUsage().catch(() => {});
+}
+
+export function planUsageRefreshing(): boolean {
+  return inFlight !== null;
+}
+
+/**
+ * Окно подписки движка по кэшу провайдера (команда или журнал, не поток): доля 0..1 и сброс. Только окна с известным
+ * и ещё не прошедшим сбросом и без привязки к одной модели. Нет — null.
+ */
+export function cachedPlanWindow(engine: string, id: "five_hour" | "seven_day", now: Date = new Date()): { utilization: number; resets_at: string } | null {
+  if (!cache) return null;
+  const nowS = nowSecond(now);
+  let windows: PlanWindow[] = [];
+  if (engine === "claude") windows = cache.claude?.windows ?? [];
+  else if (engine === "codex" && cache.codex?.limits) windows = codexWindows(cache.codex.limits, now);
+  const w = windows.find((x) => x.id === id && !x.model && x.resets_at !== null && x.resets_at > nowS);
+  return w ? { utilization: w.used_pct / 100, resets_at: w.resets_at! } : null;
+}

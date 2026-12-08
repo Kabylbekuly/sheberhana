@@ -17,6 +17,7 @@ import type { Escalation } from "../routing/escalate.ts";
 import { engineBusy, engineHold, waitEngineFree } from "./capacity.ts";
 import { fallbackConfigured } from "./fallback.ts";
 import type { EngineHold } from "./capacity.ts";
+import { getPlanThreshold, planPctFor } from "../quota/plan-usage.ts";
 import { engineInstalled, engineLoadShare, pickAgent, pickCandidates, pickHistory, pickLine, rememberPick } from "./pick-agent.ts";
 import type { PickInput } from "./pick-agent.ts";
 import type { WorkerCtx } from "./worker-context.ts";
@@ -151,7 +152,13 @@ export function startableEngine(s: EngineSource, task: Task): string | null {
   const proj = getProject(db, pid);
   if (!proj || (proj.agent_pick ?? "off") === "off") return null;
   const fresh = getTask(db, pid, task.id) ?? task;
-  const agents = pickCandidates(db, (e) => s.installed?.(e) ?? true, (e) => s.limitUntil?.(e), (e) => engineLoadShare(db, e)).filter(
+  const agents = pickCandidates(
+    db,
+    (e) => s.installed?.(e) ?? true,
+    (e) => s.limitUntil?.(e),
+    (e) => engineLoadShare(db, e),
+    (e) => planPctFor(db, e),
+  ).filter(
     (c) => !engineBusy(db, c.agent.engine),
   );
   const r = pickAgent({
@@ -161,6 +168,7 @@ export function startableEngine(s: EngineSource, task: Task): string | null {
     agents,
     ruled: { engine: choice.engine, ...(choice.model ? { model: choice.model } : {}), level: esc.level, base: fresh.complexity ?? "normal" },
     history: pickHistory(db, "worker"),
+    plan_threshold: getPlanThreshold(db),
   });
   return r.agent?.agent.engine ?? null;
 }
@@ -323,7 +331,8 @@ export async function pickFor(
   await probeAgentEngines(ctx);
   // загрузка движка — без сессии, уже занятой под эту задачу
   const load = (e: string) => engineLoadShare(db, e, e === held ? 1 : 0);
-  const all = pickCandidates(db, (e) => ctx.probes.get(e) ?? false, (e) => ctx.activeHit(e)?.until, load);
+  // лимит подписки по данным провайдера (claude /usage, журнал codex): выше порога — агент пропускается
+  const all = pickCandidates(db, (e) => ctx.probes.get(e) ?? false, (e) => ctx.activeHit(e)?.until, load, (e) => planPctFor(db, e));
   const busy = held === undefined ? [] : [...new Set(all.map((c) => c.agent.engine))].filter((e) => e !== held && engineBusy(db, e));
   const r = pickAgent({
     kind,
@@ -332,6 +341,7 @@ export async function pickFor(
     agents: all.filter((c) => !busy.includes(c.agent.engine)),
     ruled: { engine: ruled.engine, ...(ruled.model ? { model: ruled.model } : {}), level, base: fresh.complexity ?? "normal" },
     history: pickHistory(db, kind),
+    plan_threshold: getPlanThreshold(db),
   });
   // сразу, до await: соседний выбор увидит его до записи запуска
   if (r.agent) rememberPick(db, kind, { agent_id: r.agent.agent.id, complexity: fresh.complexity, project_id: pid, task_id: task.id });

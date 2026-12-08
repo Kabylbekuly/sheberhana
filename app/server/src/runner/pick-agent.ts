@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { COMPLEXITY_LABEL, engineProvider } from "@sheberhana/shared";
+import { COMPLEXITY_LABEL, DEFAULT_PLAN_THRESHOLD_PCT, engineProvider } from "@sheberhana/shared";
 import type { Agent, Complexity, ModelTier, Project } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 import { listActiveAgents, listModels } from "../db/agents.ts";
@@ -70,6 +70,11 @@ export interface PickCandidate {
    * Нет — 0. Выбор берёт сначала наименее загруженный движок.
    */
   load?: number;
+  /**
+   * Лимит подписки движка агента по данным провайдера, 0..100 (самое загруженное окно, quota/plan-usage.ts).
+   * Нет — данных нет, агент выбирается как раньше.
+   */
+  plan_pct?: number;
 }
 
 export interface PickInput {
@@ -85,6 +90,8 @@ export interface PickInput {
   ruled: { engine: string; model?: string; level: Complexity; base: Complexity };
   /** Запуски агентов за окно (той же роли запуска) в порядке начала: агент и сложность задачи. */
   history: { agent_id: number; complexity: Complexity }[];
+  /** Порог лимита подписки, %: агентам с plan_pct ≥ порога новая задача не отдаётся. Нет — DEFAULT_PLAN_THRESHOLD_PCT. */
+  plan_threshold?: number;
 }
 
 export interface PickResult {
@@ -132,13 +139,23 @@ export function pickAgent(i: PickInput): PickResult {
   const installedPool = pool.filter((c) => c.installed);
   const skipped = pool.filter((c) => !c.installed).map((c) => `${c.agent.name} (${c.agent.engine})`);
   const limitedPool = installedPool.filter((c) => c.limit_until);
-  const usable = installedPool.filter((c) => !c.limit_until);
+  const threshold = i.plan_threshold ?? DEFAULT_PLAN_THRESHOLD_PCT;
+  const overPlan = (c: PickCandidate): boolean => c.plan_pct !== undefined && c.plan_pct >= threshold;
+  const unlimited = installedPool.filter((c) => !c.limit_until);
+  const usable = unlimited.filter((c) => !overPlan(c));
   const limitedEngines = [...new Map(limitedPool.map((c) => [c.agent.engine, c.limit_until!])).entries()];
+  const planEngines = [...new Map(unlimited.filter(overPlan).map((c) => [c.agent.engine, c.plan_pct!])).entries()];
   const skipNote =
     (skipped.length > 0 ? `; движок не установлен — пропущены: ${skipped.join(", ")}` : "") +
-    limitedEngines.map(([e, until]) => `; ${e} — лимит до ${until.slice(0, 16)}, пропущен`).join("");
+    limitedEngines.map(([e, until]) => `; ${e} — лимит до ${until.slice(0, 16)}, пропущен`).join("") +
+    planEngines.map(([e, p]) => `; ${e} — подписка использована на ${Math.round(p)}% (порог ${threshold}%), пропущен`).join("");
   if (usable.length === 0) {
-    const why = installedPool.length === 0 ? "движок ни одного агента не установлен" : "у движков всех агентов действует лимит";
+    const why =
+      installedPool.length === 0
+        ? "движок ни одного агента не установлен"
+        : unlimited.length > 0
+          ? `у движков всех агентов подписка использована на ${threshold}% и больше`
+          : "у движков всех агентов действует лимит";
     return { agent: null, reason: `${who}: ${why}${skipNote}` };
   }
 
@@ -272,11 +289,13 @@ export function pickCandidates(
   installed: (engine: string) => boolean,
   limitUntil: (engine: string) => string | undefined = () => undefined,
   load: (engine: string) => number = () => 0,
+  planPct: (engine: string) => number | undefined = () => undefined,
 ): PickCandidate[] {
   const roles = new Map(listRoles(db).map((r) => [r.id, r]));
   const models = listModels(db);
   const reliability = engineReliability(db, getReliabilitySettings(db));
   const loads = new Map<string, number>();
+  const plans = new Map<string, number | undefined>();
   const loadOf = (engine: string): number => {
     if (!loads.has(engine)) loads.set(engine, load(engine));
     return loads.get(engine)!;
@@ -293,6 +312,9 @@ export function pickCandidates(
     if (until) c.limit_until = until;
     // только true: у надёжных поля нет, как у прочих необязательных сведений
     if (isUnreliable(reliability, agent.engine, agent.model)) c.unreliable = true;
+    const plan = plans.has(agent.engine) ? plans.get(agent.engine) : planPct(agent.engine);
+    plans.set(agent.engine, plan);
+    if (plan !== undefined) c.plan_pct = plan;
     const share = loadOf(agent.engine);
     if (share > 0) c.load = share;
     if (role) {

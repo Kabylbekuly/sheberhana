@@ -471,18 +471,21 @@ test("навигация: без проекта — в дереве проект
   expect(router.state.location.pathname).toBe("/board");
 });
 
-test("навигация: подписей групп и сворачиваемых групп нет; раскрываются только проекты дерева, уведомления и тема", async () => {
+test("навигация: подписей групп и сворачиваемых групп нет; раскрываются только проекты дерева, уведомления, тема и лимиты", async () => {
   api();
   renderAt("/p/2");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
   await waitFor(() => expect(linksOf(nav)).toContainEqual(["Документы", "/p/2/docs"]));
   expect(document.querySelectorAll("[data-sidebar=group-label]")).toHaveLength(0);
-  // раскрывающиеся кнопки в меню — проекты дерева, колокольчик уведомлений и тема; сворачиваемых групп нет
+  // раскрывающиеся кнопки в меню — проекты дерева, колокольчик уведомлений, тема и сводка лимитов подписок внизу;
+  // сворачиваемых групп нет
   expect(
     [...document.querySelectorAll("[data-slot=sidebar] button[aria-expanded]")]
-      .map((b) => (b.getAttribute("aria-label") ?? "").replace(/^Уведомления.*/, "Уведомления"))
+      .map((b) =>
+        (b.getAttribute("aria-label") ?? "").replace(/^Уведомления.*/, "Уведомления").replace(/^Лимиты подписок.*/, "Лимиты подписок"),
+      )
       .sort(),
-  ).toEqual(["Развернуть проект alpha", "Свернуть проект beta", "Тема", "Уведомления"]);
+  ).toEqual(["Лимиты подписок", "Развернуть проект alpha", "Свернуть проект beta", "Тема", "Уведомления"]);
   // тема — значок в шапке меню, а не пункт меню
   const theme = screen.getByRole("button", { name: "Тема" });
   expect(theme.closest("[data-sidebar=header]")).toBeTruthy();

@@ -119,6 +119,18 @@ export type {
   EngineQuota,
   Quota,
 } from "./quota.ts";
+// ── ./plan-usage.ts
+export {
+  PLAN_ENGINES,
+  DEFAULT_PLAN_THRESHOLD_PCT,
+  PlanSourceSchema,
+  PlanWindowSchema,
+  PlanProviderSchema,
+  PlanStatsSchema,
+  PlanUsageSchema,
+  PlanUsageSettingsSchema,
+} from "./plan-usage.ts";
+export type { PlanSource, PlanWindow, PlanProvider, PlanStats, PlanUsage, PlanUsageSettings } from "./plan-usage.ts";
 // ── ./day.ts
 export {
   DayDateSchema,
