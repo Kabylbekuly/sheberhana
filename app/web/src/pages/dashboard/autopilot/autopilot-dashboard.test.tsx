@@ -330,10 +330,10 @@ test("«Решил автопилот»: ошибка загрузки спис�
   renderAt("/");
 
   expect(await screen.findByText("Не удалось загрузить решения автопилота")).toBeTruthy();
-  expect(screen.getByText("Журнал недоступен")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Решил автопилот" })).getByText("Журнал недоступен")).toBeTruthy();
 
   fail = false;
-  await user.click(screen.getByRole("button", { name: "Повторить" }));
+  await user.click(within(screen.getByRole("region", { name: "Решил автопилот" })).getByRole("button", { name: "Повторить" }));
   expect(await screen.findByTestId("autopilot-decisions")).toBeTruthy();
 });
 
