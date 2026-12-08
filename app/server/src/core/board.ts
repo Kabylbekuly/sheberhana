@@ -15,6 +15,7 @@ import type { BoardDeps } from "./board-core.ts";
 import { doneOp } from "./board-done.ts";
 import type { DoneOptions, DoneResult, LensesOutcome } from "./board-done.ts";
 import { approveOp, lensesDoneOp, rejectOp, reviewTakeOp } from "./board-review.ts";
+import { verifySkipOp, verifyTakeOp } from "./board-verify.ts";
 import { createOp, publishPlanDraftsOp, readyOp, removePlanDraftsOp, updateOp } from "./board-create.ts";
 import { assignHumanOp, doneHumanOp, releaseHumanOp, takeHumanOp } from "./board-human.ts";
 import { bounceOp, closeParentOp, markMergedOp, reapOp, returnFromPrOp, sendToReviewOp } from "./board-merge.ts";
@@ -230,6 +231,15 @@ export function createBoard(deps: BoardDeps) {
 
     lensesDone(projectId: number, id: string, outcome: LensesOutcome, max = 2): Task {
       return lensesDoneOp(core, projectId, id, outcome, max);
+    },
+
+    // Галочка «Проверка другим агентом» — board-verify.ts.
+    verifyTake(projectId: number, id: string, reviewer: string, label: string): Task {
+      return verifyTakeOp(core, projectId, id, reviewer, label);
+    },
+
+    verifySkip(projectId: number, id: string, why: string): Task {
+      return verifySkipOp(core, projectId, id, why);
     },
 
     // Владелец вернул закрытую, но не влитую задачу с замечаниями. С OWNER_RETURN_MAX-го возврата — пауза.

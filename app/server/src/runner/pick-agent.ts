@@ -231,6 +231,36 @@ export function pickAgent(i: PickInput): PickResult {
   return pick(fit, `${who}, чередование моделей${raised}${note}${skipNote}`);
 }
 
+/**
+ * Проверяющий для галочки «Проверка другим агентом»: агент роли проверяющего на другом движке или другой модели,
+ * чем исполнитель `exec`, с установленным движком без лимита. Режим agent_pick не важен: галочка — решение владельца.
+ * Сначала роль REVIEW_ROLE, затем наименее загруженный движок, надёжная пара, меньший id. Нет такого — null с причиной.
+ */
+export function pickVerifier(agents: PickCandidate[], exec: { engine: string; model?: string }): PickResult {
+  const reviewers = agents.filter((c) => c.agent.role === "reviewer");
+  if (reviewers.length === 0) return { agent: null, reason: "нет агентов-проверяющих" };
+  const other = reviewers.filter((c) => c.agent.engine !== exec.engine || (c.agent.model ?? "") !== (exec.model ?? ""));
+  const execLabel = [exec.engine, exec.model].filter(Boolean).join(" ");
+  if (other.length === 0) return { agent: null, reason: `все проверяющие на том же движке и модели, что исполнитель (${execLabel})` };
+  const usable = other.filter((c) => c.installed && !c.limit_until);
+  if (usable.length === 0) {
+    return { agent: null, reason: "у проверяющих на другом движке или модели движок не установлен, занят или под лимитом" };
+  }
+  const rank = (c: PickCandidate): number[] => [
+    c.role_key === REVIEW_ROLE ? 0 : 1,
+    Math.round((c.load ?? 0) * 100),
+    c.unreliable ? 1 : 0,
+    c.agent.id,
+  ];
+  const best = [...usable].sort((a, b) => {
+    const x = rank(a);
+    const y = rank(b);
+    for (let n = 0; n < x.length; n++) if (x[n] !== y[n]) return x[n]! - y[n]!;
+    return 0;
+  })[0]!;
+  return { agent: best, reason: `исполнитель на ${execLabel}` };
+}
+
 // --- загрузка из базы
 
 /**
