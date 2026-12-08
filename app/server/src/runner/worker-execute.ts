@@ -301,8 +301,9 @@ export async function launch(
       (saved ? usageLine(te.engine, { ...saved, cost_usd: roundCost(saved.cost_usd) }, seconds) : `расход неизвестен · ${seconds} с`),
   );
 
-  // модель правит «Итог» и отметки в файле: body забираем и без done
-  const body = await readTaskBody(taskFile);
+  // модель правит «Итог» и отметки в файле: body забираем и без done; проверяющий файл не правит —
+  // его копия устарела, если reject дописал замечания в тело (проверка другим агентом)
+  const body = role === "reviewer" ? null : await readTaskBody(taskFile);
   if (body !== null && getTask(db, pid, id) && body !== getTaskDetail(db, pid, id)!.body) {
     board.update(pid, id, { body });
   }
