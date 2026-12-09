@@ -26,6 +26,8 @@ import type { RestartReport } from "./runner/restart.ts";
 import { loadOrCreateToken } from "./token.ts";
 import { execClaudeUsage } from "./quota/plan-claude.ts";
 import { configurePlanUsage } from "./quota/plan-cache.ts";
+import { execAgyUsage } from "./quota/plan-agy.ts";
+import { execQwenModels } from "./quota/plan-qwen.ts";
 import { hasSite, webDistDir } from "./api/site.ts";
 
 // единый номер версии приложения — в корневом app/package.json
@@ -148,10 +150,12 @@ export async function start(
 
 if (import.meta.main) {
   const home = sheberhanaHome();
-  // только у рабочего сервиса (не в тестах start()): лимиты подписок провайдеров: claude /usage в своей папке и журналы codex (владельца и исполнителя)
+  // только у рабочего сервиса (не в тестах start()): лимиты подписок провайдеров: claude /usage в своей папке, журналы codex (владельца и исполнителя), agy /usage, вход qwen
   configurePlanUsage({
     claude: execClaudeUsage(home),
     codexHomes: [path.join(os.homedir(), ".codex"), codexHomeDir(os.homedir())],
+    agy: execAgyUsage(),
+    qwen: execQwenModels(),
   });
   const { app, url, recovered } = await start({ port: Number(process.env.SHEBERHANA_PORT ?? 4310), home, logger: true, jobs: true });
   if (recovered.killed.length + recovered.interrupted.length + recovered.released.length > 0) {

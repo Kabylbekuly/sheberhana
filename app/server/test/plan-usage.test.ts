@@ -117,7 +117,7 @@ function mk(claude: () => Promise<string> = async () => read("claude-usage.txt")
   return { db, app };
 }
 
-test("сводка до первого обновления: нет данных с причиной; qwen и agy — честно без источника", () => {
+test("сводка до первого обновления: нет данных с причиной; qwen — честно без источника, agy — до первого опроса", () => {
   const { db } = mk();
   const u = buildPlanUsage(db, NOW);
   assert.equal(u.fetched_at, null);

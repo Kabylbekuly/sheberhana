@@ -89,10 +89,31 @@ function codexProvider(raw: Raw | null, now: Date): PlanProvider {
   });
 }
 
-const NO_SOURCE: Record<string, string> = {
-  qwen: "qwen не сообщает лимит подписки",
-  antigravity: "agy не сообщает лимит подписки",
-};
+function agyProvider(raw: Raw | null, nowS: string): PlanProvider {
+  const a = raw?.agy ?? null;
+  const fetched = raw ? nowSecond(new Date(raw.at)) : null;
+  if (!a) return provider("antigravity", [], { reason: raw ? "agy /usage не настроен" : "сводка ещё не собиралась — нажмите «Обновить»" });
+  if (a.error) return provider("antigravity", [], { status: "error", reason: a.error });
+  const windows = live(a.windows, nowS);
+  if (windows.length === 0) return provider("antigravity", [], { reason: a.reason ?? "agy не сообщил лимит" });
+  return provider("antigravity", windows, { as_of: fetched });
+}
+
+/** qwen процента не отдаёт: сводка показывает только, жив ли вход в подписку. */
+function qwenProvider(raw: Raw | null): PlanProvider {
+  const q = raw?.qwen ?? null;
+  if (!q) return provider("qwen", [], { reason: "qwen не сообщает лимит подписки" });
+  if (q.error) return provider("qwen", [], { status: "error", reason: q.error });
+  if (q.state && !q.state.signedIn) {
+    return provider("qwen", [], {
+      status: "error",
+      reason: "вход в подписку qwen слетел: моделей нет, исполнители на qwen не запустятся — выполните в терминале qwen и /auth",
+    });
+  }
+  return provider("qwen", [], { reason: "qwen не сообщает процент лимита; вход в подписку в порядке" });
+}
+
+const NO_SOURCE: Record<string, string> = {};
 
 /** Провайдеры сводки по текущему кэшу (без запуска команд). */
 export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanProvider[] {
@@ -100,6 +121,8 @@ export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanPro
   return PLAN_ENGINES.map((e) => {
     if (e === "claude") return claudeProvider(db, planCache(), nowS);
     if (e === "codex") return codexProvider(planCache(), now);
+    if (e === "antigravity") return agyProvider(planCache(), nowS);
+    if (e === "qwen") return qwenProvider(planCache());
     return provider(e, [], { reason: NO_SOURCE[e] ?? "нет источника" });
   });
 }
@@ -113,7 +136,8 @@ export function windowsForModel(windows: PlanWindow[], model?: string): PlanWind
   const m = (model ?? "").toLowerCase();
   return windows.filter((w) => {
     const i = w.id.indexOf(":");
-    return i < 0 || (m !== "" && m.includes(w.id.slice(i + 1)));
+    // «gemini|gpt» — окно группы моделей: любая из подстрок
+    return i < 0 || (m !== "" && w.id.slice(i + 1).split("|").some((k) => k !== "" && m.includes(k)));
   });
 }
 

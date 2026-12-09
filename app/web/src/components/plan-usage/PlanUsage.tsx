@@ -265,24 +265,39 @@ export function PlanRefreshButton({ className }: { className?: string }) {
   );
 }
 
-/** Полоски провайдеров с данными на кнопке: самый загруженный процент каждого. */
+/**
+ * Полоски провайдеров на кнопке: самый загруженный процент каждого. Движок без процента — серая подпись с «—», с ошибкой
+ * (например, слетел вход qwen) — красная с «!»; причина во всплывающей подсказке.
+ */
 function MiniBars({ data }: { data: PlanUsage }) {
-  const withData = data.providers.filter((p) => p.max_pct !== null);
-  if (withData.length === 0) return <span className="truncate text-muted-foreground">{t("нет данных")}</span>;
+  if (data.providers.length === 0) return <span className="truncate text-muted-foreground">{t("нет данных")}</span>;
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
-      {withData.map((p) => (
-        <span key={p.engine} className="flex min-w-0 items-center gap-1" data-engine={p.engine}>
-          <span className="text-[11px] text-sidebar-foreground/70">{planEngineLabel(p.engine).slice(0, 2)}</span>
-          <span className="h-1.5 w-8 overflow-hidden rounded-full bg-sidebar-accent">
-            <span
-              className={cn("block h-full rounded-full", barTone(p.max_pct!, data.threshold_pct))}
-              style={{ width: `${Math.min(100, Math.round(p.max_pct!))}%` }}
-            />
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+      {data.providers.map((p) =>
+        p.max_pct === null ? (
+          <span
+            key={p.engine}
+            className={cn("flex min-w-0 items-center gap-1", p.status === "error" ? "text-destructive" : "text-sidebar-foreground/40")}
+            data-engine={p.engine}
+            data-status={p.status}
+            title={`${planEngineLabel(p.engine)}: ${p.reason ?? t("нет данных")}`}
+          >
+            <span className="text-[11px]">{planEngineLabel(p.engine).slice(0, 2)}</span>
+            <span className="text-[11px]">{p.status === "error" ? "!" : "—"}</span>
           </span>
-          <span className="text-[11px] tabular-nums text-sidebar-foreground/70">{Math.round(p.max_pct!)}%</span>
-        </span>
-      ))}
+        ) : (
+          <span key={p.engine} className="flex min-w-0 items-center gap-1" data-engine={p.engine}>
+            <span className="text-[11px] text-sidebar-foreground/70">{planEngineLabel(p.engine).slice(0, 2)}</span>
+            <span className="h-1.5 w-8 overflow-hidden rounded-full bg-sidebar-accent">
+              <span
+                className={cn("block h-full rounded-full", barTone(p.max_pct, data.threshold_pct))}
+                style={{ width: `${Math.min(100, Math.round(p.max_pct))}%` }}
+              />
+            </span>
+            <span className="text-[11px] tabular-nums text-sidebar-foreground/70">{Math.round(p.max_pct)}%</span>
+          </span>
+        ),
+      )}
     </span>
   );
 }
@@ -294,8 +309,7 @@ export function PlanUsageButton() {
   const data = q.data;
   const summary = data
     ? data.providers
-        .filter((p) => p.max_pct !== null)
-        .map((p) => `${planEngineLabel(p.engine)} ${Math.round(p.max_pct!)}%`)
+        .map((p) => `${planEngineLabel(p.engine)} ${p.max_pct !== null ? `${Math.round(p.max_pct)}%` : p.status === "error" ? t("ошибка") : t("нет данных")}`)
         .join(", ") || t("нет данных")
     : t("загрузка…");
   return (
