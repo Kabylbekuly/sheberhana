@@ -106,6 +106,16 @@ test("пустой список лимитов — блок лимитов не 
   expect(screen.queryByRole("region", { name: "Лимит недели" })).toBeNull();
 });
 
+test("showLimits=false скрывает полосы лимитов даже при непустых limits, оставляя итоги и график", () => {
+  render(<UsageSummary data={overview()} showLimits={false} />);
+  expect(screen.queryByRole("region", { name: "Лимит недели" })).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(screen.getByText("$4.50")).toBeTruthy();
+  expect(screen.getByText("1.2 млн")).toBeTruthy();
+  expect(screen.getByText("12")).toBeTruthy();
+  expect(screen.getAllByTestId("bar")).toHaveLength(2);
+});
+
 test("итоги за период: деньги, токены, запуски, карточек не больше 3, без мелких пояснений", () => {
   const { container } = render(<UsageSummary data={overview()} />);
   const cards = container.querySelectorAll("[data-slot='card']");

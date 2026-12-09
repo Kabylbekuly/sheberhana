@@ -9,6 +9,7 @@ import { NotificationSchema } from "./notifications.ts";
 import { RoomMessageViewSchema, RoomTopicSchema } from "./room.ts";
 import { ChatMessageSchema, ChatSchema, ChatTurnStateSchema } from "./chat.ts";
 import { ChatCritiqueStateSchema } from "./chat-role.ts";
+import { LiveSessionSchema } from "./live.ts";
 
 /** Наибольший кусок текста модели в событии chat.step. */
 const CHAT_STEP_TEXT_MAX = 4000;
@@ -68,6 +69,8 @@ export const ServerEventSchema = z.discriminatedUnion("type", [
     event: EngineEventSchema,
   }),
   z.object({ type: z.literal("run.finished"), run: RunSchema, usage: UsageSchema.nullable() }),
+  // живая сессия задачи (окно «Терминал»): работает, ждёт ответа, остановлена владельцем или закрылась (live: false)
+  z.object({ type: z.literal("live.state"), project_id: z.number().int(), task_id: TaskIdSchema, session: LiveSessionSchema }),
   RunnerSchema.extend({ type: z.literal("runner.state") }),
   z.object({ type: z.literal("plan.changed"), project_id: z.number().int(), plan: PlanSchema }),
   z.object({ type: z.literal("kb.changed"), project_id: z.number().int(), page_id: z.number().int().nullable() }),

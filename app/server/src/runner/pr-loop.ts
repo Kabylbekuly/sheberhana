@@ -9,6 +9,7 @@ import { taskWorktree } from "../git/worktree.ts";
 import { runCheck } from "./check.ts";
 import { getCheckSlots } from "../db/settings.ts";
 import { branchChangedFiles } from "../kb/upkeep.ts";
+import { LENSES_PENDING } from "../core/review.ts";
 
 /** Обработка одной задачи; вызывающий сериализует её с очередью слияния проекта. */
 export function createPrProcessor(deps: {
@@ -20,7 +21,11 @@ export function createPrProcessor(deps: {
   const { db, board } = deps;
   const gh = deps.github ?? createGithub();
   /** signal — остановка опроса: гасит запущенные gh/git/check и не даёт начать новые шаги. */
-  return async (project: Project, task: Task, manual = false, signal?: AbortSignal): Promise<MergeResult> => {
+  /**
+   * createOnly — «Создать PR» из панели задачи: только отправить ветку и открыть PR (или найти открытый);
+   * не сливать, не опрашивать CI и не трогать закрытый или влитый PR.
+   */
+  return async (project: Project, task: Task, manual = false, signal?: AbortSignal, createOnly = false): Promise<MergeResult> => {
     const { id, project_id: pid } = task;
     const repo = project.path;
     const net = { timeoutMs: 120_000, env: { GIT_TERMINAL_PROMPT: "0" }, ...(signal ? { signal } : {}) };
@@ -54,6 +59,7 @@ export function createPrProcessor(deps: {
         }
         return { id, result: "merged", sha: v.mergeCommit.oid, message: `PR #${v.number} влит` };
       }
+      if (createOnly && view && view.state !== "OPEN") return skip(`PR #${view.number} уже ${view.state === "MERGED" ? "влит" : "закрыт"}: ${view.url}`);
       if (view?.state === "MERGED") return await finish(view);
       if (view && view.state !== "OPEN") {
         // Закрытый вручную PR не открываем сами: пауза владельцу; после снятия с паузы и закрытия задачи будет новый PR.
@@ -91,6 +97,7 @@ export function createPrProcessor(deps: {
         // Новый head может ещё не иметь зарегистрированных проверок. Оценка — со следующего опроса.
         return skip(`PR #${task.pr_number} отправлен; ждём CI и ревью`);
       }
+      if (createOnly) return skip(`PR #${task.pr_number} уже открыт: ${task.pr_url ?? view?.url ?? ""}`.trim());
       view ??= await gh.view(repo, task.pr_number!, signal);
       if (view.headRefOid !== head) return skip("Ждём проверок отправленного коммита PR");
       const login = await gh.login(repo, signal);
@@ -151,6 +158,27 @@ export function createPrProcessor(deps: {
       return skip(String(e));
     }
   };
+}
+
+export type PrProcessor = ReturnType<typeof createPrProcessor>;
+
+/**
+ * «Создать PR» из панели задачи (api/task-panel.ts): только закрытая невлитая задача, тем же кодом PR, но без
+ * слияния и опроса CI (createOnly). Вызывающий держит замок очереди слияния проекта (mergeQueue.exclusive).
+ * Работает и у проекта с локальным слиянием, если у него есть GitHub.
+ */
+export async function openTaskPr(process: PrProcessor, db: DatabaseSync, project: Project, id: string): Promise<MergeResult> {
+  const task = getTask(db, project.id, id);
+  if (!task) return { id, result: "skipped", message: `${id} не найдена` };
+  const no =
+    task.status !== "done"
+      ? `${id} не в done/ — PR открывают только для закрытой задачи`
+      : task.merged
+        ? "уже влита"
+        : task.lenses_pending
+          ? LENSES_PENDING(id)
+          : null;
+  return no ? { id, result: "skipped", message: no } : process(project, task, true, undefined, true);
 }
 
 /**

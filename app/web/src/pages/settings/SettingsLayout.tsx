@@ -1,6 +1,7 @@
 import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
 import { SettingsIcon } from "lucide-react";
 import { t } from "@/i18n";
+import { Disclosure } from "@/components/app/disclosure";
 import { useIsOwner } from "../people/owner.ts";
 import { SETTINGS_GROUPS, settingsTabUrl, visibleSettingsTabs } from "./tabs.ts";
 
@@ -9,7 +10,7 @@ const ITEM =
 
 /**
  * «Настройки» — одна страница с разделами: на широком экране слева колонка разделов по группам
- * («Исполнители ИИ», «Работа», «Доступ», «Система»), на телефоне — прокручиваемая полоса над страницей.
+ * («Исполнители ИИ», «Работа», «Дополнительно»), на телефоне — прокручиваемая полоса над страницей.
  * Каждый раздел — прежняя страница по прежнему адресу, поэтому старые ссылки открываются тем же разделом.
  */
 export function SettingsLayout() {
@@ -35,17 +36,30 @@ export function SettingsLayout() {
             {SETTINGS_GROUPS.map((g) => {
               const items = tabs.filter((tab) => tab.group === g.id);
               if (items.length === 0) return null;
+              const links = items.map((tab) => (
+                <Link key={tab.id} to={tab.to} aria-current={tab.active(pathname) ? "page" : undefined} className={ITEM}>
+                  <tab.icon aria-hidden="true" />
+                  {tab.label}
+                </Link>
+              ));
+              // открыт, если в нём текущий раздел; «Люди» появляются, когда станет известно, что это владелец, —
+              // ключ с признаком открытия раскрывает группу и тогда
+              const open = items.some((tab) => tab.active(pathname));
+              if (g.id === "more") return (
+                <div key={g.id} role="group" aria-label={g.label} className="contents">
+                  <Disclosure key={`${pathname}:${open}`} title={g.label} defaultOpen={open}
+                    className="flex items-center md:flex-col md:items-stretch"
+                    contentClassName="flex items-center gap-0.5 md:flex-col md:items-stretch">
+                    {links}
+                  </Disclosure>
+                </div>
+              );
               return (
                 <div key={g.id} role="group" aria-label={g.label} className="contents md:flex md:flex-col md:gap-0.5">
                   <span aria-hidden="true" className="px-2.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase max-md:hidden">
                     {g.label}
                   </span>
-                  {items.map((tab) => (
-                    <Link key={tab.id} to={tab.to} aria-current={tab.active(pathname) ? "page" : undefined} className={ITEM}>
-                      <tab.icon aria-hidden="true" />
-                      {tab.label}
-                    </Link>
-                  ))}
+                  {links}
                 </div>
               );
             })}

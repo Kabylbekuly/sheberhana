@@ -5,6 +5,7 @@ import {
   SandboxModeSchema,
   type SandboxMode,
   DEFAULT_RUN_SILENT_MINUTES,
+  DEFAULT_LIVE_WAIT_MIN,
   DEFAULT_RUN_MAX_MIN,
   DEFAULT_RUN_SILENT_MIN,
   RUN_SILENT_MINUTES_MAX,
@@ -105,7 +106,7 @@ export function setRunSilentMinutes(db: DatabaseSync, n: number): number {
 }
 
 /** Пределы сторожа запуска исполнителя (runner/run-watchdog.ts) в настройках, мин. */
-export type RunLimitKey = "run_silent_min" | "run_max_min";
+export type RunLimitKey = "run_silent_min" | "run_max_min" | "live_wait_min";
 
 /** Предел сторожа, заданный владельцем; нет или неверный — undefined. */
 export function getRunLimitSetting(db: DatabaseSync, key: RunLimitKey): number | undefined {
@@ -124,6 +125,11 @@ export function setRunLimit(db: DatabaseSync, key: RunLimitKey, min: number | nu
 /** Предел всего запуска исполнителя, мин: настройка run_max_min, по умолчанию 120; 0 — выключен. */
 export function getRunMaxMin(db: DatabaseSync): number {
   return getRunLimitSetting(db, "run_max_min") ?? DEFAULT_RUN_MAX_MIN;
+}
+
+/** Сколько живая сессия ждёт ответа владельца (окно «Терминал»), мин: настройка live_wait_min, по умолчанию 30; 0 — не ждать. */
+export function getLiveWaitMin(db: DatabaseSync): number {
+  return getRunLimitSetting(db, "live_wait_min") ?? DEFAULT_LIVE_WAIT_MIN;
 }
 
 /** Предел тишины запуска исполнителя (ни одного события движка), мин: настройка run_silent_min, по умолчанию 25; 0 — выключен. Не путать с run_silent_minutes (показ в «Ждёт меня»). */

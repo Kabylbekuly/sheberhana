@@ -3,7 +3,7 @@ import type { MergeResult, Project, Task } from "@sheberhana/shared";
 import { BoardError } from "../core/errors.ts";
 import type { Board } from "../core/board.ts";
 import { lensesFor } from "../core/lenses.ts";
-import { LANDED_MARK, chainComplexity, epicComplete, epicKids, isEpicParent, isLanded } from "../core/rules.ts";
+import { LANDED_MARK, chainComplexity, chainStrictSecurity, epicComplete, epicKids, isEpicParent, isLanded } from "../core/rules.ts";
 import { getCheckSlots } from "../db/settings.ts";
 import { listTasks, updateTask } from "../db/tasks.ts";
 import { mergeTaskBranch } from "../git/merge.ts";
@@ -118,7 +118,7 @@ export function startEpicCheck(o: { db: DatabaseSync; board: Board; project: Pro
     }
     return "wait";
   }
-  const lenses = lensesFor(project, { complexity: chainComplexity(parent, all) });
+  const lenses = lensesFor(project, { complexity: chainComplexity(parent, all), strict_security: chainStrictSecurity(parent, all) });
   updateTask(db, pid, parentId, { status: "done", owner: "", reviewer: "", lenses_pending: lenses.length > 0 });
   const what = lenses.length > 0 ? `линзы ${lenses.join(", ")} на общий дифф ${project.main_branch}...${parentBranch(parentId)}, затем ` : "";
   board.note(pid, parentId, "sheber", `все подзадачи в ветке ${parentBranch(parentId)} — проверка большой задачи: ${what}полная проверка и одно слияние в ${project.main_branch}`);

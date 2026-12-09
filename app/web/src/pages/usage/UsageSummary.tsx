@@ -27,8 +27,8 @@ function formatDay(day: string): string {
   return y && m && d ? `${d}.${m}.${y}` : day;
 }
 
-/** Сводка вверху «Расхода»: полосы недельных лимитов движков, 3 итога за период и график по дням. */
-export function UsageSummary({ data }: { data: UsageOverview }) {
+/** Сводка «Расхода»: 3 итога за период, график по дням и (если `showLimits`) полосы недельных лимитов движков. */
+export function UsageSummary({ data, showLimits = true }: { data: UsageOverview; showLimits?: boolean }) {
   const chartData: BarChartDatum[] = data.days.map((d) => ({
     key: d.day,
     label: shortDay(d.day),
@@ -42,7 +42,7 @@ export function UsageSummary({ data }: { data: UsageOverview }) {
 
   return (
     <section aria-label={t("Сводка расхода")} className="flex flex-col gap-4">
-      {data.limits.length > 0 ? (
+      {showLimits && data.limits.length > 0 ? (
         <div role="region" aria-label={t("Лимит недели")} className="flex flex-wrap items-center gap-3">
           {data.limits.map((l) => {
             const name = engineName(l.engine);

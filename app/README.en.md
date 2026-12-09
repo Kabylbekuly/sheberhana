@@ -55,6 +55,17 @@ connected project (`created: false`) without a new task. The whole path up to th
 `server/test/scenarios-demo.test.ts`. The task's section headings stay in Russian even in the English variant: the body of
 the task file is read from the line "## Цель", and closing looks for "Критерии готовности" and "Итог".
 
+### Desktop app (macOS)
+
+Sheberhana opens as its own program instead of a browser tab. The window connects to the service on `127.0.0.1:<port>` (`SHEBERHANA_PORT`, default 4310) and runs no server of its own: if the service doesn't answer, the app starts it the way `sheberhana start` does (the service must be installed with `sheberhana install`) and shows "Starting the service…" or the error with a Retry button. It signs in with a one-time link using `~/.sheberhana/token`, like `sheberhana open`.
+
+```bash
+npm run desktop        # from app/: development window
+npm run desktop:dist   # app/desktop/dist/Sheberhana-<version>-arm64.dmg
+```
+
+The build has no Apple signature or notarization (ad-hoc only), so on the first launch from the .dmg macOS asks for permission: right-click Sheberhana.app → Open.
+
 ### npm package: `npx sheberhana`
 
 One-command install — `npx sheberhana` (the same as `npx sheberhana install`; other commands — `npx sheberhana <command>`,

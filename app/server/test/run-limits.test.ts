@@ -51,6 +51,10 @@ test("GET /api/engines/run-limits: пределы, умолчания и сос�
     default_max_min: 120,
     custom_silent: false,
     custom_max: false,
+    // живая сессия агента ждёт ответа владельца (окно «Терминал»): по умолчанию 30 мин
+    live_wait_min: 30,
+    default_live_wait_min: 30,
+    custom_live_wait: false,
     machine: { load1: 3.5, cores: 12, load_limit: 24, pressure: "normal", swap_used_bytes: 3 * GB, swap_total_bytes: 5 * GB, overloaded: null },
   });
   assert.equal((await app.inject({ method: "GET", url: "/api/engines/run-limits" })).statusCode, 401);

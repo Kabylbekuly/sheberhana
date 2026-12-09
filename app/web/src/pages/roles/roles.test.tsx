@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { STARTUP_ROLES, type Role } from "@sheberhana/shared";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { agent, model } from "../../test/fixtures.ts";
+import { setLanguageForTests } from "@/i18n";
 import { pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 15 } };
@@ -47,25 +48,71 @@ function api(over: Record<string, unknown> = {}) {
   });
 }
 
-test("19 ролей тремя группами, агенты чипами, у роли без агентов — ссылка «Создать агентов»", async () => {
-  api();
-  renderAt("/roles");
-  expect(await screen.findByRole("heading", { level: 3, name: /Ведут/ })).toBeTruthy();
-  expect(screen.getByRole("heading", { level: 3, name: /Делают/ })).toBeTruthy();
-  expect(screen.getByRole("heading", { level: 3, name: /Проверяют/ })).toBeTruthy();
-  expect(within(screen.getByRole("main")).getAllByRole("listitem")).toHaveLength(19);
+async function expandGroup(user: ReturnType<typeof userEvent.setup>, name: RegExp | string) {
+  await user.click(await screen.findByRole("button", { name }));
+}
 
-  const lead = within(screen.getByRole("region", { name: /Ведут/ }));
-  expect(lead.getByRole("link", { name: "Техлид · Fable" })).toBeTruthy();
-  const reviewers = within(screen.getByRole("region", { name: /Проверяют/ }));
-  const devlead = within(reviewers.getByRole("button", { name: "Открыть роль Девлид" }).closest("li")!);
-  expect(devlead.getByRole("link", { name: "reviewer" })).toBeTruthy();
-  expect(devlead.getByRole("link", { name: "senior-reviewer" })).toBeTruthy();
+test("RolesPage не запрашивает /api/role-models; сводка с числами и ссылкой на /agents", async () => {
+  const { calls } = api();
+  renderAt("/roles");
+  const summary = await screen.findByTestId("roles-summary");
+  expect(within(summary).getByText("19 ролей · 3 агентов")).toBeTruthy();
+  expect(within(summary).getByRole("button", { name: "без агентов: 17" })).toBeTruthy();
+  expect(within(summary).getByRole("link", { name: "Все агенты" }).getAttribute("href")).toBe("/agents");
+  expect(calls.some((c) => c.url.includes("role-models"))).toBe(false);
+});
+
+test("группы свёрнуты; после нажатия видны роль и чипы агентов, у роли без агентов — «Создать агентов»", async () => {
+  api();
+  const user = userEvent.setup();
+  renderAt("/roles");
+  await screen.findByTestId("roles-summary");
+  expect(screen.queryByRole("button", { name: "Открыть роль Техлид" })).toBeNull();
+  expect(within(screen.getByRole("main")).queryAllByRole("listitem")).toHaveLength(0);
+
+  const lead = screen.getByRole("button", { name: /Ведут/ });
+  expect(lead.getAttribute("aria-expanded")).toBe("false");
+  await user.click(lead);
+  const techRow = within((await screen.findByRole("button", { name: "Открыть роль Техлид" })).closest("li")!);
+  expect(techRow.getByRole("link", { name: "Техлид · Fable" })).toBeTruthy();
 
   const ceo = ROLES.find((r) => r.key === "ceo")!;
-  const row = within(lead.getByRole("button", { name: "Открыть роль CEO" }).closest("li")!);
-  expect(row.getByText("нет агентов")).toBeTruthy();
-  expect(row.getByRole("link", { name: "Создать агентов" }).getAttribute("href")).toBe(`/agents/new?role=${ceo.id}`);
+  const ceoRow = within(screen.getByRole("button", { name: "Открыть роль CEO" }).closest("li")!);
+  expect(ceoRow.getByText("нет агентов")).toBeTruthy();
+  expect(ceoRow.getByRole("link", { name: "Создать агентов" }).getAttribute("href")).toBe(`/agents/new?role=${ceo.id}`);
+
+  await expandGroup(user, /Проверяют/);
+  const devlead = within(screen.getByRole("button", { name: "Открыть роль Девлид" }).closest("li")!);
+  expect(devlead.getByRole("link", { name: "reviewer" })).toBeTruthy();
+  expect(devlead.getByRole("link", { name: "senior-reviewer" })).toBeTruthy();
+});
+
+test("ссылка «без агентов» раскрывает роли без агентов", async () => {
+  api();
+  const user = userEvent.setup();
+  renderAt("/roles");
+  await user.click(await screen.findByRole("button", { name: "без агентов: 17" }));
+  const list = within(screen.getByRole("list", { name: "Роли без агентов" }));
+  expect(list.getAllByRole("listitem")).toHaveLength(17);
+  expect(list.queryByRole("button", { name: "Открыть роль Техлид" })).toBeNull();
+});
+
+test("English: сводка и заголовки групп без кириллицы", async () => {
+  await setLanguageForTests("en");
+  try {
+    api();
+    renderAt("/roles");
+    const summary = await screen.findByTestId("roles-summary");
+    expect(summary.textContent).toContain("19 roles · 3 agents");
+    expect(summary.textContent).toContain("without agents: 17");
+    expect(summary.textContent).not.toMatch(/[А-Яа-яЁё]/);
+    for (const name of [/^Lead/, /^Do/, /^Review/]) {
+      const btn = screen.getByRole("button", { name });
+      expect(btn.closest("div")?.parentElement?.textContent).not.toMatch(/[А-Яа-яЁё]/);
+    }
+  } finally {
+    await setLanguageForTests("ru");
+  }
 });
 
 test("правка инструкции встроенной роли: PATCH без ключа, ключа в форме нет", async () => {
@@ -80,6 +127,7 @@ test("правка инструкции встроенной роли: PATCH б�
   });
   const user = userEvent.setup();
   renderAt("/roles");
+  await expandGroup(user, /Ведут/);
   await user.click(await screen.findByRole("button", { name: "Открыть роль Техлид" }));
   const dialog = await screen.findByRole("dialog", { name: "Техлид" });
   expect(within(dialog).queryByLabelText(/Ключ/)).toBeNull();
@@ -106,11 +154,13 @@ test("у встроенной роли нет «Удалить», у своей 
   const user = userEvent.setup();
   renderAt("/roles");
 
+  await expandGroup(user, /Ведут/);
   await user.click(await screen.findByRole("button", { name: "Открыть роль Техлид" }));
   const builtin = await screen.findByRole("dialog", { name: "Техлид" });
   expect(within(builtin).queryByRole("button", { name: "Удалить" })).toBeNull();
   await user.click(within(builtin).getByRole("button", { name: "Отмена" }));
 
+  await expandGroup(user, /Проверяют/);
   await user.click(await screen.findByRole("button", { name: "Открыть роль Юрист" }));
   const own = await screen.findByRole("dialog", { name: "Юрист" });
   await user.click(within(own).getByRole("button", { name: "Удалить" }));

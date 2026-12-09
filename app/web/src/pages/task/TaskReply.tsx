@@ -4,11 +4,11 @@ import type { Task } from "@sheberhana/shared";
 import { Button } from "@/components/ui/button";
 import { InlineError, TextAreaField, notifyOk } from "@/components/app";
 import { t } from "@/i18n";
-import { noteTask, qk, resumeTask } from "../../api.ts";
+import { answerTask, qk } from "../../api.ts";
 import { joinAnswers, splitNumbered } from "../dashboard/attention/dialogs.tsx";
 
 /**
- * Ответ на вопрос задачи на паузе: заметка от владельца и снятие с паузы одним действием.
+ * Ответ на вопрос задачи на паузе: заметка «владелец: …» и снятие с паузы одним действием (POST …/answer).
  * Нумерованный вопрос («1) … 2) …») — по полю на пункт, ответы уходят одной заметкой «1) …; 2) …».
  * `initialOpen` — поле сразу развёрнуто и в фокусе (панель открыта кнопкой «Ответить»).
  */
@@ -23,8 +23,6 @@ export function TaskReply({ pid, task, initialOpen = false }: { pid: number; tas
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  /** Заметка, которая уже записана: если с паузы снять не удалось, повтор не пишет её второй раз. */
-  const noted = useRef<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -48,12 +46,10 @@ export function TaskReply({ pid, task, initialOpen = false }: { pid: number; tas
     setBusy(true);
     setError(null);
     try {
-      if (noted.current !== text) {
-        await noteTask(pid, id, text);
-        noted.current = text;
-      }
-      await resumeTask(pid, id);
-      notifyOk(t("Ответ записан, задача снова в очереди"), id);
+      // ответ одним действием (заметка «владелец: …» и снятие с паузы): если агент ещё жив и ждёт (окно «Терминал»),
+      // ответ уходит в ту же сессию, иначе задача снова в очереди и агент продолжит сессию по id
+      await answerTask(pid, id, { text });
+      notifyOk(t("Ответ отправлен"), id);
       await Promise.all([
         client.invalidateQueries({ queryKey: qk.task(pid, id) }),
         client.invalidateQueries({ queryKey: qk.tasks(pid) }),
@@ -61,7 +57,6 @@ export function TaskReply({ pid, task, initialOpen = false }: { pid: number; tas
       ]);
     } catch (err) {
       setError(err);
-      // заметка могла записаться — журнал задачи покажет её сразу
       void client.invalidateQueries({ queryKey: qk.task(pid, id) });
     } finally {
       setBusy(false);

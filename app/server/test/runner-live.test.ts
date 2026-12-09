@@ -142,16 +142,18 @@ async function runOnce(s: Scenario, count = 1): Promise<void> {
 
 test("команды проекта доходят до job.allowedCommands и --allowedTools claude, задание с указаниями, лог и цена", async () => {
   const { s, jobs } = await scenario({ commands: ["sh"] });
-  await s.mk("SPR-1-A-ONE", "shared.txt");
+  // белый список команд — только у задачи с галочкой «Безопасность»; на доверии разрешено всё в песочнице
+  await s.mk("SPR-1-A-ONE", "shared.txt", "P2", { strict_security: true });
   await runOnce(s);
 
   const t = await s.task("SPR-1-A-ONE");
   assert.equal(t.status, "done");
   assert.ok(t.merged, "задача слита");
 
-  assert.equal(jobs.length, 1);
-  const job = jobs[0]!;
-  assert.equal(job.role, "worker");
+  // «Безопасность» добавляет запуск линзы security — считаем только исполнителя
+  const work = jobs.filter((j) => j.role === "worker");
+  assert.equal(work.length, 1);
+  const job = work[0]!;
   assert.deepEqual(job.allowedCommands, ["sh"]);
   const args = claudeArgs(job);
   const allow = args.slice(args.indexOf("--allowedTools") + 1);
@@ -173,7 +175,7 @@ test("команды проекта доходят до job.allowedCommands и -
   assert.match(p, /\/sheber hold доступен всегда/);
 
   // лог запуска через API
-  const runs = RunsSchema.parse((await s.api("GET", "runs")).body);
+  const runs = RunsSchema.parse((await s.api("GET", "runs")).body).filter((r) => r.run.role === "worker");
   assert.equal(runs.length, 1);
   const id = runs[0]!.run.id;
   const log = await s.api("GET", `runs/${id}/log`);
@@ -216,7 +218,7 @@ test("проверяющий команды проекта не получает
 
 test("без команд проекта задание так и говорит; запускаемый check — разрешён проверять", async () => {
   const { s, jobs } = await scenario({});
-  await s.mk("SPR-1-A-ONE", "shared.txt", "P2", { check: "git diff --quiet HEAD" });
+  await s.mk("SPR-1-A-ONE", "shared.txt", "P2", { check: "git diff --quiet HEAD", strict_security: true });
   await runOnce(s);
   const job = jobs[0]!;
   assert.deepEqual(job.allowedCommands, []);
