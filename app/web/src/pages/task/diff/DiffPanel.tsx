@@ -25,6 +25,7 @@ import {
 import { lineKinds, lineNumbers, splitPatch } from "./patch.ts";
 import type { LineKind, LineNo, PatchChunk } from "./patch.ts";
 import { ReviewPanel, spotLabel } from "./ReviewPanel.tsx";
+import { outOfScope } from "../side/scope.ts";
 
 /** Больше стольких файлов — блоки диффа свёрнуты по умолчанию. */
 export const COLLAPSE_OVER = 20;
@@ -432,10 +433,13 @@ function DiffBody({
   diff,
   review,
   jump,
+  scope,
 }: {
   diff: TaskDiff;
   review?: { pid: number; taskId: string };
   jump?: Jump | null;
+  /** scope задачи: файлы вне него отмечены в списке. */
+  scope?: string[] | undefined;
 }) {
   const chunks = useMemo(
     () =>
@@ -535,6 +539,16 @@ function DiffBody({
               ) : (
                 <FilePath file={f} className="flex-1" />
               )}
+              {scope && outOfScope(f.path, scope) ? (
+                <Badge
+                  variant="outline"
+                  data-out-of-scope=""
+                  title={t("файл вне scope задачи")}
+                  className="shrink-0 border-warning/40 bg-warning/15 px-1.5 text-[11px] font-medium text-warning"
+                >
+                  {t("вне scope")}
+                </Badge>
+              ) : null}
               {topSev ? (
                 <Badge
                   variant="outline"
@@ -658,10 +672,16 @@ export function DiffPanel({
   pid,
   taskId,
   task,
+  embedded = false,
 }: {
   pid: number;
   taskId: string;
-  task?: Pick<Task, "status" | "merged">;
+  task?: Pick<Task, "status" | "merged"> & Partial<Pick<Task, "scope">>;
+  /**
+   * Внутри правой панели задачи: общее замечание и «Вернуть» — в кнопках решения сверху панели, поэтому блока
+   * «Приёмка» здесь нет; замечания к строкам ставятся как обычно.
+   */
+  embedded?: boolean;
 }) {
   const client = useQueryClient();
   const reviewing = canReview(task);
@@ -718,7 +738,7 @@ export function DiffPanel({
           }
         />
       </header>
-      {reviewing ? (
+      {reviewing && !embedded ? (
         <ReviewPanel pid={pid} taskId={taskId} onJump={(spot) => setJump((j) => ({ spot, n: (j?.n ?? 0) + 1 }))} />
       ) : null}
       {q.isPending ? (
@@ -733,6 +753,7 @@ export function DiffPanel({
           diff={q.data}
           review={reviewing ? { pid, taskId } : undefined}
           jump={reviewing ? jump : null}
+          scope={task?.scope}
         />
       )}
     </section>

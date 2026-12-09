@@ -1,7 +1,7 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
-import { ExternalLinkIcon, PauseCircleIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
+import { ExternalLinkIcon, PanelRightOpenIcon, PauseCircleIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -25,7 +25,6 @@ import { money } from "../../format.ts";
 import { TaskDescription } from "./TaskDescription.tsx";
 import { TaskLinks } from "./links/TaskLinks.tsx";
 import { TaskDecisions } from "./TaskDecisions.tsx";
-import { DiffPanel } from "./diff/DiffPanel.tsx";
 import { RunsPanel } from "./runs/RunsPanel.tsx";
 import { Journal } from "./Journal.tsx";
 import { Subtasks } from "./Subtasks.tsx";
@@ -34,12 +33,15 @@ import { useTaskActions } from "./TaskActions.tsx";
 import { Copyable, TaskFields } from "./TaskFields.tsx";
 import { PrLine } from "../board/pr.tsx";
 import { TaskReply } from "./TaskReply.tsx";
-import { TaskTerminal } from "./TaskTerminal.tsx";
+import { SidePanel, defaultSideTab, isSideTab, type SideTab } from "./side/SidePanel.tsx";
+import { useSideHidden, useWide } from "./side/prefs.ts";
 import { PanelNavigation } from "./panel-navigation.tsx";
 import { LocalGraph } from "../kb-graph/LocalGraph.tsx";
 
-const TABS = ["description", "terminal", "runs", "diff", "preview", "journal"] as const;
+const TABS = ["description", "runs", "preview", "journal"] as const;
 type Tab = (typeof TABS)[number];
+/** Прежние вкладки страницы, переехавшие в правую панель: старые ссылки `?tab=diff` открывают её вкладку. */
+const MOVED: Record<string, SideTab> = { diff: "changes", terminal: "terminal" };
 
 /** Старый styles.css красит все `<a>` акцентом и стоит вне слоёв — у ссылок-кнопок перебиваем `!`. */
 const LINK_BTN = "text-foreground! no-underline";
@@ -62,6 +64,8 @@ export function TaskContent({ panel = false }: { panel?: boolean }) {
   const [search, setSearch] = useSearchParams();
   const tabParam = search.get("tab");
   const tab: Tab = isTab(tabParam) ? tabParam : "description";
+  const sideParam = search.get("side");
+  const movedSide = tabParam ? MOVED[tabParam] : undefined;
 
   const task = useQuery({ queryKey: qk.task(pid, id), queryFn: () => getTask(pid, id) });
   const parentId = task.data?.parent_id;
@@ -74,16 +78,19 @@ export function TaskContent({ panel = false }: { panel?: boolean }) {
   const projects = useQuery({ queryKey: qk.projects(), queryFn: () => listProjects() });
   const hasPreview = !!projects.data?.find((p) => p.id === pid)?.preview;
 
-  function selectTab(value: string) {
+  function setParam(key: string, value: string) {
     setSearch(
       (prev) => {
         const next = new URLSearchParams(prev);
-        next.set("tab", value);
+        next.set(key, value);
+        if (key === "side" && MOVED[next.get("tab") ?? ""]) next.delete("tab");
         return next;
       },
       { replace: true, state: location.state },
     );
   }
+  const selectTab = (value: string) => setParam("tab", value);
+  const selectSide = (value: SideTab) => setParam("side", value);
 
   if (task.isError && !task.data) {
     const missing = task.error instanceof ApiError && task.error.status === 404;
@@ -121,6 +128,8 @@ export function TaskContent({ panel = false }: { panel?: boolean }) {
       parentTitle={parent?.title}
       tab={tab === "preview" && !hasPreview ? "description" : tab}
       selectTab={selectTab}
+      side={isSideTab(sideParam) ? sideParam : (movedSide ?? defaultSideTab(task.data))}
+      selectSide={selectSide}
       hasPreview={hasPreview}
     />
   );
@@ -135,6 +144,9 @@ interface TaskViewProps {
   parentTitle: string | undefined;
   tab: Tab;
   selectTab: (value: string) => void;
+  /** Вкладка правой панели: «Изменения», «Проверки», «Терминал», «Файлы». */
+  side: SideTab;
+  selectSide: (value: SideTab) => void;
   /** У проекта задан preview — показываем вкладку «Предпросмотр». */
   hasPreview?: boolean;
 }
@@ -143,26 +155,51 @@ interface TaskViewProps {
  * Загруженная задача. Сверху вниз: шапка с названием и главным действием, сводка (статус, ID, исполнитель, цена),
  * затем описание с вкладками и оценка; свойства — справа, на телефоне — свёрнутым блоком под сводкой.
  */
-function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false, hasPreview = false }: TaskViewProps) {
+function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, side, selectSide, panel = false, hasPreview = false }: TaskViewProps) {
   const mobile = useIsMobile();
+  const wide = useWide();
   // панель открыта кнопкой «Ответить» — поле ответа сразу развёрнуто
   const replyOpen = useContext(PanelNavigation)?.reply === true;
+  // правая панель (кнопки решения, изменения, проверки, терминал, файлы) — у задач агентов
+  const [sideHidden, setSideHidden] = useSideHidden();
+  const hasSide = !isHumanTask(task);
+  const sideShown = hasSide && !sideHidden;
+  // справа — на полной странице в широком окне; в боковой карточке и на узком экране — под содержимым
+  const docked = sideShown && !panel && wide;
+  const [returnRequest, setReturnRequest] = useState(0);
 
-  /** «Вернуть с замечанием»: замечания к строкам и отправка — в блоке приёмки на вкладке «Изменения». */
+  /** «Вернуть с замечанием» из шапки: открыть панель и поле замечания в её кнопках решения. */
   function openReview() {
-    selectTab("diff");
-    setTimeout(() => {
-      const box = document.querySelector<HTMLElement>("[data-review]");
-      box?.scrollIntoView?.({ block: "center" });
-      box?.querySelector("textarea")?.focus();
-    }, 0);
+    setSideHidden(false);
+    selectSide("changes");
+    setReturnRequest((n) => n + 1);
   }
 
-  const actions = useTaskActions({ pid, task, onReturn: openReview });
+  // кнопки решения готовой задачи стоят в панели — в шапке их не дублируем
+  const actions = useTaskActions({ pid, task, onReturn: openReview, decisionsInPanel: sideShown });
   const fields = <TaskFields pid={pid} task={task} tasks={tasks} />;
   // плашка о незаполненной карточке — пока задача ждёт исполнителя
   const waits = task.status === "draft" || task.status === "new" || task.status === "hold";
   const incomplete = waits ? incompleteInfo(task.scope, task.incomplete) : null;
+
+  const showSideBtn =
+    hasSide && sideHidden ? (
+      <Button variant="outline" size="sm" data-part="show-side" onClick={() => setSideHidden(false)}>
+        <PanelRightOpenIcon aria-hidden="true" />
+        {t("Панель задачи")}
+      </Button>
+    ) : null;
+  const sidePanel = sideShown ? (
+    <SidePanel
+      pid={pid}
+      task={task}
+      tab={side}
+      onTab={selectSide}
+      onHide={() => setSideHidden(true)}
+      docked={docked}
+      returnRequest={returnRequest}
+    />
+  ) : null;
 
   const header = (
     <PageHeader
@@ -188,24 +225,14 @@ function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false
               {t("Файл задачи")}
             </a>
           </Button>
+          {showSideBtn}
         </>
       }
     />
   );
 
-  return (
-    <Page header={panel ? (
-      <header className="flex flex-col gap-3 border-b p-4 pr-10">
-        <h2 className="m-0 text-base font-semibold">{task.title}</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={task.status} />
-          <Copyable value={task.id} what="ID" />
-          <Button asChild variant="outline" size="sm"><Link replace to={`/p/${pid}/tasks/${enc(task.id)}`}>{t("Открыть на всю страницу")}</Link></Button>
-          <Button asChild variant="ghost" size="sm"><Link to={`/p/${pid}/tasks/${enc(task.id)}/edit`}>{t("Изменить")}</Link></Button>
-          {actions.main}
-        </div>
-      </header>
-    ) : header}>
+  const main = (
+    <>
       <section aria-label={t("Сводка")} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <StatusBadge status={task.status} />
@@ -226,13 +253,13 @@ function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false
       </section>
       {actions.feedback}
       {actions.dialogs}
-      {mobile || panel ? (
+      {mobile || panel || docked ? (
         <details data-part="fields">
           <summary className="cursor-pointer text-ui font-medium">{t("Свойства")}</summary>
           <div className="pt-2">{fields}</div>
         </details>
       ) : null}
-      <div className={panel ? "grid items-start gap-6" : "grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]"}>
+      <div className={panel || docked ? "grid items-start gap-6" : "grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]"}>
         <div className="flex min-w-0 flex-col gap-4">
           {task.parent_id ? (
             <p className="m-0 min-w-0 truncate text-ui text-muted-foreground">
@@ -283,9 +310,7 @@ function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false
           <Tabs value={tab} onValueChange={selectTab} className="gap-3">
             <TabsList aria-label={t("Разделы задачи")}>
               <TabsTrigger value="description">{t("Описание")}</TabsTrigger>
-              <TabsTrigger value="terminal">{t("Терминал")}</TabsTrigger>
               <TabsTrigger value="runs">{t("Запуски")}</TabsTrigger>
-              <TabsTrigger value="diff">{t("Изменения")}</TabsTrigger>
               {hasPreview ? <TabsTrigger value="preview">{t("Предпросмотр")}</TabsTrigger> : null}
               <TabsTrigger value="journal">
                 {t("Журнал")}
@@ -301,14 +326,8 @@ function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false
               <LocalGraph key={task.id} pid={pid} center={`task:${task.id}`} className="mt-4" />
               <TaskDecisions pid={pid} scope={task.scope} />
             </TabsContent>
-            <TabsContent value="terminal">
-              <TaskTerminal pid={pid} task={task} />
-            </TabsContent>
             <TabsContent value="runs">
               <RunsPanel pid={pid} taskId={task.id} />
-            </TabsContent>
-            <TabsContent value="diff">
-              <DiffPanel pid={pid} taskId={task.id} task={task} />
             </TabsContent>
             {hasPreview ? (
               <TabsContent value="preview">
@@ -321,8 +340,38 @@ function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false
           </Tabs>
           {task.merged && !isHumanTask(task) ? <TaskRating pid={pid} task={task} /> : null}
         </div>
-        {mobile || panel ? null : <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-0">{fields}</aside>}
+        {mobile || panel || docked ? null : <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-0">{fields}</aside>}
       </div>
+    </>
+  );
+
+  return (
+    <Page fill={docked} className={docked ? "flex-row gap-0 p-0 md:px-0 md:py-0" : undefined} header={panel ? (
+      <header className="flex flex-col gap-3 border-b p-4 pr-10">
+        <h2 className="m-0 text-base font-semibold">{task.title}</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={task.status} />
+          <Copyable value={task.id} what="ID" />
+          <Button asChild variant="outline" size="sm"><Link replace to={`/p/${pid}/tasks/${enc(task.id)}`}>{t("Открыть на всю страницу")}</Link></Button>
+          <Button asChild variant="ghost" size="sm"><Link to={`/p/${pid}/tasks/${enc(task.id)}/edit`}>{t("Изменить")}</Link></Button>
+          {actions.main}
+          {showSideBtn}
+        </div>
+      </header>
+    ) : header}>
+      {docked ? (
+        <>
+          <div data-part="task-main" className="flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-auto p-4 md:px-6 md:py-5 [&>*]:shrink-0">
+            {main}
+          </div>
+          {sidePanel}
+        </>
+      ) : (
+        <>
+          {main}
+          {sidePanel}
+        </>
+      )}
     </Page>
   );
 }

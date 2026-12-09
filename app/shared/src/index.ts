@@ -1584,3 +1584,30 @@ export {
   LiveInputResultSchema,
 } from "./live.ts";
 export type { LiveStateKind, LiveMode, LiveSession, LiveInput, LiveDelivered, LiveInputResult } from "./live.ts";
+// ── ./task-panel.ts
+export {
+  TASK_FILE_VIEW_MAX,
+  TASK_TREE_DIR_MAX,
+  TaskPanelBlockersSchema,
+  DoneCheckStateSchema,
+  VerifyStateSchema,
+  TaskPanelChecksSchema,
+  TaskPanelSchema,
+  CiStateSchema,
+  TaskCiSchema,
+  TaskTreeEntrySchema,
+  TaskTreeSchema,
+  TaskFileViewSchema,
+} from "./task-panel.ts";
+export type {
+  TaskPanelBlockers,
+  DoneCheckState,
+  VerifyState,
+  TaskPanelChecks,
+  TaskPanel,
+  CiState,
+  TaskCi,
+  TaskTreeEntry,
+  TaskTree,
+  TaskFileView,
+} from "./task-panel.ts";

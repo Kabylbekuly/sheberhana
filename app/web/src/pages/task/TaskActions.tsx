@@ -73,14 +73,35 @@ const GROUP = "flex flex-wrap items-center gap-2";
  * Задача для человека — свои действия (`human/HumanActions.tsx`).
  * `onReturn` — открыть приёмку (вкладка «Изменения»): замечания к строкам и «Вернуть с замечанием» живут там.
  */
-export function useTaskActions({ pid, task, onReturn }: { pid: number; task: Task; onReturn?: () => void }): TaskActionParts {
+export function useTaskActions({
+  pid,
+  task,
+  onReturn,
+  decisionsInPanel = false,
+}: {
+  pid: number;
+  task: Task;
+  onReturn?: () => void;
+  /** «Влить» и «Вернуть» готовой задачи стоят в правой панели (side/DecisionBar.tsx) — здесь их нет. */
+  decisionsInPanel?: boolean;
+}): TaskActionParts {
   // оба набора — всегда (порядок хуков не меняется, когда назначение делает задачу задачей для человека)
-  const ai = useAiTaskActions({ pid, task, ...(onReturn ? { onReturn } : {}) });
+  const ai = useAiTaskActions({ pid, task, decisionsInPanel, ...(onReturn ? { onReturn } : {}) });
   const human = useHumanTaskActions({ pid, task });
   return isHumanTask(task) ? human : ai;
 }
 
-function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; onReturn?: () => void }): TaskActionParts {
+function useAiTaskActions({
+  pid,
+  task,
+  onReturn,
+  decisionsInPanel,
+}: {
+  pid: number;
+  task: Task;
+  onReturn?: () => void;
+  decisionsInPanel: boolean;
+}): TaskActionParts {
   const client = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   // форма новой задачи («Создать и запустить») приводит сюда с причиной, почему исполнитель не запустился
@@ -229,7 +250,7 @@ function useAiTaskActions({ pid, task, onReturn }: { pid: number; task: Task; on
       ];
       break;
     case "done":
-      if (!task.merged) {
+      if (!task.merged && !decisionsInPanel) {
         main = [
           <Button key="merge" size="sm" onClick={() => open("merge")}>
             {t("Влить")}
