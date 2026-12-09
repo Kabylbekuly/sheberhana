@@ -67,6 +67,7 @@ export interface QwenAdapterOptions {
 const LEGACY = (): SandboxMode => "legacy";
 
 export function createQwenAdapter({ bin = "qwen", env = process.env, sandboxExec }: QwenAdapterOptions = {}): EngineAdapter {
-  const base = createClaudeAdapter({ bin, env, sandboxExec, sandboxMode: LEGACY, name: "qwen", argsFor: qwenArgs });
+  // живого ввода stream-json у Qwen Code не проверяли: вопрос владельцу — продолжением сессии по id (live-session.ts)
+  const base = createClaudeAdapter({ bin, env, sandboxExec, sandboxMode: LEGACY, name: "qwen", argsFor: qwenArgs, liveInput: false });
   return { ...base, chatIsolation: false, mcp: false };
 }

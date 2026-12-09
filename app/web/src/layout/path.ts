@@ -260,8 +260,8 @@ export function pagePath(pathname: string, names: PathNames = {}): PagePath {
   }
 
   if (first === "agents") {
-    const agents: PathCrumb = { label: t("Шаблоны агентов"), to: "/agents" };
-    if (a === undefined) return top(t("Шаблоны агентов"));
+    const agents: PathCrumb = { label: t("Роли и агенты"), to: "/agents" };
+    if (a === undefined) return top(t("Роли и агенты"));
     if (b === undefined) return a === "new" ? top(t("Новый агент"), [agents]) : top(names.object ?? t("Агент"), [agents]);
     if (b === "edit") return top(t("Правка"), [agents, { label: names.object ?? t("Агент"), to: `/agents/${a}` }]);
     return NOT_FOUND;

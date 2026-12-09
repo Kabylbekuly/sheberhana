@@ -1,0 +1,1 @@
+You are currently using an API key to power your Claude Code usage. /usage shows subscription limits only.

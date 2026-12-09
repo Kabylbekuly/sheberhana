@@ -1,17 +1,27 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { UsageOverview } from "@sheberhana/shared";
+import type { PlanUsage, UsageOverview } from "@sheberhana/shared";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { agent, complexityUsage, project, task, usageLimit } from "../../test/fixtures.ts";
 import { optionLabels, pickOption } from "../../test/select.ts";
 
-// Блоки сводки проверяет своя задача; здесь — только что сводка получила ответ сервиса.
-vi.mock("./UsageSummary.tsx", () => ({
-  UsageSummary: ({ data }: { data: UsageOverview }) => (
-    <section aria-label="Сводка расхода" data-runs={data.total.runs} data-period={data.period} data-failed={data.failed} />
-  ),
-}));
+const PLAN_USAGE: PlanUsage = {
+  now: "2026-12-09 12:00:00",
+  fetched_at: "2026-12-09 11:59:00",
+  refreshing: false,
+  threshold_pct: 90,
+  providers: [
+    {
+      engine: "claude",
+      status: "ok",
+      max_pct: 52,
+      as_of: "2026-12-09 11:59:00",
+      windows: [{ id: "seven_day", minutes: 10080, used_pct: 52, resets_at: "2026-12-11 17:00:00", source: "cli" }],
+    },
+  ],
+  stats: { days: 7, runs: 10, seconds: 240, merged: 3 },
+};
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const PROJECTS = [project({ id: 1, name: "alpha" }), project({ id: 2, name: "beta", path: "/work/beta" })];
@@ -78,6 +88,7 @@ function api(
     "GET /api/projects/1/tasks": tasks,
     "GET /api/usage": usage,
     "GET /api/usage/overview": overview,
+    "GET /api/plan-usage": PLAN_USAGE,
     "GET /api/usage/complexity": cx,
     "GET /api/usage/reconcile": reconcile,
     ...extra,
@@ -109,13 +120,21 @@ const radios = (name: string) =>
 
 // --- сводка и ленивость
 
-test("открытие без ?by= — ровно один запрос расхода: сводка; таблицы и списка задач нет", async () => {
+test("открытие без ?by= — ровно один запрос расхода: сводка без дубля полос лимитов; таблицы и списка задач нет", async () => {
   const { calls } = api();
   renderAt("/usage?project=all");
+  const plan = await screen.findByRole("region", { name: "Лимиты подписок" });
+  expect(await within(plan).findByRole("progressbar")).toBeTruthy();
   const summary = await screen.findByRole("region", { name: "Сводка расхода" });
-  expect(summary.getAttribute("data-runs")).toBe("5");
-  expect(summary.getAttribute("data-failed")).toBe("2");
-  expect(summary.getAttribute("data-period")).toBe("week");
+  expect(within(summary).getByText("$3.50")).toBeTruthy();
+  expect(within(summary).getByText("1.2 млн")).toBeTruthy();
+  expect(within(summary).getByText("5")).toBeTruthy();
+  expect(within(summary).getByText("неудачных: 2")).toBeTruthy();
+  expect(within(summary).getByText("По дням")).toBeTruthy();
+  // Полосы лимитов — только в PlanUsageSection, в UsageSummary не дублируются
+  expect(within(summary).queryByRole("region", { name: "Лимит недели" })).toBeNull();
+  expect(within(summary).queryByRole("progressbar")).toBeNull();
+  expect(screen.getAllByRole("progressbar")).toHaveLength(1);
   expect(screen.getByText("Выберите разрез, чтобы увидеть таблицу.")).toBeTruthy();
   // дать запросам шанс уйти
   await new Promise((r) => setTimeout(r, 20));

@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
@@ -13,7 +13,13 @@ const URL_ = `/p/1/tasks/${ID}`;
 const API = `/api/projects/1/tasks/${ID}`;
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 
+// правая панель задачи скрыта: здесь проверяются действия в шапке, как без панели (панель — side/side-panel.test.tsx)
+beforeEach(() => {
+  localStorage.setItem("sheberhana.task-side.hidden", "1");
+});
+
 afterEach(() => {
+  localStorage.clear();
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -100,15 +106,24 @@ test("done с merged — «влита: <sha>» в сводке", async () => {
   expect(box.textContent).toContain("влита: abc1234");
 });
 
-test("«Вернуть с замечанием» открывает вкладку «Изменения» с блоком приёмки", async () => {
+test("«Вернуть с замечанием» открывает панель задачи на «Изменениях» и поле замечания", async () => {
   const diff = { id: ID, source: "none", base: "main", head: "", files: [], patch: "", truncated: false };
-  const { calls } = api({ status: "done" }, { [`GET ${API}/diff`]: diff });
+  const panel = {
+    github: false, merge_mode: "local", branch: true, worktree: true, live: false, conflict: false,
+    blockers: { merge: null, pr: null, return: null, hold: null },
+    checks: { trusted: true, done_check: { state: "trusted" }, lenses: { pending: false, rounds: [] }, verify: { state: "off" } },
+  };
+  const { calls } = api({ status: "done" }, { [`GET ${API}/diff`]: diff, [`GET ${API}/panel`]: panel });
   const { router } = renderAt(URL_);
   await ready();
   fireEvent.click(actions().getByRole("button", { name: "Вернуть с замечанием" }));
-  expect(await screen.findByRole("region", { name: "Приёмка" })).toBeTruthy();
-  expect(router.state.location.search).toBe("?tab=diff");
-  // сам возврат не отправлен: текст замечания пишут в приёмке
+  const box = await screen.findByLabelText("Замечание агенту");
+  await waitFor(() => expect(document.activeElement).toBe(box));
+  expect(router.state.location.search).toBe("?side=changes");
+  expect(localStorage.getItem("sheberhana.task-side.hidden")).toBeNull();
+  // кнопки решения теперь в панели — в шапке их нет
+  expect(document.querySelector("[data-task-actions='main']")).toBeNull();
+  // сам возврат не отправлен: текст замечания пишут в поле
   expect(posts(calls)).toEqual([]);
 });
 

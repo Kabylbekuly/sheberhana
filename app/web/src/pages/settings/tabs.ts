@@ -3,14 +3,11 @@ import { t } from "@/i18n";
 import {
   BatteryMediumIcon,
   BellIcon,
-  BotIcon,
-  CpuIcon,
   DatabaseBackupIcon,
   GaugeIcon,
   KeyRoundIcon,
   ScrollTextIcon,
   SparklesIcon,
-  StarIcon,
   UsersIcon,
   UserRoundCogIcon,
 } from "lucide-react";
@@ -30,12 +27,11 @@ export interface SettingsTab {
   group: SettingsGroup;
 }
 
-/** Группы «Настроек» по порядку: кто делает работу, как она идёт, кому открыт доступ, служебное. */
+/** Две основные группы и редкие настройки под раскрытием. */
 export const SETTINGS_GROUPS = [
   { id: "ai", label: t("Исполнители ИИ") },
   { id: "work", label: t("Работа") },
-  { id: "access", label: t("Доступ") },
-  { id: "system", label: t("Система") },
+  { id: "more", label: t("Дополнительно") },
 ] as const;
 
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]["id"];
@@ -50,19 +46,16 @@ export const SETTINGS_URL = "/settings";
  * (`/roles`, `/models`, …): старые ссылки и закладки работают как раньше.
  */
 export const SETTINGS_TABS: SettingsTab[] = [
-  { id: "roles", label: t("Роли"), to: "/roles", icon: UsersIcon, active: under("/roles"), group: "ai" },
-  { id: "agents", label: t("Шаблоны агентов"), to: "/agents", icon: BotIcon, active: under("/agents"), group: "ai" },
-  { id: "models", label: t("Модели"), to: "/models", icon: SparklesIcon, active: under("/models"), group: "ai" },
+  { id: "roles", label: t("Роли и агенты"), to: "/roles", icon: UsersIcon, active: (p) => under("/roles")(p) || under("/agents")(p), group: "ai" },
+  { id: "models", label: t("Модели и движки"), to: "/models", icon: SparklesIcon, active: under("/models"), group: "ai" },
   { id: "routing", label: t("Выбор модели"), to: "/routing", icon: GaugeIcon, active: under("/routing"), group: "ai" },
-  { id: "engines", label: t("Движки"), to: "/engines", icon: CpuIcon, active: under("/engines"), group: "ai" },
   { id: "limits", label: t("Лимиты"), to: "/limits", icon: BatteryMediumIcon, active: under("/limits"), group: "work" },
   // `/notifications/all` — лента уведомлений, а не настройка
   { id: "notifications", label: t("Уведомления"), to: "/notifications", icon: BellIcon, active: (p) => p === "/notifications", group: "work" },
-  { id: "people", label: t("Люди"), to: "/people", icon: UserRoundCogIcon, active: under("/people"), owner: true, group: "access" },
-  { id: "mcp", label: t("Внешние ИИ"), to: "/mcp-keys", icon: KeyRoundIcon, active: under("/mcp-keys"), group: "access" },
-  { id: "backup", label: t("Резервная копия"), to: "/backup", icon: DatabaseBackupIcon, active: under("/backup"), group: "system" },
-  { id: "audit", label: t("Журнал"), to: "/audit", icon: ScrollTextIcon, active: under("/audit"), group: "system" },
-  { id: "ratings", label: t("Рейтинг"), to: "/ratings", icon: StarIcon, active: under("/ratings"), group: "system" },
+  { id: "people", label: t("Люди"), to: "/people", icon: UserRoundCogIcon, active: under("/people"), owner: true, group: "more" },
+  { id: "mcp", label: t("Внешние ИИ"), to: "/mcp-keys", icon: KeyRoundIcon, active: under("/mcp-keys"), group: "more" },
+  { id: "backup", label: t("Резервная копия"), to: "/backup", icon: DatabaseBackupIcon, active: under("/backup"), group: "more" },
+  { id: "audit", label: t("Журнал"), to: "/audit", icon: ScrollTextIcon, active: under("/audit"), group: "more" },
 ];
 
 /** Вкладки, видимые сейчас: вкладки владельца (`owner`) — только ему. */
@@ -77,6 +70,9 @@ export function settingsActive(pathname: string): boolean {
 
 /** Адрес вкладки по ключу из `/settings/<id>`; неизвестный ключ — `null`. */
 export function settingsTabUrl(id: string | undefined): string | null {
+  if (id === "agents") return "/agents";
+  if (id === "engines") return "/models";
+  if (id === "ratings") return "/ratings";
   if (id === undefined) return (SETTINGS_TABS[0] as SettingsTab).to;
   return SETTINGS_TABS.find((tab) => tab.id === id)?.to ?? null;
 }

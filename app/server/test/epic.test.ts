@@ -75,7 +75,7 @@ async function setup(t: { after: (fn: () => void) => void }, project: Record<str
   const board = createBoard({ db, bus, now: () => T0 });
   const queue = createMergeQueue({ db, board });
   const mk = (id: string, extra: Record<string, unknown> = {}) =>
-    board.create(pid, CreateTaskSchema.parse({ id, title: "Задача " + id, scope: [`${id}.txt`], ...extra }));
+    board.create(pid, CreateTaskSchema.parse({ id, title: "Задача " + id, scope: [`${id}.txt`], strict_tests: true, ...extra }));
   // большая задача: родитель и подзадачи A → B, C независима; у каждой свой файл
   const epic = (extra: Record<string, Record<string, unknown>> = {}) => {
     mk(P, { scope: ["app/**"], ...extra[P] });
@@ -119,7 +119,7 @@ async function setup(t: { after: (fn: () => void) => void }, project: Record<str
 test("большая задача: A и C стартуют от ветки родителя, B — после влития A в неё; все три в ветке родителя, main не тронут", async (t) => {
   // C — сложная: линзы родителя по сложности подзадач, поэтому после трёх влитий родитель ждёт линз, main цел
   const s = await setup(t, { chain_mode: true, check_fast: "git rev-parse --verify -q refs/heads/{main}" });
-  s.epic({ [C]: { complexity: "hard" } });
+  s.epic({ [C]: { complexity: "hard", strict_security: true } });
   const mainBefore = (await gitOk(s.repo, ["rev-parse", "main"])).stdout.trim();
 
   // родитель исполнителем не берётся; A и C — да, B ждёт A
@@ -184,7 +184,7 @@ test("большая задача: A и C стартуют от ветки ро�
 
 test("линзы и слияние один раз: на подзадачах линз нет, после последней — линзы родителя на общий дифф и одно слияние в main", async (t) => {
   const s = await setup(t, { chain_mode: true, auto_merge: true });
-  s.epic({ [P]: { check: `test -f ${A}.txt && test -f ${B}.txt && test -f ${C}.txt` }, [A]: { complexity: "hard" } });
+  s.epic({ [P]: { check: `test -f ${A}.txt && test -f ${B}.txt && test -f ${C}.txt` }, [A]: { complexity: "hard", strict_security: true } });
   const eng = lensEngine(() => []);
   const lenses = createLensRunner({ db: s.db, board: s.board, bus: s.bus, engines: { fake: eng.adapter } });
   for (const id of [A, C, B]) {
@@ -211,7 +211,7 @@ test("линзы и слияние один раз: на подзадачах л
   assert.deepEqual(merges, [B, P]);
 
   // линзы — один раунд, три линзы, на ветке родителя, дифф от main
-  assert.deepEqual(eng.jobs.map((j) => j.agent).sort(), ["lens-errors", "lens-security", "lens-tests"]);
+  assert.deepEqual(eng.jobs.map((j) => j.agent).sort(), ["lens-security"]);
   for (const j of eng.jobs) {
     assert.equal(j.taskId, P);
     assert.match(j.prompt, new RegExp(`git diff main\\.\\.\\.task/${P}`));
@@ -236,14 +236,14 @@ test("линзы и слияние один раз: на подзадачах л
 
 test("замечание линзы возвращается подзадаче по scope; после исправления родитель проверяется снова и вливается", async (t) => {
   const s = await setup(t);
-  s.epic({ [B]: { complexity: "hard", scope: ["app/b/**"] }, [C]: { scope: ["app/c/**"] } });
-  // первый раунд: errors находит ошибку в файле C (по scope — C) и мелочь в файле вне всех scope (уходит последней
+  s.epic({ [B]: { complexity: "hard", strict_security: true, scope: ["app/b/**"] }, [C]: { scope: ["app/c/**"] } });
+  // первый раунд: security находит ошибку в файле C (по scope — C) и мелочь в файле вне всех scope (уходит последней
   // влитой: время у всех одно, при равенстве — по ID, это C)
   const eng = lensEngine((lens, round) =>
-    lens === "errors" && round === 1
+    lens === "security" && round === 1
       ? [
-          { lens: "errors", path: "app/c/x.ts", line: 1, severity: "major", text: "нет проверки на пустую строку" },
-          { lens: "errors", path: "loose.txt", line: 1, severity: "minor", text: "опечатка" },
+          { lens: "security", path: "app/c/x.ts", line: 1, severity: "major", text: "нет проверки на пустую строку" },
+          { lens: "security", path: "loose.txt", line: 1, severity: "minor", text: "опечатка" },
         ]
       : [],
   );
@@ -288,7 +288,7 @@ test("замечание линзы возвращается подзадаче 
 
   // второй раунд чистый — родитель вливается одним слиянием, C с исправлением в main
   assert.deepEqual((await runLenses()).findings, []);
-  assert.equal(eng.jobs.length, 6);
+  assert.equal(eng.jobs.length, 2);
   const m = await s.queue.mergeAll(s.pid);
   assert.deepEqual(m.map((x) => [x.id, x.result]), [[P, "merged"]]);
   for (const id of [A, B, C]) assert.ok(isMerged(s.task(id)), id);
@@ -346,7 +346,7 @@ test("зависимость от подзадачи другой большой
 test("без chain_mode: подзадачи от main и со своими слияниями, родитель не берётся, пока подзадачи не влиты", async (t) => {
   const s = await setup(t, {});
   s.mk(P);
-  s.mk(A, { parent_id: P, complexity: "hard" });
+  s.mk(A, { parent_id: P, complexity: "hard", strict_security: true });
   s.mk(C, { parent_id: P });
   assert.match(takeBlocker(s.task(P), s.all()) ?? "", /родитель: ждёт подзадачи SPR-1-X-A SPR-1-X-C/);
   assert.equal(pickNext(s.all())?.id, A);

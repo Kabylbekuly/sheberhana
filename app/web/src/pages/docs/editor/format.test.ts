@@ -101,4 +101,18 @@ describe("textarea insertion", () => {
     frames.forEach(cb => cb(0));
     expect(ta.value.slice(ta.selectionStart, ta.selectionEnd)).toBe("url");
   });
+  it("restores selection when the controlled value commits after the first frame", () => {
+    const ta = textarea("word");
+    ta.select();
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(cb => { frames.push(cb); return 1; });
+    const setText = vi.fn();
+    applyFormatTo(ta, "link", setText);
+    // Под нагрузкой React коммитит controlled textarea позже первого кадра: кадр видит старый текст.
+    frames.splice(0).forEach(cb => cb(0));
+    // Коммит сбрасывает выделение в конец текста (как браузер при установке value).
+    ta.value = setText.mock.calls[0]![0];
+    frames.splice(0).forEach(cb => cb(0));
+    expect(ta.value.slice(ta.selectionStart, ta.selectionEnd)).toBe("url");
+  });
 });

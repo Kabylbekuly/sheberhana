@@ -117,6 +117,17 @@ function ComplexityRow({ pid, task }: { pid: number; task: Task }) {
   );
 }
 
+/** Галочки строгости задачи: без них задача на доверии — агент работает без проверок на пути. */
+function StrictFlags({ task }: { task: Task }) {
+  const on = [
+    task.strict_tests ? t("Тесты") : null,
+    task.strict_security ? t("Безопасность") : null,
+    task.verify_agent ? t("Проверка другим агентом") : null,
+  ].filter((x): x is string => x !== null);
+  if (on.length === 0) return <span className="text-muted-foreground" data-testid="strict-flags">{t("на доверии — без проверок")}</span>;
+  return <span data-testid="strict-flags">{on.join(", ")}</span>;
+}
+
 /**
  * Свойства задачи. Статус, ID, исполнитель и название стоят в сводке под заголовком страницы — здесь остальное.
  * `tasks` — список задач проекта (для статусов зависимостей), пока не загружен — `undefined`.
@@ -132,6 +143,11 @@ export function TaskFields({ pid, task, tasks }: { pid: number; task: Task; task
           <PriorityBadge priority={task.priority} />
         </Row>
         <ComplexityRow pid={pid} task={task} />
+        {human ? null : (
+          <Row label={t("Строгость")}>
+            <StrictFlags task={task} />
+          </Row>
+        )}
         <Row label={t("Область")}>
           <AreaBadge area={task.area} />
         </Row>

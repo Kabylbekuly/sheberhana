@@ -3,6 +3,8 @@ import type { Dict } from "../index.ts";
 /** «Настройки» и их вкладки, «Расход», автоматизации (pages/settings, engines, routing, roles, models, limits, people, ratings, audit, agents, agent-builder, agent, usage, automations). */
 export default {
   // вкладки и группы настроек (settings/tabs.ts, SettingsLayout.tsx)
+  "Роли и агенты": "Roles and agents",
+  "Модели и движки": "Models and engines",
   "Исполнители ИИ": "AI runners",
   Работа: "Work",
   Доступ: "Access",

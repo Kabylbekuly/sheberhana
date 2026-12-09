@@ -14,6 +14,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ComplexityReport } from "./ComplexityReport.tsx";
 import { UsageReconcile } from "./UsageReconcile.tsx";
+import { PlanUsageSection } from "./PlanUsageSection.tsx";
 import { UsageSummary } from "./UsageSummary.tsx";
 
 type Cut = { by: UsageCut; label: string };
@@ -315,6 +316,7 @@ export function UsagePage() {
 
   return (
     <Page header={<PageHeader />}>
+      <PlanUsageSection />
       <div className="flex flex-wrap items-end gap-3">
         <div className="max-w-full overflow-x-auto">
           <ToggleGroup
@@ -363,7 +365,8 @@ export function UsagePage() {
       {overview.error ? (
         <ErrorState error={overview.error} title={t("Не удалось загрузить расход")} onRetry={() => void overview.refetch()} />
       ) : null}
-      {overview.data ? <UsageSummary data={overview.data} /> : null}
+      {/* Полосы лимитов подписок уже показаны выше в PlanUsageSection — не дублируем их в сводке */}
+      {overview.data ? <UsageSummary data={overview.data} showLimits={false} /> : null}
 
       <section aria-label={t("Разрезы расхода")} className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">

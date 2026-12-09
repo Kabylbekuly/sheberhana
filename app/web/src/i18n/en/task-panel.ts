@@ -1,0 +1,77 @@
+import type { Dict } from "../index.ts";
+
+/**
+ * Правая панель задачи (pages/task/side/): кнопки решения и что им мешает, «Проверки», «Файлы», ширина и скрытие.
+ * Причины, которые присылает сервис (core/task-panel.ts), — здесь же, без подстановок.
+ * «Влить», «Отложить», «Изменения», «Терминал», «Файлы», «Отмена» и прочее общее уже переведены в других файлах.
+ */
+export default {
+  "Панель задачи": "Task panel",
+  "Скрыть панель": "Hide panel",
+  "Ширина панели задачи": "Task panel width",
+  "Разделы панели задачи": "Task panel sections",
+  "Решение по задаче": "Decision on the task",
+  "Не удалось узнать, что мешает кнопкам": "Couldn't find out what blocks the buttons",
+  "Вернуть агенту": "Return to agent",
+  "Создать PR": "Create PR",
+  "PR #{n}": "PR #{n}",
+  "Замечание агенту": "Feedback for the agent",
+  "Что исправить": "What to fix",
+  "Отправить агенту": "Send to the agent",
+  "и замечаний к строкам: {n}": "and line comments: {n}",
+  "Замечание к строке — «+» у строки в «Изменениях»": "To comment on a line, press “+” next to it in “Changes”",
+  "Отложено владельцем из панели задачи": "Put on hold by the owner from the task panel",
+  "идёт живая сессия": "live session running",
+  // причины от сервиса
+  "агент ещё работает": "the agent is still working",
+  "агент ещё работает — напишите ему в «Терминале»": "the agent is still working — write to it in “Terminal”",
+  "задача на проверке": "the task is under review",
+  "задача на паузе": "the task is on hold",
+  "задача в архиве": "the task is archived",
+  "задача ещё не сделана": "the task isn't done yet",
+  "задача уже влита": "the task is already merged",
+  "задача уже на паузе": "the task is already on hold",
+  "задача для человека: её не вливают": "a task for a person: it isn't merged",
+  "линзы ещё смотрят изменения": "lenses are still reviewing the changes",
+  "идёт живая сессия агента": "a live agent session is running",
+  "ветка конфликтует с main": "the branch conflicts with main",
+  "у проекта нет GitHub (remote origin)": "the project has no GitHub (remote origin)",
+  "влитую задачу вернуть нельзя": "a merged task can't be returned",
+  "вернуть можно только закрытую задачу": "only a closed task can be returned",
+  // «Проверки»
+  Проверки: "Checks",
+  "Задача на доверии — проверок нет": "Trusted task — no checks",
+  "Задача на доверии: строгих проверок у неё нет.": "Trusted task: it has no strict checks.",
+  "Проверок пока не было": "No checks yet",
+  "Строгость включают галочки задачи: «Тесты», «Безопасность», «Проверка другим агентом».":
+    "Strictness is turned on by the task checkboxes: “Tests”, “Security”, “Review by another agent”.",
+  "Проверка при закрытии": "Check on close",
+  "check прошёл": "check passed",
+  "check не прошёл": "check failed",
+  "закрыта без проверки (FORCE)": "closed without a check (FORCE)",
+  "на доверии: check не запускался": "trusted: check didn't run",
+  Линзы: "Lenses",
+  смотрят: "reviewing",
+  "без находок": "no findings",
+  "находок: {n}": "findings: {n}",
+  "круг {n}": "round {n}",
+  одобрено: "approved",
+  возвращено: "returned",
+  "не проверена: проверяющего не нашлось": "not reviewed: no reviewer was available",
+  "CI на GitHub": "CI on GitHub",
+  зелёный: "green",
+  "проверок нет": "no checks",
+  // «Изменения»
+  "вне scope": "out of scope",
+  "файл вне scope задачи": "file is outside the task scope",
+  // «Файлы»
+  "Файлы рабочей копии": "Working tree files",
+  "Не удалось прочитать папку": "Couldn't read the folder",
+  "У задачи нет ни рабочей копии, ни ветки": "The task has neither a working tree nor a branch",
+  "… папка показана не целиком": "… the folder is shown partially",
+  "Не удалось открыть файл": "Couldn't open the file",
+  "{n} байт": "{n} bytes",
+  "Двоичный файл — содержимое не показывается": "Binary file — contents aren't shown",
+  "Показано только начало файла": "Only the beginning of the file is shown",
+  "Выберите файл, чтобы посмотреть его. Только чтение.": "Pick a file to view it. Read-only.",
+} satisfies Dict;
