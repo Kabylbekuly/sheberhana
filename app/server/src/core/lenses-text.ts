@@ -6,7 +6,7 @@ import {
   formatReturnMessage,
 } from "@sheberhana/shared";
 import type { LensFinding, LensKey, Project, ReturnComment, Task } from "@sheberhana/shared";
-import { chainComplexity, chainMiddle } from "./rules.ts";
+import { chainComplexity, chainMiddle, chainStrictSecurity } from "./rules.ts";
 
 /** Сколько текста раздела «Известные пределы» идёт в задание линзы. */
 const LIMITS_PROMPT_MAX = 3000;
@@ -34,24 +34,25 @@ export function isBlocking(f: Pick<LensFinding, "severity">): boolean {
 }
 
 /**
- * Линзы для задачи: пустой список — не запускать. Сложность задачи не задана — «обычная»;
- * линзы включаются с порога проекта (по умолчанию hard) при непустом списке.
+ * Линзы для задачи: пустой список — не запускать. По умолчанию задача на доверии — линз нет (решение владельца
+ * 09.12.2026); галочка «Безопасность» (strict_security) включает линзу security, если проект её не выключил
+ * (review_lenses без security, пустой список — линзы выключены). Сложность задачи линзы больше не включает.
  */
-export function lensesFor(project: Pick<Project, "review_lenses" | "review_lenses_from">, task: Pick<Task, "complexity">): LensKey[] {
-  const lenses = project.review_lenses ?? DEFAULT_REVIEW_LENSES;
-  if (lenses.length === 0) return [];
-  const from = COMPLEXITY_ORDER.indexOf(project.review_lenses_from ?? DEFAULT_REVIEW_LENSES_FROM);
-  const level = COMPLEXITY_ORDER.indexOf(task.complexity ?? "normal");
-  return level >= from ? [...lenses] : [];
+export function lensesFor(
+  project: Pick<Project, "review_lenses" | "review_lenses_from">,
+  task: Pick<Task, "complexity" | "strict_security">,
+): LensKey[] {
+  const list = project.review_lenses ?? DEFAULT_REVIEW_LENSES;
+  return task.strict_security === true && list.includes("security") ? ["security"] : [];
 }
 
 /**
- * Линзы с учётом режима цепочки: промежуточное звено — без линз; у конца цепочки сложность — наибольшая по звеньям
- * под ним (линзы смотрят общий дифф стопки от основной ветки). Без цепочки — как lensesFor.
+ * Линзы с учётом режима цепочки: промежуточное звено — без линз; у конца цепочки и большой задачи галочка
+ * «Безопасность» — у любого звена под ним (линзы смотрят общий дифф стопки от основной ветки). Без цепочки — как lensesFor.
  */
 export function chainLensesFor(project: Pick<Project, "review_lenses" | "review_lenses_from">, task: Task, all: Task[]): LensKey[] {
   if (chainMiddle(task, all)) return [];
-  return lensesFor(project, { complexity: chainComplexity(task, all) });
+  return lensesFor(project, { complexity: chainComplexity(task, all), strict_security: chainStrictSecurity(task, all) });
 }
 
 /** Память линзы для повторного круга (core/lens-memory.ts). */

@@ -10,6 +10,7 @@ import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { getTask, getTaskDetail, listEvents } from "../src/db/tasks.ts";
 import { getUsage, listRuns } from "../src/db/runs.ts";
+import { setRunLimit } from "../src/db/settings.ts";
 import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
 import { gitOk } from "../src/git/exec.ts";
@@ -44,7 +45,10 @@ async function setup(t: { after: (fn: () => void) => void }) {
   bus.on((e) => seen.push(e));
   const board = createBoard({ db, bus });
   const pid = p.id;
-  const mk = (id: string) => board.create(pid, CreateTaskSchema.parse({ id, title: id, scope: [`src/${id}/`] }));
+  // живая сессия не ждёт ответа («0 — не ждать»): здесь проверяется прежний путь — пауза и новый запуск с resume
+  setRunLimit(db, "live_wait_min", 0);
+  // с галочкой «Тесты»: done проверяет «Итог» и check, как раньше (задача на доверии — trust-by-default.test.ts)
+  const mk = (id: string) => board.create(pid, CreateTaskSchema.parse({ id, title: id, scope: [`src/${id}/`], strict_tests: true }));
   const lines: string[] = [];
   const done: string[] = [];
   const opts = (extra: Partial<WorkerOptions> = {}): WorkerOptions => ({

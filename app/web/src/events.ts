@@ -167,6 +167,10 @@ export function applyEvent(client: QueryClient, e: ServerEvent): void {
       break;
     case "run.event":
       break;
+    case "live.state":
+      // окно «Терминал»: состояние живой сессии приходит целиком
+      client.setQueryData(qk.live(e.project_id, e.task_id), e.session);
+      break;
     case "chat.changed":
       // чат создан или переименован/архивирован: карточка — с места, списки проекта — заново;
       // роли чата (SPR-60) меняются тем же событием — перечитать их

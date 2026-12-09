@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { json, mockApi, renderAt } from "../../test/helpers.tsx";
+import { json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
 import { model } from "../../test/fixtures.ts";
 import { pickOption } from "../../test/select.ts";
 
@@ -64,7 +64,7 @@ function addButtons() {
   return screen.getAllByRole("button", { name: "Добавить модель" });
 }
 
-test("разделы по движку: Claude с моделями, Antigravity с двумя моделями Gemini, пустой Codex; статус и ссылка на движки", async () => {
+test("разделы по движку: Claude с моделями, Antigravity с двумя моделями Gemini, пустой Codex; статус без ссылки на движки", async () => {
   api({ "GET /api/models": [GEM_PRO, GEM_FLASH, OPUS, FABLE, A, B] });
   renderAt("/models");
   await screen.findByText("Gemini 4 Neon");
@@ -79,9 +79,15 @@ test("разделы по движку: Claude с моделями, Antigravity 
   const codex = section("Codex");
   expect(codex.getByText("Моделей нет")).toBeTruthy();
   expect(codex.getByRole("button", { name: "Добавить модель" })).toBeTruthy();
-  for (const engine of ["Claude", "Codex", "Antigravity"]) {
-    expect(section(engine).getByRole("link", { name: "Движки" }).getAttribute("href")).toBe("/engines");
-  }
+});
+
+test("нет ссылки на /engines; есть ссылка «Рейтинг моделей» на /ratings", async () => {
+  api();
+  renderAt("/models");
+  await screen.findByText("Sonnet");
+  expect(screen.queryByRole("link", { name: "Движки" })).toBeNull();
+  expect(document.querySelector('a[href="/engines"]')).toBeNull();
+  expect(screen.getByRole("link", { name: "Рейтинг моделей" }).getAttribute("href")).toBe("/ratings");
 });
 
 test("внутри раздела: сильные, средние, дешёвые, без уровня", async () => {
@@ -275,4 +281,119 @@ test("«Найти новые модели»: новые по движкам, о
     { engine: "codex", provider: "openai", model_id: "gpt-6.2-sol", name: "GPT-6.2-Sol", tier: null, connection: "cli" },
   ]);
   expect(await section("Codex").findByText("GPT-6.2-Sol")).toBeTruthy();
+});
+
+// --- сводка движков и «Дополнительно» (SPR-73-WEB-MODELS_ENGINES_MERGE)
+
+/** Кнопка раскрытия в теле страницы, а не в левой навигации «Настроек» (там тоже есть «Дополнительно»). */
+function pageToggle(name: string): HTMLElement {
+  const btn = screen.getAllByRole("button", { name }).find((b) => !b.closest("nav"));
+  if (!btn) throw new Error(`нет кнопки «${name}» вне навигации`);
+  return btn;
+}
+
+function summaryRow(engine: string): HTMLElement {
+  const summary = within(screen.getByRole("region", { name: "Движки" }));
+  const row = summary.getByText(engine).closest("tr");
+  if (!row) throw new Error(`нет строки ${engine}`);
+  return row;
+}
+
+const MEMORY = {
+  total_bytes: 16 * 2 ** 30,
+  available_bytes: Math.round(2.3 * 2 ** 30),
+  min_free_mb: 2048,
+  auto_min_free_mb: 2048,
+  custom: false,
+  agent_mb: 512,
+};
+const LIMITS = {
+  run_silent_min: 25,
+  run_max_min: 120,
+  default_silent_min: 25,
+  default_max_min: 120,
+  custom_silent: false,
+  custom_max: false,
+  machine: { load1: 3.58, cores: 12, load_limit: 24, pressure: "normal", swap_used_bytes: 3.5 * 2 ** 30, swap_total_bytes: 5 * 2 ** 30, overloaded: null },
+};
+const RELIABILITY = { settings: { window: 20, min_runs: 5, max_failure_share: 0.25, overrides: {} }, items: [] };
+
+test("сводка сверху: установлен с версией, число моделей, не установлен — кнопка выключена", async () => {
+  api();
+  renderAt("/models");
+  await screen.findByText("Sonnet");
+  const claude = summaryRow("claude");
+  expect(within(claude).getByText("установлен")).toBeTruthy();
+  expect(within(claude).getByText("2.1.0")).toBeTruthy();
+  expect(within(claude).getByText("2")).toBeTruthy();
+  expect((within(claude).getByRole("button", { name: "Проверить подключение" }) as HTMLButtonElement).disabled).toBe(false);
+  const agy = summaryRow("antigravity");
+  expect(within(agy).getByText("не установлен")).toBeTruthy();
+  expect(within(agy).getByText("CLI не найден")).toBeTruthy();
+  expect((within(agy).getByRole("button", { name: "Проверить подключение" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("сводка: пустой список движков", async () => {
+  api({ "GET /api/engines": [] });
+  renderAt("/models");
+  expect(await screen.findByText("у сервиса нет движков")).toBeTruthy();
+});
+
+test("сводка: ошибка загрузки движков и повтор; имя движка из прототипа не ломает заголовок", async () => {
+  let fail = true;
+  api({
+    "GET /api/engines": () =>
+      fail
+        ? json({ error: "internal", message: "движки недоступны" }, 500)
+        : json([...ENGINES, { name: "toString", installed: true, version: "1.0.0" }]),
+    "GET /api/models": [A, model({ id: 8, model_id: "custom-1", engine: "toString", name: "Custom 1" })],
+  });
+  const user = userEvent.setup();
+  renderAt("/models");
+  const summary = within(await screen.findByRole("region", { name: "Движки" }));
+  expect(await summary.findByText("движки недоступны")).toBeTruthy();
+  fail = false;
+  await user.click(summary.getByRole("button", { name: "Повторить" }));
+  expect(await summary.findByText("2.1.0")).toBeTruthy();
+  expect(section("toString").getByText("Custom 1")).toBeTruthy();
+});
+
+test("«Проверить подключение» у установленного движка шлёт POST (по умолчанию и с выбранной моделью) и показывает результат", async () => {
+  const { calls } = api({ "POST /api/engines/claude/ping": { name: "claude", ok: true, message: "ok", seconds: 3 } });
+  const user = userEvent.setup();
+  renderAt("/models");
+  await screen.findByText("Sonnet");
+  const claude = summaryRow("claude");
+  await user.click(within(claude).getByRole("button", { name: "Проверить подключение" }));
+  expect(await within(claude).findByText("отвечает")).toBeTruthy();
+  expect(sent(calls, "POST", "/api/engines/claude/ping")).toHaveLength(1);
+  expect(sent(calls, "POST", "/api/engines/claude/ping")[0]?.body).toEqual({});
+  await user.click(within(claude).getByRole("button", { name: "Модель" }));
+  await pickOption(user, await within(claude).findByLabelText("Модель для claude"), "claude-sonnet-5-5");
+  await user.click(within(claude).getByRole("button", { name: "Проверить подключение" }));
+  await vi.waitFor(() => expect(sent(calls, "POST", "/api/engines/claude/ping")).toHaveLength(2));
+  expect(sent(calls, "POST", "/api/engines/claude/ping")[1]?.body).toEqual({ model: "claude-sonnet-5-5" });
+});
+
+test("при открытии запрашиваются только модели и движки; служебные — после раскрытия «Дополнительно»", async () => {
+  const { calls } = api({
+    "GET /api/engines/memory": MEMORY,
+    "GET /api/engines/run-limits": LIMITS,
+    "GET /api/engines/reliability": RELIABILITY,
+  });
+  const user = userEvent.setup();
+  renderAt("/models");
+  await screen.findByText("Sonnet");
+  expect(sent(calls, "GET", "/api/models")).toHaveLength(1);
+  expect(sent(calls, "GET", "/api/engines")).toHaveLength(1);
+  expect(sent(calls, "GET", "/api/engines/run-limits")).toHaveLength(0);
+  expect(sent(calls, "GET", "/api/engines/memory")).toHaveLength(0);
+  expect(sent(calls, "GET", "/api/engines/reliability")).toHaveLength(0);
+  await user.click(pageToggle("Дополнительно"));
+  await vi.waitFor(() => expect(sent(calls, "GET", "/api/engines/run-limits")).toHaveLength(1));
+  expect(sent(calls, "GET", "/api/engines/memory")).toHaveLength(1);
+  expect(sent(calls, "GET", "/api/engines/reliability")).toHaveLength(1);
+  expect(await screen.findByRole("region", { name: "Сторож запуска" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Память машины" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Надёжность" })).toBeTruthy();
 });

@@ -40,7 +40,7 @@ async function setup(t: { after: (fn: () => void) => void }, fullCheck?: (n: num
     fs.writeFileSync(path.join(wt.path, `${id}.txt`), id + "\n");
     await gitOk(wt.path, ["add", "."]);
     await gitOk(wt.path, ["commit", "-q", "-m", "work " + id]);
-    board.create(pid, CreateTaskSchema.parse({ id, title: "Задача " + id, scope: [`${id}.txt`], ...extra }));
+    board.create(pid, CreateTaskSchema.parse({ id, title: "Задача " + id, scope: [`${id}.txt`], strict_tests: true, ...extra }));
     board.take(pid, id, "dev-1");
     await board.done(pid, id, { force: true, review: false, guards: { isClean: async () => true, check: async () => ({ ok: true, skipped: true, output: "" }) } });
   };

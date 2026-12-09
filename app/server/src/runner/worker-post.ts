@@ -10,6 +10,8 @@ import type { WorkerCtx } from "./worker-context.ts";
 import { charge, limitHit, startFailure } from "./worker-execute.ts";
 import { epicAfterDone } from "./epic-worker.ts";
 import { pauseByJev } from "./worker-jev.ts";
+import { needsVerifier } from "../core/verify-agent.ts";
+import { verifyClosed, verifyDue } from "./worker-verify.ts";
 export type { WorkerJev } from "./worker-jev.ts";
 import type { Launch } from "./worker-execute.ts";
 
@@ -37,8 +39,13 @@ export async function afterWork(ctx: WorkerCtx, id: string, te: EngineRun, wt: s
   // проверяющий может вернуть задачу, а другой исполнитель — взять её снова: тогда она в work, но уже не наша.
   const mineInWork = (t: Task | undefined) => t?.status === "work" && t.owner === name;
   const finishClosed = async () => {
-    const fresh = getTask(db, pid, id);
+    let fresh = getTask(db, pid, id);
     opts.log(`${id} — исполнитель закончил`);
+    // галочка «Проверка другим агентом»: один круг проверки до слияния (worker-verify.ts)
+    if (verifyDue(ctx, fresh)) {
+      await verifyClosed(ctx, id, te);
+      fresh = getTask(db, pid, id);
+    }
     if (fresh?.status === "done") {
       await opts.onDone?.(id);
       // подзадача влилась в ветку большой задачи последней — линзы родителя и его слияние
@@ -97,7 +104,7 @@ export async function afterWork(ctx: WorkerCtx, id: string, te: EngineRun, wt: s
     cur = getTask(db, pid, id);
     if (cur?.status === "new" || cur?.status === "hold") opts.log(`${id} → ${cur.status} (линзы нашли замечания)`);
   }
-  if (opts.review && cur?.status === "done" && !cur.reviewer && cur.owner === name) {
+  if (opts.review && cur?.status === "done" && !cur.reviewer && cur.owner === name && !needsVerifier(cur)) {
     board.sendToReview(pid, id);
     cur = getTask(db, pid, id);
   }

@@ -16,6 +16,33 @@ export interface SlowLogOptions {
 /** Долгие по природе: живое соединение событий (WebSocket) и потоки text/event-stream. */
 const LONG_LIVED = new Set(["/api/events"]);
 
+/** Остановки цикла событий за последние сутки (для «Осмотра»: правило «служба долго отвечает»). */
+export interface ServiceStall {
+  /** Когда записана, мс эпохи. */
+  at: number;
+  ms: number;
+}
+
+const STALLS_KEEP_MS = 24 * 3600_000;
+const STALLS_MAX = 500;
+const stalls: ServiceStall[] = [];
+
+/** Запомнить остановку «сервис стоял N мс». */
+export function noteStall(ms: number, at: number = Date.now()): void {
+  stalls.push({ at, ms: Math.round(ms) });
+  while (stalls.length > STALLS_MAX || (stalls.length > 0 && stalls[0]!.at < at - STALLS_KEEP_MS)) stalls.shift();
+}
+
+/** Остановки не старше `sinceMs` назад (копия). */
+export function recentStalls(sinceMs: number = STALLS_KEEP_MS, now: number = Date.now()): ServiceStall[] {
+  return stalls.filter((s) => s.at >= now - sinceMs);
+}
+
+/** Для тестов: забыть остановки. */
+export function clearStalls(): void {
+  stalls.length = 0;
+}
+
 export function registerSlowLog(app: FastifyInstance, opts: SlowLogOptions = {}): void {
   const log = opts.log ?? ((line: string) => console.warn(line));
   const slowMs = opts.slowMs ?? 1000;
@@ -32,6 +59,7 @@ export function registerSlowLog(app: FastifyInstance, opts: SlowLogOptions = {})
   const timer = setInterval(() => {
     const max = delay.max / 1e6;
     delay.reset();
+    if (max >= slowMs) noteStall(max);
     if (max >= slowMs) log(`сервис стоял ${Math.round(max)} мс: синхронная работа или нехватка памяти машины держали все ответы`);
   }, opts.everyMs ?? 60_000);
   timer.unref();
