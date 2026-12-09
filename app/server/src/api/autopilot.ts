@@ -46,6 +46,8 @@ export function register(app: FastifyInstance, ctx: ApiContext): void {
     listRunners: (pid) => pool.list(pid),
     waitTaskFree: (pid, taskId) => pool.waitTaskFree(pid, taskId),
     engines: ctx.engines,
+    plansDir: ctx.plansDir,
+    logsDir: ctx.logsDir,
   });
 }
 
