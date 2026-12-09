@@ -34,10 +34,11 @@ import { useTaskActions } from "./TaskActions.tsx";
 import { Copyable, TaskFields } from "./TaskFields.tsx";
 import { PrLine } from "../board/pr.tsx";
 import { TaskReply } from "./TaskReply.tsx";
+import { TaskTerminal } from "./TaskTerminal.tsx";
 import { PanelNavigation } from "./panel-navigation.tsx";
 import { LocalGraph } from "../kb-graph/LocalGraph.tsx";
 
-const TABS = ["description", "runs", "diff", "preview", "journal"] as const;
+const TABS = ["description", "terminal", "runs", "diff", "preview", "journal"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Старый styles.css красит все `<a>` акцентом и стоит вне слоёв — у ссылок-кнопок перебиваем `!`. */
@@ -282,6 +283,7 @@ function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false
           <Tabs value={tab} onValueChange={selectTab} className="gap-3">
             <TabsList aria-label={t("Разделы задачи")}>
               <TabsTrigger value="description">{t("Описание")}</TabsTrigger>
+              <TabsTrigger value="terminal">{t("Терминал")}</TabsTrigger>
               <TabsTrigger value="runs">{t("Запуски")}</TabsTrigger>
               <TabsTrigger value="diff">{t("Изменения")}</TabsTrigger>
               {hasPreview ? <TabsTrigger value="preview">{t("Предпросмотр")}</TabsTrigger> : null}
@@ -298,6 +300,9 @@ function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, panel = false
               {/* свёрнут: граф проекта запрашивается, только когда блок раскроют */}
               <LocalGraph key={task.id} pid={pid} center={`task:${task.id}`} className="mt-4" />
               <TaskDecisions pid={pid} scope={task.scope} />
+            </TabsContent>
+            <TabsContent value="terminal">
+              <TaskTerminal pid={pid} task={task} />
             </TabsContent>
             <TabsContent value="runs">
               <RunsPanel pid={pid} taskId={task.id} />

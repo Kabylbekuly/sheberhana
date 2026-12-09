@@ -74,7 +74,7 @@ function setup(check = "npm test") {
   const p = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: "/tmp/demo", check }), T0);
   const board = createBoard({ db, bus: new EventBus(), now: () => T0 });
   const pid = p.id;
-  const mk = (id: string) => board.create(pid, CreateTaskSchema.parse({ id, title: "Задача", scope: [`src/${id}.ts`], complexity: "normal" }));
+  const mk = (id: string) => board.create(pid, CreateTaskSchema.parse({ id, title: "Задача", scope: [`src/${id}.ts`], complexity: "normal", strict_tests: true }));
   const kinds = (id: string) => listEvents(db, pid, id).map((e) => e.kind);
   return { db, pid, board, mk, kinds };
 }

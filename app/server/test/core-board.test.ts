@@ -20,8 +20,10 @@ function setup(check = "npm test") {
   bus.on((e) => seen.push(e));
   const board = createBoard({ db, bus, now: () => T0 });
   const pid = p.id;
+  // задачи этих проверок — с галочкой «Тесты»: «Итог», check и предел возвратов как раньше (задача на доверии —
+  // test/trust-by-default.test.ts)
   const mk = (id: string, extra: Record<string, unknown> = {}) =>
-    board.create(pid, CreateTaskSchema.parse({ id, title: "Задача", scope: [`src/${id}.ts`], ...extra }));
+    board.create(pid, CreateTaskSchema.parse({ id, title: "Задача", scope: [`src/${id}.ts`], strict_tests: true, ...extra }));
   return { db, pid, board, seen, mk };
 }
 

@@ -1,7 +1,13 @@
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { FakeSocket, json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
+import { FakeSocket, json, mockApi, newClient, sent } from "../../test/helpers.tsx";
+import { EnginePing } from "../models/EnginePing.tsx";
+import { MemoryReserve } from "./MemoryReserve.tsx";
+import { RunLimits } from "./RunLimits.tsx";
+import { Reliability } from "./Reliability.tsx";
 import { engineInfo, model } from "../../test/fixtures.ts";
 import { toast } from "sonner";
 import { optionLabels, pickOption } from "../../test/select.ts";
@@ -58,34 +64,27 @@ function api(over: Record<string, unknown> = {}) {
 
 const ping = (over: Record<string, unknown> = {}) => ({ name: "claude", ok: true, message: "ok", seconds: 3, ...over });
 
-test("установлен: версия и ссылка на каталог", async () => {
-  api();
-  renderAt("/engines");
-  expect(await screen.findByText("установлен")).toBeTruthy();
-  expect(screen.getByText("1.0.0")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Каталог моделей" }).getAttribute("href")).toBe("/models");
-});
+// Разделы «Движки» переехали в «Модели и движки» (SPR-73): проверка подключения — EnginePing,
+// служебные разделы рисуются своими компонентами внутри раскрытия «Дополнительно».
+function renderNode(node: ReactNode) {
+  return render(<QueryClientProvider client={newClient()}>{node}</QueryClientProvider>);
+}
 
-test("не установлен: причина, кнопка неактивна", async () => {
-  api({ "GET /api/engines": [engineInfo({ installed: false, version: undefined, message: "нет в PATH" })] });
-  renderAt("/engines");
-  expect(await screen.findByText("не установлен")).toBeTruthy();
-  expect(screen.getByText("нет в PATH")).toBeTruthy();
-  expect((screen.getByRole("button", { name: "Проверить подключение" }) as HTMLButtonElement).disabled).toBe(true);
-});
+const MODELS = [model(), model({ id: 2, model_id: "gpt-x", provider: "openai" })];
 
-test("открытие страницы не запускает проверку подключения", async () => {
+test("открытие не запускает проверку подключения", async () => {
   const { calls } = api();
-  renderAt("/engines");
+  renderNode(<EnginePing engine={engineInfo()} models={MODELS} />);
   expect(await screen.findByRole("button", { name: "Проверить подключение" })).toBeTruthy();
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
   expect(calls.filter((c) => c.url.includes("/ping"))).toHaveLength(0);
 });
 
-test("пустой список", async () => {
-  api({ "GET /api/engines": [] });
-  renderAt("/engines");
-  expect(await screen.findByText("у сервиса нет движков")).toBeTruthy();
+test("не установлен: кнопка неактивна", async () => {
+  api({ "GET /api/engines": [engineInfo({ installed: false, version: undefined, message: "нет в PATH" })] });
+  renderNode(<EnginePing engine={engineInfo({ installed: false, version: undefined, message: "нет в PATH" })} models={MODELS} />);
+  const btn = await screen.findByRole("button", { name: "Проверить подключение" });
+  expect((btn as HTMLButtonElement).disabled).toBe(true);
 });
 
 test("проверка без модели и с выбранной; в списке только модели провайдера", async () => {
@@ -94,8 +93,9 @@ test("проверка без модели и с выбранной; в спис
       usage: { status: "ok", turns: 1, input: 100, output: 20, cache_read: 0, cache_write: 0, cost_usd: 0.01, model: "claude-sonnet-5-5" },
     }),
   });
-  renderAt("/engines");
+  renderNode(<EnginePing engine={engineInfo()} models={MODELS} />);
   const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Модель" }));
   const select = await screen.findByLabelText("Модель для claude");
   const labels = await optionLabels(user, select);
   expect(labels).toContain("claude-sonnet-5-5");
@@ -113,7 +113,7 @@ test("проверка без модели и с выбранной; в спис
 
 test("не отвечает: сообщение", async () => {
   api({ "POST /api/engines/claude/ping": ping({ ok: false, message: "таймаут" }) });
-  renderAt("/engines");
+  renderNode(<EnginePing engine={engineInfo()} models={MODELS} />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
   expect(await screen.findByText("не отвечает")).toBeTruthy();
@@ -124,7 +124,7 @@ test("не отвечает: сообщение", async () => {
 test("кнопка занята, пока идёт проверка", async () => {
   let release: (r: Response) => void = () => {};
   api({ "POST /api/engines/claude/ping": () => new Promise<Response>((res) => (release = res)) });
-  renderAt("/engines");
+  renderNode(<EnginePing engine={engineInfo()} models={MODELS} />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
   const btn = await screen.findByRole("button", { name: /Проверить подключение/ });
@@ -135,7 +135,7 @@ test("кнопка занята, пока идёт проверка", async () =
 
 test("ошибка запроса проверки: уведомление об ошибке", async () => {
   api({ "POST /api/engines/claude/ping": () => json({ error: "сбой" }, 500) });
-  renderAt("/engines");
+  renderNode(<EnginePing engine={engineInfo()} models={MODELS} />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Проверить подключение" }));
   await vi.waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalled());
@@ -184,7 +184,7 @@ test("надёжность: строки, доля, виды, серия и бе
   api({
     "GET /api/engines/reliability": relView([rel(), AGY, CODEX, FEW], { ...SETTINGS, overrides: { "codex/": "unreliable" } }),
   });
-  renderAt("/engines");
+  renderNode(<Reliability />);
   expect(await screen.findByRole("heading", { name: "Надёжность" })).toBeTruthy();
   await screen.findByText("gemini-4-neon-high");
   const agy = rowOf("gemini-4-neon-high");
@@ -208,13 +208,13 @@ test("надёжность: строки, доля, виды, серия и бе
 
 test("надёжность: пустой список", async () => {
   api();
-  renderAt("/engines");
+  renderNode(<Reliability />);
   expect(await screen.findByText("запусков исполнителей ещё не было")).toBeTruthy();
 });
 
 test("надёжность: ошибка загрузки видна", async () => {
   api({ "GET /api/engines/reliability": () => json({ error: "internal", message: "база занята" }, 500) });
-  renderAt("/engines");
+  renderNode(<Reliability />);
   expect(await screen.findByText("база занята")).toBeTruthy();
 });
 
@@ -227,7 +227,7 @@ test("пометка вручную шлёт PUT с ключом antigravity/gem
       overrides: { "antigravity/gemini-4-neon-high": "unreliable" },
     }),
   });
-  renderAt("/engines");
+  renderNode(<Reliability />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Пометить ненадёжным: antigravity / gemini-4-neon-high" }));
   await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/reliability/settings")).toHaveLength(1));
@@ -244,7 +244,7 @@ test("снять пометку и «как считает сервис» мен
     "GET /api/engines/reliability": relView([{ ...AGY, source: "override" }], { ...SETTINGS, overrides }),
     "PUT /api/engines/reliability/settings": relView([AGY]),
   });
-  renderAt("/engines");
+  renderNode(<Reliability />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Как считает сервис: antigravity / gemini-4-neon-high" }));
   await vi.waitFor(() => expect(sent(calls, "PUT", "/api/engines/reliability/settings")).toHaveLength(1));
@@ -266,7 +266,7 @@ test("порог: «25» уходит долей 0.25, ошибка 400 — те
         ? json({ error: "bad_request", message: "window: число должно быть не меньше 5" }, 400)
         : json(relView([AGY], { ...SETTINGS, window: 30 })),
   });
-  renderAt("/engines");
+  renderNode(<Reliability />);
   const user = userEvent.setup();
   const shareField = await screen.findByLabelText("Доля сбоев, %");
   expect((shareField as HTMLInputElement).value).toBe("30");
@@ -289,7 +289,7 @@ test("порог: «25» уходит долей 0.25, ошибка 400 — те
 
 test("память машины: объём, свободно, запас по умолчанию, сколько нужно и чего не хватает", async () => {
   api();
-  renderAt("/engines");
+  renderNode(<MemoryReserve />);
   const section = await screen.findByRole("region", { name: "Память машины" });
   const box = within(section);
   expect(await box.findByText("16 ГБ")).toBeTruthy();
@@ -304,7 +304,7 @@ test("память машины: объём, свободно, запас по �
 
 test("маленькая машина: предупреждение с советом уменьшить запас", async () => {
   api({ "GET /api/engines/memory": memory({ total_bytes: 8 * GB, available_bytes: 3 * GB, min_free_mb: 1024, auto_min_free_mb: 1024 }) });
-  renderAt("/engines");
+  renderNode(<MemoryReserve />);
   const section = await screen.findByRole("region", { name: "Память машины" });
   expect(await within(section).findByText("На машине всего 8 ГБ памяти")).toBeTruthy();
   expect(within(section).getByText(/уменьшите запас/)).toBeTruthy();
@@ -316,7 +316,7 @@ test("свой запас: 1,5 ГБ уходит PUT в мегабайтах; «
   const { calls } = api({
     "PUT /api/engines/memory": async (req: Request) => json(((await req.json()) as { min_free_mb: number | null }).min_free_mb === null ? memory() : saved),
   });
-  renderAt("/engines");
+  renderNode(<MemoryReserve />);
   const user = userEvent.setup();
   const field = await screen.findByLabelText("Запас, ГБ");
   expect((field as HTMLInputElement).value).toBe("2");
@@ -335,7 +335,7 @@ test("свой запас: 1,5 ГБ уходит PUT в мегабайтах; «
 
 test("запас вне пределов или не число: подсказка, PUT не уходит", async () => {
   const { calls } = api();
-  renderAt("/engines");
+  renderNode(<MemoryReserve />);
   const user = userEvent.setup();
   const field = await screen.findByLabelText("Запас, ГБ");
   for (const bad of ["0.2", "20", "много"]) {
@@ -349,7 +349,7 @@ test("запас вне пределов или не число: подсказ�
 
 test("сторож запуска: машина в норме, нагрузка и порог, давление памяти, подкачка, пределы сейчас", async () => {
   api();
-  renderAt("/engines");
+  renderNode(<RunLimits />);
   const section = await screen.findByRole("region", { name: "Сторож запуска" });
   const box = within(section);
   expect(await box.findByText("в норме")).toBeTruthy();
@@ -369,7 +369,7 @@ test("сторож запуска: перегруженная машина — �
       { load1: 31, pressure: null, swap_used_bytes: undefined, swap_total_bytes: undefined, overloaded: "нагрузка 31 на 12 ядер, порог 24" },
     ),
   });
-  renderAt("/engines");
+  renderNode(<RunLimits />);
   const section = await screen.findByRole("region", { name: "Сторож запуска" });
   const box = within(section);
   expect(await box.findByText("Машина перегружена")).toBeTruthy();
@@ -387,7 +387,7 @@ test("сторож запуска: свои пределы уходят PUT це
     "PUT /api/engines/run-limits": async (req: Request) =>
       json(((await req.json()) as { run_silent_min: number | null }).run_silent_min === null ? limits() : saved),
   });
-  renderAt("/engines");
+  renderNode(<RunLimits />);
   const user = userEvent.setup();
   const silent = await screen.findByLabelText("Предел тишины, мин");
   const max = screen.getByLabelText("Предел запуска, мин");
@@ -409,7 +409,7 @@ test("сторож запуска: свои пределы уходят PUT це
 
 test("сторож запуска: дробь, отрицательное и больше предела — подсказка у поля, PUT не уходит; правка убирает подсказку", async () => {
   const { calls } = api();
-  renderAt("/engines");
+  renderNode(<RunLimits />);
   const user = userEvent.setup();
   const silent = await screen.findByLabelText("Предел тишины, мин");
   const max = screen.getByLabelText("Предел запуска, мин");

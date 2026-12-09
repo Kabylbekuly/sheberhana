@@ -62,10 +62,19 @@ export function applyFormat(text: string, selStart: number, selEnd: number, kind
 }
 
 function afterRender(ta: HTMLTextAreaElement, start: number, end: number, expected: string) {
-  // React may commit a controlled textarea after this event handler returns.
-  ta.ownerDocument.defaultView?.requestAnimationFrame(() => {
-    if (ta.value === expected && ta.ownerDocument.activeElement === ta) ta.setSelectionRange(start, end);
-  });
+  // Retry until React commits the controlled value: a late commit (under load) resets the selection to the end.
+  const view = ta.ownerDocument.defaultView;
+  if (!view) return;
+  let tries = 0;
+  const tick = () => {
+    if (ta.ownerDocument.activeElement !== ta) return;
+    if (ta.value === expected) {
+      ta.setSelectionRange(start, end);
+      return;
+    }
+    if (++tries < 60) view.requestAnimationFrame(tick);
+  };
+  view.requestAnimationFrame(tick);
 }
 
 /** Native insertText preserves the browser undo history and emits React's input event. */

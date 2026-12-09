@@ -29,7 +29,8 @@ function setup() {
   bus.on((e) => seen.push(e));
   const board = createBoard({ db, bus, now: () => T0 });
   const pid = p.id;
-  board.create(pid, CreateTaskSchema.parse({ id: ID, title: "Задача", scope: ["src/a.ts"] }));
+  // с галочкой «Тесты»: предел возвратов владельца действует (у задачи на доверии его нет)
+  board.create(pid, CreateTaskSchema.parse({ id: ID, title: "Задача", scope: ["src/a.ts"], strict_tests: true }));
   return { db, pid, board, seen };
 }
 

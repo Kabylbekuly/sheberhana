@@ -156,6 +156,9 @@ test("пока неизвестно, кто открыл сайт, вкладк�
   unmount();
   api({ "GET /api/me": me("phone") });
   renderAt("/models");
+  // «Люди» — в свёрнутой группе «Дополнительно» (SPR-73): раскрыть её
+  const nav = await screen.findByRole("navigation", { name: "Вкладки настроек" });
+  await userEvent.setup().click(within(nav).getByRole("button", { name: "Дополнительно" }));
   await waitFor(() => expect(tabs()).toContain("Люди"));
 });
 

@@ -42,7 +42,7 @@ function setup() {
   const project = (name: string, autoMerge = false) =>
     insertProject(db, CreateProjectSchema.parse({ name, path: `/tmp/${name}`, check: "npm test", auto_merge: autoMerge }), "2026-11-25 09:00").id;
   const mk = (pid: number, id: string) =>
-    board.create(pid, CreateTaskSchema.parse({ id, title: `Задача ${id}`, scope: [`src/${id}.ts`], body: DONE_BODY }));
+    board.create(pid, CreateTaskSchema.parse({ id, title: `Задача ${id}`, scope: [`src/${id}.ts`], body: DONE_BODY, strict_tests: true }));
   const work = (pid: number, id: string, agent = "dev-1") => {
     mk(pid, id);
     return board.take(pid, id, agent);

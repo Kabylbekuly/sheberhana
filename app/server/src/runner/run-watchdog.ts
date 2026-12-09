@@ -36,6 +36,13 @@ export interface RunWatchdog {
   pause(): void;
   /** Конец ожидания: тишина отсчитывается заново. */
   resume(): void;
+  /**
+   * Живая сессия ждёт владельца (ответ на вопрос, «Продолжить» после остановки): ни тишина, ни время всего запуска
+   * не копятся — ожидание ограничено своей настройкой live_wait_min.
+   */
+  wait(): void;
+  /** Конец ожидания владельца: тишина отсчитывается заново. */
+  unwait(): void;
   /** Проверка по часам; срабатывает не больше одного раза. */
   check(): WatchdogSignal | null;
   stop(): void;
@@ -70,6 +77,9 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
   let lastEvent = started;
   let lastCheck = started;
   let paused = 0;
+  // живая сессия ждёт владельца: ни тишина, ни время запуска не идут; waited — сколько ждали всего
+  let waiting = 0;
+  let waited = 0;
   let tripped = false;
   // сколько из запуска и из нынешней тишины машина была перегружена; последняя причина перегрузки
   let excusedRun = 0;
@@ -88,6 +98,10 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
     const now = watchdogEnv.now();
     const dt = Math.max(0, now - lastCheck);
     lastCheck = now;
+    if (waiting > 0) {
+      waited += dt;
+      return null;
+    }
     const busy = hooks.overloaded?.() ?? null;
     if (busy) {
       lastBusy = busy;
@@ -95,7 +109,7 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
       if (paused === 0) excusedSilent += dt;
     }
     let s: WatchdogSignal | null = null;
-    const max = limits.maxMin > 0 ? limitState(limits.maxMin, now - started, excusedRun, { trip: "шёл дольше", now: "идёт дольше" }, lastBusy) : null;
+    const max = limits.maxMin > 0 ? limitState(limits.maxMin, now - started - waited, excusedRun, { trip: "шёл дольше", now: "идёт дольше" }, lastBusy) : null;
     const silent =
       limits.silentMin > 0 && paused === 0
         ? limitState(limits.silentMin, now - lastEvent, excusedSilent, { trip: "молчал", now: "молчит" }, lastBusy)
@@ -128,6 +142,13 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
     },
     resume: () => {
       if (paused > 0) paused--;
+      restartSilence();
+    },
+    wait: () => {
+      waiting++;
+    },
+    unwait: () => {
+      if (waiting > 0) waiting--;
       restartSilence();
     },
     check,

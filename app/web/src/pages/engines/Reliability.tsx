@@ -13,12 +13,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 // Раздел «Надёжность» страницы «Движки» (SPR-52-WEB-ENGINE_RELIABILITY): сбои по видам, серия без сбоев,
 // пометка «ненадёжный» по паре движок+модель, ручные пометки и порог.
 
-export const FAILURE_KIND_LABEL: Record<FailureKind, string> = {
-  start: t("не запустился"),
-  quit: t("вышел, не закрыв"),
-  stuck: t("зациклился"),
-  max_turns: t("потолок ходов"),
-  network: t("сеть"),
+const FAILURE_KIND_TEXT: Record<FailureKind, string> = {
+  start: "не запустился",
+  quit: "вышел, не закрыв",
+  stuck: "зациклился",
+  max_turns: "потолок ходов",
+  network: "сеть",
 };
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -54,8 +54,8 @@ function StateBadge({ item }: { item: EngineReliability }) {
 
 function Kinds({ item }: { item: EngineReliability }) {
   const parts = FAILURE_KINDS.flatMap((k) => {
-    const n = item.kinds[k] ?? 0;
-    return n > 0 ? [`${FAILURE_KIND_LABEL[k]} ${n}`] : [];
+    const n = Object.hasOwn(item.kinds, k) ? (item.kinds[k] ?? 0) : 0;
+    return n > 0 ? [`${t(FAILURE_KIND_TEXT[k])} ${n}`] : [];
   });
   return (
     <div className="flex flex-col gap-1">

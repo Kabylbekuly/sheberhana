@@ -51,6 +51,9 @@ export type {
 // ── ./task.ts — задачи для человека (SPR-46)
 export { TaskKindSchema, isHumanTask, DoneHumanSchema, AssignTaskSchema } from "./task.ts";
 export type { TaskKind, DoneHuman, AssignTask } from "./task.ts";
+// ── ./task.ts — галочки строгости (доверять агенту по умолчанию, 09.12.2026)
+export { isTrusted, defaultVerifyAgent } from "./task.ts";
+export type { StrictFlags } from "./task.ts";
 // ── ./routing.ts
 export {
   COMPLEXITY_ORDER,
@@ -116,6 +119,18 @@ export type {
   EngineQuota,
   Quota,
 } from "./quota.ts";
+// ── ./plan-usage.ts
+export {
+  PLAN_ENGINES,
+  DEFAULT_PLAN_THRESHOLD_PCT,
+  PlanSourceSchema,
+  PlanWindowSchema,
+  PlanProviderSchema,
+  PlanStatsSchema,
+  PlanUsageSchema,
+  PlanUsageSettingsSchema,
+} from "./plan-usage.ts";
+export type { PlanSource, PlanWindow, PlanProvider, PlanStats, PlanUsage, PlanUsageSettings } from "./plan-usage.ts";
 // ── ./day.ts
 export {
   DayDateSchema,
@@ -1556,3 +1571,16 @@ export * from "./docs-list.ts";
 // ── ./sandbox-mode.ts
 export { SandboxModeSchema, DEFAULT_SANDBOX_MODE, SandboxModeViewSchema, ClaudeTokenStatusSchema, SandboxModeStateSchema } from "./sandbox-mode.ts";
 export type { SandboxMode, SandboxModeView, ClaudeTokenStatus, SandboxModeState } from "./sandbox-mode.ts";
+// ── ./live.ts
+export {
+  DEFAULT_LIVE_WAIT_MIN,
+  LIVE_WAIT_MIN_MAX,
+  LIVE_INPUT_MAX,
+  LiveStateKindSchema,
+  LiveModeSchema,
+  LiveSessionSchema,
+  LiveInputSchema,
+  LiveDeliveredSchema,
+  LiveInputResultSchema,
+} from "./live.ts";
+export type { LiveStateKind, LiveMode, LiveSession, LiveInput, LiveDelivered, LiveInputResult } from "./live.ts";

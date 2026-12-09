@@ -56,6 +56,7 @@ import type { ThemeChoice } from "./theme.ts";
 import { LANGUAGES, language, setLanguage, t } from "../i18n/index.ts";
 import type { Lang } from "../i18n/index.ts";
 import { AssistantBar } from "../components/assistant/AssistantBar.tsx";
+import { PlanUsageButton } from "../components/plan-usage/PlanUsage.tsx";
 
 const THEME_ICON: Record<ThemeChoice, typeof SunIcon> = { dark: MoonIcon, light: SunIcon, system: MonitorIcon };
 
@@ -325,6 +326,8 @@ function AppSidebar({ pid, onSearch, viewer }: { pid: number | null; onSearch: (
           <nav aria-label={t("Расход и настройки")} className="flex flex-col gap-1">
             {view(bottom)}
           </nav>
+          {/* лимиты подписок провайдеров — как строка «Использование» в Orca */}
+          <PlanUsageButton />
           <ServiceStatus />
         </SidebarFooter>
       )}
