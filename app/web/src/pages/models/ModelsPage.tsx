@@ -7,6 +7,7 @@ import { createModel, listEngines, listModels, qk, updateModel } from "../../api
 import { money } from "../../format.ts";
 import { PencilIcon } from "lucide-react";
 import {
+  Disclosure,
   EmptyState,
   ErrorState,
   IconButton,
@@ -32,6 +33,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DiscoverModelsDialog } from "./DiscoverModelsDialog.tsx";
+import { EnginePing } from "./EnginePing.tsx";
+import { MemoryReserve } from "../engines/MemoryReserve.tsx";
+import { RunLimits } from "../engines/RunLimits.tsx";
+import { Reliability } from "../engines/Reliability.tsx";
 
 type Connection = Model["connection"];
 type PriceKey = "price_input" | "price_output" | "price_cache_read" | "price_cache_write";
@@ -40,30 +45,32 @@ type PriceKey = "price_input" | "price_output" | "price_cache_read" | "price_cac
 const KNOWN_ENGINES: readonly string[] = ["claude", "codex", "antigravity"];
 const DEFAULT_ENGINE = "claude";
 const ENGINE_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", qwen: "Qwen" };
-const engineLabel = (engine: string) => ENGINE_LABEL[engine] ?? engine;
+const engineLabel = (engine: string) => (Object.hasOwn(ENGINE_LABEL, engine) ? ENGINE_LABEL[engine]! : engine);
 
 const TIERS: ModelTier[] = ["strong", "mid", "cheap"];
-const TIER_LABEL: Record<ModelTier, string> = { cheap: t("дешёвая"), mid: t("средняя"), strong: t("сильная") };
+const TIER_TEXT: Record<ModelTier, string> = { cheap: "дешёвая", mid: "средняя", strong: "сильная" };
+const tierLabel = (tier: ModelTier) => (Object.hasOwn(TIER_TEXT, tier) ? t(TIER_TEXT[tier]) : tier);
 const TIER_RANK: Record<ModelTier, number> = { strong: 0, mid: 1, cheap: 2 };
 const NO_TIER_RANK = 3;
-const TIER_OPTIONS = [{ value: "", label: t("без уровня") }, ...TIERS.map((value) => ({ value, label: TIER_LABEL[value] }))];
+const tierOptions = () => [{ value: "", label: t("без уровня") }, ...TIERS.map((value) => ({ value, label: tierLabel(value) }))];
 
 const PRICES: { key: PriceKey; label: string }[] = [
-  { key: "price_input", label: t("Цена входа, $ за 1 млн") },
-  { key: "price_output", label: t("Цена выхода, $ за 1 млн") },
-  { key: "price_cache_read", label: t("Цена чтения кэша, $ за 1 млн") },
-  { key: "price_cache_write", label: t("Цена записи кэша, $ за 1 млн") },
+  { key: "price_input", label: "Цена входа, $ за 1 млн" },
+  { key: "price_output", label: "Цена выхода, $ за 1 млн" },
+  { key: "price_cache_read", label: "Цена чтения кэша, $ за 1 млн" },
+  { key: "price_cache_write", label: "Цена записи кэша, $ за 1 млн" },
 ];
 
-const CONNECTION_LABEL: Record<Connection, string> = {
-  cli: t("подписка через CLI"),
-  api_key: t("ключ API (запуск пока не поддерживается)"),
+const CONNECTION_TEXT: Record<Connection, string> = {
+  cli: "подписка через CLI",
+  api_key: "ключ API (запуск пока не поддерживается)",
 };
 
-const CONNECTION_OPTIONS = (Object.keys(CONNECTION_LABEL) as Connection[]).map((value) => ({
-  value,
-  label: CONNECTION_LABEL[value],
-}));
+const connectionOptions = () =>
+  (Object.keys(CONNECTION_TEXT) as Connection[]).map((value) => ({
+    value,
+    label: t(CONNECTION_TEXT[value]),
+  }));
 
 interface FormState {
   engine: string;
@@ -265,14 +272,14 @@ function ModelDialog({
               <div className="grid grid-cols-2 gap-3">
                 <SelectField
                   label={t("Уровень")}
-                  options={TIER_OPTIONS}
+                  options={tierOptions()}
                   value={form.tier}
                   onValueChange={(v) => setForm((f) => ({ ...f, tier: v as "" | ModelTier }))}
                 />
                 <SelectField
                   label={t("Подключение")}
                   value={form.connection}
-                  options={CONNECTION_OPTIONS}
+                  options={connectionOptions()}
                   hint={t("Сам ключ API на сайте не вводится.")}
                   onValueChange={(v) => setForm((f) => ({ ...f, connection: v as Connection }))}
                 />
@@ -291,7 +298,7 @@ function ModelDialog({
                 />
                 <SelectField
                   label={t("Уровень")}
-                  options={TIER_OPTIONS}
+                  options={tierOptions()}
                   value={form.tier}
                   onValueChange={(v) => setForm((f) => ({ ...f, tier: v as "" | ModelTier }))}
                 />
@@ -299,7 +306,7 @@ function ModelDialog({
               <SelectField
                 label={t("Подключение")}
                 value={form.connection}
-                options={CONNECTION_OPTIONS}
+                options={connectionOptions()}
                 hint={t("Сам ключ API на сайте не вводится.")}
                 onValueChange={(v) => setForm((f) => ({ ...f, connection: v as Connection }))}
               />
@@ -309,7 +316,7 @@ function ModelDialog({
             {PRICES.map(({ key, label }) => (
               <TextField
                 key={key}
-                label={label}
+                label={t(label)}
                 inputMode="decimal"
                 value={form.prices[key]}
                 error={errors[key]}
@@ -339,12 +346,12 @@ function PriceCell({ usd }: { usd: number }) {
 }
 
 function ConnectionBadge({ connection }: { connection: Connection }) {
-  if (connection === "cli") return <Badge variant="secondary">{CONNECTION_LABEL.cli}</Badge>;
+  if (connection === "cli") return <Badge variant="secondary">{t(CONNECTION_TEXT.cli)}</Badge>;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Badge variant="outline" className="border-warning text-warning">
-          {CONNECTION_LABEL.api_key}
+          {t(CONNECTION_TEXT.api_key)}
         </Badge>
       </TooltipTrigger>
       <TooltipContent>{t("запуск пока не поддерживается")}</TooltipContent>
@@ -355,7 +362,7 @@ function ConnectionBadge({ connection }: { connection: Connection }) {
 function TierBadge({ tier }: { tier: ModelTier | null | undefined }) {
   if (!tier) return <span className="text-xs text-muted-foreground">{t("без уровня")}</span>;
   return (
-    <Badge variant={tier === "strong" ? "default" : tier === "mid" ? "secondary" : "outline"}>{TIER_LABEL[tier]}</Badge>
+    <Badge variant={tier === "strong" ? "default" : tier === "mid" ? "secondary" : "outline"}>{tierLabel(tier)}</Badge>
   );
 }
 
@@ -373,7 +380,7 @@ function EngineStatus({ info }: { info: EngineInfo }) {
 }
 
 function tierRank(tier: Model["tier"]): number {
-  return tier ? TIER_RANK[tier] : NO_TIER_RANK;
+  return tier && Object.hasOwn(TIER_RANK, tier) ? TIER_RANK[tier] : NO_TIER_RANK;
 }
 
 interface EngineGroup {
@@ -424,11 +431,6 @@ function EngineSection({
           {key ? engineLabel(key) : t("Без движка")}
         </h2>
         {info ? <EngineStatus info={info} /> : null}
-        {key ? (
-          <Link to="/engines" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
-            {t("Движки")}
-          </Link>
-        ) : null}
       </div>
       {models.length === 0 ? (
         known ? (
@@ -496,6 +498,80 @@ function EngineSection({
   );
 }
 
+function EnginesSummary({
+  pending,
+  isError,
+  error,
+  engines,
+  models,
+  onRetry,
+}: {
+  pending: boolean;
+  isError: boolean;
+  error: Error | null;
+  engines: EngineInfo[];
+  models: Model[] | undefined;
+  onRetry: () => void;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      <h2 id={headingId} className="m-0 text-base font-semibold">
+        {t("Движки")}
+      </h2>
+      <p className="m-0 text-muted-foreground">{t("Проверка идёт до 2 минут и тратит немного токенов.")}</p>
+      {pending ? (
+        <LoadingState />
+      ) : isError ? (
+        <ErrorState error={error} onRetry={onRetry} />
+      ) : engines.length === 0 ? (
+        <EmptyState title={t("у сервиса нет движков")} />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("Движок")}</TableHead>
+              <TableHead>{t("Состояние")}</TableHead>
+              <TableHead className="text-right">{t("Моделей")}</TableHead>
+              <TableHead>{t("Проверка")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {engines.map((e) => (
+              <TableRow key={e.name}>
+                <TableCell className="align-top font-mono font-medium">{e.name}</TableCell>
+                <TableCell className="whitespace-normal align-top">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {e.installed ? (
+                      <>
+                        <Badge className="bg-success text-success-foreground">{t("установлен")}</Badge>
+                        {e.version ? <span className="font-mono text-xs text-muted-foreground">{e.version}</span> : null}
+                      </>
+                    ) : (
+                      <>
+                        <Badge variant="outline" className="border-warning text-warning">
+                          {t("не установлен")}
+                        </Badge>
+                        {e.message ? <span className="break-words text-muted-foreground">{e.message}</span> : null}
+                      </>
+                    )}
+                  </div>
+                </TableCell>
+                <TableCell className="align-top text-right tabular-nums">
+                  {models ? models.filter((m) => m.engine === e.name).length : "—"}
+                </TableCell>
+                <TableCell className="whitespace-normal align-top">
+                  <EnginePing engine={e} models={models ?? []} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
+  );
+}
+
 export function ModelsPage() {
   const q = useQuery({ queryKey: qk.models(), queryFn: listModels });
   const engines = useQuery({ queryKey: qk.engines(), queryFn: listEngines });
@@ -513,6 +589,9 @@ export function ModelsPage() {
         <PageHeader
           actions={
             <>
+              <Link to="/ratings" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
+                {t("Рейтинг моделей")}
+              </Link>
               <Button size="sm" variant="outline" onClick={() => setDiscovering(true)}>
                 {t("Найти новые модели")}
               </Button>
@@ -524,6 +603,14 @@ export function ModelsPage() {
         />
       }
     >
+      <EnginesSummary
+        pending={engines.isPending}
+        isError={engines.isError}
+        error={engines.error}
+        engines={engines.data ?? []}
+        models={q.data}
+        onRetry={() => void engines.refetch()}
+      />
       <p className="m-0 text-muted-foreground">{t("Цены — $ за 1 млн токенов; по подписке расход расчётный.")}</p>
       <p className="m-0 max-w-3xl text-muted-foreground">
         {t(
@@ -545,6 +632,11 @@ export function ModelsPage() {
           />
         ))
       )}
+      <Disclosure title={t("Дополнительно")} contentClassName="flex flex-col gap-6">
+        <RunLimits />
+        <MemoryReserve />
+        <Reliability />
+      </Disclosure>
       {dialog ? (
         <ModelDialog
           key={dialog.editing?.id ?? `new-${dialog.engine}`}
