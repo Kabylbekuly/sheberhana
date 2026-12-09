@@ -21,16 +21,20 @@ import { verifySkipOp, verifyTakeOp } from "./board-verify.ts";
 import { createOp, publishPlanDraftsOp, readyOp, removePlanDraftsOp, updateOp } from "./board-create.ts";
 import { assignHumanOp, doneHumanOp, releaseHumanOp, takeHumanOp } from "./board-human.ts";
 import { bounceOp, closeParentOp, markMergedOp, reapOp, returnFromPrOp, sendToReviewOp } from "./board-merge.ts";
+import { answerPermissionByJudgeOp, closeByRuleOp } from "./board-auto.ts";
+import type { CloseByRule, JudgeBy, PermissionJudgeAnswer } from "./board-auto.ts";
 
 export { ASK_MARK, FAIL_SUMMARY_CHARS, FAIL_TAIL_CHARS, FAIL_TAIL_LINES, LENS_WHO, OWNER_RETURN_HOLD, OWNER_RETURN_MAX, PR_PIN_MIN } from "./board-text.ts";
 export { askReason, encodeAsk, failSummary, failTail, idParts, isOwnerAnswer, ownerReturnSection, parseAsk, quoteExternal } from "./board-text.ts";
 export type { AskInput } from "./board-text.ts";
 export type { DoneGuards, DoneOptions, DoneResult, DoneRules, LensesOutcome } from "./board-done.ts";
+export type { CloseByRule, JudgeBy, PermissionJudgeAnswer } from "./board-auto.ts";
 
 // Операции доски над базой — те же правила, записи журнала и тексты, что у `cmd_*` в kit/sheber.
 // Каждая операция — одна транзакция; git, процессы и запуск проверки приходят параметрами.
 // Общее ядро (op, need*, move, пауза) — board-core.ts; создание и правка — board-create.ts; done — board-done.ts;
-// проверка и линзы — board-review.ts; задачи для человека — board-human.ts; слияние и возвраты — board-merge.ts.
+// проверка и линзы — board-review.ts; задачи для человека — board-human.ts; слияние и возвраты — board-merge.ts;
+// выходы автопилота (судья и правила) — board-auto.ts.
 
 export function createBoard(deps: BoardDeps) {
   const core = createBoardCore(deps);
@@ -229,6 +233,17 @@ export function createBoard(deps: BoardDeps) {
       const sent = live as { handle: LiveHandle; reply: string } | null;
       sent?.handle.deliverAnswer(sent.reply);
       return t;
+    },
+
+    // Ответ судьи на вопрос о разрешении команды (board-auto.ts): allow — команда в project.commands,
+    // deny — подсказка в журнале; затем снятие с паузы. Событие не попадает в ownerAnswers.
+    answerPermissionByJudge(projectId: number, id: string, input: PermissionJudgeAnswer, by: JudgeBy): Task {
+      return answerPermissionByJudgeOp(core, projectId, id, input, by);
+    },
+
+    // Закрыть задачу с паузы по правилу (board-auto.ts): hold → done одной транзакцией, merged "-" — без слияния.
+    closeByRule(projectId: number, id: string, input: CloseByRule): Task {
+      return closeByRuleOp(core, projectId, id, input);
     },
 
     // Закрыть без выполнения (дубль, не нужна): draft/new/hold → old. Ветку и рабочую копию убирает вызывающий.
