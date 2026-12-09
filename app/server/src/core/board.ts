@@ -21,16 +21,20 @@ import { verifySkipOp, verifyTakeOp } from "./board-verify.ts";
 import { createOp, publishPlanDraftsOp, readyOp, removePlanDraftsOp, updateOp } from "./board-create.ts";
 import { assignHumanOp, doneHumanOp, releaseHumanOp, takeHumanOp } from "./board-human.ts";
 import { bounceOp, closeParentOp, markMergedOp, reapOp, returnFromPrOp, sendToReviewOp } from "./board-merge.ts";
+import { answerPermissionByJudgeOp, closeByRuleOp } from "./board-auto.ts";
+import type { CloseByRule, JudgeBy, PermissionJudgeAnswer } from "./board-auto.ts";
 
 export { ASK_MARK, FAIL_SUMMARY_CHARS, FAIL_TAIL_CHARS, FAIL_TAIL_LINES, LENS_WHO, OWNER_RETURN_HOLD, OWNER_RETURN_MAX, PR_PIN_MIN } from "./board-text.ts";
 export { askReason, encodeAsk, failSummary, failTail, idParts, isOwnerAnswer, ownerReturnSection, parseAsk, quoteExternal } from "./board-text.ts";
 export type { AskInput } from "./board-text.ts";
 export type { DoneGuards, DoneOptions, DoneResult, DoneRules, LensesOutcome } from "./board-done.ts";
+export type { CloseByRule, JudgeBy, PermissionJudgeAnswer } from "./board-auto.ts";
 
 // Операции доски над базой — те же правила, записи журнала и тексты, что у `cmd_*` в kit/sheber.
 // Каждая операция — одна транзакция; git, процессы и запуск проверки приходят параметрами.
 // Общее ядро (op, need*, move, пауза) — board-core.ts; создание и правка — board-create.ts; done — board-done.ts;
-// проверка и линзы — board-review.ts; задачи для человека — board-human.ts; слияние и возвраты — board-merge.ts.
+// проверка и линзы — board-review.ts; задачи для человека — board-human.ts; слияние и возвраты — board-merge.ts;
+// выходы автопилота (судья и правила) — board-auto.ts.
 
 export function createBoard(deps: BoardDeps) {
   const core = createBoardCore(deps);
@@ -41,6 +45,36 @@ export function createBoard(deps: BoardDeps) {
     const live = getLive(db, projectId, id);
     return live?.waitingAnswer() ? live : null;
   };
+
+  // Общая часть ответа на паузу (answer и answerByJudge): проверка hold, выбор варианта, текст ответа.
+  function resolveAnswer(projectId: number, id: string, input: AnswerTask): { reply: string; option: number | undefined } {
+    const task = needTask(projectId, id);
+    if (task.status !== "hold") throw new BoardError("conflict", `${id} нет в hold/ — отвечать не на что`);
+    const text = (input.text ?? "").trim();
+    let reply = text;
+    let option = input.option;
+    let hint = "";
+    if (option === undefined && text !== "") {
+      const guessed = parseAnswerIntent(text, getQuestion(projectId, id)?.options ?? []);
+      if (guessed !== null) {
+        option = guessed;
+        hint = ` (понято из «${text}»)`;
+      }
+    }
+    if (option !== undefined) {
+      const options = getQuestion(projectId, id)?.options ?? [];
+      const chosen = options[option - 1];
+      if (chosen === undefined) {
+        throw new BoardError(
+          "bad_request",
+          options.length === 0 ? `у вопроса ${id} нет вариантов — ответьте текстом` : `варианта ${option} нет: их ${options.length}`,
+        );
+      }
+      reply = hint !== "" ? `${chosen}${hint}` : text === "" ? chosen : `${chosen} — ${text}`;
+    }
+    needText(reply, "нужен вариант (option) или текст ответа (text)");
+    return { reply, option };
+  }
 
   return {
     // Создание и правка задач, черновики — board-create.ts.
@@ -139,8 +173,9 @@ export function createBoard(deps: BoardDeps) {
     },
 
     // Вопрос агента владельцу: одна строка и до QUESTION_OPTIONS_MAX вариантов; пауза — как hold агента.
-    ask(projectId: number, id: string, input: AskInput): Task {
-      return op((log) => askIn(projectId, id, input, log));
+    // details — JSON вида вопроса (например, разрешение команды): отмена автопилота возвращает вопрос с ним же.
+    ask(projectId: number, id: string, input: AskInput & { details?: string }): Task {
+      return op((log) => askIn(projectId, id, input, log, input.details ?? ""));
     },
 
     // Движок отказал исполнителю в командах: пауза с вопросом «Разрешить `<префикс>` в проекте?» (permission-request.ts).
@@ -164,31 +199,7 @@ export function createBoard(deps: BoardDeps) {
       // ответ в живую сессию (процесс агента ждёт): отправка — после COMMIT, когда задача уже в work
       let live: { handle: LiveHandle; reply: string } | null = null;
       const t = op((log) => {
-        const task = needTask(projectId, id);
-        if (task.status !== "hold") throw new BoardError("conflict", `${id} нет в hold/ — отвечать не на что`);
-        const text = (input.text ?? "").trim();
-        let reply = text;
-        let option = input.option;
-        let hint = "";
-        if (option === undefined && text !== "") {
-          const guessed = parseAnswerIntent(text, getQuestion(projectId, id)?.options ?? []);
-          if (guessed !== null) {
-            option = guessed;
-            hint = ` (понято из «${text}»)`;
-          }
-        }
-        if (option !== undefined) {
-          const options = getQuestion(projectId, id)?.options ?? [];
-          const chosen = options[option - 1];
-          if (chosen === undefined) {
-            throw new BoardError(
-              "bad_request",
-              options.length === 0 ? `у вопроса ${id} нет вариантов — ответьте текстом` : `варианта ${option} нет: их ${options.length}`,
-            );
-          }
-          reply = hint !== "" ? `${chosen}${hint}` : text === "" ? chosen : `${chosen} — ${text}`;
-        }
-        needText(reply, "нужен вариант (option) или текст ответа (text)");
+        const { reply, option } = resolveAnswer(projectId, id, input);
         ownerAnswers.add(log.event(projectId, id, "owner", `владелец: ${reply}`, "note"));
         // вопрос о разрешении команды: вариант меняет команды проекта (в той же транзакции, что ответ)
         const permission = option !== undefined ? parsePermissionDetails(getQuestionDetails(projectId, id)) : null;
@@ -202,6 +213,38 @@ export function createBoard(deps: BoardDeps) {
       const sent = live as { handle: LiveHandle; reply: string } | null;
       sent?.handle.deliverAnswer(sent.reply);
       return t;
+    },
+
+    // Ответ судьи за владельца: тот же выбор варианта/текста и снятие с паузы, но заметка от by.who
+    // «решил <label> за владельца: … — <причина>»; в ownerAnswers событие не попадает, права команд судья не меняет.
+    answerByJudge(projectId: number, id: string, input: AnswerTask, by: { who: string; label: string; reason: string }): Task {
+      // живая сессия ждёт ответа так же, как при ответе владельца: отправка — после COMMIT
+      let live: { handle: LiveHandle; reply: string } | null = null;
+      const t = op((log) => {
+        if (parsePermissionDetails(getQuestionDetails(projectId, id)) !== null) {
+          throw new BoardError("forbidden", `${id}: вопрос о разрешении команды решает только владелец`);
+        }
+        const { reply } = resolveAnswer(projectId, id, input);
+        log.event(projectId, id, by.who, `решил ${by.label} за владельца: ${reply} — ${by.reason}`, "note");
+        const handle = waitingLive(projectId, id);
+        if (!handle) return resumeIn(projectId, id, log);
+        live = { handle, reply };
+        return liveResumeIn(projectId, id, handle.agent, log);
+      });
+      const sent = live as { handle: LiveHandle; reply: string } | null;
+      sent?.handle.deliverAnswer(sent.reply);
+      return t;
+    },
+
+    // Ответ судьи на вопрос о разрешении команды (board-auto.ts): allow — команда в project.commands,
+    // deny — подсказка в журнале; затем снятие с паузы. Событие не попадает в ownerAnswers.
+    answerPermissionByJudge(projectId: number, id: string, input: PermissionJudgeAnswer, by: JudgeBy): Task {
+      return answerPermissionByJudgeOp(core, projectId, id, input, by);
+    },
+
+    // Закрыть задачу с паузы по правилу (board-auto.ts): hold → done одной транзакцией, merged "-" — без слияния.
+    closeByRule(projectId: number, id: string, input: CloseByRule): Task {
+      return closeByRuleOp(core, projectId, id, input);
     },
 
     // Закрыть без выполнения (дубль, не нужна): draft/new/hold → old. Ветку и рабочую копию убирает вызывающий.

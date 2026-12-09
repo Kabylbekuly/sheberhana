@@ -1504,11 +1504,14 @@ export {
   AUTOPILOT_HOURLY_MAX_MAX,
   AUTOPILOT_WHO,
   AUTOPILOT_NEVER,
+  AUTOPILOT_JUDGE_KINDS,
+  AUTOPILOT_JUDGE_MIN_CONFIDENCE,
   AUTOPILOT_NOTIFY_ONLY,
   AutopilotSettingsSchema,
   UpdateAutopilotSettingsSchema,
   AutopilotActionKindSchema,
   AutopilotActionStatusSchema,
+  AutopilotJudgeSchema,
   AutopilotDecisionSchema,
   AutopilotActionSchema,
 } from "./autopilot.ts";
@@ -1517,6 +1520,7 @@ export type {
   UpdateAutopilotSettings,
   AutopilotActionKind,
   AutopilotActionStatus,
+  AutopilotJudge,
   AutopilotDecision,
   AutopilotAction,
 } from "./autopilot.ts";
@@ -1597,6 +1601,9 @@ export * from "./docs-list.ts";
 // ── ./sandbox-mode.ts
 export { SandboxModeSchema, DEFAULT_SANDBOX_MODE, SandboxModeViewSchema, ClaudeTokenStatusSchema, SandboxModeStateSchema } from "./sandbox-mode.ts";
 export type { SandboxMode, SandboxModeView, ClaudeTokenStatus, SandboxModeState } from "./sandbox-mode.ts";
+// ── ./usage-overview.ts
+export { UsageDaySchema, UsageOverviewSchema } from "./usage-overview.ts";
+export type { UsageDay, UsageOverview } from "./usage-overview.ts";
 // ── ./live.ts
 export {
   DEFAULT_LIVE_WAIT_MIN,
@@ -1637,3 +1644,8 @@ export type {
   TaskTree,
   TaskFileView,
 } from "./task-panel.ts";
+// ── ./autopilot.ts (SPR-72)
+export { AUTOPILOT_HOLD_KINDS } from "./autopilot.ts";
+// ── ./owner-todos.ts
+export { OwnerTodoSchema, OwnerTodoListSchema } from "./owner-todos.ts";
+export type { OwnerTodo, OwnerTodoList } from "./owner-todos.ts";

@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { t } from "@/i18n";
 import { getAutopilot, qk, updateAutopilot } from "../../api.ts";
 
 // Блок «Автопилот» во вкладке «Автоматизации» страницы проекта (SPR-57-WEB-AUTOPILOT_SETTINGS).
@@ -110,6 +111,8 @@ function LimitsForm({
 /** Настройка автопилота проекта: включение, пределы N и K, причина предохранителя и границы полномочий. */
 export function AutopilotSettings({ pid }: { pid: number }) {
   const headingId = useId();
+  const judgeId = useId();
+  const judgeHintId = useId();
   const client = useQueryClient();
 
   const settings = useQuery({
@@ -130,6 +133,14 @@ export function AutopilotSettings({ pid }: { pid: number }) {
     onSuccess: async (saved) => {
       await applySaved(saved);
       notifyOk(saved.enabled ? "Автопилот включён" : "Автопилот выключен");
+    },
+  });
+
+  const judge = useMutation({
+    mutationFn: async (judge_questions: boolean) => updateAutopilot(pid, { judge_questions }),
+    onSuccess: async (saved) => {
+      await applySaved(saved);
+      notifyOk(t(saved.judge_questions !== false ? "Решение вопросов включено" : "Решение вопросов выключено"));
     },
   });
 
@@ -174,6 +185,24 @@ export function AutopilotSettings({ pid }: { pid: number }) {
 
           <InlineError error={toggle.error} title="Не удалось переключить автопилот" />
 
+          <div className="flex items-start gap-3">
+            <Switch
+              id={judgeId}
+              aria-describedby={judgeHintId}
+              checked={judge.isPending ? judge.variables : settings.data.judge_questions !== false}
+              disabled={judge.isPending}
+              aria-busy={judge.isPending || undefined}
+              onCheckedChange={(checked) => judge.mutate(checked)}
+            />
+            <div className="min-w-0 flex-1 text-sm">
+              <label htmlFor={judgeId} className="font-medium">{t("Решать вопросы")}</label>
+              <p id={judgeHintId} className="m-0 text-muted-foreground">
+                {t("Вопросы исполнителей и сервиса решает модель другого движка; деньги, доступы, ключи, удаление данных, публикация и неуверенные ответы — по-прежнему вам")}
+              </p>
+            </div>
+          </div>
+          <InlineError error={judge.error} title={t("Не удалось переключить решение вопросов")} />
+
           <LimitsForm
             key={`${settings.data.plan_max}/${settings.data.hourly_max}`}
             pid={pid}
@@ -196,7 +225,7 @@ export function AutopilotSettings({ pid }: { pid: number }) {
             <div className="flex flex-col gap-1.5">
               <h3 className="m-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Всегда остаётся владельцу</h3>
               <ul className="m-0 flex list-disc flex-col gap-1 pl-4 text-muted-foreground">
-                <li>Вопросы исполнителей в задачах и вопросы базы знаний без выбора техлида.</li>
+                <li>{t("Деньги, доступы, ключи, удаление данных, публикация и вопросы без уверенного ответа модели.")}</li>
                 <li>Планы больше {settings.data.plan_max} задач, с открытыми вопросами или ошибками проверки.</li>
                 <li>Запросы доступа внешних ИИ (MCP), остановки по бюджету и обычные паузы задач.</li>
                 <li>Молчащие запуски, лимиты движков и расхождение расхода — о них только сообщает.</li>
