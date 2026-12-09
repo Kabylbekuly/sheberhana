@@ -18,6 +18,7 @@ import { filesKeys } from "./files.ts";
 import { ideasKeys } from "./ideas.ts";
 import { kbKeys } from "./kb.ts";
 import { limitsKeys } from "./limits.ts";
+import { liveKeys } from "./live.ts";
 import { mcpKeys } from "./mcp.ts";
 import { modelsKeys } from "./models.ts";
 import { notificationsKeys } from "./notifications.ts";
@@ -59,6 +60,7 @@ export * from "./health.ts";
 export * from "./ideas.ts";
 export * from "./kb.ts";
 export * from "./limits.ts";
+export * from "./live.ts";
 export * from "./mcp.ts";
 export * from "./models.ts";
 export * from "./notifications.ts";
@@ -102,6 +104,7 @@ export const qk = {
   ...ideasKeys,
   ...kbKeys,
   ...limitsKeys,
+  ...liveKeys,
   ...mcpKeys,
   ...modelsKeys,
   ...notificationsKeys,

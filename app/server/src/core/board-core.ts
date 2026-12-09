@@ -241,6 +241,18 @@ export function createBoardCore(deps: BoardDeps) {
     return t;
   }
 
+  // Ответ владельца ушёл в живую сессию агента (core/live-registry.ts): процесс жив и продолжит ту же работу,
+  // поэтому задача не в new, а сразу снова в work за тем же исполнителем.
+  function liveResumeIn(projectId: number, id: string, agent: string, log: Logger): Task {
+    const task = needTask(projectId, id);
+    if (task.status !== "hold") throw new BoardError("conflict", `${id} нет в hold/`);
+    const t = move(projectId, id, ["hold"], { status: "work", owner: agent, hold_reason: "" }, `${id} нет в hold/`);
+    dropQuestion(projectId, id);
+    log.event(projectId, id, "sheber", `снята с hold: ответ передан в живую сессию ${agent}`, "resume");
+    log.changed(t);
+    return t;
+  }
+
   // Уточнение автоматической сложности моделью Jev: ответ приходит после создания задачи,
   // поэтому меняем сложность, только если её всё ещё никто не задал руками и задача не взята в работу.
   async function refineComplexity(projectId: number, id: string, req: ComplexityEstimateRequest, jev: JevEstimator): Promise<void> {
@@ -290,6 +302,7 @@ export function createBoardCore(deps: BoardDeps) {
     holdIn,
     askIn,
     resumeIn,
+    liveResumeIn,
     refineComplexity,
   };
 }

@@ -62,7 +62,10 @@ function LimitsForm({ view }: { view: Limits }) {
   const client = useQueryClient();
   const [silent, setSilent] = useState(String(view.run_silent_min));
   const [max, setMax] = useState(String(view.run_max_min));
-  const [errors, setErrors] = useState<{ silent?: string; max?: string }>({});
+  // ожидание ответа живой сессией (окно «Терминал»); старый сервис поля не присылает — поля нет
+  const hasWait = view.live_wait_min !== undefined;
+  const [wait, setWait] = useState(String(view.live_wait_min ?? ""));
+  const [errors, setErrors] = useState<{ silent?: string; max?: string; wait?: string }>({});
   const save = useMutation({
     mutationFn: updateRunLimits,
     onSuccess: (next, body) => {
@@ -75,10 +78,15 @@ function LimitsForm({ view }: { view: Limits }) {
     e.preventDefault();
     const s = parseMinutes(silent, RUN_SILENT_MIN_MAX);
     const m = parseMinutes(max, RUN_MAX_MIN_MAX);
-    const next = { ...(typeof s === "string" ? { silent: s } : {}), ...(typeof m === "string" ? { max: m } : {}) };
+    const w = hasWait ? parseMinutes(wait, RUN_MAX_MIN_MAX) : 0;
+    const next = {
+      ...(typeof s === "string" ? { silent: s } : {}),
+      ...(typeof m === "string" ? { max: m } : {}),
+      ...(typeof w === "string" ? { wait: w } : {}),
+    };
     setErrors(next);
-    if (typeof s === "string" || typeof m === "string") return;
-    save.mutate({ run_silent_min: s, run_max_min: m });
+    if (typeof s === "string" || typeof m === "string" || typeof w === "string") return;
+    save.mutate({ run_silent_min: s, run_max_min: m, ...(hasWait ? { live_wait_min: w } : {}) });
   }
 
   return (
@@ -106,6 +114,19 @@ function LimitsForm({ view }: { view: Limits }) {
           hint={t("по умолчанию {n}; 0 — выключен", { n: view.default_max_min })}
           error={errors.max}
         />
+        {hasWait ? (
+          <TextField
+            label={t("Ожидание ответа, мин")}
+            inputMode="numeric"
+            value={wait}
+            onChange={(e) => {
+              setWait(e.target.value);
+              setErrors((o) => ({ ...o, wait: undefined }));
+            }}
+            hint={t("Сколько живая сессия агента ждёт вашего ответа на вопрос, прежде чем задача встанет на паузу; 0 — не ждать.")}
+            error={errors.wait}
+          />
+        ) : null}
       </div>
       <InlineError error={save.error} title={t("Пределы не сохранены")} />
       <div className="flex flex-wrap gap-2">
@@ -113,12 +134,12 @@ function LimitsForm({ view }: { view: Limits }) {
           {save.isPending ? <Spinner aria-hidden="true" /> : null}
           {t("Сохранить пределы")}
         </Button>
-        {view.custom_silent || view.custom_max ? (
+        {view.custom_silent || view.custom_max || view.custom_live_wait ? (
           <Button
             type="button"
             variant="outline"
             disabled={save.isPending}
-            onClick={() => save.mutate({ run_silent_min: null, run_max_min: null })}
+            onClick={() => save.mutate({ run_silent_min: null, run_max_min: null, ...(hasWait ? { live_wait_min: null } : {}) })}
           >
             {t("Вернуть по умолчанию ({a} и {b} мин)", { a: view.default_silent_min, b: view.default_max_min })}
           </Button>

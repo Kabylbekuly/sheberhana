@@ -1559,3 +1559,16 @@ export * from "./docs-list.ts";
 // ── ./sandbox-mode.ts
 export { SandboxModeSchema, DEFAULT_SANDBOX_MODE, SandboxModeViewSchema, ClaudeTokenStatusSchema, SandboxModeStateSchema } from "./sandbox-mode.ts";
 export type { SandboxMode, SandboxModeView, ClaudeTokenStatus, SandboxModeState } from "./sandbox-mode.ts";
+// ── ./live.ts
+export {
+  DEFAULT_LIVE_WAIT_MIN,
+  LIVE_WAIT_MIN_MAX,
+  LIVE_INPUT_MAX,
+  LiveStateKindSchema,
+  LiveModeSchema,
+  LiveSessionSchema,
+  LiveInputSchema,
+  LiveDeliveredSchema,
+  LiveInputResultSchema,
+} from "./live.ts";
+export type { LiveStateKind, LiveMode, LiveSession, LiveInput, LiveDelivered, LiveInputResult } from "./live.ts";
