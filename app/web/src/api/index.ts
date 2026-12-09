@@ -20,6 +20,7 @@ import { kbKeys } from "./kb.ts";
 import { limitsKeys } from "./limits.ts";
 import { liveKeys } from "./live.ts";
 import { taskPanelKeys } from "./task-panel.ts";
+import { lookAroundKeys } from "./look-around.ts";
 import { mcpKeys } from "./mcp.ts";
 import { modelsKeys } from "./models.ts";
 import { notificationsKeys } from "./notifications.ts";
@@ -64,6 +65,7 @@ export * from "./kb.ts";
 export * from "./limits.ts";
 export * from "./live.ts";
 export * from "./task-panel.ts";
+export * from "./look-around.ts";
 export * from "./mcp.ts";
 export * from "./models.ts";
 export * from "./notifications.ts";
@@ -110,6 +112,7 @@ export const qk = {
   ...limitsKeys,
   ...liveKeys,
   ...taskPanelKeys,
+  ...lookAroundKeys,
   ...mcpKeys,
   ...modelsKeys,
   ...notificationsKeys,
