@@ -75,8 +75,8 @@ test("прогресс «влито 1 из 3», счётчики и список
   expect(bar.getAttribute("aria-valuenow")).toBe("1");
   expect(bar.getAttribute("aria-valuemax")).toBe("3");
   const counts = screen.getByRole("list", { name: "Подзадачи по статусам" });
-  expect(counts.textContent).toContain("в работе 1");
-  expect(counts.textContent).toContain("ждут 1");
+  expect(counts.textContent).toContain("идут параллельно 1");
+  expect(counts.textContent).toContain("готовы 1");
   expect(within(list).getByRole("link", { name: "Вторая" }).getAttribute("href")).toBe(`/p/1/tasks/${ID}_3`);
 });
 

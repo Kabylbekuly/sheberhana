@@ -4,9 +4,11 @@ import userEvent from "@testing-library/user-event";
 import type { Task } from "@sheberhana/shared";
 import { mockApi, renderAt } from "../../test/helpers.tsx";
 import { project, task } from "../../test/fixtures.ts";
+import { setLanguageForTests } from "@/i18n";
 import { epicSummary, groupEpics } from "./epic.tsx";
 
-afterEach(() => {
+afterEach(async () => {
+  await setLanguageForTests("ru");
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -37,7 +39,19 @@ function api(tasks = TASKS) {
 
 test("epicSummary: в работе → «В работе», все влиты → «Готово», иначе очередь", () => {
   const s = epicSummary(TASKS.slice(1, 5));
-  expect(s).toMatchObject({ total: 4, merged: 1, work: 1, hold: 1, waiting: 1, review: 0, cost: 3, column: "work" });
+  expect(s).toMatchObject({
+    total: 4,
+    merged: 1,
+    work: 1,
+    hold: 1,
+    ready: 1,
+    blocked: 0,
+    waiting: 1,
+    blocker: null,
+    review: 0,
+    cost: 3,
+    column: "work",
+  });
 
   const merged = [task({ status: "done", merged: "a" }), task({ status: "old" })];
   expect(epicSummary(merged).column).toBe("done");
@@ -48,6 +62,78 @@ test("epicSummary: в работе → «В работе», все влиты �
   // пауза колонку не меняет, только пометка
   expect(epicSummary([task({ status: "hold" }), task({ status: "review" })])).toMatchObject({ hold: 1, review: 1, column: "new" });
   expect(epicSummary([]).column).toBe("new");
+});
+
+test("epicSummary: параллельные, готовые, ждущие других и главный блокер", () => {
+  const id = (name: string) => `SPR-77-WEB-${name}`;
+  const sub = (name: string, over: Partial<Task>) => task({ id: id(name), title: name, parent_id: P, ...over });
+  const children = [
+    sub("A", { status: "work" }),
+    sub("B", { status: "work" }),
+    sub("D", { status: "done", merged: `parent:${P}` }),
+    sub("C", { status: "new", depends_on: [id("D")] }),
+    sub("G", { status: "hold" }),
+    sub("E", { status: "new", depends_on: [id("G")] }),
+    sub("F", { status: "new", depends_on: [id("G"), id("G")] }),
+  ];
+  expect(epicSummary(children)).toMatchObject({
+    total: 7,
+    merged: 1,
+    work: 2,
+    hold: 1,
+    ready: 1,
+    blocked: 2,
+    waiting: 3,
+    blocker: { id: id("G"), count: 2 },
+    column: "work",
+  });
+
+  // draft с невыполненной зависимостью — blocked; draft без зависимостей — не ready и не blocked
+  const withDrafts = [
+    sub("G", { status: "hold" }),
+    sub("H", { status: "draft", depends_on: [id("G")] }),
+    sub("I", { status: "draft" }),
+  ];
+  expect(epicSummary(withDrafts)).toMatchObject({
+    ready: 0,
+    blocked: 1,
+    waiting: 2,
+    blocker: { id: id("G"), count: 1 },
+  });
+
+  // имена из прототипа не считаются существующими зависимостями
+  const withProto = [sub("K", { status: "new", depends_on: ["constructor", "toString", "__proto__"] })];
+  expect(epicSummary(withProto)).toMatchObject({ ready: 1, blocked: 0, blocker: null });
+});
+
+test("epicSummary: зависимость вне подзадач ищется в all; отсутствующая или чужого проекта — выполнена", () => {
+  const extWork = task({ id: "SPR-1-API-EXT", status: "work" });
+  const extDoneUnmerged = task({ id: "SPR-1-API-UNMERGED", status: "done" });
+  const extOld = task({ id: "SPR-1-API-OLD", status: "old" });
+  const otherProject = task({ id: "SPR-1-API-OTHER", project_id: 2, status: "work" });
+  const children = [
+    kid(1, { status: "new", depends_on: [extWork.id] }),
+    kid(2, { status: "new", depends_on: [extWork.id] }),
+    kid(3, { status: "new", depends_on: [extDoneUnmerged.id] }),
+    kid(4, { status: "new", depends_on: ["SPR-1-API-MISSING"] }),
+    kid(5, { status: "new", depends_on: [extOld.id] }),
+    kid(6, { status: "new", depends_on: [otherProject.id] }),
+  ];
+  const all = [extWork, extDoneUnmerged, extOld, otherProject, ...children];
+  expect(epicSummary(children, all)).toMatchObject({
+    ready: 3,
+    blocked: 3,
+    waiting: 6,
+    blocker: { id: extWork.id, count: 2 },
+  });
+
+  // без второго аргумента внешние зависимости отсутствуют и считаются выполненными
+  expect(epicSummary(children)).toMatchObject({
+    ready: 6,
+    blocked: 0,
+    waiting: 6,
+    blocker: null,
+  });
 });
 
 test("groupEpics: подзадачи прячутся в родителя, родитель — в колонке по правилу, расход суммой", () => {
@@ -80,13 +166,54 @@ test("доска: одна карточка родителя в «В работ�
   expect(within(card).getByText("влито 1 из 4")).toBeTruthy();
   expect(within(card).getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
   const counts = within(card).getByRole("list", { name: "Подзадачи по статусам" });
-  expect(counts.textContent).toContain("в работе 1");
+  expect(counts.textContent).toContain("идут параллельно 1");
   expect(counts.textContent).toContain("на паузе 1");
-  expect(counts.textContent).toContain("ждут 1");
+  expect(counts.textContent).toContain("готовы 1");
   expect(within(card).getByText("$3.50")).toBeTruthy();
   // одиночная задача — как раньше
   const single = document.querySelector('[data-task="SPR-1-WEB-Z"]') as HTMLElement;
   expect(single.closest("[data-status]")?.getAttribute("data-status")).toBe("new");
+});
+
+test("доска: карточка большой задачи показывает «идут параллельно 2», «готовы 1», «ждут других 2» и «держит G»", async () => {
+  const id = (name: string) => `SPR-77-WEB-${name}`;
+  const sub = (name: string, over: Partial<Task>) => task({ id: id(name), title: name, parent_id: P, ...over });
+  const flowTasks = [
+    task({ id: P, title: "Большая задача", status: "new" }),
+    sub("A", { status: "work", owner: "auto-1" }),
+    sub("B", { status: "work", owner: "auto-2" }),
+    sub("D", { status: "done", merged: `parent:${P}` }),
+    sub("C", { status: "new", depends_on: [id("D")] }),
+    sub("G", { status: "hold", hold_reason: "ждёт ответа" }),
+    sub("E", { status: "new", depends_on: [id("G")] }),
+    sub("F", { status: "new", depends_on: [id("G")] }),
+  ];
+  api(flowTasks);
+  renderAt("/p/1");
+  await screen.findByText("Большая задача");
+  const card = document.querySelector(`[data-task="${P}"]`) as HTMLElement;
+  const counts = within(card).getByRole("list", { name: "Подзадачи по статусам" });
+  expect(counts.querySelector('[data-count="work"]')?.textContent).toBe("идут параллельно 2");
+  expect(counts.querySelector('[data-count="hold"]')?.textContent).toBe("на паузе 1");
+  expect(counts.querySelector('[data-count="ready"]')?.textContent).toBe("готовы 1");
+  expect(counts.querySelector('[data-count="blocked"]')?.textContent).toBe("ждут других 2");
+  const blocker = counts.querySelector('[data-count="blocker"]');
+  expect(blocker?.textContent).toBe(`держит ${id("G")}`);
+  expect(blocker?.getAttribute("title")).toBe("ждут 2 подзадач");
+
+  // английский перевод счётчиков
+  cleanup();
+  await setLanguageForTests("en");
+  renderAt("/p/1");
+  await screen.findByText("Большая задача");
+  const cardEn = document.querySelector(`[data-task="${P}"]`) as HTMLElement;
+  const countsEn = within(cardEn).getByRole("list", { name: "Subtasks by status" });
+  expect(countsEn.querySelector('[data-count="work"]')?.textContent).toBe("in parallel 2");
+  expect(countsEn.querySelector('[data-count="ready"]')?.textContent).toBe("ready 1");
+  expect(countsEn.querySelector('[data-count="blocked"]')?.textContent).toBe("waiting on others 2");
+  const blockerEn = countsEn.querySelector('[data-count="blocker"]');
+  expect(blockerEn?.textContent).toBe(`blocked by ${id("G")}`);
+  expect(blockerEn?.getAttribute("title")).toBe("2 subtasks waiting");
 });
 
 test("карточка раскрывается: подзадачи со статусом, исполнителем и ссылкой; свёрнутость переживает перезагрузку", async () => {
