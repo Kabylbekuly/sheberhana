@@ -18,7 +18,6 @@ vi.mock("../pages/agent-builder/AgentListPage.tsx", () => ({ AgentListPage: () =
 vi.mock("../pages/agent-builder/AgentFormPage.tsx", () => ({ AgentFormPage: () => <h2>стр:agent-form</h2> }));
 vi.mock("../pages/agent/AgentPage.tsx", () => ({ AgentPage: () => <h2>стр:agent</h2> }));
 vi.mock("../pages/ratings/RatingsPage.tsx", () => ({ RatingsPage: () => <h2>стр:ratings</h2> }));
-vi.mock("../pages/engines/EnginesPage.tsx",() => ({ EnginesPage: () => <h2>стр:engines</h2> }));
 vi.mock("../pages/usage/UsagePage.tsx", () => ({ UsagePage: () => <h2>стр:usage</h2> }));
 vi.mock("../pages/plans/detail/PlanPage.tsx", () => ({ PlanPage: () => <h2>стр:plan</h2> }));
 vi.mock("../pages/orchestra/detail/OrchestraPage.tsx", () => ({ OrchestraPage: () => <h2>стр:orchestra</h2> }));
@@ -90,20 +89,18 @@ test("Ctrl+K открывает палитру со всеми группами,
     "Общая доска",
     "О проекте",
     "Исполнители",
+    "Рейтинг",
     // низ меню: «Настройки» и каждая их вкладка
     "Расход",
     "Настройки",
-    "Роли",
-    "Шаблоны агентов",
-    "Модели",
+    "Роли и агенты",
+    "Модели и движки",
     "Выбор модели",
-    "Движки",
     "Лимиты",
     "Уведомления",
     "Внешние ИИ",
     "Резервная копия",
     "Журнал",
-    "Рейтинг",
     "alpha",
     "beta",
     "SPR-1-WEB-ADD_BUTTONКнопка сохранения",
@@ -171,9 +168,8 @@ test("поиск раздела и Enter — переход, палитра за
   const { router } = renderAt("/p/1");
   await user.keyboard("{Control>}k{/Control}");
   await screen.findByRole("dialog");
-  await user.keyboard("Модели");
-  // «Выбор модели» тоже подходит, но точное совпадение — первым
-  await waitFor(() => expect(options()[0]).toBe("Модели"));
+  await user.keyboard("Модели и движки");
+  await waitFor(() => expect(options()[0]).toBe("Модели и движки"));
   await user.keyboard("{Enter}");
   expect(router.state.location.pathname).toBe("/models");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

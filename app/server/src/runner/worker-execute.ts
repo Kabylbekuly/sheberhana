@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { engineProvider } from "@sheberhana/shared";
+import { engineProvider, isTrusted } from "@sheberhana/shared";
 import type { Agent, EngineEvent, Project, Task } from "@sheberhana/shared";
 import { priceUsage, usageLine } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
@@ -16,7 +16,8 @@ import { createSleepWatch } from "./keep-awake.ts";
 import { fitModel } from "./model-fit.ts";
 import { eventRunStep, readTaskBody, setRunStep } from "./session.ts";
 import type { EngineRun } from "./worker-claim.ts";
-import { getRunMaxMin, getRunSilentLimitMin } from "../db/settings.ts";
+import { getLiveWaitMin, getRunMaxMin, getRunSilentLimitMin } from "../db/settings.ts";
+import { liveRun, openLive } from "./live-session.ts";
 import { createRunWatchdog } from "./run-watchdog.ts";
 import { createStuckDetector } from "./stuck-detector.ts";
 import type { StuckSignal } from "./stuck-detector.ts";
@@ -40,8 +41,8 @@ export function roundCost(usd: number): number {
   return Math.round(usd * 10000) / 10000;
 }
 
-/** Ошибка продолжения сессии CLI («No conversation found with session ID …»). */
-const SESSION_ERROR = /session|conversation|сесси/i;
+/** Ошибка продолжения сессии CLI («No conversation found with session ID …», codex «thread/resume failed: no rollout»). */
+const SESSION_ERROR = /session|conversation|сесси|thread\/resume|rollout/i;
 
 /** Итог одного запуска движка. */
 export interface Launch {
@@ -87,8 +88,23 @@ export async function launch(
   const stuckAbort = new AbortController();
   const detector = role === "worker" ? createStuckDetector() : null;
   let stuck: StuckSignal | null = null;
+  // задача на доверии (без галочек строгости): зацикливание только записывается в журнал, запуск идёт дальше, паузы нет;
+  // сторож запуска (предел времени и тишины) прерывает всегда
+  const trusted = isTrusted(task);
+  let stuckNoted = false;
   const onStuck = (s: StuckSignal | null) => {
     if (!s || stuck) return;
+    if (trusted && s.kind !== "watchdog") {
+      if (stuckNoted) return;
+      stuckNoted = true;
+      opts.log(`${id}: ${s.reason} (задача на доверии — без паузы)`);
+      try {
+        board.note(pid, id, "sheber", `${s.reason} — задача на доверии: запуск не прерван, паузы нет`);
+      } catch {
+        /* журнал — справка: запуск из-за записи не роняем */
+      }
+      return;
+    }
     stuck = s;
     opts.log(`${id}: ${s.reason}`);
     stuckAbort.abort();
@@ -215,6 +231,15 @@ export async function launch(
       /* задачу могли убрать — запуск из-за записи не роняем */
     }
   };
+  // живая сессия (окно «Терминал», live-session.ts): вопрос владельцу не завершает процесс, ответ — в ту же сессию
+  const live = openLive(adapter, job, {
+    db, board, bus, projectId: pid, taskId: id, agent: name, engine: te.engine, runId: run.id, waitMin: getLiveWaitMin(db), log: opts.log,
+    ...(watchdog ? { watch: { wait: watchdog.wait, unwait: watchdog.unwait } } : {}),
+    feed: (type, text) => {
+      void writeLog(type, text);
+      bus.emit({ type: "run.event", run_id: run.id, project_id: pid, task_id: id, event: { type: "text", text } });
+    },
+  });
   const handle = async (ev: EngineEvent) => {
     emit(ev);
     if (ev.type === "text") await writeLog("text", ev.text);
@@ -233,7 +258,7 @@ export async function launch(
       let progress = false;
       let held: EngineEvent | null = null;
       let retry = false;
-      for await (const ev of adapter.run(job)) {
+      for await (const ev of liveRun(adapter, job, live)) {
         noteSleep();
         watchdog?.touch();
         if (ended) break;
@@ -270,6 +295,7 @@ export async function launch(
     }
   }
   watchdog?.stop();
+  live?.close();
   if (!ended) {
     // поток кончился без end — как упавший движок
     exitCode = signal.aborted || stuck ? null : 1;
@@ -301,8 +327,9 @@ export async function launch(
       (saved ? usageLine(te.engine, { ...saved, cost_usd: roundCost(saved.cost_usd) }, seconds) : `расход неизвестен · ${seconds} с`),
   );
 
-  // модель правит «Итог» и отметки в файле: body забираем и без done
-  const body = await readTaskBody(taskFile);
+  // модель правит «Итог» и отметки в файле: body забираем и без done; проверяющий файл не правит —
+  // его копия устарела, если reject дописал замечания в тело (проверка другим агентом)
+  const body = role === "reviewer" ? null : await readTaskBody(taskFile);
   if (body !== null && getTask(db, pid, id) && body !== getTaskDetail(db, pid, id)!.body) {
     board.update(pid, id, { body });
   }

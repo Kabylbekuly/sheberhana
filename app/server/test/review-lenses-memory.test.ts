@@ -264,7 +264,7 @@ async function twoRounds(t: { after: (fn: () => void) => void }, answer: Answer,
   const eng = lensAdapter(answer);
   const lenses = createLensRunner({ db, board, bus, engines: { fake: eng.adapter }, jev });
   const ID = "SPR-1-A-MEMORY";
-  board.create(pid, CreateTaskSchema.parse({ id: ID, title: ID, scope: ["a.ts"], complexity: "hard" }));
+  board.create(pid, CreateTaskSchema.parse({ id: ID, title: ID, scope: ["a.ts"], complexity: "hard", strict_security: true }));
   const wt = await ensureTaskWorktree(repo, ID);
   const commit = async (text: string, msg: string) => {
     fs.writeFileSync(path.join(wt.path, "a.ts"), text);
@@ -293,11 +293,9 @@ async function twoRounds(t: { after: (fn: () => void) => void }, answer: Answer,
 const ROUND1: Answer = (lens, round) =>
   round > 1
     ? []
-    : lens === "errors"
-      ? [F("errors", "a.ts", 2, "major", "нет проверки")]
-      : lens === "tests"
-        ? [F("tests", "a.ts", 15, "major", "ветка без теста")]
-        : [];
+    : lens === "security"
+      ? [F("security", "a.ts", 2, "major", "нет проверки"), F("security", "a.ts", 15, "major", "ветка без теста")]
+      : [];
 
 test("повторный круг: новое на старом коде и объяснённый повтор — minor, задача идёт дальше; задания помнят прошлый круг", async (t) => {
   const s = await twoRounds(
@@ -305,11 +303,9 @@ test("повторный круг: новое на старом коде и об
     (lens, round) =>
       round === 1
         ? ROUND1(lens, round)
-        : lens === "errors"
-          ? [F("errors", "a.ts", 10, "major", "новая находка на старом коде")]
-          : lens === "tests"
-            ? [F("tests", "a.ts", 15, "major", "ветка без теста")]
-            : [],
+        : lens === "security"
+          ? [F("security", "a.ts", 10, "major", "новая находка на старом коде"), F("security", "a.ts", 15, "major", "ветка без теста")]
+          : [],
     "- a.ts:15 — тест этой ветки вне цели задачи",
   );
   assert.equal(s.afterFirst.status, "new", "первый круг вернул задачу");
@@ -319,35 +315,33 @@ test("повторный круг: новое на старом коде и об
   assert.equal(s.task.lenses_pending, undefined);
   assert.deepEqual(
     s.task.findings?.map((f) => `${f.lens} ${f.line} ${f.severity}`),
-    ["errors 10 minor", "tests 15 minor"],
+    ["security 10 minor", "security 15 minor"],
   );
   assert.equal(s.events.filter((e) => e.kind === "reject").length, 1);
   const notes = s.events.filter((e) => e.who === "lenses").map((e) => e.text);
   assert.ok(
     notes.includes(
-      "повторный круг: замечания на строках, которые прошлый круг уже видел, понижены до minor — 1\n- a.ts:10 — [errors, major] новая находка на старом коде",
+      "повторный круг: замечания на строках, которые прошлый круг уже видел, понижены до minor — 1\n- a.ts:10 — [security, major] новая находка на старом коде",
     ),
     notes.join("\n---\n"),
   );
-  assert.ok(notes.includes("повтор замечаний, объяснённых в «Известных пределах», понижен до minor — 1\n- a.ts:15 — [tests, major] ветка без теста"));
+  assert.ok(notes.includes("повтор замечаний, объяснённых в «Известных пределах», понижен до minor — 1\n- a.ts:15 — [security, major] ветка без теста"));
   assert.ok(notes.some((n) => n.startsWith("линзы: только мелкие замечания (2)")));
 
   // круги записаны: коммит и ответившие линзы
   const rounds = listLensRounds(s.db, s.pid, s.ID);
   assert.deepEqual(rounds.map((r) => r.head), [s.first, s.second]);
-  assert.deepEqual(rounds[0]!.lenses.sort(), ["errors", "security", "tests"]);
-  assert.deepEqual(rounds[0]!.findings.map((f) => `${f.lens} ${f.severity}`), ["errors major", "tests major"]);
+  assert.deepEqual(rounds[0]!.lenses.sort(), ["security"]);
+  assert.deepEqual(rounds[0]!.findings.map((f) => `${f.lens} ${f.severity}`), ["security major", "security major"]);
 
   // задания: первый круг — без памяти, второй — с коммитом первого и прежними замечаниями своей линзы
   const prompts = (agent: string) => s.jobs.filter((j) => j.agent === agent).map((j) => j.prompt);
-  const [e1, e2] = prompts("lens-errors");
+  const [e1, e2] = prompts("lens-security");
   assert.doesNotMatch(e1!, /круг линз/);
   assert.ok(e2!.includes(`Это 2-й круг линз по задаче. Прошлый круг смотрел коммит ${s.first.slice(0, 12)}`));
   assert.ok(e2!.includes(`git diff ${s.first}..task/${s.ID}`));
-  assert.ok(e2!.includes("- a.ts:2 — [errors, major] нет проверки"));
-  assert.ok(!e2!.includes("ветка без теста"), "чужие замечания — у своей линзы");
+  assert.ok(e2!.includes("- a.ts:2 — [security, major] нет проверки"));
   assert.ok(e2!.includes("- a.ts:15 — тест этой ветки вне цели задачи"));
-  assert.match(prompts("lens-security")[1]!, /Прошлый круг замечаний этой линзы не дал\./);
 });
 
 test("повторный круг: замечание на правке и неисправленный повтор без объяснения возвращают задачу", async (t) => {
@@ -356,11 +350,9 @@ test("повторный круг: замечание на правке и не�
     (lens, round) =>
       round === 1
         ? ROUND1(lens, round)
-        : lens === "errors"
-          ? [F("errors", "a.ts", 2, "major", "правка снова без проверки")]
-          : lens === "tests"
-            ? [F("tests", "a.ts", 16, "major", "ветка без теста")]
-            : [],
+        : lens === "security"
+          ? [F("security", "a.ts", 2, "major", "правка снова без проверки"), F("security", "a.ts", 16, "major", "ветка без теста")]
+          : [],
     null,
   );
   assert.equal(s.task.status, "hold", "второй возврат — предел SHEBER_REVIEW_MAX=2");
@@ -390,7 +382,7 @@ test("Jev видит «Известные пределы» задачи", async 
       return null;
     },
   };
-  await twoRounds(t, (lens) => (lens === "errors" ? [F("errors", "a.ts", 2, "major", "снова")] : []), "- a.ts:15 — вне цели", jev2);
+  await twoRounds(t, (lens) => (lens === "security" ? [F("security", "a.ts", 2, "major", "снова")] : []), "- a.ts:15 — вне цели", jev2);
   assert.equal(asked2.length, 2);
   assert.equal((asked2[1] as { task: { known_limits?: string } }).task.known_limits, "- a.ts:15 — вне цели");
 });

@@ -43,6 +43,7 @@ async function run(
   commands: string[] = [],
   agentCommands?: string[],
   signal: AbortSignal = new AbortController().signal,
+  flags: { strict_tests?: boolean; strict_security?: boolean } = {},
 ) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sheber-permrun-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -58,7 +59,7 @@ async function run(
   const pid = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: repo, check: "true", commands }), "2026-12-04 10:00").id;
   const bus = new EventBus();
   const board = createBoard({ db, bus });
-  board.create(pid, CreateTaskSchema.parse({ id: ID, title: "Собрать apk", scope: ["src/"] }));
+  board.create(pid, CreateTaskSchema.parse({ id: ID, title: "Собрать apk", scope: ["src/"], ...flags }));
   const agent = agentCommands ? insertAgent(db, { name: "w1", role: "worker", engine: "deny", allowed_commands: agentCommands }) : undefined;
   await runWorker({
     agent,
@@ -174,7 +175,8 @@ test("запуск прерван StuckDetector — отказы не теряю
       yield { type: "end", exit_code: null, error: "остановлен" };
     },
   };
-  const r = await run(t, () => engine);
+  // пауза по зацикливанию — только у задачи с галочкой строгости; на доверии детектор лишь пишет событие
+  const r = await run(t, () => engine, [], undefined, undefined, { strict_tests: true });
   assert.equal(r.task.status, "hold");
   assert.match(r.task.hold_reason ?? "", /^зацикливание: 3 раза подряд/);
   assert.ok(r.texts.includes("движок отказал исполнителю в 1 действиях: `flutter build apk`"), r.texts.join("\n"));

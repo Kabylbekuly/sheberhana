@@ -10,6 +10,7 @@ import { JudgedQuestions } from "./autopilot/JudgedQuestions.tsx";
 import { AutopilotToggle } from "./autopilot/AutopilotToggle.tsx";
 import { FirstRun } from "./FirstRun.tsx";
 import { MyWaitingList } from "./my/MyWaitingList.tsx";
+import { LookAroundBlock } from "../../components/look-around/LookAround.tsx";
 import { isPerson, useViewer } from "../../auth/viewer.ts";
 import { t } from "@/i18n";
 
@@ -82,6 +83,7 @@ function OwnerDashboard({ viewerPending }: { viewerPending: boolean }) {
   } else {
     body = (
       <div className="flex w-full min-w-0 flex-col gap-4">
+        <LookAroundBlock />
         <div id={ANCHOR.waiting} className="w-full min-w-0 scroll-mt-4">
           <AttentionList
             empty={

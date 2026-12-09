@@ -38,7 +38,7 @@ function setup() {
   const board = createBoard({ db, bus: new EventBus(), now });
   const pid = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: "/tmp/demo-decide", check: "" }), "2026-12-02 09:00").id;
   const mk = (id: string, extra: Record<string, unknown> = {}) =>
-    board.create(pid, CreateTaskSchema.parse({ id, title: `Задача ${id}`, scope: [`src/${id}.ts`], body: DONE_BODY, ...extra }));
+    board.create(pid, CreateTaskSchema.parse({ id, title: `Задача ${id}`, scope: [`src/${id}.ts`], body: DONE_BODY, strict_tests: true, ...extra }));
   const closed = async (id: string, extra: Record<string, unknown> = {}, review = false) => {
     mk(id, extra);
     board.take(pid, id, "dev-1");

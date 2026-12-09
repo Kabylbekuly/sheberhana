@@ -14,6 +14,7 @@ export const MCP_TOOL_LEVEL: Record<string, McpLevel> = {
   get_plan: "read",
   list_runners: "read",
   attention: "read",
+  look_around: "read",
   list_kb: "read",
   search_kb: "read",
   get_kb_page: "read",
