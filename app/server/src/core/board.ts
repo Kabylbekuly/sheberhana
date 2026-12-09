@@ -11,6 +11,8 @@ import type { AskInput } from "./board-text.ts";
 import { parseAnswerIntent } from "./answer-intent.ts";
 import { applyPermissionAnswer, parsePermissionDetails, permissionQuestion } from "./permission-request.ts";
 import { createBoardCore } from "./board-core.ts";
+import { getLive } from "./live-registry.ts";
+import type { LiveHandle } from "./live-registry.ts";
 import type { BoardDeps } from "./board-core.ts";
 import { doneOp } from "./board-done.ts";
 import type { DoneOptions, DoneResult, LensesOutcome } from "./board-done.ts";
@@ -33,7 +35,12 @@ export type { DoneGuards, DoneOptions, DoneResult, DoneRules, LensesOutcome } fr
 export function createBoard(deps: BoardDeps) {
   const core = createBoardCore(deps);
   const { db, now, op, needProject, needTask, needText, move, prPinned, takeIn } = core;
-  const { getQuestion, getQuestionDetails, dropQuestion, holdIn, askIn, resumeIn } = core;
+  const { getQuestion, getQuestionDetails, dropQuestion, holdIn, askIn, resumeIn, liveResumeIn } = core;
+  // Живая сессия задачи ждёт ответа: снятие паузы возвращает задачу в work за ней же, текст уходит после COMMIT
+  const waitingLive = (projectId: number, id: string): LiveHandle | null => {
+    const live = getLive(db, projectId, id);
+    return live?.waitingAnswer() ? live : null;
+  };
 
   return {
     // Создание и правка задач, черновики — board-create.ts.
@@ -143,13 +150,20 @@ export function createBoard(deps: BoardDeps) {
       return op((log) => askIn(projectId, id, { question: q.question, options: q.options }, log, q.details));
     },
 
+    // Пауза снята без ответа: живая сессия продолжает работу сама.
     resume(projectId: number, id: string): Task {
-      return op((log) => resumeIn(projectId, id, log));
+      const live = waitingLive(projectId, id);
+      if (!live) return op((log) => resumeIn(projectId, id, log));
+      const t = op((log) => liveResumeIn(projectId, id, live.agent, log));
+      live.deliverAnswer("");
+      return t;
     },
 
     // Ответ владельца на паузу: заметка «владелец: …» в журнал, затем снятие с паузы (как resume).
     answer(projectId: number, id: string, input: AnswerTask): Task {
-      return op((log) => {
+      // ответ в живую сессию (процесс агента ждёт): отправка — после COMMIT, когда задача уже в work
+      let live: { handle: LiveHandle; reply: string } | null = null;
+      const t = op((log) => {
         const task = needTask(projectId, id);
         if (task.status !== "hold") throw new BoardError("conflict", `${id} нет в hold/ — отвечать не на что`);
         const text = (input.text ?? "").trim();
@@ -180,8 +194,14 @@ export function createBoard(deps: BoardDeps) {
         const permission = option !== undefined ? parsePermissionDetails(getQuestionDetails(projectId, id)) : null;
         const effect = permission ? applyPermissionAnswer(db, projectId, permission, option!) : null;
         if (effect) log.event(projectId, id, "sheber", effect, "note");
-        return resumeIn(projectId, id, log);
+        const handle = waitingLive(projectId, id);
+        if (!handle) return resumeIn(projectId, id, log);
+        live = { handle, reply };
+        return liveResumeIn(projectId, id, handle.agent, log);
       });
+      const sent = live as { handle: LiveHandle; reply: string } | null;
+      sent?.handle.deliverAnswer(sent.reply);
+      return t;
     },
 
     // Закрыть без выполнения (дубль, не нужна): draft/new/hold → old. Ветку и рабочую копию убирает вызывающий.

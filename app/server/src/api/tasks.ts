@@ -35,6 +35,7 @@ import {
 import type { Project } from "@sheberhana/shared";
 import { actorFromWho, setAuditMeta } from "../core/audit.ts";
 import type { Board } from "../core/board.ts";
+import { getLive } from "../core/live-registry.ts";
 import { BoardError } from "../core/errors.ts";
 import { renderTaskFile } from "../core/taskfile.ts";
 import type { TaskRelations } from "../core/taskfile.ts";
@@ -280,7 +281,8 @@ export function registerTasks(
   // иначе задачу возьмёт второй исполнитель в ту же рабочую копию.
   app.post<PT>(`${base}/tasks/:id/resume`, async (req) => {
     const p = projectOf(db, req.params.pid);
-    if (pool && getTask(db, p.id, req.params.id)?.status === "hold") {
+    // живая сессия ждёт ответа: исполнитель на задаче и должен остаться — снятие паузы уходит ему (core/board.ts)
+    if (pool && getTask(db, p.id, req.params.id)?.status === "hold" && !getLive(db, p.id, req.params.id)?.waitingAnswer()) {
       const who = await pool.waitTaskFree(p.id, req.params.id);
       if (who) throw new BoardError("conflict", stillWorking(who));
     }

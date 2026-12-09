@@ -55,6 +55,23 @@ export interface ToolAnswer {
   text: string;
 }
 
+/**
+ * Живой ввод в сессию движка (окно «Терминал», runner/live-session.ts): процесс не умирает на вопросе владельцу.
+ * Его применяют движки с `EngineAdapter.liveInput === true` (claude: `--input-format stream-json`, сообщения — в stdin).
+ */
+export interface LiveInput {
+  /**
+   * Движок готов принимать сообщения владельца посреди хода: `write` пишет их в stdin процесса (`now` — прервать
+   * текущий шаг, «Остановить»). Возвращает отписку; вызывается до закрытия ввода.
+   */
+  attach(write: (text: string, opts?: { now?: boolean }) => void): () => void;
+  /**
+   * Ход кончился (строка result) и процесс простаивает: следующее сообщение агенту или null — закрыть ввод и завершиться.
+   * Ждёт ответа владельца не дольше настройки live_wait_min.
+   */
+  idle(): Promise<string | null>;
+}
+
 export interface EngineJob {
   role: EngineRole;
   /** Ход чата проекта: свой профиль песочницы (ChatIsolation). Нет поля — профиль исполнителя (только секреты). */
@@ -135,6 +152,8 @@ export interface EngineJob {
    */
   resumeSessionId?: string;
   resumePrompt?: string;
+  /** Живой ввод владельца (только исполнитель задачи); применяют движки с `liveInput: true`, остальные игнорируют. */
+  live?: LiveInput;
 }
 
 /**
@@ -151,6 +170,8 @@ export interface EngineAdapter {
   readonly name: string;
   /** Умеет продолжать сессию по `resumeSessionId`. */
   readonly resume?: boolean;
+  /** Принимает `EngineJob.live`: сообщения владельца идут в stdin живого процесса, процесс ждёт ответа на вопрос. */
+  readonly liveInput?: boolean;
   /** Запуск стоит денег сверх подписки: в запасную цепочку по умолчанию не входит. */
   readonly paid?: boolean;
   /**

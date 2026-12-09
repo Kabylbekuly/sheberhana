@@ -45,6 +45,24 @@ export function parseResult(d: Json): { usage: Usage; denials: string | null; de
   return { usage, denials, denied };
 }
 
+/**
+ * Расход нескольких ходов одного процесса (живая сессия, `--input-format stream-json`): у каждой строки result свой
+ * `usage` (за ход) — токены и ходы складываются; `total_cost_usd` и `modelUsage` — нарастающим итогом за процесс,
+ * поэтому стоимость и модели — из последней строки. Статус — последнего хода.
+ */
+export function sumTurnUsage(turns: readonly Usage[]): Usage {
+  const last = turns[turns.length - 1]!;
+  const sum: Usage = { ...last, turns: 0, input: 0, output: 0, cache_read: 0, cache_write: 0 };
+  for (const u of turns) {
+    sum.turns += u.turns;
+    sum.input += u.input;
+    sum.output += u.output;
+    sum.cache_read += u.cache_read;
+    sum.cache_write += u.cache_write;
+  }
+  return sum;
+}
+
 /** Расход одного сообщения модели (`message.usage` строки assistant). */
 export interface MessageUsage {
   input: number;
