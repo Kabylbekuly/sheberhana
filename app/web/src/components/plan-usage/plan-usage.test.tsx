@@ -64,12 +64,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("кнопка: полоски провайдеров с данными; сводка — проценты, сброс, «нет данных» с причиной, ссылка на «Расход»", async () => {
+test("кнопка: полоски провайдеров с данными, без данных — серая подпись «—» с причиной; сводка — проценты, сброс, «нет данных» с причиной, ссылка на «Расход»", async () => {
   mockApi({ "GET /api/plan-usage": usage() });
   show();
   const button = await screen.findByRole("button", { name: /Лимиты подписок: Claude 52%, Codex 96%/ });
   expect(within(button).getByText("52%")).toBeTruthy();
-  expect(within(button).queryByText(/Qw/)).toBeNull();
+  // движок без данных — подпись и «—» серым, причина во всплывающей подсказке; полоски и процента у него нет
+  const qwenBar = button.querySelector('[data-engine="qwen"]');
+  expect(qwenBar?.getAttribute("data-status")).toBe("none");
+  expect(qwenBar?.textContent).toBe("Qw—");
+  expect(qwenBar?.getAttribute("title")).toMatch(/qwen/i);
 
   await userEvent.click(button);
   const claude = (await screen.findByText("Claude")).closest("li")!;

@@ -89,9 +89,18 @@ function codexProvider(raw: Raw | null, now: Date): PlanProvider {
   });
 }
 
+function agyProvider(raw: Raw | null, nowS: string): PlanProvider {
+  const a = raw?.agy ?? null;
+  const fetched = raw ? nowSecond(new Date(raw.at)) : null;
+  if (!a) return provider("antigravity", [], { reason: raw ? "agy /usage не настроен" : "сводка ещё не собиралась — нажмите «Обновить»" });
+  if (a.error) return provider("antigravity", [], { status: "error", reason: a.error });
+  const windows = live(a.windows, nowS);
+  if (windows.length === 0) return provider("antigravity", [], { reason: a.reason ?? "agy не сообщил лимит" });
+  return provider("antigravity", windows, { as_of: fetched });
+}
+
 const NO_SOURCE: Record<string, string> = {
   qwen: "qwen не сообщает лимит подписки",
-  antigravity: "agy не сообщает лимит подписки",
 };
 
 /** Провайдеры сводки по текущему кэшу (без запуска команд). */
@@ -100,6 +109,7 @@ export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanPro
   return PLAN_ENGINES.map((e) => {
     if (e === "claude") return claudeProvider(db, planCache(), nowS);
     if (e === "codex") return codexProvider(planCache(), now);
+    if (e === "antigravity") return agyProvider(planCache(), nowS);
     return provider(e, [], { reason: NO_SOURCE[e] ?? "нет источника" });
   });
 }
@@ -113,7 +123,8 @@ export function windowsForModel(windows: PlanWindow[], model?: string): PlanWind
   const m = (model ?? "").toLowerCase();
   return windows.filter((w) => {
     const i = w.id.indexOf(":");
-    return i < 0 || (m !== "" && m.includes(w.id.slice(i + 1)));
+    // «gemini|gpt» — окно группы моделей: любая из подстрок
+    return i < 0 || (m !== "" && w.id.slice(i + 1).split("|").some((k) => k !== "" && m.includes(k)));
   });
 }
 
