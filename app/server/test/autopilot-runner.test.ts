@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AUTOPILOT_WHO, CreateProjectSchema, CreateTaskSchema } from "@sheberhana/shared";
 import type { MergeResult } from "@sheberhana/shared";
+import type { JudgeRunDeps, JudgeRunInput, JudgeRunResult } from "../src/autopilot/judge-run.ts";
 import { createAutopilot } from "../src/autopilot/runner.ts";
 import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
@@ -9,11 +10,13 @@ import type { DoneGuards } from "../src/core/board.ts";
 import { BoardError } from "../src/core/errors.ts";
 import { nowSecond } from "../src/core/time.ts";
 import { claimAction, getAutopilot, listActions, setAutopilot } from "../src/db/autopilot.ts";
+import { setFallback } from "../src/db/fallback.ts";
 import { openDb } from "../src/db/index.ts";
 import { getQuestion, insertQuestion } from "../src/db/kb.ts";
 import { createMcpKey, createMcpRequest } from "../src/db/mcp-keys.ts";
 import { insertPlan } from "../src/db/plans.ts";
 import { insertProject } from "../src/db/projects.ts";
+import { insertRun } from "../src/db/runs.ts";
 import { getTask, getTaskDetail } from "../src/db/tasks.ts";
 import { listAttention } from "../src/overview/attention.ts";
 
@@ -28,7 +31,7 @@ const C = "SPR-1-SERVER-C";
 
 type MergeHook = (id: string) => MergeResult | Promise<MergeResult>;
 
-function setup(opts: { enabled?: boolean; hourly_max?: number } = {}) {
+function setup(opts: { enabled?: boolean; hourly_max?: number; runJudge?: (deps: JudgeRunDeps, input: JudgeRunInput) => Promise<JudgeRunResult> } = {}) {
   const db = openDb(":memory:");
   let minute = 0;
   const boardNow = () => {
@@ -49,7 +52,7 @@ function setup(opts: { enabled?: boolean; hourly_max?: number } = {}) {
       return res;
     },
   };
-  const ap = createAutopilot({ db, board, bus, mergeQueue, listRunners: () => [], engines: ENGINES, now: () => NOW });
+  const ap = createAutopilot({ db, board, bus, mergeQueue, listRunners: () => [], engines: ENGINES, now: () => NOW, ...(opts.runJudge ? { runJudge: opts.runJudge } : {}) });
   const mk = (id: string, extra: Record<string, unknown> = {}) =>
     board.create(pid, CreateTaskSchema.parse({ id, title: `Задача ${id}`, scope: [`src/${id}.ts`], body: DONE_BODY, ...extra }));
   const closed = async (id: string) => {
@@ -182,6 +185,53 @@ test("question при выключенном «решать вопросы» и 
   assert.equal(JSON.stringify(getTask(s.db, s.pid, A)), taskBefore);
   assert.equal(JSON.stringify(s.db.prepare("SELECT * FROM mcp_requests").all()), mcpBefore);
   assert.deepEqual(s.actions().map((a) => a.task_id), [B]);
+});
+
+test("question при включённом «решать вопросы»: судья отвечает за владельца, запись judge_answer ok с judge, undo возвращает паузу", async () => {
+  const calls: JudgeRunInput[] = [];
+  const s = setup({
+    runJudge: async (_deps, input) => {
+      calls.push(input);
+      return { verdict: { option: 2, reason: "Второй вариант точнее.", confidence: 0.85 } };
+    },
+  });
+  setFallback(s.db, { links: [{ engine: "claude", model: "sonnet" }, { engine: "codex", model: "gpt-6" }], retries: 1 });
+  s.mk(A);
+  s.board.take(s.pid, A, "dev-1");
+  insertRun(s.db, { project_id: s.pid, task_id: A, agent: "dev-1", role: "worker", engine: "claude", model: "sonnet", started: "2026-12-02 11:50:00" });
+  s.board.ask(s.pid, A, { question: "какой формат?", options: ["ISO", "локальный"] });
+  assert.ok(s.items().some((i) => i.kind === "question" && i.task_id === A));
+  await s.ap.tick();
+  // judge_answer исполняется через actJudge (судья вызван с данными вопроса), а не падает «не простое действие»
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.taskId, A);
+  assert.equal(calls[0]!.question, "какой формат?");
+  assert.deepEqual(calls[0]!.options, ["ISO", "локальный"]);
+  assert.equal(calls[0]!.judge.engine, "codex");
+  assert.equal(calls[0]!.judge.model, "gpt-6");
+  assert.equal(getTask(s.db, s.pid, A)!.status, "new");
+  assert.ok(!s.items().some((i) => i.kind === "question" && i.task_id === A));
+  assert.deepEqual(s.auto(A), ["решил codex/gpt-6 за владельца: локальный — Второй вариант точнее."]);
+  const [a, ...rest] = s.actions();
+  assert.equal(rest.length, 0);
+  assert.equal(a!.action, "judge_answer");
+  assert.equal(a!.status, "ok");
+  assert.equal(a!.undoable, true);
+  assert.deepEqual(a!.judge, {
+    question: "какой формат?",
+    options: ["ISO", "локальный"],
+    answer: "локальный",
+    option: 2,
+    engine: "codex",
+    model: "gpt-6",
+    reason: "Второй вариант точнее.",
+    confidence: 0.85,
+  });
+
+  const undone = await s.ap.undo(a!.id, "owner");
+  assert.equal(undone.undone_by, "owner");
+  assert.equal(getTask(s.db, s.pid, A)!.status, "hold");
+  assert.ok(s.items().some((i) => i.kind === "question" && i.task_id === A));
 });
 
 test("владелец выключил автопилот посреди прохода — следующие пункты не трогаются", async () => {
