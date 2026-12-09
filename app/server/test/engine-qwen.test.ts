@@ -212,3 +212,21 @@ test("запуск qwen без команды — «qwen не запустилс
   assert.match(end.type === "end" ? (end.error ?? "") : "", /^qwen /);
   assert.ok(!events.some((e) => e.type === "usage"), "не запустился — без usage");
 });
+
+test("запуск qwen: кредиты кончились — текст из errors строки result попадает в ошибку запуска", async () => {
+  const j = job();
+  const bin = path.join(j.cwd, "qwen");
+  fs.writeFileSync(bin, STUB, { mode: 0o755 });
+  const streamFile = path.join(j.cwd, "stream.jsonl");
+  const said = "You've used up your weekly credits. Your credits are expected to reset in 3 days and 4 hours. Please try again after the reset.";
+  fs.writeFileSync(
+    streamFile,
+    JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, total_cost_usd: 0, usage: zero, errors: [said] }) + "\n",
+  );
+  const env = { ...process.env, STUB_ARGS: path.join(j.cwd, "args"), STUB_STREAM: streamFile };
+  const events: EngineEvent[] = [];
+  for await (const e of createQwenAdapter({ bin, env }).run(j)) events.push(e);
+  const end = events.at(-1)!;
+  assert.equal(end.type, "end");
+  assert.match(end.type === "end" ? (end.error ?? "") : "", /used up your weekly credits[\s\S]*reset in 3 days and 4 hours/);
+});

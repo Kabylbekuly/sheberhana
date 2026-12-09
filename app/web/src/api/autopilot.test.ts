@@ -14,6 +14,7 @@ const settings: AutopilotSettings = {
   plan_max: 8,
   hourly_max: 20,
   disabled_reason: "",
+  judge_questions: true,
 };
 
 const action: AutopilotAction = {

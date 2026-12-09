@@ -1,15 +1,28 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { AutopilotAction, AutopilotActionKind, AutopilotDecision, Runner } from "@sheberhana/shared";
+import { AUTOPILOT_HOLD_KINDS, isFreeScope } from "@sheberhana/shared";
+import type { AttentionKind, AutopilotAction, AutopilotActionKind, AutopilotDecision, AutopilotJudge, Runner } from "@sheberhana/shared";
 import type { Board } from "../core/board.ts";
 import type { EventBus } from "../core/bus.ts";
 import { BoardError } from "../core/errors.ts";
+import { isHumanTask } from "../core/rules.ts";
 import { nowSecond } from "../core/time.ts";
-import { claimAction, countActionsSince, disableAutopilot, enabledProjects, finishAction, getAction, getAutopilot, markUndone } from "../db/autopilot.ts";
+import { autopilotProjects, claimAction, countActionsSince, disableAutopilot, finishAction, getAction, getAutopilot, markUndone } from "../db/autopilot.ts";
+import { listTasks } from "../db/tasks.ts";
 import { listAttention } from "../overview/attention.ts";
+import { actRewriteCard, undoRewriteCard } from "./act-card.ts";
+import type { ActCardDeps } from "./act-card.ts";
+import { actEnv, ENV_ACTIONS, undoEnv } from "./act-env.ts";
+import { actOwnerTodo, undoOwnerTodo } from "./act-human.ts";
+import { actJudge, undoJudge } from "./act-judge.ts";
+import type { ActJudgeDeps } from "./act-judge.ts";
+import { actPermission, undoPermission } from "./act-permission.ts";
+import type { ActPermissionDeps } from "./act-permission.ts";
+import { actRecheck, undoRecheck } from "./act-recheck.ts";
+import type { ActRecheckDeps } from "./act-recheck.ts";
 import { actRetry, RETRY_ACTIONS, undoRetry } from "./act-retry.ts";
 import { actSimple, undoSimple } from "./act-simple.ts";
 import type { ActSimpleDeps } from "./act-simple.ts";
-import { decide } from "./decide.ts";
+import { decide, decideScope } from "./decide.ts";
 import type { DecideEngines } from "./decide.ts";
 
 // Проход автопилота: по проектам, где он включён, — пункты «Ждёт меня», решение, действие и журнал.
@@ -25,6 +38,17 @@ export interface AutopilotDeps {
   listRunners: (projectId: number) => Runner[];
   waitTaskFree?: (projectId: number, taskId: string) => Promise<string | null>;
   engines: DecideEngines;
+  /** Папки планов и логов — ходу судьи (judge-run.ts). */
+  plansDir?: string | undefined;
+  logsDir?: string | undefined;
+  /** Подмена хода судьи (тесты). */
+  runJudge?: ActJudgeDeps["runJudge"];
+  /** Подмена хода судьи разрешения команды (тесты). */
+  runPermissionJudge?: ActPermissionDeps["runPermissionJudge"];
+  /** Подмена хода техлида правки карточки (тесты). */
+  runCardLead?: ActCardDeps["runCardLead"];
+  /** Подмена повторной проверки (тесты); по умолчанию runCheck — всегда в песочнице. */
+  check?: ActRecheckDeps["check"];
   /** Подмена времени (тесты). */
   now?: () => Date;
 }
@@ -32,6 +56,8 @@ export interface AutopilotDeps {
 const UNDO_DENIED = "это решение отменить нельзя";
 
 const RETRY = new Set<AutopilotActionKind>(RETRY_ACTIONS);
+const ENV = new Set<AutopilotActionKind>(ENV_ACTIONS);
+const HOLD_KINDS = new Set<AttentionKind>(AUTOPILOT_HOLD_KINDS);
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -52,8 +78,22 @@ export function createAutopilot(deps: AutopilotDeps) {
   let disposed = false;
 
   // заметку в журнал задачи пишут сами act-функции — runner её не дублирует
-  const act = (d: AutopilotDecision): Promise<{ text: string; undo: unknown | null }> =>
-    RETRY.has(d.action) ? actRetry(deps, d) : actSimple(deps, d);
+  const act = (d: AutopilotDecision): Promise<{ text: string; undo: unknown | null; judge?: AutopilotJudge }> =>
+    d.action === "judge_answer"
+      ? actJudge(deps, d)
+      : d.action === "judge_permission"
+        ? actPermission(deps, d)
+        : ENV.has(d.action)
+          ? actEnv(deps, d)
+          : d.action === "rewrite_card"
+            ? actRewriteCard(deps, d)
+            : d.action === "recheck_sandbox"
+              ? actRecheck(deps, d)
+              : d.action === "close_owner_todo"
+                ? actOwnerTodo(deps, d)
+                : RETRY.has(d.action)
+                  ? actRetry(deps, d)
+                  : actSimple(deps, d);
 
   /** Предел действий в час: на пределе автопилот проекта выключается с причиной. true — можно действовать. */
   function underLimit(pid: number): boolean {
@@ -79,23 +119,23 @@ export function createAutopilot(deps: AutopilotDeps) {
       created: nowSecond(now()),
     });
     if (!claimed) return;
-    let res: { text: string; undo: unknown | null };
+    let res: { text: string; undo: unknown | null; judge?: AutopilotJudge };
     try {
       res = await act(d);
     } catch (e) {
       finishAction(db, claimed.id, "failed", `автопилот: не удалось — ${d.reason}`, null, message(e));
       return;
     }
-    finishAction(db, claimed.id, "ok", res.text, res.undo);
+    finishAction(db, claimed.id, "ok", res.text, res.undo, "", res.judge ?? null);
   }
 
   async function project(pid: number): Promise<void> {
     const items = listAttention(db, { runners: deps.listRunners(pid), project: pid, now: now() }).items;
     for (const item of items) {
       if (disposed) return;
-      // владелец мог выключить автопилот посреди прохода
+      // владелец мог выключить автопилот посреди прохода; выключенный разбирает только виды пауз
       const settings = getAutopilot(db, pid);
-      if (!settings.enabled) return;
+      if (!settings.enabled && !HOLD_KINDS.has(item.kind)) continue;
       try {
         const res = decide(db, item, settings, deps.engines);
         if (!("decision" in res)) continue;
@@ -105,12 +145,28 @@ export function createAutopilot(deps: AutopilotDeps) {
         console.error(`автопилот: проект ${pid}, пункт ${item.kind}: ${message(e)}`);
       }
     }
+    // задачи в new с пустым scope не дают пункта «Ждёт меня» — техлид заполняет карточку сам
+    for (const task of listTasks(db, pid)) {
+      if (disposed) return;
+      if (task.status !== "new" || task.owner || !isFreeScope(task.scope) || isHumanTask(task)) continue;
+      try {
+        const res = decideScope(db, task, getAutopilot(db, pid), deps.engines);
+        if (!("decision" in res)) continue;
+        if (!underLimit(pid)) return;
+        await handle(res.decision);
+      } catch (e) {
+        console.error(`автопилот: проект ${pid}, пустой scope ${task.id}: ${message(e)}`);
+      }
+    }
   }
 
-  /** Проекты с включённым автопилотом; сбой чтения не роняет проход (его ждут idle и остановка сервиса). */
+  /**
+   * Проекты прохода: включённый автопилот или включённое «решать вопросы» (оно же по умолчанию, без строки
+   * настройки). Сбой чтения не роняет проход (его ждут idle и остановка сервиса).
+   */
   function projects(): number[] {
     try {
-      return enabledProjects(db);
+      return autopilotProjects(db);
     } catch (e) {
       console.error(`автопилот: список проектов: ${message(e)}`);
       return [];
@@ -149,7 +205,13 @@ export function createAutopilot(deps: AutopilotDeps) {
   async function undo(actionId: number, by: string): Promise<AutopilotAction> {
     const a = getAction(db, actionId);
     if (!a || a.undone_at !== null || a.undo === null || a.undo === undefined) throw new BoardError("conflict", UNDO_DENIED);
-    if (RETRY.has(a.action)) undoRetry(deps, a);
+    if (a.action === "judge_answer") undoJudge(deps, a);
+    else if (a.action === "judge_permission") undoPermission(deps, a);
+    else if (ENV.has(a.action)) undoEnv(deps, a);
+    else if (a.action === "rewrite_card") undoRewriteCard(deps, a);
+    else if (a.action === "recheck_sandbox") undoRecheck(deps, a);
+    else if (a.action === "close_owner_todo") undoOwnerTodo(deps, a);
+    else if (RETRY.has(a.action)) undoRetry(deps, a);
     else undoSimple(deps, a);
     markUndone(db, a.id, by, nowSecond(now()));
     return publicAction(getAction(db, a.id)!);

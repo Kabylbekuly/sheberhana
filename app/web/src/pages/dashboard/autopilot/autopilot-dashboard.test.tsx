@@ -90,6 +90,7 @@ test("один проект (?project=1): переключатель в шапк
       return json(state);
     },
     "GET /api/autopilot/actions": [],
+    "GET /api/owner-todos": [],
   });
 
   const user = userEvent.setup();
@@ -115,6 +116,7 @@ test("один проект: синхронный throw при переключ�
     "GET /api/dashboard/home": HOME,
     "GET /api/projects/1/autopilot": settings({ enabled: true }),
     "GET /api/autopilot/actions": [],
+    "GET /api/owner-todos": [],
   });
 
   const user = userEvent.setup();
@@ -152,6 +154,7 @@ test("все проекты (/): кнопка «Автопилот: вкл в N 
       return json(next);
     },
     "GET /api/autopilot/actions": [],
+    "GET /api/owner-todos": [],
   });
 
   const user = userEvent.setup();
@@ -184,6 +187,7 @@ test("«Решил автопилот»: пустой список свёрну�
     "GET /api/dashboard/home": HOME,
     "GET /api/projects/1/autopilot": settings(),
     "GET /api/autopilot/actions": [],
+    "GET /api/owner-todos": [],
   });
 
   renderAt("/");
@@ -235,6 +239,7 @@ test("«Решил автопилот»: ссылки на задачу/план
     "GET /api/projects/1/autopilot": settings({ enabled: true }),
     "GET /api/projects/2/autopilot": settings({ enabled: false }),
     "GET /api/autopilot/actions": () => json(list),
+    "GET /api/owner-todos": [],
     "POST /api/autopilot/actions/11/undo": () => {
       const updated: AutopilotAction = {
         ...list[0]!,
@@ -296,6 +301,7 @@ test("«Решил автопилот»: 409 при отмене показыв�
     "GET /api/dashboard/home": HOME,
     "GET /api/projects/1/autopilot": settings({ enabled: true }),
     "GET /api/autopilot/actions": [action({ id: 21, undoable: true, text: "Утвердил план" })],
+    "GET /api/owner-todos": [],
     "POST /api/autopilot/actions/21/undo": () => json({ error: "conflict", message: "задачу уже взял исполнитель" }, 409),
   });
 
@@ -324,16 +330,17 @@ test("«Решил автопилот»: ошибка загрузки спис�
     "GET /api/projects/1/autopilot": settings(),
     "GET /api/autopilot/actions": () =>
       fail ? json({ error: "internal", message: "Журнал недоступен" }, 500) : json([action({ id: 31, undoable: false })]),
+    "GET /api/owner-todos": [],
   });
 
   const user = userEvent.setup();
   renderAt("/");
 
   expect(await screen.findByText("Не удалось загрузить решения автопилота")).toBeTruthy();
-  expect(screen.getByText("Журнал недоступен")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Решил автопилот" })).getByText("Журнал недоступен")).toBeTruthy();
 
   fail = false;
-  await user.click(screen.getByRole("button", { name: "Повторить" }));
+  await user.click(within(screen.getByRole("region", { name: "Решил автопилот" })).getByRole("button", { name: "Повторить" }));
   expect(await screen.findByTestId("autopilot-decisions")).toBeTruthy();
 });
 
@@ -345,6 +352,7 @@ test("«Решил автопилот»: синхронный throw при от�
     "GET /api/dashboard/home": HOME,
     "GET /api/projects/1/autopilot": settings({ enabled: true }),
     "GET /api/autopilot/actions": [action({ id: 41, undoable: true })],
+    "GET /api/owner-todos": [],
   });
 
   const user = userEvent.setup();
