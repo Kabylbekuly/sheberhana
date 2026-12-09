@@ -491,6 +491,11 @@ test("варианты пауз: владелец, сервис, агент, я�
   assert.deepEqual(find(listAttention(db, { runners: [] }).items, "SPR-1-A-A")!.options, ["Мой", "Твой"]);
   board.ask(pid, "SPR-1-A-A", { question: "Без вариантов?", options: [] });
   assert.deepEqual(find(listAttention(db, { runners: [] }).items, "SPR-1-A-A")!.options, []);
+  board.askPermission(pid, "SPR-1-A-A", ["flutter build", "make"]);
+  const perm = find(listAttention(db, { runners: [] }).items, "SPR-1-A-A")!;
+  assert.equal(perm.kind, "question");
+  assert.deepEqual(perm.options, ["Разрешить `flutter build` в проекте", "Не разрешать"]);
+  assert.equal(perm.details, "", "служебный JSON разрешения не попадает в «Подробнее» карточки");
 });
 
 test("без N+1: один и пять отказов по лимиту на разных задачах", (t) => {

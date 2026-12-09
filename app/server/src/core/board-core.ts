@@ -179,7 +179,18 @@ export function createBoardCore(deps: BoardDeps) {
     if (row) return { question: row.question, options: JSON.parse(row.options) as string[] };
     const task = getTask(db, projectId, id);
     if (task?.status !== "hold") return null;
-    const reason = task.hold_reason ?? "";
+    let reason = task.hold_reason ?? "";
+    if (reason === "") {
+      const ev = db
+        .prepare(
+          `SELECT text FROM task_events
+           WHERE project_id = ? AND task_id = ?
+             AND (kind IN ('hold', 'hold_owner', 'hold_auto') OR (kind = '' AND instr(text, 'HOLD: ') = 1))
+           ORDER BY id DESC LIMIT 1`,
+        )
+        .get(projectId, id) as { text: string } | undefined;
+      reason = (ev?.text ?? "").replace(/^HOLD: /, "");
+    }
     const options = holdOptions(reason);
     return options.length ? { question: guessQuestion(reason) ?? reason, options } : null;
   }

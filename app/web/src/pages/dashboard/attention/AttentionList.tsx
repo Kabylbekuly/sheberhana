@@ -69,7 +69,7 @@ const BLOCK_OF: Record<AttentionKind, AttentionBlock> = {
   backup_failed: "fails",
 };
 
-const BLOCK_TITLE: Record<AttentionBlock, string> = { decide: t("Решить"), accept: t("Принять"), fails: t("Сбои") };
+const BLOCK_TITLE: Record<AttentionBlock, string> = { decide: "Решить", accept: "Принять", fails: "Сбои" };
 
 /** Раскладка по блокам; в «Решить» вопросы — первыми, по убыванию `blocks` (сколько задач держат), дальше остальное. */
 export function splitBlocks(items: AttentionItem[]): Record<AttentionBlock, AttentionItem[]> {
@@ -387,7 +387,7 @@ function DecideCard({ item, first, children }: { item: AttentionItem; first: boo
       {(hasOptions && own) || (question && !hasOptions) ? (
         <AnswerForm busy={busy} autoFocus={own} primary={first && !hasOptions} onSend={(text) => answer({ text }, text)} />
       ) : null}
-      {extra ? <More text={extra} lead={long ? shown : undefined} /> : long ? <More text={shown} /> : null}
+      {extra ? <More text={extra} lead={long && !extra.includes(shown) ? shown : undefined} /> : long ? <More text={shown} /> : null}
       {error && !archive ? <InlineError error={error} /> : null}
       <div className="flex flex-wrap items-center gap-1.5">
         {question || hasOptions ? null : (
@@ -925,7 +925,7 @@ function Block({ block, cards }: { block: AttentionBlock; cards: AttentionCard[]
   return (
     <section ref={ref} aria-labelledby={titleId} data-block={block} className="flex w-full min-w-0 flex-col gap-2">
       <h2 id={titleId} className="m-0 flex items-center gap-2 text-sm font-semibold">
-        {BLOCK_TITLE[block]}
+        {t(BLOCK_TITLE[block])}
         <span className="text-xs font-normal text-muted-foreground">{cards.length}</span>
       </h2>
       <ul className="m-0 w-full min-w-0 list-none rounded-md border border-border p-0">

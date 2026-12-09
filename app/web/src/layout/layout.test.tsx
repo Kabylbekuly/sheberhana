@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockApi, renderAt } from "../test/helpers.tsx";
 import { dashboard, dashboardProject, project } from "../test/fixtures.ts";
+import { setLanguageForTests } from "../i18n/index.ts";
 
 vi.mock("../pages/projects/ProjectsPage.tsx", () => ({ ProjectsPage: () => <h2>стр:projects</h2> }));
 vi.mock("../pages/projects/ProjectFormPage.tsx", () => ({ ProjectFormPage: () => <h2>стр:project-form</h2> }));
@@ -30,9 +31,10 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
+  await setLanguageForTests("ru");
 });
 
 /** Проекты в дереве меню (после загрузки списка): ссылки верхнего уровня на `/p/<id>`. */
@@ -203,4 +205,14 @@ test("боковое меню человека со своим входом: с�
   const links = within(sidebar).getAllByRole("link", { name: "Доска" });
   expect(links).toHaveLength(1);
   expect(links[0]!.getAttribute("href")).toBe("/p/1");
+});
+
+test("боковое меню владельца по-английски: ссылка «Board» на /board", async () => {
+  await setLanguageForTests("en");
+  mockApi(API);
+  renderAt("/board");
+  const header = document.querySelector<HTMLElement>("[data-sidebar=header]")!;
+  const board = await within(header).findByRole("link", { name: "Board" });
+  expect(board.getAttribute("href")).toBe("/board");
+  expect(board.getAttribute("aria-current")).toBe("page");
 });
