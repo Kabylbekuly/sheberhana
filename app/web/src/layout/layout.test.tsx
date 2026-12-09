@@ -3,9 +3,11 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockApi, renderAt } from "../test/helpers.tsx";
 import { dashboard, dashboardProject, project } from "../test/fixtures.ts";
+import { setLanguageForTests } from "../i18n/index.ts";
 
 vi.mock("../pages/projects/ProjectsPage.tsx", () => ({ ProjectsPage: () => <h2>стр:projects</h2> }));
 vi.mock("../pages/projects/ProjectFormPage.tsx", () => ({ ProjectFormPage: () => <h2>стр:project-form</h2> }));
+vi.mock("../pages/all-board/AllProjectsBoardPage.tsx", () => ({ AllProjectsBoardPage: () => <h2>стр:all-board</h2> }));
 vi.mock("../pages/board/BoardPage.tsx", () => ({ BoardPage: () => <h2>стр:board</h2> }));
 vi.mock("../pages/task-form/TaskFormPage.tsx", () => ({ TaskFormPage: () => <h2>стр:task-form</h2> }));
 vi.mock("../pages/task/TaskPage.tsx", () => ({ TaskPage: () => <h2>стр:task</h2> }));
@@ -29,9 +31,10 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
+  await setLanguageForTests("ru");
 });
 
 /** Проекты в дереве меню (после загрузки списка): ссылки верхнего уровня на `/p/<id>`. */
@@ -146,4 +149,70 @@ test("каркас: старые классы шапки не использую
   for (const cls of ["chip", "nav", "top", "stats", "theme-select", "project-select"]) {
     expect(container.querySelector(`[data-slot=sidebar-wrapper] .${cls}`)).toBeNull();
   }
+});
+
+test("боковое меню владельца: ссылка «Доска» на /board стоит после «Поиск и команды» и до дерева проектов", async () => {
+  mockApi(API);
+  renderAt("/p/1");
+  await names();
+  const header = document.querySelector<HTMLElement>("[data-sidebar=header]")!;
+  const search = within(header).getByRole("button", { name: "Поиск и команды" });
+  const board = within(header).getByRole("link", { name: "Доска" });
+  const tree = document.querySelector<HTMLElement>("[data-slot=project-tree]")!;
+  expect(board.getAttribute("href")).toBe("/board");
+  expect(search.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(board.compareDocumentPosition(tree) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("боковое меню владельца: на /board «Доска» активна, на /p/1 — нет; нажатие открывает общую доску", async () => {
+  mockApi(API);
+  const user = userEvent.setup();
+  const { router } = renderAt("/p/1");
+  const header = document.querySelector<HTMLElement>("[data-sidebar=header]")!;
+  const board = within(header).getByRole("link", { name: "Доска" });
+  expect(board.getAttribute("data-active")).toBe("false");
+  expect(board.getAttribute("aria-current")).toBeNull();
+
+  await user.click(board);
+  expect(router.state.location.pathname).toBe("/board");
+  expect(await screen.findByRole("heading", { name: "стр:all-board" })).toBeTruthy();
+  expect(board.getAttribute("data-active")).toBe("true");
+  expect(board.getAttribute("aria-current")).toBe("page");
+});
+
+test("боковое меню человека со своим входом: ссылка «Доска» в меню одна", async () => {
+  mockApi({
+    "GET /api/health": () => json({ error: "forbidden", message: "только владельцу" }, 403),
+    "GET /api/projects": [PROJECTS[0]],
+    "GET /api/me": {
+      actor: { kind: "user", user_id: 2, name: "Аня" },
+      user: {
+        id: 2,
+        name: "Аня",
+        telegram_user_id: 77,
+        telegram_username: "anya",
+        disabled: false,
+        created: "2026-12-01 10:00:00",
+        is_owner: false,
+      },
+      projects: [{ id: 1, name: "alpha", role: "member" }],
+    },
+    "GET /api/me/waiting": { user: { id: 2, name: "Аня", owner: false }, items: [], reminders: [], unread: 0 },
+  });
+  renderAt("/p/1");
+  await screen.findByRole("button", { name: "Проект" });
+  const sidebar = document.querySelector<HTMLElement>("[data-slot=sidebar]")!;
+  const links = within(sidebar).getAllByRole("link", { name: "Доска" });
+  expect(links).toHaveLength(1);
+  expect(links[0]!.getAttribute("href")).toBe("/p/1");
+});
+
+test("боковое меню владельца по-английски: ссылка «Board» на /board", async () => {
+  await setLanguageForTests("en");
+  mockApi(API);
+  renderAt("/board");
+  const header = document.querySelector<HTMLElement>("[data-sidebar=header]")!;
+  const board = await within(header).findByRole("link", { name: "Board" });
+  expect(board.getAttribute("href")).toBe("/board");
+  expect(board.getAttribute("aria-current")).toBe("page");
 });

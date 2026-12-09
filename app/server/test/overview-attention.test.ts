@@ -84,10 +84,10 @@ test("пауза агента — вопрос, пауза владельца �
   assert.match(q.time, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   assert.equal(find(items, "SPR-1-A-O")!.kind, "hold");
   assert.equal(find(items, "SPR-1-A-O")!.text, "подожди релиза");
-  // старая пауза без sheber ask: вопрос угадан по «?», пояснение — весь текст, вариантов нет
+  // Старая пауза без sheber ask: вопрос угадан по «?», варианты вычислены сервером.
   assert.equal(q.question, "какой формат даты нужен?");
   assert.equal(q.details, "какой формат даты нужен?");
-  assert.deepEqual(q.options, []);
+  assert.deepEqual(q.options, ["Да", "Нет", "Реши сам, как лучше"]);
   assert.equal(q.blocks, 0);
   const t = find(items, "SPR-1-A-T")!;
   assert.equal(t.kind, "stalled");
@@ -468,6 +468,61 @@ function countPrepare(db: DatabaseSync, fn: () => void): number {
   }
   return n;
 }
+
+test("варианты пауз: владелец, сервис, агент, явный ask и сбой", (t) => {
+  const { db, board, project, mk } = setup();
+  t.after(() => db.close());
+  const pid = project("options");
+  for (const [suffix, source, reason, expected] of [
+    ["O", "owner", "Ждём", ["Продолжай", "Реши сам, как лучше"]],
+    ["S", "auto", "Продолжать?", ["Да", "Нет", "Реши сам, как лучше"]],
+    ["A", "agent", "A или B?", ["A", "B"]],
+    ["F", "auto", "dev завершился, не закрыв задачу", undefined],
+  ] as const) {
+    const id = `SPR-1-A-${suffix}`;
+    mk(pid, id);
+    board.hold(pid, id, reason, source);
+    const item = find(listAttention(db, { runners: [] }).items, id)!;
+    assert.deepEqual(item.options, expected);
+    assert.equal(item.kind, suffix === "F" ? "stalled" : source === "agent" ? "question" : "hold");
+  }
+  assert.equal(db.prepare("SELECT count(*) AS n FROM task_questions").get()!.n, 0);
+  board.ask(pid, "SPR-1-A-A", { question: "Выбор?", options: ["Мой", "Твой"] });
+  assert.deepEqual(find(listAttention(db, { runners: [] }).items, "SPR-1-A-A")!.options, ["Мой", "Твой"]);
+  board.ask(pid, "SPR-1-A-A", { question: "Без вариантов?", options: [] });
+  assert.deepEqual(find(listAttention(db, { runners: [] }).items, "SPR-1-A-A")!.options, []);
+  board.askPermission(pid, "SPR-1-A-A", ["flutter build", "make"]);
+  const perm = find(listAttention(db, { runners: [] }).items, "SPR-1-A-A")!;
+  assert.equal(perm.kind, "question");
+  assert.deepEqual(perm.options, ["Разрешить `flutter build` в проекте", "Не разрешать"]);
+  assert.equal(perm.details, "", "служебный JSON разрешения не попадает в «Подробнее» карточки");
+});
+
+test("без N+1: один и пять отказов по лимиту на разных задачах", (t) => {
+  const { db, project, mk } = setup();
+  t.after(() => db.close());
+  const pids = [project("limits-one"), project("limits-two")];
+  const now = new Date(2026, 10, 25, 13);
+  const measure = (n: number) => countPrepare(db, () => {
+    const items = listAttention(db, { runners: [], now }).items.filter((i) => i.kind === "engine_limit");
+    assert.equal(items.length, n);
+    for (let i = 0; i < n; i++) {
+      const item = items.find((item) => item.engine === `engine-${i}`)!;
+      assert.equal(item.project_id, pids[i % 2]);
+      assert.equal(item.project_name, i % 2 === 0 ? "limits-one" : "limits-two");
+      assert.equal(item.title, `Задача SPR-1-A-L${i}`);
+    }
+  });
+  let small = 0;
+  for (let i = 0; i < 5; i++) {
+    const pid = pids[i % 2]!;
+    const id = `SPR-1-A-L${i}`;
+    mk(pid, id);
+    setLimitHit(db, { engine: `engine-${i}`, text: "limit", time: "2026-11-25 12:00:00", until: "2026-11-25 15:00:00", until_known: true, project_id: pid, task_id: id, run_id: null, agent: "dev" });
+    if (i === 0) small = measure(1);
+  }
+  assert.equal(measure(5), small);
+});
 
 async function fill(n: number): Promise<number> {
   const { db, board, project, work, closed } = setup();

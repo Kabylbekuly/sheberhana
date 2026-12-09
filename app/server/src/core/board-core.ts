@@ -12,6 +12,8 @@ import { nowMinute } from "./time.ts";
 import type { JevEstimator } from "../routing/jev.ts";
 import { PR_PIN_MIN, askReason, oneLine } from "./board-text.ts";
 import type { AskInput } from "./board-text.ts";
+import { holdOptions } from "./hold-options.ts";
+import { guessQuestion } from "../overview/attention-sql.ts";
 
 // Ядро доски: база, шина, время и общие помощники операций (createBoard и модули board-*.ts).
 // Каждая операция — одна транзакция (op); события уходят на шину только после успешного COMMIT.
@@ -174,7 +176,23 @@ export function createBoardCore(deps: BoardDeps) {
     const row = db.prepare("SELECT question, options FROM task_questions WHERE project_id = ? AND task_id = ?").get(projectId, id) as
       | { question: string; options: string }
       | undefined;
-    return row ? { question: row.question, options: JSON.parse(row.options) as string[] } : null;
+    if (row) return { question: row.question, options: JSON.parse(row.options) as string[] };
+    const task = getTask(db, projectId, id);
+    if (task?.status !== "hold") return null;
+    let reason = task.hold_reason ?? "";
+    if (reason === "") {
+      const ev = db
+        .prepare(
+          `SELECT text FROM task_events
+           WHERE project_id = ? AND task_id = ?
+             AND (kind IN ('hold', 'hold_owner', 'hold_auto') OR (kind = '' AND instr(text, 'HOLD: ') = 1))
+           ORDER BY id DESC LIMIT 1`,
+        )
+        .get(projectId, id) as { text: string } | undefined;
+      reason = (ev?.text ?? "").replace(/^HOLD: /, "");
+    }
+    const options = holdOptions(reason);
+    return options.length ? { question: guessQuestion(reason) ?? reason, options } : null;
   }
 
   /** details вопроса паузы (пояснение или JSON служебного вопроса); вопроса нет — пустая строка. */
