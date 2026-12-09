@@ -163,8 +163,9 @@ test("сбой действия: запись failed с ошибкой, пунк
   assert.equal(getAutopilot(s.db, s.pid).enabled, true);
 });
 
-test("question и mcp_request не тронуты, при этом соседний пункт обработан", async () => {
+test("question при выключенном «решать вопросы» и mcp_request не тронуты, при этом соседний пункт обработан", async () => {
   const s = setup();
+  setAutopilot(s.db, s.pid, { judge_questions: false });
   s.mk(A);
   s.board.take(s.pid, A, "dev-1");
   s.board.ask(s.pid, A, { question: "какой формат?", options: ["ISO", "локальный"] });
