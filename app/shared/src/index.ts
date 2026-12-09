@@ -131,6 +131,31 @@ export {
   PlanUsageSettingsSchema,
 } from "./plan-usage.ts";
 export type { PlanSource, PlanWindow, PlanProvider, PlanStats, PlanUsage, PlanUsageSettings } from "./plan-usage.ts";
+// ── ./look-around.ts
+export {
+  LOOK_AROUND_MAX,
+  LOOK_AROUND_INTERVAL_MIN,
+  LookRuleSchema,
+  LookActionKindSchema,
+  LookActionSchema,
+  LookStatusSchema,
+  LookSuggestionSchema,
+  LookRunSchema,
+  LookAroundSchema,
+  LookAroundSettingsSchema,
+  LookActResultSchema,
+} from "./look-around.ts";
+export type {
+  LookRule,
+  LookActionKind,
+  LookAction,
+  LookStatus,
+  LookSuggestion,
+  LookRun,
+  LookAround,
+  LookAroundSettings,
+  LookActResult,
+} from "./look-around.ts";
 // ── ./day.ts
 export {
   DayDateSchema,

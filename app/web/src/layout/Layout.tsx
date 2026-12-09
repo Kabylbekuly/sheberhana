@@ -56,6 +56,7 @@ import { LANGUAGES, language, setLanguage, t } from "../i18n/index.ts";
 import type { Lang } from "../i18n/index.ts";
 import { AssistantBar } from "../components/assistant/AssistantBar.tsx";
 import { PlanUsageButton } from "../components/plan-usage/PlanUsage.tsx";
+import { LookAroundBadge } from "../components/look-around/LookAround.tsx";
 
 const THEME_ICON: Record<ThemeChoice, typeof SunIcon> = { dark: MoonIcon, light: SunIcon, system: MonitorIcon };
 
@@ -313,6 +314,8 @@ function AppSidebar({ pid, onSearch, viewer }: { pid: number | null; onSearch: (
           </nav>
           {/* лимиты подписок провайдеров — как строка «Использование» в Orca */}
           <PlanUsageButton />
+          {/* «Осмотр»: сколько дел предлагает сервис — ссылка на блок сверху «Ждёт меня» */}
+          <LookAroundBadge />
           <ServiceStatus />
         </SidebarFooter>
       )}
