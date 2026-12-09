@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { CreateProjectSchema, CreateTaskSchema } from "@sheberhana/shared";
 import { openDb } from "../src/db/index.ts";
-import { insertProject, updateProject } from "../src/db/projects.ts";
+import { getProject, insertProject, updateProject } from "../src/db/projects.ts";
 import { getTask, getTaskDetail, updateTask } from "../src/db/tasks.ts";
 import { createBoard } from "../src/core/board.ts";
 import { EventBus } from "../src/core/bus.ts";
@@ -13,7 +13,7 @@ import { gitOk } from "../src/git/exec.ts";
 import { createGithub, type PrView, type PrComment } from "../src/git/github.ts";
 import { ensureTaskWorktree } from "../src/git/worktree.ts";
 import { createMergeQueue } from "../src/runner/merge-queue.ts";
-import { createPrLoop, createPrProcessor } from "../src/runner/pr-loop.ts";
+import { createPrLoop, createPrProcessor, openTaskPr } from "../src/runner/pr-loop.ts";
 import { listAttention } from "../src/overview/attention.ts";
 import { quoteExternal } from "../src/core/board.ts";
 import { insertAgent } from "../src/db/agents.ts";
@@ -505,4 +505,40 @@ test("stop() не ждёт дольше stopWaitMs обработчик, игн�
   assert.ok(aborted);
   release();
   await tick;
+});
+
+/** «Создать PR» из панели задачи: под замком очереди, тем же кодом PR, без слияния. */
+function createPr(s: Awaited<ReturnType<typeof fixture>>) {
+  const processPr = createPrProcessor({ db: s.db, board: s.board, github: s.gh });
+  return s.queue.exclusive(s.pid, () => openTaskPr(processPr, s.db, getProject(s.db, s.pid)!, id));
+}
+
+test("«Создать PR» (openTaskPr): только отправка ветки и PR; повтор и проект с локальным слиянием не сливают", async (t) => {
+  const s = await fixture(t);
+  updateProject(s.db, s.pid, { merge_mode: "local" });
+  const r = await createPr(s);
+  assert.equal(r.result, "skipped", r.message);
+  assert.equal(s.task().pr_number, 42);
+  assert.ok(s.calls.some((c) => c[1] === "create"));
+  // зелёный одобренный PR: повторное «Создать PR» не сливает и не трогает задачу
+  const again = await createPr(s);
+  assert.equal(again.result, "skipped");
+  assert.match(again.message, /PR #42 уже открыт/);
+  assert.ok(!s.calls.some((c) => c[1] === "merge"), "gh pr merge не вызывается");
+  assert.equal(s.task().merged, undefined);
+  assert.equal(s.task().status, "done");
+  // влитый на GitHub PR — только сообщение, без git pull и отметки слияния
+  s.view.state = "MERGED";
+  const merged = await createPr(s);
+  assert.match(merged.message, /уже влит/);
+  assert.equal(s.task().merged, undefined);
+});
+
+test("«Создать PR»: незакрытая задача — skipped с причиной", async (t) => {
+  const s = await fixture(t);
+  updateTask(s.db, s.pid, id, { status: "work" });
+  const r = await createPr(s);
+  assert.equal(r.result, "skipped");
+  assert.match(r.message, /только для закрытой/);
+  assert.equal(s.calls.length, 0);
 });

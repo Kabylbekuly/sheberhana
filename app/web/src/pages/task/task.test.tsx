@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { TaskDetail, TaskEvent } from "@sheberhana/shared";
@@ -12,7 +12,13 @@ const URL_ = `/p/1/tasks/${ID}`;
 const API = `/api/projects/1/tasks/${ID}`;
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 
+// правая панель задачи скрыта: здесь проверяются действия в шапке, как без панели (панель — side/side-panel.test.tsx)
+beforeEach(() => {
+  localStorage.setItem("sheberhana.task-side.hidden", "1");
+});
+
 afterEach(() => {
+  localStorage.clear();
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -128,10 +134,10 @@ test("вкладки: по умолчанию «Описание», клик м�
   // панели вставлены
   expect(screen.getByRole("tabpanel").querySelector(`[data-task="${ID}"]`)).toBeTruthy();
 
-  await user.click(screen.getByRole("tab", { name: "Изменения" }));
-  expect(router.state.location.search).toBe("?tab=diff");
-  expect(screen.getByRole("tabpanel").querySelector(`[data-task="${ID}"]`)).toBeTruthy();
   expect(screen.queryByRole("heading", { level: 2, name: "Цель" })).toBeNull();
+  // «Изменения» и «Терминал» — во вкладках правой панели, не здесь
+  expect(screen.queryByRole("tab", { name: "Изменения" })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Терминал" })).toBeNull();
 });
 
 test("вкладки: ?tab= открывает нужную, стрелки переключают", async () => {
@@ -142,8 +148,8 @@ test("вкладки: ?tab= открывает нужную, стрелки пе
   expect(journalTab.getAttribute("aria-selected")).toBe("true");
   act(() => journalTab.focus());
   fireEvent.keyDown(journalTab, { key: "ArrowLeft" });
-  await waitFor(() => expect(screen.getByRole("tab", { name: "Изменения" }).getAttribute("aria-selected")).toBe("true"));
-  expect(router.state.location.search).toBe("?tab=diff");
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Запуски" }).getAttribute("aria-selected")).toBe("true"));
+  expect(router.state.location.search).toBe("?tab=runs");
   fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
   await waitFor(() => expect(screen.getByRole("tab", { name: /^Журнал/ }).getAttribute("aria-selected")).toBe("true"));
   expect(router.state.location.search).toBe("?tab=journal");
@@ -258,21 +264,23 @@ test("журнал: многострочный возврат владельца
   expect(body.className).toContain("whitespace-pre-wrap");
 });
 
-test("вкладка «Изменения»: блок приёмки только у готовой невлитой задачи", async () => {
+test("старая ссылка ?tab=diff открывает «Изменения» в правой панели; блока «Приёмка» там нет — решение сверху панели", async () => {
+  localStorage.removeItem("sheberhana.task-side.hidden");
   const diff = { id: ID, source: "none", base: "main", head: "", files: [], patch: "", truncated: false };
-  api({ [`GET ${API}`]: detail({ status: "done" }), [`GET ${API}/diff`]: diff });
+  const panel = {
+    github: false, merge_mode: "local", branch: true, worktree: true, live: false, conflict: false,
+    blockers: { merge: null, pr: null, return: null, hold: null },
+    checks: { trusted: true, done_check: { state: "trusted" }, lenses: { pending: false, rounds: [] }, verify: { state: "off" } },
+  };
+  api({ [`GET ${API}`]: detail({ status: "done" }), [`GET ${API}/diff`]: diff, [`GET ${API}/panel`]: panel });
   renderAt(`${URL_}?tab=diff`);
-  const review = await screen.findByRole("region", { name: "Приёмка" });
-  expect(within(review).getByRole("button", { name: "Вернуть с замечанием" })).toBeTruthy();
-  // кнопка в шапке ведёт сюда же: переносит фокус в «Общее замечание»
-  const header = document.querySelector<HTMLElement>("header[data-slot='page-header']")!;
-  fireEvent.click(within(header).getByRole("button", { name: "Вернуть с замечанием" }));
-  await waitFor(() => expect(document.activeElement).toBe(within(review).getByLabelText("Общее замечание")));
-  cleanup();
-  api({ [`GET ${API}`]: detail({ status: "done", merged: "2026-11-20 10:30" }), [`GET ${API}/diff`]: diff });
-  renderAt(`${URL_}?tab=diff`);
-  await screen.findByRole("heading", { name: "Изменения в коде" });
+  const side = await screen.findByRole("complementary", { name: "Панель задачи" });
+  await within(side).findByRole("heading", { name: "Изменения в коде" });
+  expect(within(side).getByRole("tab", { name: "Изменения" }).getAttribute("aria-selected")).toBe("true");
   expect(screen.queryByRole("region", { name: "Приёмка" })).toBeNull();
+  expect(within(side).getByRole("button", { name: "Влить" })).toBeTruthy();
+  // основная вкладка — «Описание»
+  expect(screen.getByRole("tab", { name: "Описание" }).getAttribute("aria-selected")).toBe("true");
 });
 
 test("запись в журнал шлёт {who: ME, text}; пустую не отправить", async () => {

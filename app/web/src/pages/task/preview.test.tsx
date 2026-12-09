@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Preview } from "@sheberhana/shared";
@@ -11,7 +11,13 @@ const URL_ = `/p/1/tasks/${ID}?tab=preview`;
 const API = `/api/projects/1/tasks/${ID}`;
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 
+// правая панель скрыта: у задачи в работе в ней «Терминал» со своей кнопкой «Остановить»
+beforeEach(() => {
+  localStorage.setItem("sheberhana.task-side.hidden", "1");
+});
+
 afterEach(() => {
+  localStorage.clear();
   cleanup();
   vi.unstubAllGlobals();
 });
