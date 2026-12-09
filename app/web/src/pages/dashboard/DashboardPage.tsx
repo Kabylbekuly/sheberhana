@@ -7,6 +7,7 @@ import { ANCHOR } from "./overview/DashboardOverview.tsx";
 import { AttentionList } from "./attention/AttentionList.tsx";
 import { AutopilotDecisions } from "./autopilot/AutopilotDecisions.tsx";
 import { JudgedQuestions } from "./autopilot/JudgedQuestions.tsx";
+import { OwnerTodos } from "./owner-todos/OwnerTodos.tsx";
 import { AutopilotToggle } from "./autopilot/AutopilotToggle.tsx";
 import { FirstRun } from "./FirstRun.tsx";
 import { MyWaitingList } from "./my/MyWaitingList.tsx";
@@ -93,6 +94,7 @@ function OwnerDashboard({ viewerPending }: { viewerPending: boolean }) {
             }
           />
         </div>
+        <OwnerTodos project={project} projects={projects} />
         <WorkingLine project={project} />
         <JudgedQuestions project={project} projects={projects} />
         <AutopilotDecisions project={project} projects={projects} />

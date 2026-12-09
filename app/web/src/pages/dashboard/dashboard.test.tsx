@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockApi, renderAt } from "../../test/helpers.tsx";
 import { attentionItem, dashboard, project } from "../../test/fixtures.ts";
+import { ownerTodosKeys } from "../../api/owner-todos.ts";
 
 vi.mock("./overview/DashboardOverview.tsx", () => ({
   ANCHOR: { waiting: "dashboard-waiting", agents: "dashboard-agents" },
@@ -57,6 +58,7 @@ function api(dash: unknown = dashboard(), items: unknown[] = [attentionItem()], 
     "GET /api/dashboard/home": home,
     "GET /api/projects/1/autopilot": AUTOPILOT,
     "GET /api/autopilot/actions": [],
+    "GET /api/owner-todos": [],
     "GET /api/engines": [],
   });
 }
@@ -91,6 +93,7 @@ test("строка «кто работает»: ошибка загрузки п
     "GET /api/dashboard/home": () => json({ error: "boom", message: "нет" }, 500),
     "GET /api/projects/1/autopilot": AUTOPILOT,
     "GET /api/autopilot/actions": [],
+    "GET /api/owner-todos": [],
   });
   renderAt("/");
   await waitFor(() => expect(screen.getByTestId("working-line").textContent).toBe("Не удалось узнать, кто работает"), { timeout: 5000 });
@@ -108,6 +111,37 @@ test("всё пусто — одна строка «Всё решено»", asyn
   renderAt("/");
   const slot = await screen.findByTestId("empty-slot");
   expect(slot.textContent).toBe("Всё решено");
+});
+
+test("«Дела владельца»: открытые пункты показаны между «Ждёт меня» и строкой «кто работает»", async () => {
+  mockApi({
+    "GET /api/health": HEALTH,
+    "GET /api/projects": [project()],
+    "GET /api/dashboard": dashboard(),
+    "GET /api/dashboard/attention": { items: [] },
+    "GET /api/dashboard/home": HOME,
+    "GET /api/projects/1/autopilot": AUTOPILOT,
+    "GET /api/autopilot/actions": [],
+    "GET /api/owner-todos": [
+      { id: 1, project_id: 1, task_id: null, text: "Оплатить домен", created: "2026-12-08 10:00:00", done_at: null, done_by: null },
+    ],
+    "GET /api/engines": [],
+  });
+  renderAt("/");
+  const section = await screen.findByTestId("owner-todos");
+  expect(within(section).getByText("Оплатить домен")).toBeTruthy();
+  expect(within(section).getByRole("button", { name: "Сделано" })).toBeTruthy();
+  const line = screen.getByTestId("working-line");
+  expect(section.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("«Дела владельца»: пустой список — блока нет", async () => {
+  api();
+  const { client } = renderAt("/");
+  await screen.findByTestId("working-line");
+  await waitFor(() => expect(client.getQueryState(ownerTodosKeys.ownerTodos())?.status).toBe("success"));
+  expect(screen.queryByTestId("owner-todos")).toBeNull();
+  expect(screen.queryByText("Дела владельца")).toBeNull();
 });
 
 test("заголовок вкладки — «Ждёт меня — SHEBERHANA»", async () => {
@@ -151,6 +185,7 @@ test("ошибка — сообщение и «Повторить» запраш
     "GET /api/dashboard/home": HOME,
     "GET /api/projects/1/autopilot": AUTOPILOT,
     "GET /api/autopilot/actions": [],
+    "GET /api/owner-todos": [],
     "GET /api/dashboard": () => (fail ? json({ error: "boom", message: "база недоступна" }, 500) : json(dashboard())),
   });
   const user = userEvent.setup();

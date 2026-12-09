@@ -79,6 +79,66 @@ test("нет решений судьи — блок скрыт", async () => {
   expect(screen.queryByText("Решено без вас")).toBeNull();
 });
 
+test("выходы из пауз: успешные judge_permission и retry_env показаны с подписью и текстом, failed и merge — нет", async () => {
+  const exit = (over: Partial<AutopilotAction>): AutopilotAction => ({ ...decision, judge: null, item_kind: "hold", ...over });
+  mockApi({ "GET /api/autopilot/actions": [
+    exit({ id: 20, action: "judge_permission", text: "Разрешена команда npm test: безопасная проверка" }),
+    exit({ id: 21, action: "retry_env", task_id: "SPR-72", text: "Повтор на gemini после сбоя окружения" }),
+    exit({ id: 22, action: "retry_env", status: "failed", text: "Повтор не удался" }),
+    exit({ id: 23, action: "merge", text: "Влита ветка задачи" }),
+  ] });
+  mount();
+  const section = await screen.findByTestId("judged-questions");
+  expect(within(section).getAllByRole("listitem")).toHaveLength(2);
+  for (const text of ["Разрешил команду", "Разрешена команда npm test: безопасная проверка",
+    "Повтор на другом движке", "Повтор на gemini после сбоя окружения"])
+    expect(within(section).getByText(text)).toBeTruthy();
+  expect(within(section).queryByText("Повтор не удался")).toBeNull();
+  expect(within(section).queryByText("Влита ветка задачи")).toBeNull();
+});
+
+test("все виды выхода из пауз показаны со своими подписями", async () => {
+  const exits: [AutopilotAction["action"], string][] = [
+    ["judge_permission", "Разрешил команду"],
+    ["retry_env", "Повтор на другом движке"],
+    ["repair_env", "Задача-починка"],
+    ["rewrite_card", "Карточка переписана"],
+    ["recheck_sandbox", "Закрыто по правилу"],
+    ["close_owner_todo", "Осталось владельцу"],
+  ];
+  mockApi({ "GET /api/autopilot/actions": exits.map(([action], i) =>
+    ({ ...decision, id: 30 + i, judge: null, item_kind: "hold", action, text: `текст ${action}` })) });
+  mount();
+  const section = await screen.findByTestId("judged-questions");
+  expect(within(section).getAllByRole("listitem")).toHaveLength(exits.length);
+  for (const [action, label] of exits) {
+    expect(within(section).getByText(label)).toBeTruthy();
+    expect(within(section).getByText(`текст ${action}`)).toBeTruthy();
+  }
+});
+
+test("«Отменить» у close_owner_todo шлёт POST …/undo и помечает строку отменённой", async () => {
+  const exit: AutopilotAction = { ...decision, id: 40, judge: null, item_kind: "hold",
+    action: "close_owner_todo", text: "Осталось владельцу: оплатить домен" };
+  let current = exit;
+  const { calls } = mockApi({
+    "GET /api/autopilot/actions": () => json([current]),
+    "POST /api/autopilot/actions/40/undo": () => {
+      current = { ...exit, undone_at: "2026-12-09 12:00:00", undone_by: "owner", undoable: false };
+      return json(current);
+    },
+  });
+  const client = mount();
+  client.setQueryData(qk.dashboard(), {});
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Отменить" }));
+  expect(sent(calls, "POST", "/api/autopilot/actions/40/undo")).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Отменить решение" }));
+  expect(await screen.findByText("Отменено")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Отменить" })).toBeNull();
+  expect(sent(calls, "POST", "/api/autopilot/actions/40/undo")).toHaveLength(1);
+});
+
 test("загрузка и ошибка списка с повторной попыткой", async () => {
   mockApi({ "GET /api/autopilot/actions": () => json({ error: "Сбой журнала" }, 500) });
   mount();
