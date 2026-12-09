@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Project, Task } from "@sheberhana/shared";
 import { parseTaskFile, taskFieldsFromFile } from "../src/core/taskfile.ts";
-import { boardDigest, disjointBlock, epicBlock, leadPrompt, nextSprint, quickTaskPrompt, swarmBlock, taskTemplate } from "../src/planning/prompt.ts";
+import { boardDigest, disjointBlock, epicBlock, leadPrompt, nextSprint, quickTaskPrompt, swarmBlock, taskTemplate, wideBlock } from "../src/planning/prompt.ts";
 
 const task = (id: string, sprint: number, scope: string[] = []): Task =>
   ({ id, title: `Заголовок ${id}`, status: "todo", sprint, scope, depends_on: [] }) as unknown as Task;
@@ -151,6 +151,32 @@ test("правила параллельности: в задании lead, бы�
   // задание оркестра зовёт swarmBlock без списка — без перечня путей
   assert.ok(!swarmBlock(3).includes("их дописывают"));
   assert.ok(disjointBlock().includes("параллельно"));
+});
+
+test("правило «вширь»: в задании lead и быстрой задачи без роя; текст роя не изменился", () => {
+  const base = { project: project({ append_only: [] }), planDir: "/p", sprint: 1 };
+  const quick = quickTaskPrompt({ ...base, text: "t" });
+  const lead = leadPrompt({ ...base, goal: "g" });
+  for (const s of [quick, lead]) {
+    assert.ok(s.includes(wideBlock()));
+    for (const w of [
+      "ВШИРЬ",
+      "первой — маленькая подзадача-контракт",
+      "типы и схемы в shared, заглушки API",
+      "сервер, сайт, тесты, документы — параллельно",
+      "depends_on между частями — только когда без него никак",
+      "цепочка длиннее «контракт → часть» — только с объяснением в заметке",
+    ]) {
+      assert.ok(s.includes(w), w);
+    }
+  }
+  // рой: правила роя на месте, блок «вширь» не добавлен, swarmBlock прежний
+  const swarm = quickTaskPrompt({ ...base, text: "t", parallel: 3 });
+  assert.ok(swarm.includes(swarmBlock(3, [])));
+  assert.ok(!swarm.includes("ВШИРЬ"));
+  assert.ok(!swarmBlock(3).includes("ВШИРЬ"));
+  assert.ok(swarm.includes("цепочек длиннее двух нет: контракт → часть, и всё"));
+  assert.ok(!wideBlock().includes("ПАРАЛЛЕЛЬНОСТЬ:"));
 });
 
 test("leadPrompt: пустые check и conflict_zones", () => {

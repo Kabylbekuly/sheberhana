@@ -130,13 +130,16 @@ test("черновик без kb/ — failed с причиной", async (t) => 
   assert.equal(listTasks(s.db, s.pid).length, 0);
 });
 
-test("второй план при идущем — conflict (и черновик, и обычный)", async (t) => {
+test("три плана идут, четвёртый — conflict с номерами идущих (и черновик, и обычный)", async (t) => {
   const s = await setup(t, { fake: createFakeAdapter({ delayMs: 5 }) });
-  const slow = await s.planner.startKbDraft(s.pid, idea("FAKE_PLAN_SLOW"));
-  const conflict = (e: unknown) => e instanceof BoardError && e.code === "conflict" && e.message.includes(`план №${slow.id}`);
+  const a = await s.planner.startKbDraft(s.pid, idea("FAKE_PLAN_SLOW"));
+  const b = await s.planner.startKbDraft(s.pid, idea("FAKE_PLAN_SLOW"));
+  const c = await s.planner.start(s.pid, { goal: "FAKE_PLAN_SLOW" });
+  const conflict = (e: unknown) =>
+    e instanceof BoardError && e.code === "conflict" && e.message === `в проекте уже идут 3 плана (№${a.id}, №${b.id}, №${c.id})`;
   await assert.rejects(s.planner.startKbDraft(s.pid, idea("ещё")), conflict);
   await assert.rejects(s.planner.start(s.pid, { goal: "ещё" }), conflict);
-  await s.planner.stop(s.pid, slow.id);
+  for (const p of [a, b, c]) await s.planner.stop(s.pid, p.id);
 });
 
 test("kbDraftPrompt: путь kb/, без файлов задач; пустая база — новые страницы с title/kind", () => {

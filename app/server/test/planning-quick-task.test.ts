@@ -12,7 +12,7 @@ import { getPlan } from "../src/db/plans.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { getRoleByKey } from "../src/db/roles.ts";
 import { getRun } from "../src/db/runs.ts";
-import { getTask, getTaskDetail, listTasks } from "../src/db/tasks.ts";
+import { getTask, getTaskDetail, listTasks, updateTask } from "../src/db/tasks.ts";
 import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
 import { gitOk } from "../src/git/exec.ts";
@@ -179,10 +179,23 @@ test("текст в две строки → план task → утвержден
     assert.match(sub.body, new RegExp(`Текст задачи ${sub.id}`));
   }
   assert.deepEqual(detail.issues.filter((i) => i.level === "error"), []);
-  // ширина плана отдаётся в API
+  // ширина плана и критический путь отдаются в API
   assert.ok(detail.parallelism);
   assert.ok(detail.parallelism.width >= 1 && detail.parallelism.levels >= 1);
-  assert.equal(detail.parallelism.text, `параллельно: до ${detail.parallelism.width} ${detail.parallelism.width === 1 ? "задачи" : "задач"}, уровней: ${detail.parallelism.levels}`);
+  const cp = detail.parallelism.critical_path!;
+  assert.ok(cp >= 1);
+  const word = cp % 10 === 1 && cp % 100 !== 11 ? "задача" : cp % 10 >= 2 && cp % 10 <= 4 && (cp % 100 < 12 || cp % 100 > 14) ? "задачи" : "задач";
+  const mins = detail.parallelism.critical_minutes! > 0 ? ` (~${detail.parallelism.critical_minutes} мин)` : "";
+  assert.equal(detail.parallelism.text, `параллельно: до ${detail.parallelism.width} ${detail.parallelism.width === 1 ? "задачи" : "задач"}, критический путь: ${cp} ${word}${mins}, уровней: ${detail.parallelism.levels}`);
+
+  // оценки estimate_min задач доски доходят до критических минут в API: цепочка TOKENS → TOGGLE → SAVE_CHOICE
+  updateTask(s.db, s.pid, PARTS[0]!, { estimate_min: 5 });
+  updateTask(s.db, s.pid, PARTS[1]!, { estimate_min: 11 });
+  updateTask(s.db, s.pid, PARTS[2]!, { estimate_min: 13 });
+  const est = PlanDetailSchema.parse((await s.get(`/plans/${created.id}`)).json());
+  assert.equal(est.parallelism!.critical_path, 3);
+  assert.equal(est.parallelism!.critical_minutes, 29);
+  assert.match(est.parallelism!.text, /критический путь: 3 задачи \(~29 мин\)/);
 
   // главная создана раньше подзадач: у неё события о каждой подзадаче
   const mainEvents = getTaskDetail(s.db, s.pid, MAIN)!.events.map((e) => e.text);

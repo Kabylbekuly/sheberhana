@@ -1,17 +1,17 @@
 import type { DatabaseSync } from "node:sqlite";
-import { PLAN_STATUS_LABEL, chatCardSummary, parseChatCard } from "@sheberhana/shared";
+import { MAX_RUNNING_PLANS, PLAN_STATUS_LABEL, chatCardSummary, parseChatCard } from "@sheberhana/shared";
 import type { ChatLink, ChatMessage, Plan } from "@sheberhana/shared";
 import type { EventBus } from "../core/bus.ts";
 import { BoardError } from "../core/errors.ts";
 import { getChatLink, updateChatLink } from "../db/chat-links.ts";
-import { getPlan, listPlansByStatus, runningPlan } from "../db/plans.ts";
+import { getPlan, listPlansByStatus, runningPlans } from "../db/plans.ts";
 import type { Planner } from "../planning/planner.ts";
 import { QUICK_TASK_TEXT_MAX } from "../workdoc/choose.ts";
 import { cardsChanged } from "./cards.ts";
 import { chatAuthorLabel } from "./prompt.ts";
 
 // Планы из выделенных сообщений чата (SPR-59-SERVER-CHAT_SELECTION): связь chat_links kind = plan ждёт в очереди проекта
-// и уходит техлиду быстрой задачей, когда в проекте нет идущего плана (как очередь рабочих документов, workdoc/choose.ts).
+// и уходит техлиду быстрой задачей, пока идущих планов проекта меньше MAX_RUNNING_PLANS (как очередь рабочих документов, workdoc/choose.ts).
 // queued → planning (+plan_id, как только строка плана появилась) → linked после ready/approved; failed/discarded/stopped → failed.
 // conflict без своего плана (план проекта уже идёт — например, из очереди документов) — связь обратно в queued.
 // План из чата сам не утверждается: утверждает владелец кнопкой на сайте. Каждый переход связи — chat.cards её чата.
@@ -148,11 +148,9 @@ function maxPlanId(db: DatabaseSync): number {
   return row && row.id !== null && row.id !== undefined ? Number(row.id) : 0;
 }
 
-/** План, который startQuickTask вставил синхронно во время этого вызова: идущий, вида task, с тем же заданием. */
+/** План, который startQuickTask вставил синхронно во время этого вызова: среди идущих — вида task, id > before, то же задание, без чужой связи. */
 function insertedPlan(db: DatabaseSync, projectId: number, text: string, before: number): Plan | undefined {
-  const plan = runningPlan(db, projectId);
-  if (!plan || plan.id <= before || plan.kind !== "task" || plan.goal !== text) return undefined;
-  return chatLinkByPlan(db, plan.id) ? undefined : plan;
+  return runningPlans(db, projectId).find((p) => p.id > before && p.kind === "task" && p.goal === text && !chatLinkByPlan(db, p.id));
 }
 
 function changed(bus: EventBus, link: ChatLink): void {
@@ -160,8 +158,8 @@ function changed(bus: EventBus, link: ChatLink): void {
 }
 
 /**
- * Один шаг очереди проекта: нет идущего плана — самая старая связь `queued` уходит техлиду быстрой задачей.
- * Не бросает. Нечего запускать (или план идёт) — null; иначе связь после шага.
+ * Один шаг очереди проекта: идущих планов меньше MAX_RUNNING_PLANS — самая старая связь `queued` уходит техлиду быстрой задачей.
+ * Не бросает. Нечего запускать (или предел идущих) — null; иначе связь после шага.
  */
 export async function kickChatPlans(deps: ChatPlanQueueDeps, projectId: number): Promise<ChatLink | null> {
   const { db, bus, planner } = deps;
@@ -170,7 +168,7 @@ export async function kickChatPlans(deps: ChatPlanQueueDeps, projectId: number):
   let attached: number | null = null;
   let plan: Plan;
   try {
-    if (listPlansByStatus(db, ["running"], projectId).length > 0) return null;
+    if (listPlansByStatus(db, ["running"], projectId).length >= MAX_RUNNING_PLANS) return null;
     next = nextQueued(db, projectId);
     if (!next) return null;
     updateChatLink(db, next.id, { status: "planning", error: "" });

@@ -8,7 +8,7 @@ import { createBoard } from "../src/core/board.ts";
 import { BoardError } from "../src/core/errors.ts";
 import { nowSecond } from "../src/core/time.ts";
 import { openDb } from "../src/db/index.ts";
-import { insertPlan } from "../src/db/plans.ts";
+import { getPlan, insertPlan } from "../src/db/plans.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { createUser } from "../src/db/users.ts";
 import {
@@ -135,31 +135,38 @@ test("task без идущего плана → planning, plan_id и запус�
   assert.doesNotMatch(s.calls[0]!.text, /<!--sheber:/);
 });
 
-test("два выбора подряд: второй ждёт в queued, планировщик не вызван; конец плана → kickQueue берёт старейшую", async () => {
+test("три выбора подряд идут параллельно; четвёртый ждёт в queued; конец одного → kickQueue берёт старейшую", async () => {
   const s = setup();
   const first = await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Первый абзац", variant: TASK_VARIANT, actor: s.actor });
   const second = await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Второй абзац", variant: TASK_VARIANT, actor: s.actor });
   const third = await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Третий абзац", variant: TASK_VARIANT, actor: s.actor });
+  const fourth = await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Четвёртый абзац", variant: TASK_VARIANT, actor: s.actor });
   assert.equal(first.link.status, "planning");
-  assert.equal(second.link.status, "queued");
-  assert.equal(second.link.plan_id, null);
-  assert.equal(second.anchor, `link-${second.link.id}`);
-  assert.equal(third.link.status, "queued");
-  assert.equal(s.calls.length, 1);
+  // второй и третий стартуют, пока первый ещё идёт: у каждого свой план
+  assert.equal(second.link.status, "planning");
+  assert.equal(third.link.status, "planning");
+  assert.equal(fourth.link.status, "queued");
+  assert.equal(fourth.link.plan_id, null);
+  assert.equal(fourth.anchor, `link-${fourth.link.id}`);
+  assert.equal(s.calls.length, 3);
+  const planIds = [first, second, third].map((r) => r.link.plan_id!);
+  assert.equal(new Set(planIds).size, 3);
+  for (const [r, word] of [[first, "Первый"], [second, "Второй"], [third, "Третий"]] as const) {
+    assert.match(getPlan(s.db, r.link.plan_id!)!.goal, new RegExp(word));
+  }
 
-  // план ещё идёт — очередь не трогается
+  // идут уже три плана — очередь не трогается
   assert.equal(await kickQueue(s.deps, s.pa), null);
-  assert.equal(s.calls.length, 1);
+  assert.equal(s.calls.length, 3);
 
-  // план закончился — берётся самая старая queued (второй абзац), третий ждёт
+  // один план закончился — берётся самая старая queued (четвёртый абзац)
   s.db.prepare("UPDATE plans SET status = 'ready' WHERE id = ?").run(first.link.plan_id);
   const kicked = await kickQueue(s.deps, s.pa);
-  assert.equal(kicked?.id, second.link.id);
+  assert.equal(kicked?.id, fourth.link.id);
   assert.equal(kicked?.status, "planning");
   assert.ok(kicked?.plan_id !== null);
-  assert.equal(s.calls.length, 2);
-  assert.match(s.calls[1]!.text, /Второй абзац/);
-  assert.equal(getDocLink(s.db, s.pa, third.link.id).status, "queued");
+  assert.equal(s.calls.length, 4);
+  assert.match(s.calls[3]!.text, /Четвёртый абзац/);
 });
 
 test("идущий план другого проекта не держит очередь этого проекта", async () => {
@@ -392,9 +399,13 @@ test("чужой непривязанный план с тем же задани
 
 test("kickQueue шлёт kb.changed документа на planning и на итог: успех, conflict, failed", async () => {
   const s = setup();
-  const first = await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Первый", variant: TASK_VARIANT, actor: s.actor });
-  await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Второй", variant: TASK_VARIANT, actor: s.actor });
-  s.db.prepare("UPDATE plans SET status = 'ready' WHERE id = ?").run(first.link.plan_id);
+  const started = [];
+  for (const text of ["Первый", "Второй", "Третий"]) {
+    started.push(await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text, variant: TASK_VARIANT, actor: s.actor }));
+  }
+  // три плана идут — четвёртый ждёт в queued, его и возьмёт kickQueue
+  await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Четвёртый", variant: TASK_VARIANT, actor: s.actor });
+  for (const r of started) s.db.prepare("UPDATE plans SET status = 'ready' WHERE id = ?").run(r.link.plan_id);
 
   // успех: planning без plan_id, затем planning с plan_id
   s.changes.length = 0;
@@ -413,8 +424,8 @@ test("kickQueue шлёт kb.changed документа на planning и на и�
     },
   };
   s.changes.length = 0;
-  const third = await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Третий", variant: TASK_VARIANT, actor: s.actor });
-  assert.equal(third.link.status, "queued");
+  const fifth = await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Пятый", variant: TASK_VARIANT, actor: s.actor });
+  assert.equal(fifth.link.status, "queued");
   assert.deepEqual(
     s.changes.map((c) => c.status),
     ["planning", "queued"],
@@ -566,9 +577,9 @@ test("повтор task с тем же абзацем и вариантом → 
   assert.equal(s.calls.length, 1);
   assert.equal(listPageLinks(s.db, s.pa, s.doc.id).length, 1);
 
-  // второй выбор ждёт в queued; его повтор тоже возвращает ту же связь
+  // второй выбор идёт параллельно (предел 3 не достигнут); его повтор тоже возвращает ту же связь
   const second = await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Другой абзац", variant: TASK_VARIANT, actor: s.actor });
-  assert.equal(second.link.status, "queued");
+  assert.equal(second.link.status, "planning");
   const secondAgain = await chooseVariant(s.deps, { projectId: s.pa, docId: s.doc.id, text: "Другой абзац", variant: TASK_VARIANT, actor: s.actor });
   assert.deepEqual([secondAgain.reused, secondAgain.link.id, secondAgain.anchor], [true, second.link.id, pendingAnchorKey(second.link.id)]);
 
