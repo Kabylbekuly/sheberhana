@@ -1,6 +1,14 @@
 import type { Dict } from "../index.ts";
 
 export default {
+  "Загружаю ответы судьи…": "Loading judge answers…",
+  "Не удалось загрузить ответы судьи": "Could not load judge answers",
+  "Решено без вас": "Resolved for you",
+  "Ответ судьи": "Judge answer",
+  "Вопрос": "Question",
+  "Кто решил": "Resolved by",
+  "Уверенность": "Confidence",
+  "Отменить ответ судьи?": "Undo judge answer?",
   "Решить": "Decide",
   "Принять": "Accept",
   "Сбои": "Failures",
@@ -122,6 +130,12 @@ export default {
   "Автопилот: ошибка": "Autopilot: error",
   "Повторить": "Retry",
   "Автопилот": "Autopilot",
+  "Решать вопросы": "Resolve questions",
+  "Решение вопросов включено": "Question resolution enabled",
+  "Решение вопросов выключено": "Question resolution disabled",
+  "Не удалось переключить решение вопросов": "Couldn't toggle question resolution",
+  "Вопросы исполнителей и сервиса решает модель другого движка; деньги, доступы, ключи, удаление данных, публикация и неуверенные ответы — по-прежнему вам": "A model from another engine resolves questions from agents and the service; money, access, keys, data deletion, publishing, and uncertain answers still go to you",
+  "Деньги, доступы, ключи, удаление данных, публикация и вопросы без уверенного ответа модели.": "Money, access, keys, data deletion, publishing, and questions without a confident model answer.",
   "предохранитель": "safety stop",
   "Не удалось загрузить настройки": "Could not load settings",
   "Автопилот по проектам": "Autopilot by project",

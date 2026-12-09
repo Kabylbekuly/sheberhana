@@ -1,35 +1,58 @@
 import type { DatabaseSync } from "node:sqlite";
-import { AutopilotActionSchema, AutopilotSettingsSchema, UpdateAutopilotSettingsSchema } from "@sheberhana/shared";
-import type { AutopilotAction, AutopilotActionKind, AutopilotActionStatus, AutopilotSettings, UpdateAutopilotSettings } from "@sheberhana/shared";
+import { AutopilotActionSchema, AutopilotJudgeSchema, AutopilotSettingsSchema, UpdateAutopilotSettingsSchema } from "@sheberhana/shared";
+import type {
+  AutopilotAction,
+  AutopilotActionKind,
+  AutopilotActionStatus,
+  AutopilotJudge,
+  AutopilotSettings,
+  UpdateAutopilotSettings,
+} from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 
 // Настройка автопилота проекта и журнал его решений
-// (таблицы project_autopilot, autopilot_actions; миграция 20261202-spr-57-server-autopilot_store).
+// (таблицы project_autopilot, autopilot_actions; миграции 20261202-spr-57-server-autopilot_store,
+// 20261215-spr-71-server-judge_store).
 
 type Row = Record<string, unknown>;
 
 const optStr = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 const optNum = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
-/** Настройка проекта; нет строки — выключен с умолчаниями. */
+function parseJudge(raw: unknown): AutopilotJudge | null {
+  if (raw === null || raw === undefined) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(String(raw));
+  } catch {
+    return null;
+  }
+  const res = AutopilotJudgeSchema.safeParse(parsed);
+  return res.success ? res.data : null;
+}
+
+/** Настройка проекта; нет строки — выключен с умолчаниями, но judge_questions: true. */
 export function getAutopilot(db: DatabaseSync, projectId: number): AutopilotSettings {
   const row = db.prepare("SELECT * FROM project_autopilot WHERE project_id = ?").get(projectId) as Row | undefined;
-  if (!row) return AutopilotSettingsSchema.parse({});
+  if (!row) return AutopilotSettingsSchema.parse({ judge_questions: true });
   return AutopilotSettingsSchema.parse({
     enabled: Number(row.enabled) === 1,
     plan_max: Number(row.plan_max),
     hourly_max: Number(row.hourly_max),
     disabled_reason: String(row.disabled_reason),
+    judge_questions: Number(row.judge_questions) === 1,
   });
 }
 
 function writeAutopilot(db: DatabaseSync, projectId: number, s: AutopilotSettings, time: string): void {
+  const judgeQuestions = s.judge_questions === false ? 0 : 1;
   db.prepare(
-    `INSERT INTO project_autopilot (project_id, enabled, plan_max, hourly_max, disabled_reason, updated)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO project_autopilot (project_id, enabled, plan_max, hourly_max, disabled_reason, judge_questions, updated)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (project_id) DO UPDATE SET enabled = excluded.enabled, plan_max = excluded.plan_max,
-       hourly_max = excluded.hourly_max, disabled_reason = excluded.disabled_reason, updated = excluded.updated`,
-  ).run(projectId, s.enabled ? 1 : 0, s.plan_max, s.hourly_max, s.disabled_reason, time);
+       hourly_max = excluded.hourly_max, disabled_reason = excluded.disabled_reason,
+       judge_questions = excluded.judge_questions, updated = excluded.updated`,
+  ).run(projectId, s.enabled ? 1 : 0, s.plan_max, s.hourly_max, s.disabled_reason, judgeQuestions, time);
 }
 
 /** Правка владельцем (upsert). Патч проверяется схемой; включение очищает disabled_reason. */
@@ -41,6 +64,7 @@ export function setAutopilot(db: DatabaseSync, projectId: number, patch: UpdateA
     plan_max: p.plan_max ?? cur.plan_max,
     hourly_max: p.hourly_max ?? cur.hourly_max,
     disabled_reason: p.enabled === true ? "" : cur.disabled_reason,
+    judge_questions: p.judge_questions ?? cur.judge_questions ?? true,
   };
   writeAutopilot(db, projectId, next, time);
   return getAutopilot(db, projectId);
@@ -68,6 +92,7 @@ function toAction(row: Row): StoredAutopilotAction {
   const undo = row.undo === null || row.undo === undefined ? null : (JSON.parse(String(row.undo)) as unknown);
   const status = String(row.status) as AutopilotActionStatus;
   const undoneAt = optStr(row.undone_at);
+  const judge = parseJudge(row.judge);
   const action = AutopilotActionSchema.parse({
     id: Number(row.id),
     project_id: Number(row.project_id),
@@ -84,6 +109,7 @@ function toAction(row: Row): StoredAutopilotAction {
     undone_at: undoneAt,
     undone_by: optStr(row.undone_by),
     undoable: undo !== null && undoneAt === null && status === "ok",
+    judge,
   });
   return { ...action, undo };
 }
@@ -132,7 +158,7 @@ export function claimAction(db: DatabaseSync, row: ClaimActionRow): StoredAutopi
   return getAction(db, Number(res.lastInsertRowid))!;
 }
 
-/** Итог исполнения: статус, текст для журнала, данные отмены (undefined/null — отмена невозможна), ошибка. */
+/** Итог исполнения: статус, текст для журнала, данные отмены (undefined/null — отмена невозможна), ошибка, запись судьи. */
 export function finishAction(
   db: DatabaseSync,
   id: number,
@@ -140,9 +166,18 @@ export function finishAction(
   text: string,
   undo?: unknown,
   error = "",
+  judge?: AutopilotJudge | null,
 ): StoredAutopilotAction | undefined {
   const undoJson = undo === undefined || undo === null ? null : JSON.stringify(undo);
-  db.prepare("UPDATE autopilot_actions SET status = ?, text = ?, undo = ?, error = ? WHERE id = ?").run(status, text, undoJson, error, id);
+  const judgeJson = judge === undefined || judge === null ? null : JSON.stringify(AutopilotJudgeSchema.parse(judge));
+  db.prepare("UPDATE autopilot_actions SET status = ?, text = ?, undo = ?, error = ?, judge = ? WHERE id = ?").run(
+    status,
+    text,
+    undoJson,
+    error,
+    judgeJson,
+    id,
+  );
   return getAction(db, id);
 }
 
