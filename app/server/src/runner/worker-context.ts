@@ -28,6 +28,7 @@ import type { EngineRun } from "./worker-claim.ts";
 import { createSession } from "./session.ts";
 import { beforeRun, taskWorkflow } from "./worker-workflow.ts";
 import { applyTrust, commandLines, trustedDoneLine } from "./trust-mode.ts";
+import { handoffBlock } from "./handoff.ts";
 import type { WorkerOptions } from "./worker.ts";
 
 // Общий контекст исполнителя (состояние цикла) и подготовка запуска: рабочая копия, база знаний,
@@ -365,10 +366,13 @@ export async function prepareJob(
   const profile = [projectProfileBlock(getProject(db, pid) ?? proj), taskDecisionsBlock(db, pid, detail.scope, opts.log), rulesBlock].filter((s) => s !== "").join("\n");
   // Context Slicer: экспорты и тесты файлов scope — без модели, в пределах ~100 мс
   const map = role === "worker" ? scopeMap(wt, detail.scope) : "";
+  // прошлый запуск был на другом движке (запасная цепочка, лимит) — выжимка его журнала, чтобы не начинать с нуля
+  const handoff = role === "worker" ? handoffBlock(db, pid, id, te.engine, opts.logsDir) : "";
+  const warnAll = [warn, handoff].filter((s) => s !== "").join("\n");
   const prompt =
     role === "reviewer"
       ? reviewPrompt(job, adapter.boardHelp?.(job) ?? defaultReviewHelp(job), task.owner ?? "", kbBlock, profile)
-      : workerPrompt(job, adapter.boardHelp?.(job) ?? defaultWorkerHelp(job), detail.check, kbBlock, profile, warn, map);
+      : workerPrompt(job, adapter.boardHelp?.(job) ?? defaultWorkerHelp(job), detail.check, kbBlock, profile, warnAll, map);
   job.prompt = withInstruction(db, prompt, who);
   if (role === "worker" && adapter.resume) {
     const r = resumeAfterAnswer(db, pid, id, te.engine);
