@@ -12,6 +12,7 @@ import { getTask, getTaskDetail, getTaskFindings, listPlanTasks, listTasks } fro
 import type { EngineAdapter } from "../engines/types.ts";
 import { planDetail } from "../planning/view.ts";
 import { fallbackLinks, linkIndex } from "../runner/fallback.ts";
+import { askerOf, forbiddenTopic, pickJudge } from "./judge-rules.ts";
 
 // Решение автопилота по одному пункту «Ждёт меня»: какое действие сделать или почему оставить владельцу.
 // Только чтение базы: действия исполняют ACT-модули (act-retry.ts и др.).
@@ -84,6 +85,28 @@ function kbQuestion(db: DatabaseSync, item: AttentionItem): DecideResult {
   if (choice === null) return leave("в вопросе нет выбора техлида — нужен ответ владельца");
   return act(item, "answer_kb_question", `техлид уже выбрал: ${choice}`, {
     answer: `Принят выбор техлида: ${choice} (ответ автопилота, владелец не подтверждал)`,
+  });
+}
+
+/** Вопрос исполнителя: судья другого движка/модели при включённом «решать вопросы» (не зависит от enabled). */
+function judgeQuestion(db: DatabaseSync, item: AttentionItem, settings: AutopilotSettings, engines: DecideEngines): DecideResult {
+  if (settings.judge_questions === false) return leave("вопросы решает владелец (режим «решать вопросы» выключен)");
+  if (!item.task_id) return leave("в пункте нет задачи");
+  const task = getTask(db, item.project_id, item.task_id);
+  if (!task) return leave(`${item.task_id} не найдена`);
+  if (task.status !== "hold") return leave(`${task.id} уже не на паузе`);
+  const question = item.question ?? "";
+  if (question.trim() === "") return leave("в пункте нет текста вопроса");
+  const topic = forbiddenTopic({ question, options: item.options ?? [], details: item.details ?? "" });
+  if (topic !== null) return leave(`тема для владельца: ${topic}`);
+  const asker = askerOf(db, item.project_id, item.task_id);
+  const pick = pickJudge(db, item.project_id, engines, asker);
+  if (pick.judge === null) return leave(pick.reason);
+  return act(item, "judge_answer", pick.reason, {
+    engine: pick.judge.engine,
+    ...(pick.judge.model !== null ? { model: pick.judge.model } : {}),
+    ...(asker !== null ? { asker_engine: asker.engine } : {}),
+    ...(asker?.model != null ? { asker_model: asker.model } : {}),
   });
 }
 
@@ -205,6 +228,8 @@ export function decide(db: DatabaseSync, item: AttentionItem, settings: Autopilo
   if (NEVER.has(item.kind)) return leave("этот вид всегда решает владелец");
   if (NOTIFY_ONLY.has(item.kind)) return leave("об этом автопилот только сообщает");
   switch (item.kind) {
+    case "question":
+      return judgeQuestion(db, item, settings, engines);
     case "kb_question":
       return kbQuestion(db, item);
     case "plan_ready":
