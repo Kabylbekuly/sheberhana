@@ -12,7 +12,7 @@ import { nowSecond } from "../core/time.ts";
 
 // Настройка автопилота проекта и журнал его решений
 // (таблицы project_autopilot, autopilot_actions; миграции 20261202-spr-57-server-autopilot_store,
-// 20261215-spr-71-server-judge_store).
+// 20261215-spr-71-server-judge_store, 20261216-spr-72-server-hold_exits).
 
 type Row = Record<string, unknown>;
 
@@ -34,7 +34,7 @@ function parseJudge(raw: unknown): AutopilotJudge | null {
 /** Настройка проекта; нет строки — выключен с умолчаниями, но judge_questions: true. */
 export function getAutopilot(db: DatabaseSync, projectId: number): AutopilotSettings {
   const row = db.prepare("SELECT * FROM project_autopilot WHERE project_id = ?").get(projectId) as Row | undefined;
-  if (!row) return AutopilotSettingsSchema.parse({ judge_questions: true });
+  if (!row) return AutopilotSettingsSchema.parse({});
   return AutopilotSettingsSchema.parse({
     enabled: Number(row.enabled) === 1,
     plan_max: Number(row.plan_max),
@@ -81,6 +81,22 @@ export function enabledProjects(db: DatabaseSync): number[] {
   return (db.prepare("SELECT project_id FROM project_autopilot WHERE enabled = 1 ORDER BY project_id").all() as Row[]).map((r) =>
     Number(r.project_id),
   );
+}
+
+/**
+ * Проекты прохода автопилота пауз: включён автопилот или «решать вопросы» (проект без строки настройки — включён),
+ * кроме архивных; по возрастанию id.
+ */
+export function autopilotProjects(db: DatabaseSync): number[] {
+  return (
+    db
+      .prepare(
+        `SELECT p.id FROM projects p LEFT JOIN project_autopilot a ON a.project_id = p.id
+         WHERE p.archived = 0 AND (a.project_id IS NULL OR a.enabled = 1 OR a.judge_questions = 1)
+         ORDER BY p.id`,
+      )
+      .all() as Row[]
+  ).map((r) => Number(r.id));
 }
 
 /** Запись журнала с данными отмены (undo в API не отдаётся — только признак undoable). */

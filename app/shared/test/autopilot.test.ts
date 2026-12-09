@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  AUTOPILOT_HOLD_KINDS,
   AUTOPILOT_NEVER,
   AUTOPILOT_NOTIFY_ONLY,
   AUTOPILOT_WHO,
@@ -14,10 +15,10 @@ import {
   UpdateAutopilotSettingsSchema,
 } from "../src/index.ts";
 
-test("умолчания: пустая настройка — выключен, 8 планов, 20 действий в час", () => {
+test("умолчания: пустая настройка — выключен, 8 планов, 20 действий в час, судья вопросов включён", () => {
   assert.equal(DEFAULT_AUTOPILOT_PLAN_MAX, 8);
   assert.equal(DEFAULT_AUTOPILOT_HOURLY_MAX, 20);
-  assert.deepEqual(AutopilotSettingsSchema.parse({}), { enabled: false, plan_max: 8, hourly_max: 20, disabled_reason: "" });
+  assert.deepEqual(AutopilotSettingsSchema.parse({}), { enabled: false, plan_max: 8, hourly_max: 20, disabled_reason: "", judge_questions: true });
   assert.equal(AUTOPILOT_WHO, "autopilot");
 });
 
@@ -58,7 +59,23 @@ test("виды действий автопилота", () => {
     "retry_fallback",
     "switch_to_claude",
     "judge_answer",
+    "judge_permission",
+    "retry_env",
+    "repair_env",
+    "rewrite_card",
+    "recheck_sandbox",
+    "close_owner_todo",
   ]);
+});
+
+test("AUTOPILOT_HOLD_KINDS — виды пауз «Ждёт меня», не пересекаются с NEVER и NOTIFY_ONLY", () => {
+  const kinds = new Set<string>(AttentionKindSchema.options);
+  assert.deepEqual([...AUTOPILOT_HOLD_KINDS], ["question", "hold", "stalled", "check_failed"]);
+  for (const k of AUTOPILOT_HOLD_KINDS) {
+    assert.ok(kinds.has(k), k);
+    assert.equal((AUTOPILOT_NEVER as readonly string[]).includes(k), false);
+    assert.equal((AUTOPILOT_NOTIFY_ONLY as readonly string[]).includes(k), false);
+  }
 });
 
 test("решение: обязательные поля, вид пункта из «Ждёт меня», необязательные ссылки", () => {
