@@ -266,8 +266,8 @@ export function PlanRefreshButton({ className }: { className?: string }) {
 }
 
 /**
- * Полоски провайдеров на кнопке: самый загруженный процент каждого. Движок без данных о лимите (qwen, agy не сообщают
- * его) — серая подпись с «—» и причиной во всплывающей подсказке, чтобы было видно, что он учтён.
+ * Полоски провайдеров на кнопке: самый загруженный процент каждого. Движок без процента — серая подпись с «—», с ошибкой
+ * (например, слетел вход qwen) — красная с «!»; причина во всплывающей подсказке.
  */
 function MiniBars({ data }: { data: PlanUsage }) {
   if (data.providers.length === 0) return <span className="truncate text-muted-foreground">{t("нет данных")}</span>;
@@ -277,13 +277,13 @@ function MiniBars({ data }: { data: PlanUsage }) {
         p.max_pct === null ? (
           <span
             key={p.engine}
-            className="flex min-w-0 items-center gap-1 text-sidebar-foreground/40"
+            className={cn("flex min-w-0 items-center gap-1", p.status === "error" ? "text-destructive" : "text-sidebar-foreground/40")}
             data-engine={p.engine}
-            data-status="none"
+            data-status={p.status}
             title={`${planEngineLabel(p.engine)}: ${p.reason ?? t("нет данных")}`}
           >
             <span className="text-[11px]">{planEngineLabel(p.engine).slice(0, 2)}</span>
-            <span className="text-[11px]">—</span>
+            <span className="text-[11px]">{p.status === "error" ? "!" : "—"}</span>
           </span>
         ) : (
           <span key={p.engine} className="flex min-w-0 items-center gap-1" data-engine={p.engine}>
@@ -309,7 +309,7 @@ export function PlanUsageButton() {
   const data = q.data;
   const summary = data
     ? data.providers
-        .map((p) => `${planEngineLabel(p.engine)} ${p.max_pct === null ? t("нет данных") : `${Math.round(p.max_pct)}%`}`)
+        .map((p) => `${planEngineLabel(p.engine)} ${p.max_pct !== null ? `${Math.round(p.max_pct)}%` : p.status === "error" ? t("ошибка") : t("нет данных")}`)
         .join(", ") || t("нет данных")
     : t("загрузка…");
   return (
