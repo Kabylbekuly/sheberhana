@@ -102,7 +102,7 @@ test("GET настроек: проекта без строки — выключ�
   t.after(() => s.app.close());
   const res = await s.app.inject({ url: `/api/projects/${s.pid}/autopilot` });
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json(), { enabled: false, plan_max: 8, hourly_max: 20, disabled_reason: "" });
+  assert.deepEqual(res.json(), { enabled: false, plan_max: 8, hourly_max: 20, disabled_reason: "", judge_questions: true });
   assert.equal((await s.app.inject({ url: "/api/projects/999/autopilot" })).statusCode, 404);
   assert.equal((await s.app.inject({ url: "/api/projects/abc/autopilot" })).statusCode, 404);
 });
@@ -113,19 +113,23 @@ test("PUT настроек: частичная правка, аудит autopilo
   const put = (body: unknown) => s.app.inject({ method: "PUT", url: `/api/projects/${s.pid}/autopilot`, payload: body as object });
   const res = await put({ enabled: true, plan_max: 3, hourly_max: 7 });
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json(), { enabled: true, plan_max: 3, hourly_max: 7, disabled_reason: "" });
+  assert.deepEqual(res.json(), { enabled: true, plan_max: 3, hourly_max: 7, disabled_reason: "", judge_questions: true });
   const res2 = await put({ hourly_max: 9 });
-  assert.deepEqual(res2.json(), { enabled: true, plan_max: 3, hourly_max: 9, disabled_reason: "" });
+  assert.deepEqual(res2.json(), { enabled: true, plan_max: 3, hourly_max: 9, disabled_reason: "", judge_questions: true });
   assert.deepEqual(s.audits.map((a) => a.meta), [
-    { target: "autopilot:settings", details: { project_id: s.pid, enabled: true, plan_max: 3, hourly_max: 7, disabled_reason: "" } },
-    { target: "autopilot:settings", details: { project_id: s.pid, enabled: true, plan_max: 3, hourly_max: 9, disabled_reason: "" } },
+    { target: "autopilot:settings", details: { project_id: s.pid, enabled: true, plan_max: 3, hourly_max: 7, disabled_reason: "", judge_questions: true } },
+    { target: "autopilot:settings", details: { project_id: s.pid, enabled: true, plan_max: 3, hourly_max: 9, disabled_reason: "", judge_questions: true } },
   ]);
   for (const bad of [{ hourly_max: 0 }, { hourly_max: 101 }, { plan_max: 1.5 }, { disabled_reason: "x" }, { enabled: "yes" }]) {
     const r = await put(bad);
     assert.equal(r.statusCode, 400, JSON.stringify(bad));
     assert.equal(r.json().error, "bad_request");
   }
-  assert.deepEqual(getAutopilot(s.db, s.pid), { enabled: true, plan_max: 3, hourly_max: 9, disabled_reason: "" });
+  assert.deepEqual(getAutopilot(s.db, s.pid), { enabled: true, plan_max: 3, hourly_max: 9, disabled_reason: "", judge_questions: true });
+  // флаг судьи выключается отдельно и не сбрасывается правкой других полей
+  assert.equal((await put({ judge_questions: false })).json().judge_questions, false);
+  assert.equal((await put({ plan_max: 4 })).json().judge_questions, false);
+  assert.equal((await put({ judge_questions: "no" })).statusCode, 400);
   assert.equal((await s.app.inject({ method: "PUT", url: "/api/projects/999/autopilot", payload: { enabled: true } })).statusCode, 404);
 });
 
