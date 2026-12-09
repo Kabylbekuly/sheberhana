@@ -10,6 +10,7 @@ import {
   SearchIcon,
   StickyNoteIcon,
   TerminalIcon,
+  UserRoundIcon,
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -38,6 +39,7 @@ export const FEED_KIND_LABEL: Record<RunFeedKind, string> = {
   run: "запустил",
   ask: "спросил",
   note: "заметка",
+  owner: "владелец",
   other: "шаг",
   end: "итог",
 };
@@ -51,6 +53,7 @@ const KIND_ICON: Record<RunFeedKind, LucideIcon> = {
   run: TerminalIcon,
   ask: CircleHelpIcon,
   note: StickyNoteIcon,
+  owner: UserRoundIcon,
   other: WrenchIcon,
   end: FlagIcon,
 };
@@ -64,6 +67,7 @@ const KIND_TONE: Record<RunFeedKind, string> = {
   run: "text-primary",
   ask: "text-primary",
   note: "text-muted-foreground",
+  owner: "text-info",
   other: "text-muted-foreground",
   end: "text-success",
 };

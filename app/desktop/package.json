@@ -1,0 +1,43 @@
+{
+  "name": "@sheberhana/desktop",
+  "productName": "Sheberhana",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Sheberhana as a desktop app: an Electron window onto the local sheberhana service",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac dmg",
+    "test": "node --test \"src/*.test.js\""
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "dev.sheberhana.desktop",
+    "productName": "Sheberhana",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*.js",
+      "!src/**/*.test.js",
+      "build/icon.png",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.png",
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "notarize": false
+    },
+    "dmg": {
+      "title": "${productName} ${version}"
+    }
+  }
+}

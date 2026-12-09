@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { EngineEvent } from "@sheberhana/shared";
+import { encodeAsk } from "../core/board-text.ts";
 import type { EngineAdapter, EngineJob } from "./types.ts";
 
 /**
@@ -12,7 +13,14 @@ import type { EngineAdapter, EngineJob } from "./types.ts";
 export interface FakeAdapterOptions {
   /** Пауза перед работой: два исполнителя успевают взять задачи от одного коммита. */
   delayMs?: number;
+  /** Живой ввод (как claude `--input-format stream-json`): задачи …ASK и …TALK ждут сообщений в том же «процессе». */
+  liveInput?: boolean;
+  /** Продолжение сессии по id (как codex/qwen): задача …ASK без живого ввода продолжается resumePrompt. */
+  resume?: boolean;
 }
+
+/** Сколько …TALK ждёт сообщения владельца. */
+const TALK_WAIT_MS = 15_000;
 
 const FAKE_USAGE: Extract<EngineEvent, { type: "usage" }> = {
   type: "usage",
@@ -225,7 +233,39 @@ async function* work(job: EngineJob, delayMs: number): AsyncGenerator<EngineEven
     return;
   }
 
-  if (id.split("-")[2] === "V") {
+  if (id.endsWith("ASK") || id.endsWith("TALK")) {
+    // живая сессия: вопрос владельцу (ASK) или сообщение владельца посреди работы (TALK); ответ — в файл answer.txt
+    let got: string | null = null;
+    if (job.resumeSessionId && job.resumePrompt) {
+      yield { type: "text", text: `продолжаю сессию ${job.resumeSessionId}` };
+      got = job.resumePrompt;
+    } else {
+      job.onSession?.(`fake-session-${id}`);
+      if (id.endsWith("ASK")) {
+        yield step(`ask ${id} "Какой цвет?" "синий" "красный"`, "sheber");
+        await g(session.hold(encodeAsk({ question: "Какой цвет?", options: ["синий", "красный"] })));
+        if (job.live) got = await g(job.live.idle());
+      } else if (job.live) {
+        // TALK: работаю, пока владелец не напишет в терминал (сообщение приходит «в stdin» через attach)
+        let take: (t: string) => void = () => {};
+        const said = new Promise<string>((r) => (take = r));
+        const off = job.live.attach((t) => take(t));
+        yield step("работаю, жду слова владельца");
+        got = await g(Promise.race([said, new Promise<null>((r) => setTimeout(() => r(null), TALK_WAIT_MS).unref())]));
+        off();
+      }
+    }
+    if (got === null) {
+      yield { type: "text", text: job.live ? "ответа не дождалась" : "жду ответа (процесс завершён)" };
+    } else {
+      yield* write("answer.txt", `${got}\n`);
+      yield* runGit("add", "-A");
+      yield* runGit("commit", "-q", "-m", `${id}: ответ`);
+      yield* doReport();
+      yield* call("done", () => session.done());
+      yield { type: "text", text: "сделано по ответу" };
+    }
+  } else if (id.split("-")[2] === "V") {
     // свой файл: слияния не конфликтуют
     yield* write(`${id}.txt`, `${new Date().toISOString()}\n`, true);
     yield* runGit("add", "-A");
@@ -277,9 +317,11 @@ async function* work(job: EngineJob, delayMs: number): AsyncGenerator<EngineEven
   yield { type: "end", exit_code: 0 };
 }
 
-export function createFakeAdapter({ delayMs = 50 }: FakeAdapterOptions = {}): EngineAdapter {
+export function createFakeAdapter({ delayMs = 50, liveInput = false, resume = false }: FakeAdapterOptions = {}): EngineAdapter {
   return {
     name: "fake",
+    ...(liveInput ? { liveInput: true } : {}),
+    ...(resume ? { resume: true } : {}),
     probe: () => Promise.resolve({ installed: true, version: "fake" }),
     async *run(job: EngineJob): AsyncIterable<EngineEvent> {
       try {

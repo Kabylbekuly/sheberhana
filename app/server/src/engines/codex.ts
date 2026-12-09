@@ -11,6 +11,7 @@ import { starsHelp } from "../ratings/stars.ts";
 import { linkTargets, secretPaths } from "./sandbox.ts";
 import { unwrapShell } from "./tool-text.ts";
 import type { EngineAdapter, EngineJob } from "./types.ts";
+import { codexResumeArgs, codexResumeOf } from "./codex-resume.ts";
 
 /**
  * Codex CLI (`codex exec --json`), проверено живьём на codex-cli 0.172.0 (26.11.2026).
@@ -168,7 +169,8 @@ export function codexArgs(job: EngineJob, denied: string[]): string[] {
   args.push("-c", 'shell_environment_policy.inherit="all"');
   args.push("-c", "shell_environment_policy.ignore_default_excludes=true");
   args.push("-c", 'shell_environment_policy.exclude=["*KEY*","*SECRET*","*PASSWORD*"]');
-  args.push("-");
+  // продолжение той же сессии (живая сессия задачи, ответ владельца) — codex-resume.ts
+  args.push(...codexResumeArgs(job), "-");
   return args;
 }
 
@@ -378,6 +380,8 @@ export function codexProcessEnv(base: NodeJS.ProcessEnv, extra: Record<string, s
 export function createCodexAdapter({ bin = "codex", env = process.env, home = os.homedir() }: CodexAdapterOptions = {}): EngineAdapter {
   return {
     name: "codex",
+    // `codex exec resume <thread_id>`: живая сессия задачи продолжает тот же поток после вопроса владельцу
+    resume: true,
     boardHelp: codexBoardHelp,
     probe() {
       return new Promise((resolve) => {
@@ -431,7 +435,7 @@ export function createCodexAdapter({ bin = "codex", env = process.env, home = os
       child.stdin.on("error", () => {
         /* процесс не запустился или уже вышел */
       });
-      child.stdin.end(job.prompt);
+      child.stdin.end(codexResumeOf(job)?.prompt ?? job.prompt);
 
       let killTimer: NodeJS.Timeout | undefined;
       const onAbort = () => {
