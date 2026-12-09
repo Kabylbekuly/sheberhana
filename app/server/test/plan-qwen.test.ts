@@ -41,3 +41,37 @@ test("сводка: вход в порядке — без процента, с �
   assert.equal(err.status, "error");
   assert.match(err.reason ?? "", /qwen не установлен/);
 });
+
+test("отказ движка по лимиту: окно limit_hit 100% до сброса, выбор агента видит 100%; после сброса — нет", async () => {
+  const { setLimitHit } = await import("../src/db/quota.ts");
+  const { planPctFor } = await import("../src/quota/plan-usage.ts");
+  const db = openDb(":memory:");
+  configurePlanUsage({ qwen: async () => "qwen4-max\n" });
+  try {
+    await refreshPlanUsage();
+    setLimitHit(db, {
+      engine: "qwen",
+      text: "You've used up your weekly credits.",
+      time: "2026-12-09 12:00:00",
+      until: "2026-12-12 16:00:00",
+      until_known: true,
+      project_id: 1,
+      task_id: "SPR-1-X-A",
+      run_id: 1,
+      agent: "swarm-1",
+    });
+    const q = buildPlanUsage(db, NOW).providers.find((p) => p.engine === "qwen")!;
+    assert.equal(q.status, "ok");
+    assert.equal(q.max_pct, 100);
+    assert.deepEqual(q.windows.map((w) => [w.id, w.used_pct, w.resets_at]), [["limit_hit", 100, "2026-12-12 16:00:00"]]);
+    assert.match(q.reason ?? "", /отказал по лимиту 2026-12-09 12:00: сброс 2026-12-12 16:00/);
+    assert.equal(planPctFor(db, "qwen", "qwen4-max", NOW), 100);
+    // остальные движки отказ qwen не задевает
+    assert.equal(buildPlanUsage(db, NOW).providers.find((p) => p.engine === "codex")!.windows.some((w) => w.id === "limit_hit"), false);
+    // сброс прошёл — окна нет, процента снова нет
+    const later = new Date("2026-12-14T12:00:00Z");
+    assert.equal(planPctFor(db, "qwen", "qwen4-max", later), undefined);
+  } finally {
+    configurePlanUsage({});
+  }
+});

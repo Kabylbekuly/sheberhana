@@ -80,6 +80,8 @@ export const planEngineLabel = (e: string): string => ENGINE_LABEL[e] ?? e;
 
 /** Подпись окна: «5 часов», «Неделя», «Неделя · Fable». */
 export function windowLabel(w: PlanWindow): string {
+  // движок отказал запуску по лимиту (qwen процента не отдаёт — так видно, что кредиты кончились)
+  if (w.id === "limit_hit") return t("Лимит исчерпан");
   const base =
     w.minutes === 300
       ? t("5 часов")

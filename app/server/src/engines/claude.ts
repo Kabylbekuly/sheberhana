@@ -431,7 +431,10 @@ export function createClaudeAdapter({
           if (sig) end.error = `${name} убит сигналом ${sig}`;
           else {
             const r = result as Json | null;
-            const msg = r && r.is_error === true && typeof r.result === "string" && r.result.trim() !== "" ? scrub(r.result).slice(0, 500) : "";
+            // qwen кладёт текст ошибки не в result, а в errors: ["You've used up your weekly credits…"]
+            const errs = r && Array.isArray(r.errors) ? r.errors.filter((x): x is string => typeof x === "string" && x.trim() !== "").join("\n") : "";
+            const text = r && typeof r.result === "string" && r.result.trim() !== "" ? r.result : errs;
+            const msg = r && r.is_error === true && text !== "" ? scrub(text).slice(0, 500) : "";
             const tail = code !== 0 ? scrub(stderr.trim().split("\n").slice(-5).join("\n")) : "";
             if (msg) end.error = tail ? `${msg}\n${tail}` : msg;
             else if (code !== 0) end.error = tail || `${name} завершился с кодом ${code}`;

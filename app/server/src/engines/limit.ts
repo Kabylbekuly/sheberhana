@@ -29,8 +29,10 @@ const PATTERNS: Record<string, RegExp[]> = {
     /quota exceeded|exceeded your (?:current )?quota/i,
     /resource[_ ]exhausted[\s\S]*quota/i,
   ],
-  // живого текста ещё не видели (04.12.2026): общие слова исчерпанной квоты, без временных 429
+  // qwen 1.0.0-preview.2 (09.12.2026): ответ 402 insufficient_quota превращается в «You've used up your weekly
+  // credits. Your credits are expected to reset in 3 days and 4 hours.»; часы округлены вверх
   qwen: [
+    /used up your (?:weekly )?credits/i,
     /usage limit/i,
     /quota exceeded|exceeded your (?:current )?quota/i,
     /insufficient[_ ]quota/i,
@@ -51,8 +53,15 @@ function clock(h: string, m: string | undefined, ap: string): [number, number] |
 
 /** Время сброса из текста; не разобрали — null. Время в тексте считаем местным. */
 function parseUntil(text: string, now: Date): Date | null {
-  const unix = /\|\s*(\d{9,11})\b/.exec(text);
+  const unix = /\|\s*(\d{9,11})\b/.exec(text) ?? /"reset_at"\s*:\s*(\d{9,11})\b/.exec(text);
   if (unix) return new Date(Number(unix[1]) * 1000);
+
+  // «reset in 3 days and 4 hours», «reset in 1 hour» (qwen) — от текущего момента
+  const rel = /reset\s+in\s+(?:(\d+)\s+days?)?(?:\s*(?:and|,)\s*)?(?:(\d+)\s+hours?)?/i.exec(text);
+  if (rel && (rel[1] !== undefined || rel[2] !== undefined)) {
+    const hours = Number(rel[1] ?? 0) * 24 + Number(rel[2] ?? 0);
+    return new Date(now.getTime() + hours * 3_600_000);
+  }
 
   const tail = /resets?\s+(?:at\s+)?([^()\n]*)/i.exec(text)?.[1]?.trim();
   if (!tail) return null;
