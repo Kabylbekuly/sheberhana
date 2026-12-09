@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CreateProjectSchema, KB_OWNER, OWNER_USER_ID } from "@sheberhana/shared";
+import { CreateProjectSchema, KB_OWNER, MAX_RUNNING_PLANS, OWNER_USER_ID } from "@sheberhana/shared";
 import type { Plan, ServerEvent } from "@sheberhana/shared";
 import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
@@ -22,7 +22,7 @@ import {
   startChatPlanQueue,
 } from "../src/chats/plan-queue.ts";
 
-// Очередь планов из чата (SPR-59-SERVER-CHAT_SELECTION): один план на проект, conflict с очередью документов, исход плана → связь.
+// Очередь планов из чата (SPR-59-SERVER-CHAT_SELECTION): до MAX_RUNNING_PLANS планов на проект, conflict с очередью документов, исход плана → связь.
 
 type T = { after: (fn: () => void | Promise<void>) => void };
 
@@ -38,11 +38,11 @@ function setup(t: T) {
   const chat = createChat(db, { project_id: pid }).id;
   const chatB = createChat(db, { project_id: pid2 }).id;
   const texts: string[] = [];
-  /** Как настоящий планировщик: строка плана вставляется синхронно, идущий план проекта — conflict. */
+  /** Как настоящий планировщик: строка плана вставляется синхронно, предел идущих планов проекта — conflict. */
   const planner = {
     startQuickTask: (projectId: number, data: { text: string }): Promise<Plan> => {
       texts.push(data.text);
-      if (listPlansByStatus(db, ["running"], projectId).length > 0) return Promise.reject(new BoardError("conflict", "план уже идёт"));
+      if (listPlansByStatus(db, ["running"], projectId).length >= MAX_RUNNING_PLANS) return Promise.reject(new BoardError("conflict", "план уже идёт"));
       const plan = insertPlan(db, { project_id: projectId, goal: data.text, kind: "task", engine: "claude", max_turns: 50, created: nowSecond() });
       return Promise.resolve(plan);
     },
@@ -67,25 +67,37 @@ function setup(t: T) {
   return { db, bus, events, pid, pid2, chat, chatB, planner, queue, link, finish, status, texts };
 }
 
-test("второй план ждёт первого; конец первого запускает второй; проекты независимы", async (t) => {
+test("при одном идущем очередь запускает следующую; при MAX_RUNNING_PLANS — ждёт; конец одного — запускает ждущую; проекты независимы", async (t) => {
   const s = setup(t);
   const a = s.link(s.chat, "первый");
   const b = s.link(s.chat, "второй");
-  const c = s.link(s.chatB, "чужой проект");
+  const c = s.link(s.chat, "третий");
+  const d = s.link(s.chat, "четвёртый");
+  const foreign = s.link(s.chatB, "чужой проект");
 
-  await Promise.all([s.queue.kick(s.pid), s.queue.kick(s.pid), s.queue.kick(s.pid2)]);
+  await Promise.all([s.queue.kick(s.pid), s.queue.kick(s.pid), s.queue.kick(s.pid), s.queue.kick(s.pid), s.queue.kick(s.pid2)]);
   assert.equal(s.status(a.id), "planning");
-  assert.equal(s.status(b.id), "queued");
+  // второй стартует, пока первый ещё идёт
+  assert.equal(s.status(b.id), "planning");
   assert.equal(s.status(c.id), "planning");
-  assert.equal(listPlansByStatus(s.db, ["running"], s.pid).length, 1);
-  const planA = getChatLink(s.db, a.id)!.plan_id!;
-  assert.ok(planA);
-  assert.match(getPlan(s.db, planA)!.goal, /первый/);
+  assert.equal(s.status(d.id), "queued");
+  assert.equal(s.status(foreign.id), "planning");
+  assert.equal(listPlansByStatus(s.db, ["running"], s.pid).length, MAX_RUNNING_PLANS);
+  // каждая связь получила plan_id своего плана, а не чужого идущего
+  for (const [l, word] of [[a, "первый"], [b, "второй"], [c, "третий"]] as const) {
+    const planId = getChatLink(s.db, l.id)!.plan_id!;
+    assert.ok(planId);
+    assert.match(getPlan(s.db, planId)!.goal, new RegExp(word));
+  }
+  const ids = [a, b, c].map((l) => getChatLink(s.db, l.id)!.plan_id!);
+  assert.equal(new Set(ids).size, 3);
 
+  const planA = ids[0]!;
   s.finish(planA, "ready");
   await s.queue.idle();
   assert.equal(s.status(a.id), "linked");
-  assert.equal(s.status(b.id), "planning");
+  assert.equal(s.status(d.id), "planning");
+  assert.match(getPlan(s.db, getChatLink(s.db, d.id)!.plan_id!)!.goal, /четвёртый/);
   // план из чата сам не утверждается
   assert.equal(getPlan(s.db, planA)!.status, "ready");
   assert.ok(s.events.some((e) => e.type === "chat.cards" && e.chat_id === s.chat));
@@ -123,29 +135,31 @@ test("исход плана → статус связи: approved — linked, fa
   assert.equal(s.status(l.id), "planning");
 });
 
-test("в проекте идёт план документа: связь чата остаётся queued; conflict при запуске — queued, не failed", async (t) => {
+test("в проекте идут MAX_RUNNING_PLANS чужих планов: связь чата остаётся queued; conflict при запуске — queued, не failed", async (t) => {
   const s = setup(t);
-  const foreign = insertPlan(s.db, { project_id: s.pid, goal: "из документа", kind: "task", engine: "claude", max_turns: 5, created: nowSecond() });
+  const foreign = Array.from({ length: MAX_RUNNING_PLANS }, (_, i) =>
+    insertPlan(s.db, { project_id: s.pid, goal: `из документа ${i}`, kind: "task", engine: "claude", max_turns: 5, created: nowSecond() }),
+  );
   const l = s.link(s.chat, "подождёт");
   assert.equal(await kickChatPlans({ db: s.db, bus: s.bus, planner: s.planner }, s.pid), null);
   assert.equal(s.status(l.id), "queued");
   assert.equal(s.texts.length, 0);
 
-  // гонка: идущего плана при проверке нет, а планировщик отвечает conflict (чужой план вставлен между проверкой и запуском)
-  updatePlan(s.db, foreign.id, { status: "ready", updated: nowSecond() });
+  // гонка: предел при проверке не достигнут, а планировщик отвечает conflict (чужой план вставлен между проверкой и запуском)
+  for (const p of foreign.slice(1)) updatePlan(s.db, p.id, { status: "ready", updated: nowSecond() });
   const racing = { startQuickTask: () => Promise.reject(new BoardError("conflict", "план уже идёт")) };
   const out = await kickChatPlans({ db: s.db, bus: s.bus, planner: racing }, s.pid);
   assert.equal(out?.status, "queued");
   assert.equal(s.status(l.id), "queued");
   assert.equal(getChatLink(s.db, l.id)!.error, "");
 
-  // конец чужого плана — связь берёт настоящая очередь
-  s.finish(foreign.id, "ready");
+  // конец последнего чужого плана — связь берёт настоящая очередь
+  s.finish(foreign[0]!.id, "ready");
   await s.queue.idle();
   assert.equal(s.status(l.id), "planning");
 });
 
-test("очереди документов и чатов делят проект: один план за раз, никто не уходит в failed", async (t) => {
+test("очереди документов и чатов делят проект: обе запускают свои планы параллельно, никто не уходит в failed", async (t) => {
   const s = setup(t);
   const board = createBoard({ db: s.db, bus: s.bus });
   const follow = startDocFollow({ db: s.db, bus: s.bus, board, planner: s.planner });
@@ -166,25 +180,27 @@ test("очереди документов и чатов делят проект:
   });
   const chatLink = s.link(s.chat, "план из чата");
 
-  // ручной план закончился — обе очереди проснулись на одно событие
+  // ручной план закончился — обе очереди проснулись на одно событие и взяли по плану (предел 3 не достигнут)
   s.finish(blocker.id, "discarded");
   await s.queue.idle();
   await follow.idle();
-  assert.equal(listPlansByStatus(s.db, ["running"], s.pid).length, 1);
-  const docStatus = getDocLink(s.db, s.pid, docLink.id).status;
-  const chatStatus = s.status(chatLink.id);
-  assert.deepEqual([docStatus, chatStatus].sort(), ["planning", "queued"]);
+  await s.queue.idle();
+  assert.equal(listPlansByStatus(s.db, ["running"], s.pid).length, 2);
+  assert.equal(getDocLink(s.db, s.pid, docLink.id).status, "planning");
+  assert.equal(s.status(chatLink.id), "planning");
+  const docPlan = getDocLink(s.db, s.pid, docLink.id).plan_id!;
+  const chatPlan = getChatLink(s.db, chatLink.id)!.plan_id!;
+  assert.ok(docPlan && chatPlan);
+  assert.notEqual(docPlan, chatPlan);
 
-  // идущий план закончился — вторая очередь берёт своё
-  s.finish(listPlansByStatus(s.db, ["running"], s.pid)[0]!.id, "ready");
+  // план чата закончился — связь linked, план документа продолжает идти
+  s.finish(chatPlan, "ready");
   await s.queue.idle();
   await follow.idle();
-  await s.queue.idle();
+  assert.equal(s.status(chatLink.id), "linked");
+  assert.equal(getDocLink(s.db, s.pid, docLink.id).status, "planning");
   assert.equal(listPlansByStatus(s.db, ["running"], s.pid).length, 1);
   assert.notEqual(getDocLink(s.db, s.pid, docLink.id).status, "failed");
-  assert.notEqual(s.status(chatLink.id), "failed");
-  assert.notEqual(getDocLink(s.db, s.pid, docLink.id).status, "queued");
-  assert.notEqual(s.status(chatLink.id), "queued");
 });
 
 test("запуск упал не conflict-ом — failed с текстом; без планировщика — очередь стоит", async (t) => {
@@ -246,7 +262,10 @@ test("план уже привязан, а запуск отклонён не co
   };
   const out3 = await kickChatPlans({ db: s.db, bus: s.bus, planner: conflictLate }, s.pid);
   assert.equal(out3?.status, "planning");
-  assert.ok(getChatLink(s.db, l3.id)!.plan_id);
+  const own3 = getChatLink(s.db, l3.id)!.plan_id!;
+  assert.ok(own3);
+  assert.notEqual(own3, planId);
+  assert.match(getPlan(s.db, own3)!.goal, /conflict после вставки/);
 });
 
 test("план закончился раньше, чем вернулся запуск, — связь сразу сведена с исходом", async (t) => {

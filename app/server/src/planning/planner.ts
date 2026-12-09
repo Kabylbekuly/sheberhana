@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { connectionAllowed, engineProvider } from "@sheberhana/shared";
+import { MAX_RUNNING_PLANS, connectionAllowed, engineProvider } from "@sheberhana/shared";
 import type { Agent, CreatePlan, KbDraftRequest, KbFillEstimate, KbFillRequest, Plan, PlanKind, Project } from "@sheberhana/shared";
 import type { Board } from "../core/board.ts";
 import type { EventBus } from "../core/bus.ts";
@@ -9,7 +9,7 @@ import { BoardError } from "../core/errors.ts";
 import { nowSecond } from "../core/time.ts";
 import { getModelByKey, listActiveAgents } from "../db/agents.ts";
 import { getRoleByKey } from "../db/roles.ts";
-import { getPlan, insertPlan, listPlansByStatus, runningPlan, updatePlan } from "../db/plans.ts";
+import { getPlan, insertPlan, listPlansByStatus, runningPlans, updatePlan } from "../db/plans.ts";
 import { getProject } from "../db/projects.ts";
 import { getProjectRouting, getRouting } from "../db/routing.ts";
 import { finishRun, getRun } from "../db/runs.ts";
@@ -56,6 +56,15 @@ export { flatPlanError } from "./planner-collect.ts";
 
 /** Ключ роли, агент которой запускает быструю задачу. */
 export const TECHLEAD_ROLE = "techlead";
+
+/** Отказ при пределе идущих планов проекта: называет все идущие. */
+function busyPlansError(plans: Plan[]): BoardError {
+  const n = plans.length;
+  const dec = n % 10;
+  const hun = n % 100;
+  const word = dec >= 2 && dec <= 4 && (hun < 12 || hun > 14) ? "плана" : "планов";
+  return new BoardError("conflict", `в проекте уже идут ${n} ${word} (${plans.map((p) => `№${p.id}`).join(", ")})`);
+}
 
 /** Запрос быстрой задачи (как QuickTaskSchema в @sheberhana/shared/plan.ts, уже проверенный). */
 export interface QuickTaskRequest {
@@ -265,8 +274,8 @@ export function createPlanner(deps: PlannerDeps) {
     const project = getProject(db, projectId);
     if (!project) throw new BoardError("not_found", `Проект ${projectId} не найден`);
     if (project.archived) throw new BoardError("conflict", `Проект «${project.name}» отключён`);
-    const busy = runningPlan(db, projectId);
-    if (busy) throw new BoardError("conflict", `в проекте уже идёт планирование (план №${busy.id})`);
+    const busy = runningPlans(db, projectId);
+    if (busy.length >= MAX_RUNNING_PLANS) throw busyPlansError(busy);
     const engine = pickEngine(projectId, spec.engine);
     const adapter = engines[engine]!;
     let choice = pickModel(projectId, engine, spec.model);
@@ -291,8 +300,8 @@ export function createPlanner(deps: PlannerDeps) {
         created: nowSecond(),
       });
     } catch (e) {
-      const again = runningPlan(db, projectId);
-      if (again) throw new BoardError("conflict", `в проекте уже идёт планирование (план №${again.id})`);
+      const again = runningPlans(db, projectId);
+      if (again.length >= MAX_RUNNING_PLANS) throw busyPlansError(again);
       throw e;
     }
 

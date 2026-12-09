@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { kbFillSection } from "@sheberhana/shared";
+import { MAX_RUNNING_PLANS, kbFillSection } from "@sheberhana/shared";
 import type {
   KbFillEstimate,
   KbFillRequest,
@@ -15,7 +15,7 @@ import { fmtUsd } from "../core/budget.ts";
 import { BoardError } from "../core/errors.ts";
 import { nowSecond } from "../core/time.ts";
 import { getRoleByKey } from "../db/roles.ts";
-import { getPlan, insertPlan, runningPlan, updatePlan } from "../db/plans.ts";
+import { getPlan, insertPlan, runningPlans, updatePlan } from "../db/plans.ts";
 import type { PlanPatch } from "../db/plans.ts";
 import { getProject } from "../db/projects.ts";
 import type { EngineAdapter } from "../engines/types.ts";
@@ -37,6 +37,15 @@ export const KB_KNOWLEDGE_DIR = "knowledge";
 
 /** «Наполнить базу»: ролевых запусков одновременно. */
 export const KB_FILL_PARALLEL = 2;
+
+/** Отказ при пределе идущих планов проекта: называет все идущие (то же правило, что у planner.ts). */
+function busyPlansError(plans: Plan[]): BoardError {
+  const n = plans.length;
+  const dec = n % 10;
+  const hun = n % 100;
+  const word = dec >= 2 && dec <= 4 && (hun < 12 || hun > 14) ? "плана" : "планов";
+  return new BoardError("conflict", `в проекте уже идут ${n} ${word} (${plans.map((p) => `№${p.id}`).join(", ")})`);
+}
 
 const FILL_STATUS_LABEL: Record<KbFillSectionStatus, string> = {
   pending: "ждёт",
@@ -83,8 +92,8 @@ export async function startKbFill(ctx: KbFillCtx, projectId: number, data: KbFil
   const project = getProject(db, projectId);
   if (!project) throw new BoardError("not_found", `Проект ${projectId} не найден`);
   if (project.archived) throw new BoardError("conflict", `Проект «${project.name}» отключён`);
-  const busy = runningPlan(db, projectId);
-  if (busy) throw new BoardError("conflict", `в проекте уже идёт планирование (план №${busy.id})`);
+  const busy = runningPlans(db, projectId);
+  if (busy.length >= MAX_RUNNING_PLANS) throw busyPlansError(busy);
   const engine = ctx.pickEngine(projectId, data.engine);
   const adapter = engines[engine]!;
   const choice = ctx.pickModel(projectId, engine, data.model);
@@ -103,8 +112,8 @@ export async function startKbFill(ctx: KbFillCtx, projectId: number, data: KbFil
       created: nowSecond(),
     });
   } catch (e) {
-    const again = runningPlan(db, projectId);
-    if (again) throw new BoardError("conflict", `в проекте уже идёт планирование (план №${again.id})`);
+    const again = runningPlans(db, projectId);
+    if (again.length >= MAX_RUNNING_PLANS) throw busyPlansError(again);
     throw e;
   }
   const state: KbFillSectionState[] = sections.map((s) => ({

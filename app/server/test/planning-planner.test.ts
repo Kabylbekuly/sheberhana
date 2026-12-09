@@ -113,18 +113,37 @@ test("обычный план: ready, черновики, запуск lead с �
   assert.equal(after, before);
 });
 
-test("второй план при идущем — conflict; stop → stopped без задач", async (t) => {
+test("три плана идут одновременно; четвёртый — conflict с номерами идущих; другой проект независим; stop → stopped", async (t) => {
   const s = await setup(t);
-  const slow = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW"));
-  await rejects(s.planner.start(s.pid, goal("ещё")), "conflict", new RegExp(`в проекте уже идёт планирование \\(план №${slow.id}\\)`));
-  await rejects(s.planner.stop(s.pid, 9999), "not_found");
-  await rejects(s.planner.stop(s.pid + 1, slow.id), "not_found");
+  const a = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW"));
+  const b = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW"));
+  const c = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW"));
+  assert.deepEqual([a.status, b.status, c.status], ["running", "running", "running"]);
+  await rejects(
+    s.planner.start(s.pid, goal("ещё")),
+    "conflict",
+    new RegExp(`в проекте уже идут 3 плана \\(№${a.id}, №${b.id}, №${c.id}\\)`),
+  );
 
-  const stopped = await s.planner.stop(s.pid, slow.id);
+  // другой проект запускается независимо от трёх идущих
+  const repo2 = path.join(path.dirname(s.repo), "proj2");
+  fs.mkdirSync(repo2);
+  await gitOk(repo2, ["init", "-q", "-b", "main"]);
+  const p2 = insertProject(s.db, CreateProjectSchema.parse({ name: "other", path: repo2, check: "true", review: false }), "2026-11-25 10:00");
+  const other = await s.planner.start(p2.id, goal("FAKE_PLAN_SLOW"));
+  assert.equal(other.status, "running");
+
+  await rejects(s.planner.stop(s.pid, 9999), "not_found");
+  await rejects(s.planner.stop(s.pid + 1, a.id), "not_found");
+
+  const stopped = await s.planner.stop(s.pid, a.id);
   assert.equal(stopped.status, "stopped");
   assert.equal(getRun(s.db, stopped.run_id!)!.status, "stopped");
   assert.equal(listTasks(s.db, s.pid).length, 0);
-  await rejects(s.planner.stop(s.pid, slow.id), "conflict");
+  await rejects(s.planner.stop(s.pid, a.id), "conflict");
+  // место освободилось — четвёртый план запускается
+  const d = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW"));
+  assert.equal(d.status, "running");
 });
 
 test("упавший движок и пустой результат — failed", async (t) => {

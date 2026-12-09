@@ -229,7 +229,7 @@ test("предложения плана: diff, accept, повтор — 409, rej
   assert.equal((await s.call("POST", `${s.base}/proposals/${fresh.id}/accept`)).statusCode, 409);
 });
 
-test("черновик базы знаний: без планировщика — 409; 201 план kb_draft running; второй — 409; пустая идея — 400", async (t) => {
+test("черновик базы знаний: без планировщика — 409; 201 план kb_draft running; три идут, четвёртый — 409; пустая идея — 400", async (t) => {
   const bare = setup();
   const no = await bare.call("POST", `${bare.base}/draft`, { idea: "идея" });
   assert.equal(no.statusCode, 409);
@@ -254,7 +254,12 @@ test("черновик базы знаний: без планировщика �
   assert.equal(plan.kind, "kb_draft");
   assert.equal(plan.status, "running");
   assert.equal(plan.goal, "FAKE_PLAN_SLOW");
-  assert.equal((await s.call("POST", `${s.base}/draft`, { idea: "ещё" })).statusCode, 409);
+  // второй и третий черновики идут параллельно, четвёртый — отказ по пределу
+  assert.equal((await s.call("POST", `${s.base}/draft`, { idea: "FAKE_PLAN_SLOW" })).statusCode, 201);
+  assert.equal((await s.call("POST", `${s.base}/draft`, { idea: "FAKE_PLAN_SLOW" })).statusCode, 201);
+  const full = await s.call("POST", `${s.base}/draft`, { idea: "ещё" });
+  assert.equal(full.statusCode, 409);
+  assert.match(full.body, /в проекте уже идут 3 плана/);
 });
 
 /** Роль раздела: пишет одну страницу в `<outDir>/kb/`. */
@@ -295,7 +300,14 @@ test("«Наполнить базу»: 201 план kb_fill; предложен�
     ["architecture", "architect", "running"],
     ["api", "backend", "running"],
   ]);
-  assert.equal((await s.call("POST", `${s.base}/fill`, { sections: ["web"] })).statusCode, 409);
+  // предел идущих планов проекта: три чужих идущих плана в базе — новый fill отказан
+  for (let i = 0; i < 3; i++) {
+    insertPlan(s.db, { project_id: s.p.id, goal: "чужой", kind: "tasks", engine: "claude", max_turns: 10, created: "2026-11-25 10:00:00" });
+  }
+  const full = await s.call("POST", `${s.base}/fill`, { sections: ["web"] });
+  assert.equal(full.statusCode, 409);
+  assert.match(full.body, /в проекте уже идут/);
+  s.db.prepare("UPDATE plans SET status = 'stopped' WHERE goal = 'чужой'").run();
   await s.planner!.idle();
 
   const props = KbProposalViewSchema.array().parse((await s.call("GET", `/api/projects/${s.p.id}/plans/${plan.id}/kb`)).json());

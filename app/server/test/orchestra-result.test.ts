@@ -242,23 +242,29 @@ test("OBJECTION изменяет блок SOP в обоих GET; чужой пр
   assert.equal((await s.req("GET", `/api/projects/${other.id}/orchestras/${o.id}`)).status, 404);
 });
 
-test("итог: занятый планировщик — «Итог не собран», повтор через POST — готово", async () => {
+test("итог: заняты все 3 места планов — «Итог не собран» с номерами идущих, повтор через POST — готово", async () => {
   const s = setup();
   let release!: () => void;
   s.fake.gate = new Promise((r) => (release = r));
-  const busy = await s.req("POST", `/api/projects/${s.pid}/plans`, { goal: "Другая работа" });
-  assert.equal(busy.status, 201, JSON.stringify(busy.body));
-  const busyId = (busy.body as { id: number }).id;
+  const busyIds: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const busy = await s.req("POST", `/api/projects/${s.pid}/plans`, { goal: "Другая работа" });
+    assert.equal(busy.status, 201, JSON.stringify(busy.body));
+    busyIds.push((busy.body as { id: number }).id);
+  }
 
   const o = await s.create({ goal: "Портал", autopilot: true });
   const failed = await s.until(o.id, (x) => s.sys(x).some((t) => t.startsWith("Итог не собран")), "итог не собран");
-  assert.ok(s.sys(failed).includes(`Итог не собран: в проекте уже идёт планирование (план №${busyId})`), s.sys(failed).join("\n"));
+  assert.ok(
+    s.sys(failed).includes(`Итог не собран: в проекте уже идут 3 плана (${busyIds.map((id) => `№${id}`).join(", ")})`),
+    s.sys(failed).join("\n"),
+  );
   assert.equal(failed.result.state, "none");
   assert.equal(failed.build.plan_id, null);
 
-  // чужой план закончился — повтор через POST
+  // чужие планы закончились — повтор через POST
   release();
-  for (let i = 0; i < 1000 && getPlan(s.db, busyId)!.status === "running"; i++) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 1000 && busyIds.some((id) => getPlan(s.db, id)!.status === "running"); i++) await new Promise((r) => setTimeout(r, 5));
 
   const res = await s.req("POST", `/api/orchestras/${o.id}/result`);
   assert.equal(res.status, 200, JSON.stringify(res.body));
