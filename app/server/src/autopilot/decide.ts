@@ -97,7 +97,11 @@ function judgeQuestion(db: DatabaseSync, item: AttentionItem, settings: Autopilo
   if (task.status !== "hold") return leave(`${task.id} уже не на паузе`);
   const question = item.question ?? "";
   if (question.trim() === "") return leave("в пункте нет текста вопроса");
-  const topic = forbiddenTopic({ question, options: item.options ?? [], details: item.details ?? "" });
+  // «Ждёт меня» скрывает details служебных вопросов (attention.ts) — вопрос о разрешении команды узнаём из task_questions
+  const row = db.prepare("SELECT details FROM task_questions WHERE project_id = ? AND task_id = ?").get(item.project_id, item.task_id) as
+    | { details: string }
+    | undefined;
+  const topic = forbiddenTopic({ question, options: item.options ?? [], details: row?.details ?? "" });
   if (topic !== null) return leave(`тема для владельца: ${topic}`);
   const asker = askerOf(db, item.project_id, item.task_id);
   const pick = pickJudge(db, item.project_id, engines, asker);
