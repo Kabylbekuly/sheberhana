@@ -173,8 +173,9 @@ export function createBoard(deps: BoardDeps) {
     },
 
     // Вопрос агента владельцу: одна строка и до QUESTION_OPTIONS_MAX вариантов; пауза — как hold агента.
-    ask(projectId: number, id: string, input: AskInput): Task {
-      return op((log) => askIn(projectId, id, input, log));
+    // details — JSON вида вопроса (например, разрешение команды): отмена автопилота возвращает вопрос с ним же.
+    ask(projectId: number, id: string, input: AskInput & { details?: string }): Task {
+      return op((log) => askIn(projectId, id, input, log, input.details ?? ""));
     },
 
     // Движок отказал исполнителю в командах: пауза с вопросом «Разрешить `<префикс>` в проекте?» (permission-request.ts).
