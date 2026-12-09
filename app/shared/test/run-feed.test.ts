@@ -5,8 +5,9 @@ import { RUN_FEED_TITLE_MAX, RunFeedItemSchema, RunFeedKindSchema, RunFeedSchema
 const item = { kind: "read", at: "2026-12-01 10:00:00", title: "прочитал 2 файла", text: "a.ts\nb.ts", count: 2, until: "2026-12-01 10:00:05", tool: "Read" };
 
 test("RunFeedKindSchema: все виды ленты", () => {
-  assert.deepEqual(RunFeedKindSchema.options, ["start", "think", "read", "search", "edit", "run", "ask", "note", "other", "end"]);
+  assert.deepEqual(RunFeedKindSchema.options, ["start", "think", "read", "search", "edit", "run", "ask", "note", "owner", "other", "end"]);
   assert.equal(RunFeedKindSchema.safeParse("step").success, false);
+  assert.equal(RunFeedKindSchema.safeParse("owner").success, true);
 });
 
 test("RunFeedItemSchema: пункт с until и tool; без них — тоже; пустой text допустим", () => {
