@@ -28,7 +28,6 @@ vi.mock("./pages/agent-builder/AgentListPage.tsx", () => ({ AgentListPage: () =>
 vi.mock("./pages/agent-builder/AgentFormPage.tsx", () => ({ AgentFormPage: () => <h1>стр:agent-form</h1> }));
 vi.mock("./pages/agent/AgentPage.tsx", () => ({ AgentPage: () => <h1>стр:agent</h1> }));
 vi.mock("./pages/ratings/RatingsPage.tsx", () => ({ RatingsPage: () => <h1>стр:ratings</h1> }));
-vi.mock("./pages/engines/EnginesPage.tsx",() => ({ EnginesPage: () => <h1>стр:engines</h1> }));
 vi.mock("./pages/usage/UsagePage.tsx", () => ({ UsagePage: () => <h1>стр:usage</h1> }));
 vi.mock("./pages/plans/detail/PlanPage.tsx", () => ({ PlanPage: () => <h1>стр:plan</h1> }));
 vi.mock("./pages/orchestra/detail/OrchestraPage.tsx", () => ({ OrchestraPage: () => <h1>стр:orchestra</h1> }));
@@ -264,7 +263,7 @@ test.each([
   ["/agents/new", "стр:agent-form"],
   ["/agents/3/edit", "стр:agent-form"],
   ["/agents/3", "стр:agent"],
-  ["/engines", "стр:engines"],
+  ["/engines", "стр:models"],
   // «Общая доска» — «Доска» в режиме «все проекты»
   ["/board", "стр:all-board"],
   ["/nope/at/all", "Нет такой страницы"],
@@ -413,38 +412,67 @@ test("при переходе к другому проекту дерево ра
 /** Полоса вкладок «Настроек»: [подпись, адрес]. */
 const settingsTabs = () => linksOf(screen.getByRole("navigation", { name: "Вкладки настроек" }));
 
-test("«Настройки» — одна страница со вкладками; каждая вкладка — прежний адрес, текущая выделена", async () => {
-  api();
-  const user = userEvent.setup();
-  const { router } = renderAt("/models");
-  expect(await screen.findByRole("heading", { level: 1, name: "стр:models" })).toBeTruthy();
-  expect(settingsTabs()).toEqual([
-    ["Роли", "/roles"],
-    ["Шаблоны агентов", "/agents"],
-    ["Модели", "/models"],
-    ["Выбор модели", "/routing"],
-    ["Движки", "/engines"],
-    ["Лимиты", "/limits"],
-    ["Уведомления", "/notifications"],
-    ["Внешние ИИ", "/mcp-keys"],
-    ["Резервная копия", "/backup"],
-    ["Журнал", "/audit"],
-    ["Рейтинг", "/ratings"],
-  ]);
-  const tabs = screen.getByRole("navigation", { name: "Вкладки настроек" });
-  expect(current(tabs)).toEqual(["Модели"]);
-  expect(current(footerNav())).toEqual(["Настройки"]);
-  await user.click(within(tabs).getByRole("link", { name: "Рейтинг" }));
-  expect(router.state.location.pathname).toBe("/ratings");
-  expect(await screen.findByRole("heading", { level: 1, name: "стр:ratings" })).toBeTruthy();
-  expect(current(screen.getByRole("navigation", { name: "Вкладки настроек" }))).toEqual(["Рейтинг"]);
+test("Журнал автоматически раскрывает «Дополнительно»", async () => {
+  api({ "GET /api/audit": [] });
+  renderAt("/audit");
+  const tabs = await screen.findByRole("navigation", { name: "Вкладки настроек" });
+  expect(within(tabs).getByRole("button", { name: "Дополнительно" }).getAttribute("aria-expanded")).toBe("true");
+  expect(current(tabs)).toEqual(["Журнал"]);
 });
 
-test("«Настройки»: страницы агента — вкладка «Шаблоны агентов»; лента уведомлений — вне настроек", async () => {
+test.each(["/agents", "/agents/5"])("%s выделяет «Роли и агенты»", async (url) => {
+  api();
+  renderAt(url);
+  const tabs = await screen.findByRole("navigation", { name: "Вкладки настроек" });
+  expect(current(tabs)).toEqual(["Роли и агенты"]);
+});
+
+test.each([
+  ["/engines", "/models", "стр:models"],
+  ["/settings/engines", "/models", "стр:models"],
+  ["/settings/agents", "/agents", "стр:agent-list"],
+  ["/settings/ratings", "/ratings", "стр:ratings"],
+  ["/ratings", "/ratings", "стр:ratings"],
+])("старый адрес %s открывает %s", async (url, target, heading) => {
+  api();
+  const { router } = renderAt(url);
+  await screen.findByRole("heading", { name: heading });
+  expect(router.state.location.pathname).toBe(target);
+  if (target === "/ratings") {
+    expect(screen.queryByRole("navigation", { name: "Вкладки настроек" })).toBeNull();
+    expect(current(footerNav())).toEqual([]);
+  }
+});
+
+test("«Настройки» — одна страница со вкладками; каждая вкладка — прежний адрес, текущая выделена", async () => {
+  api({ "GET /api/me": { actor: { kind: "owner", user_id: 1, name: "Владелец" }, user: null, projects: [] } });
+  const user = userEvent.setup();
+  renderAt("/models");
+  expect(await screen.findByRole("heading", { level: 1, name: "стр:models" })).toBeTruthy();
+  expect(settingsTabs()).toEqual([
+    ["Роли и агенты", "/roles"],
+    ["Модели и движки", "/models"],
+    ["Выбор модели", "/routing"],
+    ["Лимиты", "/limits"],
+    ["Уведомления", "/notifications"],
+  ]);
+  const tabs = screen.getByRole("navigation", { name: "Вкладки настроек" });
+  expect(current(tabs)).toEqual(["Модели и движки"]);
+  expect(current(footerNav())).toEqual(["Настройки"]);
+  const more = within(tabs).getByRole("button", { name: "Дополнительно" });
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  await user.click(more);
+  await within(tabs).findByRole("link", { name: "Люди" });
+  expect(settingsTabs().slice(5)).toEqual([
+    ["Люди", "/people"], ["Внешние ИИ", "/mcp-keys"], ["Резервная копия", "/backup"], ["Журнал", "/audit"],
+  ]);
+});
+
+test("«Настройки»: страницы агента — вкладка «Роли и агенты»; лента уведомлений — вне настроек", async () => {
   api();
   const { unmount } = renderAt("/agents/3");
   await screen.findByRole("heading", { level: 1, name: "стр:agent" });
-  expect(current(screen.getByRole("navigation", { name: "Вкладки настроек" }))).toEqual(["Шаблоны агентов"]);
+  expect(current(screen.getByRole("navigation", { name: "Вкладки настроек" }))).toEqual(["Роли и агенты"]);
   expect(current(footerNav())).toEqual(["Настройки"]);
   unmount();
   renderAt("/notifications/all");

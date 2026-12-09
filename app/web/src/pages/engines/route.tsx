@@ -1,4 +1,4 @@
 import type { PageRoute } from "../../layout/page-route.ts";
-import { EnginesPage } from "./EnginesPage.tsx";
+import { Navigate } from "react-router";
 
-export const route: PageRoute = { path: "engines", element: <EnginesPage />, shell: "settings" };
+export const route: PageRoute = { path: "engines", element: <Navigate to="/models" replace /> };

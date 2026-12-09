@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 // Раздел «Сторож запуска» страницы «Движки»: пределы тишины и всего запуска исполнителя (runner/run-watchdog.ts) и
 // состояние машины. Пока машина перегружена, новые исполнители ждут, а запущенным пределы продлеваются (не больше вдвое).
 
-const PRESSURE: Record<MemoryPressure, string> = { normal: t("нормальное"), warn: t("высокое"), critical: t("критическое") };
+const PRESSURE: Record<MemoryPressure, string> = { normal: "нормальное", warn: "высокое", critical: "критическое" };
 const gb = (bytes: number) => t("{n} ГБ", { n: (bytes / 2 ** 30).toFixed(1) });
 const num = (n: number) => String(Math.round(n * 10) / 10);
 const minutes = (n: number) => (n === 0 ? t("выключен") : t("{n} мин", { n }));
@@ -40,7 +40,7 @@ function Machine({ m }: { m: MachineState }) {
             : t("не учитывается (ядер: {cores})", { cores: m.cores })
         }
       />
-      <Fact label={t("Давление памяти")} value={m.pressure ? PRESSURE[m.pressure] : t("система не сообщает")} />
+      <Fact label={t("Давление памяти")} value={m.pressure && Object.hasOwn(PRESSURE, m.pressure) ? t(PRESSURE[m.pressure]) : t("система не сообщает")} />
       {m.swap_total_bytes !== undefined && m.swap_used_bytes !== undefined ? (
         <Fact
           label={t("Подкачка")}

@@ -250,13 +250,15 @@ function Editor({ initial, engines, models }: { initial: FallbackChain; engines:
   );
 }
 
-/** Блок «Запасная цепочка»: общий список звеньев «движок + модель» по порядку и число попыток на звено. */
+/**
+ * Блок «Запасная цепочка»: общий список звеньев «движок + модель» по порядку и число попыток на звено.
+ * Заголовок — у раскрытия на странице; цепочка запрашивается при первом показе блока.
+ */
 export function FallbackEditor({ engines, models }: { engines: string[]; models: Model[] }) {
   const fallback = useQuery({ queryKey: qk.fallback(), queryFn: getFallback });
 
   return (
     <section aria-label={t("Запасная цепочка")} className="flex max-w-3xl flex-col gap-3">
-      <h3 className="m-0">{t("Запасная цепочка")}</h3>
       <p className="m-0 text-muted-foreground">
         {t("Куда уходит задача, если движок упал, вышел, не закрыв задачу, или упёрся в лимит: звенья пробуются сверху вниз.")}
       </p>

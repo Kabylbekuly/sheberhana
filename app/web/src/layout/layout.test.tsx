@@ -16,7 +16,6 @@ vi.mock("../pages/agent-builder/AgentListPage.tsx", () => ({ AgentListPage: () =
 vi.mock("../pages/agent-builder/AgentFormPage.tsx", () => ({ AgentFormPage: () => <h2>стр:agent-form</h2> }));
 vi.mock("../pages/agent/AgentPage.tsx", () => ({ AgentPage: () => <h2>стр:agent</h2> }));
 vi.mock("../pages/ratings/RatingsPage.tsx", () => ({ RatingsPage: () => <h2>стр:ratings</h2> }));
-vi.mock("../pages/engines/EnginesPage.tsx",() => ({ EnginesPage: () => <h2>стр:engines</h2> }));
 vi.mock("../pages/usage/UsagePage.tsx", () => ({ UsagePage: () => <h2>стр:usage</h2> }));
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
