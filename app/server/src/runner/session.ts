@@ -78,6 +78,14 @@ export function eventRunStep(event: EngineEvent, at: string): RunStep | undefine
 // Действия модели над доской (`sheber note/hold/done/approve/reject` в kit/) — прямо в board.
 // Отказ доски (BoardError) — ответ {ok: false, message}, а не исключение: модель читает его и решает сама.
 
+/** Жёсткий потолок проверки при done: страховка поверх бюджета check:related. */
+export const DONE_CHECK_TIMEOUT_MS = 5 * 60_000;
+
+/** Потолок проверки при done: undefined — DONE_CHECK_TIMEOUT_MS, null — без потолка (прежний таймаут check.ts). */
+export function doneCheckTimeoutMs(o: { doneTimeoutMs?: number | null }): number | undefined {
+  return o.doneTimeoutMs === null ? undefined : (o.doneTimeoutMs ?? DONE_CHECK_TIMEOUT_MS);
+}
+
 export interface SessionOptions {
   /** База сервиса: нужна для expand-scope (проверка пересечений) и discover (создание задачи). */
   db?: DatabaseSync;
@@ -94,6 +102,8 @@ export interface SessionOptions {
   checkFast?: string;
   /** Основная ветка проекта: подставляется в {main} шаблона check_fast. */
   mainBranch?: string;
+  /** Потолок проверки при done: undefined — DONE_CHECK_TIMEOUT_MS, null — без потолка (сборочная подзадача роя). */
+  doneTimeoutMs?: number | null;
   /** Закрывать на проверку по умолчанию. */
   review: boolean;
   /** Текущий лимит одновременных проверок по виду (настройки check_slots / fast_check_slots). */
@@ -347,16 +357,27 @@ export function createSession(opts: SessionOptions): EngineSession {
   // проверка на закрытии; в журнал — какая шла и сколько секунд
   const check = async () => {
     const { kind, command } = doneCheck(opts);
+    const timeoutMs = doneCheckTimeoutMs(opts);
+    let timedOut = false;
     const t0 = Date.now();
     const res = await runCheck(worktree, command, {
       kind,
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
       limit: opts.checkLimit ? () => opts.checkLimit!(kind) : undefined,
       onQueued: (ahead) => board.note(projectId, taskId, "sheber", `проверка в очереди (${ahead} впереди)`),
+      onExit: (info) => { timedOut = info.timedOut; },
     });
     if (!res.skipped) {
       const sec = Math.round((Date.now() - t0) / 1000);
       const what = kind === "fast" ? "быстрая (check_fast)" : "полная (check)";
       board.note(projectId, taskId, "sheber", `проверка ${what} ${res.ok ? "прошла" : "не прошла"} за ${sec} с`);
+      if (!res.ok && timedOut && timeoutMs !== undefined) {
+        const min = timeoutMs / 60000;
+        board.note(
+          projectId, taskId, "sheber",
+          `проверка ${what} прервана потолком ${Number.isInteger(min) ? min : Number(min.toFixed(2))} мин — сузь проверку или раздели задачу; полный набор — CI`,
+        );
+      }
     }
     return res;
   };
