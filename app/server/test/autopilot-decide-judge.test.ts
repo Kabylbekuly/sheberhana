@@ -143,7 +143,7 @@ test("question: бюджет, ключ, удаление, пуш (и слово 
   }
 });
 
-test("question: вопрос о разрешении команды узнаётся по details пункта — leave", () => {
+test("question: вопрос о разрешении команды узнаётся по details — judge_permission (SPR-72 HOLD_ROUTER)", () => {
   const s = setup();
   s.mkRun(A, "claude", "sonnet");
   s.board.create(s.pid, CreateTaskSchema.parse({ id: A, title: "x", scope: [`src/${A}.ts`], body: BODY }));
@@ -151,8 +151,11 @@ test("question: вопрос о разрешении команды узнаёт
   s.board.askPermission(s.pid, A, ["make all"]);
   const item = listAttention(s.db, { runners: [] }).items.find((i) => i.kind === "question" && i.task_id === A);
   assert.ok(item);
-  // без details текст дал бы тему «доступы», а не «разрешение команды»
-  assert.match(left(s.run(item)), /тема для владельца: вопрос о разрешении команды/);
+  // «Ждёт меня» скрывает details разрешения — decide читает их из task_questions
+  assert.equal(item.details, "");
+  const d = decision(s.run(item));
+  assert.equal(d.action, "judge_permission");
+  assert.equal(d.task_id, A);
 });
 
 test("question: mcp_request, budget_stop, fuse — leave при включённом режиме", () => {

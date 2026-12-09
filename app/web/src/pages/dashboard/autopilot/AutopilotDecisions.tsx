@@ -28,6 +28,22 @@ const ACTION_LABEL = new Map<string, string>([
   ["return_to_source", t("Возврат источнику")],
   ["retry_fallback", t("Повтор на другом движке")],
   ["switch_to_claude", t("Перенос на claude")],
+  ["judge_permission", t("Разрешил команду")],
+  ["retry_env", t("Повтор на другом движке")],
+  ["repair_env", t("Задача-починка")],
+  ["rewrite_card", t("Карточка переписана")],
+  ["recheck_sandbox", t("Закрыто по правилу")],
+  ["close_owner_todo", t("Осталось владельцу")],
+]);
+
+/** Выходы из пауз автопилота пауз (SPR-72): успешные записи показываются в «Решено без вас». */
+const HOLD_EXIT_KINDS = new Set<string>([
+  "judge_permission",
+  "retry_env",
+  "repair_env",
+  "rewrite_card",
+  "recheck_sandbox",
+  "close_owner_todo",
 ]);
 
 function actionLabel(kind: string): string {
@@ -240,7 +256,7 @@ export function AutopilotDecisions({ project, projects, judged = false }: Autopi
   }
 
   const items = judged
-    ? actions.data.filter((a) => a.action === "judge_answer" && a.status === "ok" && a.judge)
+    ? actions.data.filter((a) => a.status === "ok" && ((a.action === "judge_answer" && a.judge) || HOLD_EXIT_KINDS.has(a.action)))
     : actions.data;
   if (items.length === 0) {
     if (judged) return null;

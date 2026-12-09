@@ -22,6 +22,8 @@ export const AUTOPILOT_WHO = "autopilot";
 export const AUTOPILOT_NEVER = ["mcp_request", "budget_stop", "fuse"] as const satisfies readonly AttentionKind[];
 /** Виды пунктов «Ждёт меня», которые решает только судья и только при включённом judge_questions. */
 export const AUTOPILOT_JUDGE_KINDS = ["question"] as const satisfies readonly AttentionKind[];
+/** Виды пауз («Ждёт меня»), которые разбирает автопилот пауз. */
+export const AUTOPILOT_HOLD_KINDS = ["question", "hold", "stalled", "check_failed"] as const satisfies readonly AttentionKind[];
 /** Минимальная уверенность судьи (0..1), при которой он отвечает сам; ниже — остаётся владельцу. */
 export const AUTOPILOT_JUDGE_MIN_CONFIDENCE = 0.7;
 /** Виды пунктов, о которых автопилот только сообщает, не действуя. */
@@ -38,7 +40,7 @@ export const AutopilotSettingsSchema = z.object({
   /** Почему сервис выключил автопилот сам; пусто — выключен владельцем или включён. */
   disabled_reason: z.string().default(""),
   /** Решать вопросы исполнителей через судью (работает независимо от enabled; нет поля — включено). */
-  judge_questions: z.boolean().optional(),
+  judge_questions: z.boolean().prefault(true).optional(),
 });
 export type AutopilotSettings = z.infer<typeof AutopilotSettingsSchema>;
 
@@ -63,6 +65,12 @@ export const AutopilotActionKindSchema = z.enum([
   "retry_fallback",
   "switch_to_claude",
   "judge_answer",
+  "judge_permission",
+  "retry_env",
+  "repair_env",
+  "rewrite_card",
+  "recheck_sandbox",
+  "close_owner_todo",
 ]);
 export type AutopilotActionKind = z.infer<typeof AutopilotActionKindSchema>;
 
