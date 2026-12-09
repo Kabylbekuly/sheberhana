@@ -27,7 +27,7 @@ import { scopeMap } from "./context-slicer.ts";
 import type { EngineRun } from "./worker-claim.ts";
 import { createSession } from "./session.ts";
 import { beforeRun, taskWorkflow } from "./worker-workflow.ts";
-import { targetedTestsRule } from "./worker-test-rule.ts";
+import { applyTrust, commandLines, trustedDoneLine } from "./trust-mode.ts";
 import type { WorkerOptions } from "./worker.ts";
 
 // Общий контекст исполнителя (состояние цикла) и подготовка запуска: рабочая копия, база знаний,
@@ -138,15 +138,7 @@ export function isAssembleTask(task: Pick<Task, "id" | "parent_id">): boolean {
   return task.parent_id !== undefined && task.id === `${task.parent_id}${SWARM_ASSEMBLE_SUFFIX}`;
 }
 
-/**
- * Можно ли модели запустить команду check самой: она начинается с разрешённого префикса (или git)
- * и это одна простая команда — движок проверяет каждую часть склейки и подстановки отдельно.
- */
-export function checkRunnable(check: string, commands: string[]): boolean {
-  const c = check.trim();
-  if (c === "" || /[;&|`$<>()\n]/.test(c)) return false;
-  return ["git", ...commands].some((p) => c === p || c.startsWith(`${p} `));
-}
+export { checkRunnable } from "./trust-mode.ts";
 
 /** Команды исполнителя: команды проекта, затем агента, без повторов. */
 export function agentCommands(project: string[], agent?: Agent): string[] {
@@ -209,18 +201,11 @@ export function workerPrompt(job: EngineJob, help: string, check: string, kb = "
     `- каждую команду доски вызывай отдельным вызовом Bash, полным путём, без переменных и без склейки через && или ; с другими командами;`,
     `- git add и git commit — тоже отдельными вызовами Bash, не вместе с проверкой и не с командами доски;`,
   ];
-  const cmds = job.allowedCommands;
-  lines.push(
-    cmds.length > 0
-      ? `- кроме git и доски, разрешены только команды проекта: ${cmds.join(", ")} — каждую вызывай отдельно;`
-      : `- кроме git и доски, команд проекта тебе не разрешено;`,
-  );
-  if (check.trim() !== "") {
-    lines.push(checkRunnable(check, cmds) ? `- проверяй себя командой из поля check задачи: ${check}` : `- команды из поля check задачи (${check}) нет среди разрешённых: не запускай её вручную — её запустит done. Критерий о том, что проверка или тесты проходят, отметь [x] вместе с остальными: done прогонит проверку и не закроет задачу, если она не проходит, — тогда исправь по её выводу и снова done;`, targetedTestsRule(check));
-  }
+  lines.push(...commandLines(job, check));
   lines.push(`- если движок отказал в команде — не сдавайся: вызови нужное отдельным простым вызовом. Команда hold доступна всегда.`);
   lines.push(
-    `Когда готово: в файле задачи отметь [x] выполненные критерии готовности и заполни раздел «Итог» (правь файл своим инструментом правки файлов, не скриптом), сделай git commit в этой ветке и закрой задачу (done). done сам запустит ту же проверку и не закроет задачу, если она не проходит, есть незакоммиченные изменения, пуст «Итог» или остались неотмеченные критерии.`,
+    trustedDoneLine(job) ??
+      `Когда готово: в файле задачи отметь [x] выполненные критерии готовности и заполни раздел «Итог» (правь файл своим инструментом правки файлов, не скриптом), сделай git commit в этой ветке и закрой задачу (done). done сам запустит ту же проверку и не закроет задачу, если она не проходит, есть незакоммиченные изменения, пуст «Итог» или остались неотмеченные критерии.`,
     `Если не можешь закончить — поставь задачу на паузу (hold) с конкретной причиной. Не гадай и не обходи.`,
     `Нужен ответ владельца — sheber ask: одна строка вопроса и варианты; что сделано — заметкой sheber note до вопроса. ` +
       `Вид: sheber ask ${id} "вопрос одной строкой" "вариант 1" "вариант 2" (до 4 вариантов, первым ставь рекомендуемый; можно без них).`,
@@ -344,6 +329,7 @@ export async function prepareJob(
     session,
     signal,
   };
+  applyTrust(job, task, role);
   if (te.model) job.model = te.model;
   let kbBlock = "";
   try {

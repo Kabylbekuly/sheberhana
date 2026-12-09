@@ -76,6 +76,8 @@ export function createClaudeApiAdapter({ bin = "claude", env = process.env, keyF
   return {
     name: "claude-api",
     resume: true,
+    // живой ввод (stdin) — тот же адаптер claude внутри
+    liveInput: true,
     paid: true,
     // задание целиком уходит адаптеру claude: профиль песочницы хода чата и noShell применяет он
     chatIsolation: true,

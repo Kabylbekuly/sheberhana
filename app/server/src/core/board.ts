@@ -1,4 +1,4 @@
-import { formatReturnMessage } from "@sheberhana/shared";
+import { formatReturnMessage, isTrusted } from "@sheberhana/shared";
 import type { AnswerTask, CreateTask, ReturnTask } from "@sheberhana/shared";
 import type { Task, TaskEvent, TaskStatus, UpdateTask } from "@sheberhana/shared";
 import { getTaskDetail, listTasks, updateTask } from "../db/tasks.ts";
@@ -11,10 +11,13 @@ import type { AskInput } from "./board-text.ts";
 import { parseAnswerIntent } from "./answer-intent.ts";
 import { applyPermissionAnswer, parsePermissionDetails, permissionQuestion } from "./permission-request.ts";
 import { createBoardCore } from "./board-core.ts";
+import { getLive } from "./live-registry.ts";
+import type { LiveHandle } from "./live-registry.ts";
 import type { BoardDeps } from "./board-core.ts";
 import { doneOp } from "./board-done.ts";
 import type { DoneOptions, DoneResult, LensesOutcome } from "./board-done.ts";
 import { approveOp, lensesDoneOp, rejectOp, reviewTakeOp } from "./board-review.ts";
+import { verifySkipOp, verifyTakeOp } from "./board-verify.ts";
 import { createOp, publishPlanDraftsOp, readyOp, removePlanDraftsOp, updateOp } from "./board-create.ts";
 import { assignHumanOp, doneHumanOp, releaseHumanOp, takeHumanOp } from "./board-human.ts";
 import { bounceOp, closeParentOp, markMergedOp, reapOp, returnFromPrOp, sendToReviewOp } from "./board-merge.ts";
@@ -32,7 +35,12 @@ export type { DoneGuards, DoneOptions, DoneResult, DoneRules, LensesOutcome } fr
 export function createBoard(deps: BoardDeps) {
   const core = createBoardCore(deps);
   const { db, now, op, needProject, needTask, needText, move, prPinned, takeIn } = core;
-  const { getQuestion, getQuestionDetails, dropQuestion, holdIn, askIn, resumeIn } = core;
+  const { getQuestion, getQuestionDetails, dropQuestion, holdIn, askIn, resumeIn, liveResumeIn } = core;
+  // Живая сессия задачи ждёт ответа: снятие паузы возвращает задачу в work за ней же, текст уходит после COMMIT
+  const waitingLive = (projectId: number, id: string): LiveHandle | null => {
+    const live = getLive(db, projectId, id);
+    return live?.waitingAnswer() ? live : null;
+  };
 
   return {
     // Создание и правка задач, черновики — board-create.ts.
@@ -142,13 +150,20 @@ export function createBoard(deps: BoardDeps) {
       return op((log) => askIn(projectId, id, { question: q.question, options: q.options }, log, q.details));
     },
 
+    // Пауза снята без ответа: живая сессия продолжает работу сама.
     resume(projectId: number, id: string): Task {
-      return op((log) => resumeIn(projectId, id, log));
+      const live = waitingLive(projectId, id);
+      if (!live) return op((log) => resumeIn(projectId, id, log));
+      const t = op((log) => liveResumeIn(projectId, id, live.agent, log));
+      live.deliverAnswer("");
+      return t;
     },
 
     // Ответ владельца на паузу: заметка «владелец: …» в журнал, затем снятие с паузы (как resume).
     answer(projectId: number, id: string, input: AnswerTask): Task {
-      return op((log) => {
+      // ответ в живую сессию (процесс агента ждёт): отправка — после COMMIT, когда задача уже в work
+      let live: { handle: LiveHandle; reply: string } | null = null;
+      const t = op((log) => {
         const task = needTask(projectId, id);
         if (task.status !== "hold") throw new BoardError("conflict", `${id} нет в hold/ — отвечать не на что`);
         const text = (input.text ?? "").trim();
@@ -179,8 +194,14 @@ export function createBoard(deps: BoardDeps) {
         const permission = option !== undefined ? parsePermissionDetails(getQuestionDetails(projectId, id)) : null;
         const effect = permission ? applyPermissionAnswer(db, projectId, permission, option!) : null;
         if (effect) log.event(projectId, id, "sheber", effect, "note");
-        return resumeIn(projectId, id, log);
+        const handle = waitingLive(projectId, id);
+        if (!handle) return resumeIn(projectId, id, log);
+        live = { handle, reply };
+        return liveResumeIn(projectId, id, handle.agent, log);
       });
+      const sent = live as { handle: LiveHandle; reply: string } | null;
+      sent?.handle.deliverAnswer(sent.reply);
+      return t;
     },
 
     // Закрыть без выполнения (дубль, не нужна): draft/new/hold → old. Ветку и рабочую копию убирает вызывающий.
@@ -232,6 +253,15 @@ export function createBoard(deps: BoardDeps) {
       return lensesDoneOp(core, projectId, id, outcome, max);
     },
 
+    // Галочка «Проверка другим агентом» — board-verify.ts.
+    verifyTake(projectId: number, id: string, reviewer: string, label: string): Task {
+      return verifyTakeOp(core, projectId, id, reviewer, label);
+    },
+
+    verifySkip(projectId: number, id: string, why: string): Task {
+      return verifySkipOp(core, projectId, id, why);
+    },
+
     // Владелец вернул закрытую, но не влитую задачу с замечаниями. С OWNER_RETURN_MAX-го возврата — пауза.
     returnByOwner(projectId: number, id: string, input: ReturnTask): Task {
       return op((log) => {
@@ -245,7 +275,8 @@ export function createBoard(deps: BoardDeps) {
         const detail = getTaskDetail(db, projectId, id)!;
         const body = `${detail.body.replace(/\s+$/, "")}\n\n${ownerReturnSection(n, input)}`;
         const patch: TaskPatch = { status: "new", owner: "", reviewer: "", returns: task.returns + 1, body };
-        if (n >= OWNER_RETURN_MAX) {
+        // задача на доверии — без предела возвратов
+        if (n >= OWNER_RETURN_MAX && !isTrusted(task)) {
           patch.status = "hold";
           patch.hold_reason = OWNER_RETURN_HOLD;
         }

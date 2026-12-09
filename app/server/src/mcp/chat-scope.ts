@@ -51,6 +51,7 @@ export const CHAT_TOOL_RULE: Record<string, ChatRule> = {
   list_automations: "deny",
   create_automation: "deny",
   attention: "deny",
+  look_around: "deny",
   quick_task: "deny",
   create_plan: "deny",
 };

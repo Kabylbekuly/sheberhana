@@ -12,9 +12,8 @@ import { learnFromReturn } from "../kb/lessons.ts";
 import { ensureReviewWorktree } from "../git/worktree.ts";
 import { exhaustedReason, raiseNote } from "../routing/escalate.ts";
 import type { ClockSample } from "./keep-awake.ts";
-import { agentBudgetOver, agentTakes, byRule, choose, engineOf, engineWait, nextTask } from "./worker-claim.ts";
 import { moveOnLimit } from "./fallback.ts";
-import { noTasks, othersBusy, peerWorking, pickFor, pickedChoice, takeOnlyReview, waitForNew } from "./worker-claim.ts";
+import { agentBudgetOver, agentTakes, byRule, choose, engineOf, engineWait, nextTask, noTasks, othersBusy, peerWorking, pickFor, pickedChoice, takeOnlyReview, waitForNew } from "./worker-claim.ts";
 import type { Claim } from "./worker-claim.ts";
 import { holdEngine } from "./capacity.ts";
 import { fuseGate } from "./fuse.ts";
@@ -24,6 +23,7 @@ import type { WorkerCtx } from "./worker-context.ts";
 import { launch } from "./worker-execute.ts";
 import { type WorkerJev, afterReview, afterWork, unreview } from "./worker-post.ts";
 import { type ScreenshotDeps, screenshotsAfterWork, waitScreenshots } from "./screenshots.ts";
+import { verifyOrphan } from "./worker-verify.ts";
 
 // Цикл одного исполнителя — перенос `cmd_worker` и `review_task` из kit/sheber:
 // (проверить чужую) → взять (worker-claim) → рабочая копия и задание (worker-context) →
@@ -141,7 +141,7 @@ export async function runWorker(opts: WorkerOptions): Promise<{ reason: string }
       adoptLenses();
       const over = spendOver();
       if (over) return over;
-      if (await fuseHold()) continue;
+      if ((await fuseHold()) || (await verifyOrphan(ctx))) continue; // и прерванная проверка другим агентом
       // проверка чужой работы важнее новой: закрытая задача ждёт только проверяющего
       if (opts.review) {
         const rt = board.reviewTake(pid, name, area ? { area } : {});
@@ -235,7 +235,7 @@ export async function runWorker(opts: WorkerOptions): Promise<{ reason: string }
       if (over) return over;
       const mine = agentBudgetOver(db, a, opts.runStart);
       if (mine) return `потолок агента: ${mine}. Новых задач не беру`;
-      if (await fuseHold()) continue;
+      if ((await fuseHold()) || (await verifyOrphan(ctx))) continue; // и прерванная проверка другим агентом
 
       if (takes.review) {
         const rt = board.reviewTake(pid, name, area ? { area } : {});

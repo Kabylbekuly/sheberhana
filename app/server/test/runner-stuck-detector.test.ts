@@ -7,7 +7,7 @@ import { CreateProjectSchema, CreateTaskSchema } from "@sheberhana/shared";
 import type { EngineEvent } from "@sheberhana/shared";
 import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
-import { getTask } from "../src/db/tasks.ts";
+import { getTask, listEvents } from "../src/db/tasks.ts";
 import { listRuns } from "../src/db/runs.ts";
 import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
@@ -24,7 +24,12 @@ async function* untilAborted(job: EngineJob): AsyncGenerator<EngineEvent> {
   yield { type: "end", exit_code: null, error: "остановлен" };
 }
 
-async function runOne(t: { after: (fn: () => void) => void }, run: (job: EngineJob) => AsyncIterable<EngineEvent>) {
+// задачи прежних проверок — с галочкой «Тесты»: детектор ставит паузу только задаче с галочками строгости
+async function runOne(
+  t: { after: (fn: () => void) => void },
+  run: (job: EngineJob) => AsyncIterable<EngineEvent>,
+  flags: Record<string, boolean> = { strict_tests: true },
+) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sheber-stuck-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "proj");
@@ -40,7 +45,7 @@ async function runOne(t: { after: (fn: () => void) => void }, run: (job: EngineJ
   const p = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: repo, check: "false" }), "2026-11-25 10:00");
   const bus = new EventBus();
   const board = createBoard({ db, bus });
-  board.create(p.id, CreateTaskSchema.parse({ id: "SPR-1-A-ONE", title: "one", scope: ["src/a.ts"] }));
+  board.create(p.id, CreateTaskSchema.parse({ id: "SPR-1-A-ONE", title: "one", scope: ["src/a.ts"], ...flags }));
   const jobs: EngineJob[] = [];
   const adapter: EngineAdapter = {
     name: "fake",
@@ -74,6 +79,24 @@ test("запуск: 3 одинаковых вызова инструмента �
   assert.notEqual(runs[0]!.status, "stopped");
   // карта scope — в задании исполнителя
   assert.match(s.jobs[0]!.prompt, /Карта scope[^\n]*\n- src\/a\.ts — экспорты: function a/);
+});
+
+test("запуск задачи на доверии: 3 одинаковых вызова — только запись в журнале, запуск не прерван, паузы нет", async (t) => {
+  const s = await runOne(
+    t,
+    async function* (job) {
+      for (let i = 0; i < 4; i++) yield { type: "step", tool: "Bash", text: "npm test" };
+      // запуск не прерван: поток доходит до своего конца
+      assert.equal(job.signal.aborted, false);
+      yield { type: "end", exit_code: 0 };
+    },
+    {},
+  );
+  // пауза, если и будет, — не из-за цикла (исполнитель вышел, не закрыв задачу)
+  const task = getTask(s.db, s.pid, "SPR-1-A-ONE")!;
+  assert.doesNotMatch(task.hold_reason ?? "", /зацикливание/);
+  const notes = listEvents(s.db, s.pid, "SPR-1-A-ONE").map((e) => e.text);
+  assert.equal(notes.filter((x) => /^зацикливание: .* задача на доверии: запуск не прерван, паузы нет$/.test(x)).length, 1);
 });
 
 test("запуск: 3 одинаковых провала sheber done подряд — прерывание и пауза", async (t) => {
