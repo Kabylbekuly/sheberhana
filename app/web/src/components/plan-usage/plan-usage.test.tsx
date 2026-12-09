@@ -128,5 +128,6 @@ test("время до сброса", () => {
 
 test("окно отказа движка по лимиту подписано «Лимит исчерпан»", () => {
   expect(windowLabel({ id: "limit_hit", minutes: null, used_pct: 100, resets_at: "2026-12-12 16:00:00", source: "stream" })).toBe("Лимит исчерпан");
+  expect(windowLabel({ id: "auth_lost", minutes: null, used_pct: 100, resets_at: null, source: "stream" })).toBe("Вход слетел");
   expect(windowLabel({ id: "seven_day", minutes: 10080, used_pct: 10, resets_at: null, source: "cli" })).toBe("Неделя");
 });

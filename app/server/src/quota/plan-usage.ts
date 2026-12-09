@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { DEFAULT_PLAN_THRESHOLD_PCT, PLAN_ENGINES, PlanUsageSchema } from "@sheberhana/shared";
-import type { PlanProvider, PlanStats, PlanUsage, PlanWindow } from "@sheberhana/shared";
+import type { EngineLimitHit, PlanProvider, PlanStats, PlanUsage, PlanWindow } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
-import { getLimitHit, latestWindowSnapshot } from "../db/quota.ts";
+import { clearLimitHit, getLimitHit, latestWindowSnapshot } from "../db/quota.ts";
 import { getSetting, setSetting } from "../db/settings.ts";
 import { codexWindows } from "./plan-codex.ts";
 import { ensurePlanUsage, planCache, planUsageRefreshing } from "./plan-cache.ts";
@@ -100,17 +100,23 @@ function agyProvider(raw: Raw | null, nowS: string): PlanProvider {
 }
 
 /** qwen процента не отдаёт: сводка показывает только, жив ли вход в подписку. */
+/** Слетел вход в подписку: окно на 100% без времени сброса — сбросит только вход владельца. */
+const AUTH_LOST_WINDOW: PlanWindow = { id: "auth_lost", minutes: null, used_pct: 100, resets_at: null, source: "stream" };
+
 function qwenProvider(raw: Raw | null): PlanProvider {
   const q = raw?.qwen ?? null;
   if (!q) return provider("qwen", [], { reason: "qwen не сообщает лимит подписки" });
   if (q.error) return provider("qwen", [], { status: "error", reason: q.error });
+  const asOf = raw ? nowSecond(new Date(raw.at)) : null;
   if (q.state && !q.state.signedIn) {
-    return provider("qwen", [], {
+    // окно на 100%, чтобы выбор агента пропускал qwen, пока владелец не войдёт заново
+    return provider("qwen", [AUTH_LOST_WINDOW], {
       status: "error",
+      as_of: asOf,
       reason: "вход в подписку qwen слетел: моделей нет, исполнители на qwen не запустятся — выполните в терминале qwen и /auth",
     });
   }
-  return provider("qwen", [], { reason: "qwen не сообщает процент лимита; вход в подписку в порядке" });
+  return provider("qwen", [], { as_of: asOf, reason: "qwen не сообщает процент лимита; вход в подписку в порядке" });
 }
 
 const NO_SOURCE: Record<string, string> = {};
@@ -121,10 +127,36 @@ const NO_SOURCE: Record<string, string> = {};
  */
 function withLimitHit(db: DatabaseSync, p: PlanProvider, nowS: string): PlanProvider {
   const hit = getLimitHit(db, p.engine);
-  if (!hit || hit.until <= nowS || p.windows.some((w) => w.used_pct >= 100)) return p;
+  if (!hit || hit.until <= nowS) return p;
+  if (hit.kind === "auth") {
+    if (!authRestored(p, hit)) return withAuthLost(p, hit);
+    // сводка увидела вход позже отказа: снять отказ, чтобы исполнители снова брали движок (worker activeHit)
+    clearLimitHit(db, p.engine);
+    return p;
+  }
+  if (p.windows.some((w) => w.used_pct >= 100)) return p;
   const w: PlanWindow = { id: "limit_hit", minutes: null, used_pct: 100, resets_at: hit.until, source: "stream" };
   const why = `движок отказал по лимиту ${hit.time.slice(0, 16)}: сброс ${hit.until_known ? "" : "примерно "}${hit.until.slice(0, 16)}`;
   return provider(p.engine, [...p.windows, w], {
+    as_of: p.as_of ?? hit.time,
+    reason: p.reason ? `${why}; ${p.reason}` : why,
+    ...(p.plan ? { plan: p.plan } : {}),
+  });
+}
+
+/**
+ * Запуск отказал из-за слетевшего входа: окно «auth_lost» на 100%, пока сводка не увидит вход позже отказа
+ * (as_of провайдера новее отказа и без ошибки) — тогда вход восстановлен.
+ */
+function authRestored(p: PlanProvider, hit: EngineLimitHit): boolean {
+  return p.status !== "error" && p.as_of !== null && p.as_of > hit.time;
+}
+
+function withAuthLost(p: PlanProvider, hit: EngineLimitHit): PlanProvider {
+  if (p.windows.some((w) => w.id === AUTH_LOST_WINDOW.id)) return p;
+  const why = `вход в подписку слетел ${hit.time.slice(0, 16)}: запуски на ${p.engine} отказывают — войдите заново`;
+  return provider(p.engine, [...p.windows, AUTH_LOST_WINDOW], {
+    status: "error",
     as_of: p.as_of ?? hit.time,
     reason: p.reason ? `${why}; ${p.reason}` : why,
     ...(p.plan ? { plan: p.plan } : {}),

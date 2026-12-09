@@ -71,11 +71,14 @@ const BLOCK_OF: Record<AttentionKind, AttentionBlock> = {
 
 const BLOCK_TITLE: Record<AttentionBlock, string> = { decide: "Решить", accept: "Принять", fails: "Сбои" };
 
-/** Раскладка по блокам; в «Решить» вопросы — первыми, по убыванию `blocks` (сколько задач держат), дальше остальное. */
+/**
+ * Раскладка по блокам; в «Решить» первым — предохранитель очереди (он держит весь проект, 09.12.2026 его карточка
+ * оказалась 42-й и владелец её не нашёл), дальше вопросы по убыванию `blocks` (сколько задач держат), дальше остальное.
+ */
 export function splitBlocks(items: AttentionItem[]): Record<AttentionBlock, AttentionItem[]> {
   const out: Record<AttentionBlock, AttentionItem[]> = { decide: [], accept: [], fails: [] };
   for (const it of items) out[BLOCK_OF[it.kind]].push(it);
-  const rank = (it: AttentionItem) => (it.kind === "question" ? 0 : 1);
+  const rank = (it: AttentionItem) => (it.kind === "fuse" ? -1 : it.kind === "question" ? 0 : 1);
   out.decide = out.decide
     .map((it, i) => ({ it, i }))
     .sort((a, b) => rank(a.it) - rank(b.it) || (rank(a.it) === 0 ? (b.it.blocks ?? 0) - (a.it.blocks ?? 0) : 0) || a.i - b.i)
