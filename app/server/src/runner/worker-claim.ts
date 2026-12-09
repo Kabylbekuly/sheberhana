@@ -157,7 +157,7 @@ export function startableEngine(s: EngineSource, task: Task): string | null {
     (e) => s.installed?.(e) ?? true,
     (e) => s.limitUntil?.(e),
     (e) => engineLoadShare(db, e),
-    (e) => planPctFor(db, e),
+    (e, m) => planPctFor(db, e, m),
   ).filter(
     (c) => !engineBusy(db, c.agent.engine),
   );
@@ -332,7 +332,7 @@ export async function pickFor(
   // загрузка движка — без сессии, уже занятой под эту задачу
   const load = (e: string) => engineLoadShare(db, e, e === held ? 1 : 0);
   // лимит подписки по данным провайдера (claude /usage, журнал codex): выше порога — агент пропускается
-  const all = pickCandidates(db, (e) => ctx.probes.get(e) ?? false, (e) => ctx.activeHit(e)?.until, load, (e) => planPctFor(db, e));
+  const all = pickCandidates(db, (e) => ctx.probes.get(e) ?? false, (e) => ctx.activeHit(e)?.until, load, (e, m) => planPctFor(db, e, m));
   const busy = held === undefined ? [] : [...new Set(all.map((c) => c.agent.engine))].filter((e) => e !== held && engineBusy(db, e));
   const r = pickAgent({
     kind,
