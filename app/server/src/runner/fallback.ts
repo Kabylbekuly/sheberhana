@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { connectionAllowed } from "@sheberhana/shared";
 import type { FallbackLink, Model, Task } from "@sheberhana/shared";
 import { listModels } from "../db/agents.ts";
+import { engineFaulty } from "../db/engine-faults.ts";
 import { effectiveFallback, getFallback, getProjectFallback, getReliabilitySettings } from "../db/fallback.ts";
 import { getTask, getTaskDetail, updateTask } from "../db/tasks.ts";
 import { pingEngine } from "../engines/ping.ts";
@@ -152,7 +153,7 @@ function stillMine(ctx: WorkerCtx, id: string, review = false): Task | undefined
 /**
  * Шаг по запасной цепочке после сбоя запуска te задачи id (вызывать, пока задача у нас в work):
  * попыток на звене меньше `retries` — повтор на том же звене, иначе первое годное следующее звено.
- * Годность — без активного лимита, движок установлен и отвечает на ping.
+ * Годность — не сбойный (engine_fault.), без активного лимита, движок установлен и отвечает на ping.
  * Если задача уже не наша в work (до или после проверок звеньев) — не трогаем её и возвращаем `moved: false`.
  */
 export async function moveAlongFallback(
@@ -174,18 +175,19 @@ export async function moveAlongFallback(
   const cur = pos >= 0 ? links[pos]! : undefined;
   // попытка, которая только что кончилась: из заметки, если она про это же звено, иначе первая
   const attempt = cur && step && step.engine === cur.engine && step.model === cur.model ? step.attempt : 1;
-  const usable = (e: string) => usableEngine(ctx, e);
+  // модель звена для проверки сбоя: без модели у звена того же движка задача сохранит текущую модель
+  const usable = (l: FallbackLink) => usableEngine(ctx, l.engine, l.model ?? (l.engine === te.engine ? curModel : undefined));
   let next = -1;
   let r = 1;
-  if (pos >= 0 && attempt < retries && (await usable(links[pos]!.engine))) {
+  if (pos >= 0 && attempt < retries && (await usable(links[pos]!))) {
     next = pos;
     r = attempt + 1;
   } else {
     // в цепочке по умолчанию ненадёжный старт мог сдвинуть надёжные звенья перед текущим — ищем с начала, пропуская пройденные
     const tried = configured ? null : triedEngines(texts, origin, te.engine);
     for (let i = configured ? pos + 1 : 0; i < links.length; i++) {
-      const engine = links[i]!.engine;
-      if (!tried?.has(engine) && (await usable(engine))) {
+      const link = links[i]!;
+      if (!tried?.has(link.engine) && (await usable(link))) {
         next = i;
         break;
       }
@@ -212,10 +214,11 @@ export async function moveAlongFallback(
   return { moved: true, text, retried: step !== null };
 }
 
-/** Звено годно: движок без активного лимита, установлен и отвечает на ping. */
-async function usableEngine(ctx: WorkerCtx, e: string): Promise<boolean> {
+/** Звено годно: движок (или пара с моделью звена) не сбойный, без активного лимита, установлен и отвечает на ping. */
+async function usableEngine(ctx: WorkerCtx, e: string, model?: string | null): Promise<boolean> {
   const { opts } = ctx;
   if (ctx.activeHit(e)) return false;
+  if (engineFaulty(ctx.db, e, model)) return false;
   if (!(await engineInstalled(opts.engines, e, ctx.probes))) return false;
   try {
     return (await pingEngine(opts.engines[e]!, { timeoutMs: 60_000 })).ok;
@@ -281,7 +284,7 @@ export async function moveOnLimit(ctx: WorkerCtx, id: string, te: EngineRun, why
   const tried = configured ? null : triedEngines(texts, origin, te.engine);
   for (let i = configured ? pos + 1 : 0; i < links.length; i++) {
     const link = links[i]!;
-    if (link.engine === te.engine || tried?.has(link.engine) || !(await usableEngine(ctx, link.engine))) continue;
+    if (link.engine === te.engine || tried?.has(link.engine) || !(await usableEngine(ctx, link.engine, link.model))) continue;
     const text = moveToLink(ctx, id, link, fallbackNote(link, i + 1, links.length, 1, retries, why), why, review);
     if (text === null) return false;
     opts.log(`${id} → ${review ? "review" : "new"} (${text})`);
