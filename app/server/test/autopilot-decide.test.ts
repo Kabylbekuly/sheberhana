@@ -418,9 +418,11 @@ test("question при выключенном режиме, mcp_request, budget_s
   for (const kind of ["run_silent", "engine_limit", "cost_drift"] as const) {
     assert.match(left(s.run({ ...base, kind })), /только сообщает/, kind);
   }
-  for (const kind of ["idea_waiting", "room_waiting", "check_failed", "plan_failed", "automation_off"] as const) {
+  for (const kind of ["idea_waiting", "room_waiting", "plan_failed", "automation_off"] as const) {
     assert.match(left(s.run({ ...base, kind })), /не разбирает/, kind);
   }
+  // check_failed с SPR-72 разбирает автопилот пауз (recheck_sandbox); устаревший пункт (задача не в work) — leave
+  assert.match(left(s.run({ ...base, kind: "check_failed" })), /уже не в work/);
   // вопрос при явно выключенном «решать вопросы» остаётся владельцу
   const off = AutopilotSettingsSchema.parse({ enabled: true, judge_questions: false });
   assert.match(left(decide(s.db, { ...base, kind: "question" }, off, ENGINES)), /режим «решать вопросы» выключен/);
