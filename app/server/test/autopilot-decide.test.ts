@@ -38,7 +38,7 @@ function setup() {
   const board = createBoard({ db, bus: new EventBus(), now });
   const pid = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: "/tmp/demo-decide", check: "" }), "2026-12-02 09:00").id;
   const mk = (id: string, extra: Record<string, unknown> = {}) =>
-    board.create(pid, CreateTaskSchema.parse({ id, title: `Задача ${id}`, scope: [`src/${id}.ts`], body: DONE_BODY, ...extra }));
+    board.create(pid, CreateTaskSchema.parse({ id, title: `Задача ${id}`, scope: [`src/${id}.ts`], body: DONE_BODY, strict_tests: true, ...extra }));
   const closed = async (id: string, extra: Record<string, unknown> = {}, review = false) => {
     mk(id, extra);
     board.take(pid, id, "dev-1");
@@ -408,11 +408,11 @@ test("устаревший пункт: задача уже в другом со�
 
 // --- виды, которые всегда остаются владельцу ---
 
-test("question, mcp_request, budget_stop, run_silent, engine_limit, cost_drift и прочие виды — leave", () => {
+test("question при выключенном режиме, mcp_request, budget_stop, run_silent, engine_limit, cost_drift и прочие виды — leave", () => {
   const s = setup();
   s.mk(A);
   const base = { project_id: s.pid, project_name: "demo", task_id: A, title: "x", text: "x", time: "2026-12-02 11:00:00", who: null };
-  for (const kind of ["question", "mcp_request", "budget_stop"] as const) {
+  for (const kind of ["mcp_request", "budget_stop", "fuse"] as const) {
     assert.match(left(s.run({ ...base, kind })), /всегда решает владелец/, kind);
   }
   for (const kind of ["run_silent", "engine_limit", "cost_drift"] as const) {
@@ -421,6 +421,9 @@ test("question, mcp_request, budget_stop, run_silent, engine_limit, cost_drift �
   for (const kind of ["idea_waiting", "room_waiting", "check_failed", "plan_failed", "automation_off"] as const) {
     assert.match(left(s.run({ ...base, kind })), /не разбирает/, kind);
   }
+  // вопрос при явно выключенном «решать вопросы» остаётся владельцу
+  const off = AutopilotSettingsSchema.parse({ enabled: true, judge_questions: false });
+  assert.match(left(decide(s.db, { ...base, kind: "question" }, off, ENGINES)), /режим «решать вопросы» выключен/);
 });
 
 test("itemKey: вид, id пункта и время — новое время даёт новый ключ", () => {

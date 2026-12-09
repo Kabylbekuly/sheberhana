@@ -6,9 +6,11 @@ import { getDashboard, getHome, qk } from "../../api.ts";
 import { ANCHOR } from "./overview/DashboardOverview.tsx";
 import { AttentionList } from "./attention/AttentionList.tsx";
 import { AutopilotDecisions } from "./autopilot/AutopilotDecisions.tsx";
+import { JudgedQuestions } from "./autopilot/JudgedQuestions.tsx";
 import { AutopilotToggle } from "./autopilot/AutopilotToggle.tsx";
 import { FirstRun } from "./FirstRun.tsx";
 import { MyWaitingList } from "./my/MyWaitingList.tsx";
+import { LookAroundBlock } from "../../components/look-around/LookAround.tsx";
 import { isPerson, useViewer } from "../../auth/viewer.ts";
 import { t } from "@/i18n";
 
@@ -81,6 +83,7 @@ function OwnerDashboard({ viewerPending }: { viewerPending: boolean }) {
   } else {
     body = (
       <div className="flex w-full min-w-0 flex-col gap-4">
+        <LookAroundBlock />
         <div id={ANCHOR.waiting} className="w-full min-w-0 scroll-mt-4">
           <AttentionList
             empty={
@@ -91,6 +94,7 @@ function OwnerDashboard({ viewerPending }: { viewerPending: boolean }) {
           />
         </div>
         <WorkingLine project={project} />
+        <JudgedQuestions project={project} projects={projects} />
         <AutopilotDecisions project={project} projects={projects} />
       </div>
     );

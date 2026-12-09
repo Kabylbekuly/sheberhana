@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
@@ -13,7 +14,7 @@ import { openDb } from "./db/index.ts";
 import { createAntigravityAdapter } from "./engines/antigravity.ts";
 import { createClaudeApiAdapter } from "./engines/claude-api.ts";
 import { createClaudeAdapter } from "./engines/claude.ts";
-import { createCodexAdapter } from "./engines/codex.ts";
+import { codexHomeDir, createCodexAdapter } from "./engines/codex.ts";
 import { createQwenAdapter } from "./engines/qwen.ts";
 import { withModelLists } from "./engines/list-models.ts";
 import type { EngineAdapter } from "./engines/types.ts";
@@ -23,6 +24,10 @@ import { keepAwake } from "./runner/keep-awake.ts";
 import { recoverAfterRestart } from "./runner/restart.ts";
 import type { RestartReport } from "./runner/restart.ts";
 import { loadOrCreateToken } from "./token.ts";
+import { execClaudeUsage } from "./quota/plan-claude.ts";
+import { configurePlanUsage } from "./quota/plan-cache.ts";
+import { execAgyUsage } from "./quota/plan-agy.ts";
+import { execQwenModels } from "./quota/plan-qwen.ts";
 import { hasSite, webDistDir } from "./api/site.ts";
 
 // единый номер версии приложения — в корневом app/package.json
@@ -145,6 +150,13 @@ export async function start(
 
 if (import.meta.main) {
   const home = sheberhanaHome();
+  // только у рабочего сервиса (не в тестах start()): лимиты подписок провайдеров: claude /usage в своей папке, журналы codex (владельца и исполнителя), agy /usage, вход qwen
+  configurePlanUsage({
+    claude: execClaudeUsage(home),
+    codexHomes: [path.join(os.homedir(), ".codex"), codexHomeDir(os.homedir())],
+    agy: execAgyUsage(),
+    qwen: execQwenModels(),
+  });
   const { app, url, recovered } = await start({ port: Number(process.env.SHEBERHANA_PORT ?? 4310), home, logger: true, jobs: true });
   if (recovered.killed.length + recovered.interrupted.length + recovered.released.length > 0) {
     console.log(

@@ -323,6 +323,9 @@ test("чужая песочница (без маркера, вложенный s
   const root = tmp();
   const exec = path.join(root, "nested-sandbox-exec");
   fs.writeFileSync(exec, `#!/bin/sh\necho "sandbox-exec: sandbox_apply: Operation not permitted" >&2\nexit 71\n`, { mode: 0o755 });
+  // прогреваем пробу с запасом на спавн под нагрузкой полного прогона: runCheck ждёт её с дефолтным таймаутом,
+  // который под нагрузкой даёт failed; проверяется отказ в чужой песочнице, а не тайминг пробы
+  await probeSandbox(exec, 30_000);
   const dir = tmp();
   const warnings: string[] = [];
   const orig = console.warn;

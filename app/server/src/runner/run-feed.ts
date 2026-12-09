@@ -103,6 +103,8 @@ function title(d: Draft): string {
       return "спросил владельца";
     case "note":
       return oneLine(text, "заметка");
+    case "owner":
+      return oneLine(text, "владелец");
     case "end":
       return prefixed("итог", ": ", text);
     case "other":
@@ -158,7 +160,9 @@ export function parseRunFeed(text: string, fallbackAt: string): RunFeedItem[] {
     const type = m[2]!;
     const body = (m[3] ?? "").replace(/\\n/g, "\n");
     if (type === "text") push({ kind: "think", at, texts: [body], keys: [], count: 1 });
-    else if (type === "room") push({ kind: "note", at, texts: [body], keys: [], count: 1 });
+    else if (type === "room" || type === "live") push({ kind: "note", at, texts: [body], keys: [], count: 1 });
+    // сообщение владельца в окне «Терминал» (runner/live-session.ts)
+    else if (type === "owner") push({ kind: "owner", at, texts: [body], keys: [], count: 1 });
     else if (type === "start" || type === "end") push({ kind: type, at, texts: [body], keys: [], count: 1 });
     else if (type === "step") {
       const s = STEP.exec(body);

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "@sheberhana/shared";
 import type { Notification as QNotification, NotificationSettings, TelegramStatus } from "@sheberhana/shared";
 import { FakeSocket, json, mockApi, newClient, renderAt } from "../../test/helpers.tsx";
@@ -8,6 +10,7 @@ import { project } from "../../test/fixtures.ts";
 import { connectEvents } from "../../events.ts";
 import { wantsBrowser } from "./browser.ts";
 import { TELEGRAM_POLL_MS } from "./telegram.tsx";
+import { NotificationSettingsPage } from "./NotificationSettingsPage.tsx";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const PROJECTS = [project({ id: 1, name: "alpha" }), project({ id: 2, name: "beta", path: "/work/beta" })];
@@ -88,6 +91,22 @@ function api(over: Record<string, unknown> = {}) {
 
 // --- настройки
 
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Страница без каркаса: меню каркаса само грузит список проектов, он бы смазал проверку ленивой загрузки. */
+function renderPage() {
+  return render(
+    <QueryClientProvider client={newClient()}>
+      <MemoryRouter initialEntries={["/notifications"]}>
+        <NotificationSettingsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const openProjects = async (user: User) => user.click(await screen.findByRole("button", { name: "Проекты" }));
+const openTelegram = async (user: User) => user.click(await screen.findByRole("button", { name: "Telegram" }));
+
 test("настройки: таблица «вид × каналы» читается с сервера; без привязанного чата столбец Telegram недоступен", async () => {
   const saved: NotificationSettings = {
     ...DEFAULT_NOTIFICATION_SETTINGS,
@@ -96,6 +115,7 @@ test("настройки: таблица «вид × каналы» читает
     projects: [2],
   };
   api({ "GET /api/notifications/settings": saved });
+  const user = userEvent.setup();
   renderAt("/notifications");
   expect(await screen.findByRole("heading", { level: 1, name: "Уведомления" })).toBeTruthy();
   const table = await screen.findByRole("table", { name: "Виды событий и каналы" });
@@ -106,10 +126,12 @@ test("настройки: таблица «вид × каналы» читает
     expect(box(name).hasAttribute("disabled")).toBe(true);
   }
   expect(box("Влито: браузер").hasAttribute("disabled")).toBe(false);
-  const block = screen.getByRole("region", { name: "Telegram" });
+  // блок «Telegram» свёрнут; подсказка раскрывает его и ставит в него фокус
+  expect(screen.queryByRole("region", { name: "Telegram" })).toBeNull();
+  await user.click(within(table).getByRole("link", { name: "подключить" }));
+  const block = await screen.findByRole("region", { name: "Telegram" });
+  await waitFor(() => expect(document.activeElement).toBe(block));
   expect(block.querySelector<HTMLElement>("[data-slot=telegram-state]")?.dataset.state).toBe("off");
-  await userEvent.setup().click(within(table).getByRole("link", { name: "подключить" }));
-  expect(document.activeElement).toBe(block);
   expect(box("Вопрос агента: браузер").getAttribute("aria-checked")).toBe("true");
   expect(box("Влито: браузер").getAttribute("aria-checked")).toBe("true");
   expect(box("Влито: Telegram").getAttribute("aria-checked")).toBe("true");
@@ -119,7 +141,10 @@ test("настройки: таблица «вид × каналы» читает
   expect(screen.getByRole("switch", { name: "Молчать в тихие часы" }).getAttribute("aria-checked")).toBe("true");
   expect((screen.getByLabelText("С") as HTMLInputElement).value).toBe("22:30");
   expect((screen.getByLabelText("До") as HTMLInputElement).value).toBe("07:00");
-  expect(screen.getByRole("checkbox", { name: "beta" }).getAttribute("aria-checked")).toBe("true");
+  // список проектов — за раскрытием «Проекты»
+  expect(screen.queryByRole("checkbox", { name: "beta" })).toBeNull();
+  await openProjects(user);
+  expect((await screen.findByRole("checkbox", { name: "beta" })).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("checkbox", { name: "alpha" }).getAttribute("aria-checked")).toBe("false");
 });
 
@@ -141,7 +166,8 @@ test("настройки: правки уходят PUT и после перез
   const from = screen.getByLabelText("С");
   await user.clear(from);
   await user.type(from, "23:15");
-  await user.click(screen.getByRole("checkbox", { name: "alpha" }));
+  await openProjects(user);
+  await user.click(await screen.findByRole("checkbox", { name: "alpha" }));
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   expect(await screen.findByText("Сохранено")).toBeTruthy();
   const put = calls.find((c) => c.method === "PUT");
@@ -160,7 +186,8 @@ test("настройки: правки уходят PUT и после перез
   expect(within(again).getByRole("checkbox", { name: "Сбой: браузер" }).getAttribute("aria-checked")).toBe("false");
   expect(within(again).getByRole("checkbox", { name: "Влито: браузер" }).getAttribute("aria-checked")).toBe("true");
   expect((screen.getByLabelText("С") as HTMLInputElement).value).toBe("23:15");
-  expect(screen.getByRole("checkbox", { name: "alpha" }).getAttribute("aria-checked")).toBe("true");
+  await openProjects(user);
+  expect((await screen.findByRole("checkbox", { name: "alpha" })).getAttribute("aria-checked")).toBe("true");
 });
 
 test("настройки: неверное время тихих часов — ошибка у поля, без запроса; ошибка сервиса — видна", async () => {
@@ -226,10 +253,57 @@ function telegramApi(initial: Partial<TelegramStatus> = {}, over: Record<string,
 const tgBlock = () => screen.findByRole("region", { name: "Telegram" });
 const tgState = (block: HTMLElement) => block.querySelector<HTMLElement>("[data-slot=telegram-state]")?.dataset.state;
 
+test("настройки: при открытии нет GET /api/projects; после раскрытия «Проекты» — есть, флажки сохраняются как раньше", async () => {
+  const { calls } = api({
+    "PUT /api/notifications/settings": async (req: Request) => json(await req.json()),
+  });
+  const user = userEvent.setup();
+  renderPage();
+  await screen.findByRole("table", { name: "Виды событий и каналы" });
+  const projectCalls = () => calls.filter((c) => c.url.split("?")[0] === "/api/projects");
+  expect(projectCalls()).toHaveLength(0);
+  expect(screen.queryByRole("checkbox", { name: "alpha" })).toBeNull();
+  await openProjects(user);
+  await waitFor(() => expect(projectCalls().length).toBeGreaterThan(0));
+  expect(await screen.findByRole("checkbox", { name: "alpha" })).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "beta" }).getAttribute("aria-checked")).toBe("false");
+  await user.click(screen.getByRole("checkbox", { name: "alpha" }));
+  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.url === "/api/notifications/settings")).toBe(true));
+  const body = calls.find((c) => c.method === "PUT" && c.url === "/api/notifications/settings")!.body as NotificationSettings;
+  expect(body.projects).toEqual([1]);
+  await waitFor(() => expect(screen.getByRole("region", { name: "Сводка" }).textContent).toContain("проектов: 1"));
+});
+
+test("настройки: сводка отражает ответ getNotificationSettings — Telegram привязан / не привязан", async () => {
+  api({
+    "GET /api/notifications/settings": {
+      ...DEFAULT_NOTIFICATION_SETTINGS,
+      quiet_hours: { from: "22:30", to: "07:00" },
+      projects: [2],
+      telegram: { ...TG_OFF, configured: true, bot: "sheber_bot", paired: true },
+    },
+  });
+  renderPage();
+  const summary = await screen.findByRole("region", { name: "Сводка" });
+  expect(summary.textContent).toContain("браузер: выкл");
+  expect(summary.textContent).toContain("Telegram привязан");
+  expect(summary.textContent).toContain("тихие часы 22:30–07:00");
+  expect(summary.textContent).toContain("проектов: 1");
+  cleanup();
+  api();
+  renderPage();
+  const off = await screen.findByRole("region", { name: "Сводка" });
+  expect(off.textContent).toContain("Telegram не привязан");
+  expect(off.textContent).toContain("тихие часы выключены");
+  expect(off.textContent).toContain("все проекты");
+});
+
 test("Telegram: три шага — токен, код привязки, «чат привязан» по опросу и «Проверить»; столбец правил открывается", async () => {
   const { calls, box } = telegramApi();
   const user = userEvent.setup();
   renderAt("/notifications");
+  await openTelegram(user);
   const block = await tgBlock();
   const table = screen.getByRole("table", { name: "Виды событий и каналы" });
   const check = () => within(block).getByRole("button", { name: "Проверить Telegram" });
@@ -303,6 +377,7 @@ test("Telegram: последняя ошибка показана текстом;
   );
   const user = userEvent.setup();
   renderAt("/notifications");
+  await openTelegram(user);
   const block = await tgBlock();
   expect(tgState(block)).toBe("paired");
   expect(block.querySelector("[data-slot=telegram-last-error]")?.textContent).toContain("bot was blocked by the user");
@@ -332,6 +407,7 @@ test("Telegram: сервис не принял токен — ошибка у ф
   telegramApi({}, { "PUT /api/notifications/telegram": () => json({ error: "bad_request", message: "Telegram не принял токен — Unauthorized" }, 400) });
   const user = userEvent.setup();
   renderAt("/notifications");
+  await openTelegram(user);
   let block = await tgBlock();
   await user.type(within(block).getByLabelText("Токен бота"), "1:abc");
   await user.click(within(block).getByRole("button", { name: "Сохранить токен" }));
@@ -341,7 +417,9 @@ test("Telegram: сервис не принял токен — ошибка у ф
   cleanup();
   telegramApi({ configured: true, bot: "sheber_bot", pairing: true });
   renderAt("/notifications");
+  // идёт привязка — раскрытие «Telegram» открыто само
   block = await tgBlock();
+  expect(screen.getByRole("button", { name: "Telegram" }).getAttribute("aria-expanded")).toBe("true");
   expect(tgState(block)).toBe("pairing");
   expect(within(block).getByText(/Код уже выдан/)).toBeTruthy();
   expect(within(block).getByRole("button", { name: "Получить новый код" })).toBeTruthy();
@@ -363,6 +441,7 @@ test("разрешение браузера запрашивается толь�
   await user.click(screen.getByRole("button", { name: "Разрешить уведомления браузера" }));
   await waitFor(() => expect(state()?.dataset.permission).toBe("granted"));
   expect(FakeNotification.requested).toBe(1);
+  await waitFor(() => expect(screen.getByRole("region", { name: "Сводка" }).textContent).toContain("браузер: вкл"));
   expect(state()?.textContent).toContain("разрешены");
   expect(screen.queryByRole("button", { name: "Разрешить уведомления браузера" })).toBeNull();
 

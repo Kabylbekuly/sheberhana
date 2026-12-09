@@ -152,6 +152,10 @@ export const RunLimitsSchema = z.object({
   /** true — предел задал владелец, false — действует по умолчанию. */
   custom_silent: z.boolean(),
   custom_max: z.boolean(),
+  /** Живая сессия (окно «Терминал»): сколько ждать ответа владельца, мин (0 — не ждать); нет — сервис старше. */
+  live_wait_min: z.number().int().nonnegative().optional(),
+  default_live_wait_min: z.number().int().nonnegative().optional(),
+  custom_live_wait: z.boolean().optional(),
   machine: MachineStateSchema,
 });
 export type RunLimits = z.infer<typeof RunLimitsSchema>;
@@ -161,6 +165,7 @@ export const UpdateRunLimitsSchema = z
   .object({
     run_silent_min: z.number().int().min(0).max(RUN_SILENT_MIN_MAX).nullable().optional(),
     run_max_min: z.number().int().min(0).max(RUN_MAX_MIN_MAX).nullable().optional(),
+    live_wait_min: z.number().int().min(0).max(RUN_MAX_MIN_MAX).nullable().optional(),
   })
   .strict();
 export type UpdateRunLimits = z.infer<typeof UpdateRunLimitsSchema>;

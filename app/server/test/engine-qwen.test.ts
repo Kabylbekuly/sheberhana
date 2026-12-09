@@ -8,7 +8,17 @@ import { permissionRule } from "../src/core/permission-request.ts";
 import { claudeArgs, parseLine } from "../src/engines/claude.ts";
 import { withMessageUsage } from "../src/engines/claude-stream.ts";
 import { QWEN_DEFAULT_MODEL, createQwenAdapter, qwenArgs } from "../src/engines/qwen.ts";
+import { probeSandbox } from "../src/engines/sandbox.ts";
 import type { EngineJob, EngineRole } from "../src/engines/types.ts";
+
+// Запуски ниже идут через настоящий sandbox-exec: при проверке в песочнице вложенная не применяется —
+// пропуск по фактической пробе, как в engine-sandbox.test.ts (решение владельца 02.12.2026).
+const REAL_PROBE = await probeSandbox();
+const REAL_SKIP = REAL_PROBE === "missing"
+  ? "нет /usr/bin/sandbox-exec"
+  : REAL_PROBE === "nested"
+    ? "вложенная песочница недоступна (проверка уже в песочнице)"
+    : false;
 
 // Движок qwen — адаптер claude с бинарём Qwen Code и переводом ключей (engines/qwen.ts).
 // Поток заглушки — как у qwen 1.0.0-preview.2 в пробе 04.12.2026: в result расход нулевой, токены — в сообщениях,
@@ -167,7 +177,7 @@ test("withMessageUsage: пустой расход result — сумма сооб
   assert.deepEqual(withMessageUsage(base, new Map()), base);
 });
 
-test("запуск qwen: ключи Qwen Code, расход из сообщений, отказы в правах, сессия", async () => {
+test("запуск qwen: ключи Qwen Code, расход из сообщений, отказы в правах, сессия", { skip: REAL_SKIP }, async () => {
   const j = job("worker", { model: "qwen3.8-flash" });
   const bin = path.join(j.cwd, "qwen");
   fs.writeFileSync(bin, STUB, { mode: 0o755 });
@@ -211,4 +221,22 @@ test("запуск qwen без команды — «qwen не запустилс
   assert.ok(end.type === "end" && end.exit_code !== 0);
   assert.match(end.type === "end" ? (end.error ?? "") : "", /^qwen /);
   assert.ok(!events.some((e) => e.type === "usage"), "не запустился — без usage");
+});
+
+test("запуск qwen: кредиты кончились — текст из errors строки result попадает в ошибку запуска", { skip: REAL_SKIP }, async () => {
+  const j = job();
+  const bin = path.join(j.cwd, "qwen");
+  fs.writeFileSync(bin, STUB, { mode: 0o755 });
+  const streamFile = path.join(j.cwd, "stream.jsonl");
+  const said = "You've used up your weekly credits. Your credits are expected to reset in 3 days and 4 hours. Please try again after the reset.";
+  fs.writeFileSync(
+    streamFile,
+    JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, total_cost_usd: 0, usage: zero, errors: [said] }) + "\n",
+  );
+  const env = { ...process.env, STUB_ARGS: path.join(j.cwd, "args"), STUB_STREAM: streamFile };
+  const events: EngineEvent[] = [];
+  for await (const e of createQwenAdapter({ bin, env }).run(j)) events.push(e);
+  const end = events.at(-1)!;
+  assert.equal(end.type, "end");
+  assert.match(end.type === "end" ? (end.error ?? "") : "", /used up your weekly credits[\s\S]*reset in 3 days and 4 hours/);
 });

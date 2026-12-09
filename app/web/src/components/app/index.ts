@@ -1,4 +1,5 @@
 export { errorText } from "./errors.ts";
+export { Disclosure, type DisclosureProps } from "./disclosure.tsx";
 export {
   Page,
   PageChromeContext,

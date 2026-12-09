@@ -14,7 +14,7 @@ type Link = [label: string, to?: string];
 const PROJECT: Link = ["sheberhana", "/p/7/overview"];
 const BOARD: Link = ["Доска", "/p/7"];
 const KB: Link = ["База знаний", "/p/7/kb"];
-const AGENTS: Link = ["Шаблоны агентов", "/agents"];
+const AGENTS: Link = ["Роли и агенты", "/agents"];
 /** Чаты, оркестры и планы — в общем разделе «Идеи»: звено ведёт на «Идеи» с фильтром по проекту. */
 const IDEAS: Link = ["Идеи", "/ideas?project=7"];
 
@@ -97,7 +97,7 @@ const EXPECTED: Record<string, { url: string; crumbs: Link[]; title: string; red
   backup: { url: "/backup", crumbs: [], title: "Резервная копия" },
   notifications: { url: "/notifications", crumbs: [], title: "Уведомления" },
   "notifications/all": { url: "/notifications/all", crumbs: [["Уведомления", "/notifications"]], title: "Все уведомления" },
-  agents: { url: "/agents", crumbs: [], title: "Шаблоны агентов" },
+  agents: { url: "/agents", crumbs: [], title: "Роли и агенты" },
   "agents/new": { url: "/agents/new", crumbs: [AGENTS], title: "Новый агент" },
   "agents/:id/edit": { url: "/agents/3/edit", crumbs: [AGENTS, ["Объект", "/agents/3"]], title: "Правка" },
   "agents/:id": { url: "/agents/3", crumbs: [AGENTS], title: "Объект" },
@@ -110,7 +110,7 @@ const EXPECTED: Record<string, { url: string; crumbs: Link[]; title: string; red
   // «Настройки» — вкладки по прежним адресам; общий адрес ведёт на первую вкладку или на названную
   settings: { url: "/settings", crumbs: [], title: "Настройки", redirect: "/roles" },
   "settings/:tab": { url: "/settings/models", crumbs: [], title: "Настройки", redirect: "/models" },
-  engines: { url: "/engines", crumbs: [], title: "Движки" },
+  engines: { url: "/engines", crumbs: [], title: "Движки", redirect: "/models" },
   usage: { url: "/usage", crumbs: [], title: "Расход" },
   "login/:code": { url: "/login/abc", crumbs: [], title: "Вход" },
   "*": { url: "/nope/at/all", crumbs: [], title: "Нет такой страницы" },
@@ -290,6 +290,8 @@ const REDIRECT_CASES: {
   { from: "/ideas?project=7&new=plan", to: "/p/7", note: "«Идеи» с проектом и new=plan — на доску проекта" },
   { from: "/settings/limits", to: "/limits", note: "вкладка «Настроек» /settings/limits" },
   { from: "/settings/ratings", to: "/ratings", note: "вкладка «Настроек» /settings/ratings" },
+  { from: "/settings/engines", to: "/models", note: "движки объединены с моделями" },
+  { from: "/settings/agents", to: "/agents", note: "старый адрес шаблонов агентов" },
   { from: "/settings/nope", to: "/roles", note: "неизвестная вкладка «Настроек» — на первую" },
   {
     from: "/p/7/chats/3",

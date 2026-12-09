@@ -63,3 +63,17 @@ test("временные ошибки и чужие движки — null", () =
     assert.equal(detectEngineLimit(e, "Claude AI usage limit reached|1764079200", now), null, e);
   }
 });
+
+test("qwen: «used up your weekly credits» — отказ, сброс через дни и часы от текущего момента", () => {
+  const text = "You've used up your weekly credits. Your credits are expected to reset in 3 days and 4 hours. Please try again after the reset. (request_id: abc)";
+  const r = detectEngineLimit("qwen", text, now);
+  assert.ok(r);
+  assert.deepEqual(r.until, new Date(now.getTime() + 76 * 3_600_000));
+  assert.deepEqual(detectEngineLimit("qwen", "You've used up your credits. Your credits are expected to reset in 1 hour.", now)?.until, at(2026, 11, 25, 11));
+  // сырой ответ 402: reset_at — unix-секунды
+  assert.deepEqual(detectEngineLimit("qwen", '{"code":"insufficient_quota","quota":{"member_type":"plus","reset_at":1764079200}}', now)?.until, new Date(1764079200 * 1000));
+  // без времени сброса — until null (исполнитель возьмёт окно движка)
+  assert.equal(detectEngineLimit("qwen", "You've used up your credits.", now)?.until, null);
+  // временный 429 — не отказ по лимиту
+  assert.equal(detectEngineLimit("qwen", "Rate limit exceeded, please retry", now), null);
+});

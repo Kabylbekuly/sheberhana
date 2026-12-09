@@ -18,11 +18,15 @@ import { filesKeys } from "./files.ts";
 import { ideasKeys } from "./ideas.ts";
 import { kbKeys } from "./kb.ts";
 import { limitsKeys } from "./limits.ts";
+import { liveKeys } from "./live.ts";
+import { taskPanelKeys } from "./task-panel.ts";
+import { lookAroundKeys } from "./look-around.ts";
 import { mcpKeys } from "./mcp.ts";
 import { modelsKeys } from "./models.ts";
 import { notificationsKeys } from "./notifications.ts";
 import { orchestrasKeys } from "./orchestras.ts";
 import { passportKeys } from "./passport.ts";
+import { planUsageKeys } from "./plan-usage.ts";
 import { plansKeys } from "./plans.ts";
 import { previewKeys } from "./preview.ts";
 import { projectsKeys } from "./projects.ts";
@@ -59,6 +63,9 @@ export * from "./health.ts";
 export * from "./ideas.ts";
 export * from "./kb.ts";
 export * from "./limits.ts";
+export * from "./live.ts";
+export * from "./task-panel.ts";
+export * from "./look-around.ts";
 export * from "./mcp.ts";
 export * from "./models.ts";
 export * from "./notifications.ts";
@@ -80,6 +87,7 @@ export * from "./run-feed.ts";
 export * from "./runs.ts";
 export * from "./tasks.ts";
 export * from "./tree.ts";
+export * from "./plan-usage.ts";
 export * from "./usage.ts";
 export * from "./users.ts";
 export * from "./work-docs.ts";
@@ -102,11 +110,15 @@ export const qk = {
   ...ideasKeys,
   ...kbKeys,
   ...limitsKeys,
+  ...liveKeys,
+  ...taskPanelKeys,
+  ...lookAroundKeys,
   ...mcpKeys,
   ...modelsKeys,
   ...notificationsKeys,
   ...orchestrasKeys,
   ...passportKeys,
+  ...planUsageKeys,
   ...plansKeys,
   ...previewKeys,
   ...projectsKeys,

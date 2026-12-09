@@ -46,6 +46,11 @@ const REAL_SKIP = REAL_PROBE === "missing"
     ? "вложенная песочница недоступна (проверка уже в песочнице)"
     : false;
 
+// Под нагрузкой полного прогона (файлы в 12 потоков) спавн пробы задерживается дольше PROBE_TIMEOUT_MS,
+// и проба даёт failed вместо nested/ok. Эти тесты проверяют исход пробы, а не тайминг, поэтому ждут с запасом;
+// таймаут как поведение проверяет отдельный тест ниже со своим коротким таймаутом.
+const PROBE_WAIT = 30_000;
+
 // При `sheber done` у процесса тестов маркер нашей песочницы — тогда адаптеры не оборачивают. Проводку с поддельным
 // sandbox-exec проверяем как у сервиса вне песочницы: маркер снят на весь файл; ветку «маркер есть» тесты задают сами.
 delete process.env[SANDBOX_MARKER];
@@ -311,8 +316,9 @@ test("sandboxed: маркер, проба «вложенность» и allowUns
   const sbx = countingSandbox(root, 71, NESTED_MSG);
   const a = agentSetup(root, sbx.exec, { inside: true, allowUnsandboxed: true });
   // проба ещё не ответила — маркера мало: обёртка
+  const probe = probeSandbox(sbx.exec, PROBE_WAIT);
   assert.deepEqual(sandboxed("agent", ["a"], a.opts), { bin: sbx.exec, args: wrapped(a.home, a.bin, ["a"]), sandboxed: true });
-  assert.equal(await probeSandbox(sbx.exec), "nested");
+  assert.equal(await probe, "nested");
   assert.deepEqual(sandboxed("agent", ["b"], a.opts), { bin: "agent", args: ["b"], sandboxed: false });
   assert.deepEqual(sandboxed("agent", ["c"], a.opts), { bin: "agent", args: ["c"], sandboxed: false });
   assert.deepEqual(sbx.calls(), [PROBE_CALL]);
@@ -325,7 +331,7 @@ test("sandboxed: маркер и проба «вложенность» без al
   const sbx = countingSandbox(root, 71, NESTED_MSG);
   for (const extra of [{ inside: true }, { inside: true, allowUnsandboxed: false }]) {
     const a = agentSetup(root, sbx.exec, extra);
-    assert.equal(await probeSandbox(sbx.exec), "nested");
+    assert.equal(await probeSandbox(sbx.exec, PROBE_WAIT), "nested");
     const r = sandboxed("agent", ["a"], a.opts);
     assert.equal(r.sandboxed, false);
     assert.equal(r.bin, "/bin/sh");
@@ -349,7 +355,7 @@ test("sandboxed: SHEBERHANA_ALLOW_UNSANDBOXED=1 в окружении проце
   const root = tmp(t);
   const sbx = countingSandbox(root, 71, NESTED_MSG);
   const a = agentSetup(root, sbx.exec, { inside: true });
-  assert.equal(await probeSandbox(sbx.exec), "nested");
+  assert.equal(await probeSandbox(sbx.exec, PROBE_WAIT), "nested");
   assert.ok(sandboxed("agent", ["a"], a.opts).error);
 });
 
@@ -361,7 +367,7 @@ for (const [label, code, stderr, outcome] of [
     const root = tmp(t);
     const sbx = countingSandbox(root, code, stderr);
     const a = agentSetup(root, sbx.exec, { inside: true });
-    assert.equal(await probeSandbox(sbx.exec), outcome);
+    assert.equal(await probeSandbox(sbx.exec, PROBE_WAIT), outcome);
     assert.deepEqual(sandboxed("agent", ["a"], a.opts), { bin: sbx.exec, args: wrapped(a.home, a.bin, ["a"]), sandboxed: true });
     assert.deepEqual(a.warns, []);
   });
@@ -372,7 +378,7 @@ test("sandboxed: маркер по умолчанию — из окружени�
   const root = tmp(t);
   const nested = countingSandbox(root, 71, NESTED_MSG);
   const a = agentSetup(root, nested.exec, { allowUnsandboxed: true });
-  assert.equal(await probeSandbox(nested.exec), "nested");
+  assert.equal(await probeSandbox(nested.exec, PROBE_WAIT), "nested");
   process.env[SANDBOX_MARKER] = "1";
   assert.equal(sandboxed("agent", ["a"], a.opts).sandboxed, false);
   assert.equal(sandboxed("agent", ["a"], a.opts).error, undefined);
@@ -384,7 +390,7 @@ test("sandboxed: маркер по умолчанию — из окружени�
   // маркер в окружении при работающей песочнице (сервис унаследовал окружение агента) — обёртка
   const ok = countingSandbox(root, 0);
   const b = agentSetup(root, ok.exec);
-  assert.equal(await probeSandbox(ok.exec), "ok");
+  assert.equal(await probeSandbox(ok.exec, PROBE_WAIT), "ok");
   process.env[SANDBOX_MARKER] = "1";
   assert.deepEqual(sandboxed("agent", ["a"], b.opts), { bin: ok.exec, args: wrapped(b.home, b.bin, ["a"]), sandboxed: true });
 });
@@ -405,7 +411,7 @@ test("probeSandbox: синхронный сбой spawn — отказ не кэ
   await assert.rejects(first, /spawn сломан/);
   // до повтора — failed: запуск через обёртку
   const a = agentSetup(root, sbx.exec, { inside: true });
-  const second = probeSandbox(sbx.exec);
+  const second = probeSandbox(sbx.exec, PROBE_WAIT);
   assert.notEqual(second, first, "отклонённый промис не кэширован");
   assert.equal(await second, "ok");
   assert.equal(probeSandbox(sbx.exec), second, "успех кэширован");
@@ -437,7 +443,7 @@ test("sandboxed: синхронный сбой spawn пробы — нет unhan
   assert.equal(a.warns.length, 1);
   assert.match(a.warns[0]!, /проба .* не запустилась: spawn сломан/);
   // отказ не кэширован: следующий запуск пробует заново, «вложенность» с маркером — без обёртки
-  assert.equal(await probeSandbox(sbx.exec), "nested");
+  assert.equal(await probeSandbox(sbx.exec, PROBE_WAIT), "nested");
   assert.equal(thrown, 1);
   assert.deepEqual(sbx.calls(), [PROBE_CALL]);
   assert.equal(sandboxed("agent", ["b"], a.opts).sandboxed, false);
@@ -447,7 +453,7 @@ test("sandboxed: чужая песочница (нет маркера, проб�
   const root = tmp(t);
   const sbx = countingSandbox(root, 71, NESTED_MSG);
   const a = agentSetup(root, sbx.exec, { inside: false });
-  assert.equal(await probeSandbox(sbx.exec), "nested");
+  assert.equal(await probeSandbox(sbx.exec, PROBE_WAIT), "nested");
   const r = sandboxed("agent", ["a"], a.opts);
   assert.equal(r.sandboxed, false);
   assert.match(r.error ?? "", /^\[sheberhana\] отказ запуска: .* не применяется — процесс в чужой песочнице \(нет SHEBERHANA_SANDBOXED=1\)/);
@@ -467,8 +473,9 @@ test("sandboxed: проба ещё не ответила — обёртка (з�
   const sbx = countingSandbox(root, 71, NESTED_MSG);
   const a = agentSetup(root, sbx.exec, { inside: false });
   // sandboxed() пробу только запускает: ответа ещё нет — команда через sandbox-exec
+  const probe = probeSandbox(sbx.exec, PROBE_WAIT);
   assert.deepEqual(sandboxed("agent", ["a"], a.opts), { bin: sbx.exec, args: wrapped(a.home, a.bin, ["a"]), sandboxed: true });
-  assert.equal(await probeSandbox(sbx.exec), "nested");
+  assert.equal(await probe, "nested");
   assert.ok(sandboxed("agent", ["b"], a.opts).error);
   assert.deepEqual(sbx.calls(), [PROBE_CALL]);
 });
@@ -477,7 +484,7 @@ test("probeSandbox: проба прошла — ok, одна на несколь
   const root = tmp(t);
   const sbx = countingSandbox(root, 0);
   const a = agentSetup(root, sbx.exec, { inside: false });
-  const p = probeSandbox(sbx.exec);
+  const p = probeSandbox(sbx.exec, PROBE_WAIT);
   assert.ok(p instanceof Promise);
   assert.equal(probeSandbox(sbx.exec), p, "тот же промис");
   assert.equal(await p, "ok");
@@ -496,7 +503,7 @@ for (const [label, code, stderr] of [
     const root = tmp(t);
     const sbx = countingSandbox(root, code, stderr);
     const a = agentSetup(root, sbx.exec, { inside: false });
-    assert.equal(await probeSandbox(sbx.exec), "failed");
+    assert.equal(await probeSandbox(sbx.exec, PROBE_WAIT), "failed");
     assert.equal(await probeSandbox(sbx.exec), "failed");
     assert.deepEqual(sandboxed("agent", ["a"], a.opts), { bin: sbx.exec, args: wrapped(a.home, a.bin, ["a"]), sandboxed: true });
     assert.deepEqual(sandboxed("agent", ["b"], a.opts), { bin: sbx.exec, args: wrapped(a.home, a.bin, ["b"]), sandboxed: true });
@@ -517,12 +524,13 @@ test("probeSandbox: таймаут — процесс пробы убит, ис�
     { mode: 0o755 },
   );
   const t0 = Date.now();
-  // 3 с на старт sh: pid-файл должен успеть появиться и под нагрузкой — без него тест падает, а не пропускает утверждение
-  const first = probeSandbox(exec, 3000);
+  // 10 с на старт sh: pid-файл должен успеть появиться и под нагрузкой полного прогона — без него тест падает,
+  // а не пропускает утверждение; таймаут всё равно заметно меньше sleep 30, так что убийство по таймауту видно
+  const first = probeSandbox(exec, 10_000);
   // пока проба идёт, повторного запуска нет
-  assert.equal(probeSandbox(exec, 3000), first);
+  assert.equal(probeSandbox(exec, 10_000), first);
   assert.equal(await first, "failed");
-  assert.ok(Date.now() - t0 < 12_000, `${Date.now() - t0} мс`);
+  assert.ok(Date.now() - t0 < 20_000, `${Date.now() - t0} мс`);
   assert.ok(fs.existsSync(pidFile), "проба стартовала и записала pid");
   const pid = Number(fs.readFileSync(pidFile, "utf8"));
   assert.ok(pid > 0, `pid ${pid}`);
@@ -539,10 +547,10 @@ test("probeSandbox: таймаут — процесс пробы убит, ис�
   assert.deepEqual(fs.readFileSync(log, "utf8").trim().split("\n"), [PROBE_CALL], "первая проба запускалась один раз");
   // таймаут не остаётся в кэше: следующий вызов запускает пробу заново и получает nested
   fs.writeFileSync(readyFile, "1");
-  const second = probeSandbox(exec, 3000);
+  const second = probeSandbox(exec, PROBE_WAIT);
   assert.notEqual(second, first, "таймаут не кэширован");
   assert.equal(await second, "nested");
-  assert.equal(probeSandbox(exec, 3000), second, "исход nested кэширован");
+  assert.equal(probeSandbox(exec, PROBE_WAIT), second, "исход nested кэширован");
   assert.deepEqual(fs.readFileSync(log, "utf8").trim().split("\n"), [PROBE_CALL, PROBE_CALL]);
   const a = agentSetup(root, exec, { inside: true, allowUnsandboxed: true });
   assert.deepEqual(sandboxed("agent", ["a"], a.opts), { bin: "agent", args: ["a"], sandboxed: false });

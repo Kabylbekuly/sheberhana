@@ -1,5 +1,6 @@
 import type { Task } from "@sheberhana/shared";
 import { taskSection } from "./taskfile.ts";
+import { needsVerifier } from "./verify-agent.ts";
 
 // «Итог» заполнен (не пустой и не только комментарий-шаблон), в критериях нет «- [ ]».
 export function reportOk(body: string): boolean {
@@ -62,6 +63,8 @@ export function pickReview(all: Task[], agent: string, area?: string): Task | nu
     if (t.reviewer) continue;
     if (t.lenses_pending) continue;
     if (t.owner === agent) continue;
+    // задачу с галочкой «Проверка другим агентом» проверяет выбранный агент (runner/worker-verify.ts), не первый свободный
+    if (needsVerifier(t)) continue;
     return t;
   }
   return null;

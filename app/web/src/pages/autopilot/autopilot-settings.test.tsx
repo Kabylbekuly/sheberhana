@@ -31,6 +31,59 @@ function mount() {
   return { user: userEvent.setup(), client };
 }
 
+test("решение вопросов включено по умолчанию при выключенном автопилоте", async () => {
+  mockApi({ [`GET ${path}`]: base });
+  mount();
+  const judge = await screen.findByRole("switch", { name: "Решать вопросы" });
+  expect(judge.getAttribute("aria-checked")).toBe("true");
+  expect((judge as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByRole("switch", { name: "Автопилот" }).getAttribute("aria-checked")).toBe("false");
+});
+
+test("решение вопросов отправляет отдельный PUT в обе стороны независимо от автопилота", async () => {
+  let state = { ...base, judge_questions: false };
+  const { calls } = mockApi({
+    [`GET ${path}`]: () => json(state),
+    [`PUT ${path}`]: async (req: Request) => {
+      state = { ...state, ...await req.json() };
+      return json(state);
+    },
+  });
+  const { user } = mount();
+  const judge = await screen.findByRole("switch", { name: "Решать вопросы" });
+  expect(judge.getAttribute("aria-checked")).toBe("false");
+  await user.click(judge);
+  await waitFor(() => expect((judge as HTMLButtonElement).disabled).toBe(false));
+  expect(judge.getAttribute("aria-checked")).toBe("true");
+  await user.click(judge);
+  await waitFor(() => expect((judge as HTMLButtonElement).disabled).toBe(false));
+  expect(judge.getAttribute("aria-checked")).toBe("false");
+  expect(sent(calls, "PUT", path).map((call) => call.body)).toEqual([
+    { judge_questions: true }, { judge_questions: false },
+  ]);
+  expect(screen.getByRole("switch", { name: "Автопилот" }).getAttribute("aria-checked")).toBe("false");
+});
+
+test("ошибка решения вопросов возвращает переключатель назад; синхронный сбой тоже показан", async () => {
+  let resolve!: (response: Response) => void;
+  mockApi({
+    [`GET ${path}`]: base,
+    [`PUT ${path}`]: () => new Promise<Response>((r) => { resolve = r; }),
+  });
+  const { user } = mount();
+  const judge = await screen.findByRole("switch", { name: "Решать вопросы" });
+  await user.click(judge);
+  expect(judge.getAttribute("aria-checked")).toBe("false");
+  expect((judge as HTMLButtonElement).disabled).toBe(true);
+  resolve(json({ error: "internal", message: "Вопросы не сохранены" }, 500));
+  expect(await screen.findByText("Вопросы не сохранены")).toBeTruthy();
+  expect(judge.getAttribute("aria-checked")).toBe("true");
+  vi.stubGlobal("fetch", () => { throw new Error("Сбой сети вопросов"); });
+  await user.click(judge);
+  expect(await screen.findByText("Сбой сети вопросов")).toBeTruthy();
+  expect(judge.getAttribute("aria-checked")).toBe("true");
+});
+
 test("загрузка показывает статус, затем форму, границы полномочий и текущие значения", async () => {
   let resolve!: (r: Response) => void;
   mockApi({ [`GET ${path}`]: () => new Promise<Response>((r) => { resolve = r; }) });
