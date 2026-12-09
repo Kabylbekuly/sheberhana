@@ -54,6 +54,11 @@ export function setLimitHit(db: DatabaseSync, hit: EngineLimitHit): void {
   setSetting(db, hitKey(h.engine), JSON.stringify(h));
 }
 
+/** Снять отказ движка (вход восстановлен). */
+export function clearLimitHit(db: DatabaseSync, engine: string): void {
+  db.prepare("DELETE FROM settings WHERE key = ?").run(hitKey(engine));
+}
+
 export function getLimitHit(db: DatabaseSync, engine: string): EngineLimitHit | undefined {
   return parseJson<EngineLimitHit>(getSetting(db, hitKey(engine)), EngineLimitHitSchema);
 }

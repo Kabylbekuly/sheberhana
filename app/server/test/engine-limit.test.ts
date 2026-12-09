@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detectEngineLimit } from "../src/engines/limit.ts";
+import { detectAuthLost, detectEngineLimit } from "../src/engines/limit.ts";
 
 const now = new Date(2026, 10, 25, 10, 0, 0); // 2026-11-25 10:00, среда
 const at = (y: number, m: number, d: number, h: number, mi = 0) => new Date(y, m - 1, d, h, mi, 0);
@@ -76,4 +76,14 @@ test("qwen: «used up your weekly credits» — отказ, сброс чере�
   assert.equal(detectEngineLimit("qwen", "You've used up your credits.", now)?.until, null);
   // временный 429 — не отказ по лимиту
   assert.equal(detectEngineLimit("qwen", "Rate limit exceeded, please retry", now), null);
+});
+
+test("слетевший вход qwen — не лимит, а отказ по входу; цвет терминала убран", () => {
+  const lost = "session_changed: Your login credentials are no longer valid. Run /auth to sign in again.";
+  const unknown = `${String.fromCharCode(27)}[31mUnknown model "qwen4-max". Run --list-models to see available models.${String.fromCharCode(27)}[0m`;
+  assert.equal(detectEngineLimit("qwen", lost, now), null);
+  assert.equal(detectAuthLost("qwen", lost), lost);
+  assert.equal(detectAuthLost("qwen", unknown), 'Unknown model "qwen4-max". Run --list-models to see available models.');
+  assert.equal(detectAuthLost("qwen", "You've used up your weekly credits."), null);
+  assert.equal(detectAuthLost("codex", lost), null);
 });
