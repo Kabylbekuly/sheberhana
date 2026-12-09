@@ -2,7 +2,11 @@ import type { PlanWindow } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 import { parseClaudeUsage } from "./plan-claude.ts";
 import type { RunClaudeUsage } from "./plan-claude.ts";
+import { parseAgyUsage } from "./plan-agy.ts";
+import type { RunAgyUsage } from "./plan-agy.ts";
 import { codexWindows, latestCodexLimits } from "./plan-codex.ts";
+import { parseQwenModels } from "./plan-qwen.ts";
+import type { QwenState, RunQwenModels } from "./plan-qwen.ts";
 import type { CodexLimits } from "./plan-codex.ts";
 
 /**
@@ -18,12 +22,18 @@ export interface PlanUsageSources {
   claude?: RunClaudeUsage;
   /** Папки CODEX_HOME, где искать журналы сессий. */
   codexHomes?: string[];
+  /** Запуск `agy -p /usage --output-format json`; нет — antigravity без данных. */
+  agy?: RunAgyUsage;
+  /** Запуск `qwen --list-models` — жив ли вход в подписку (процента qwen не отдаёт). */
+  qwen?: RunQwenModels;
 }
 
 export interface Raw {
   at: number;
   claude: { windows: PlanWindow[]; reason?: string; error?: string } | null;
   codex: { limits: CodexLimits | null; error?: string } | null;
+  agy?: { windows: PlanWindow[]; reason?: string; error?: string } | null;
+  qwen?: { state: QwenState | null; error?: string } | null;
 }
 
 let sources: PlanUsageSources = {};
@@ -46,7 +56,7 @@ function errText(e: unknown): string {
 }
 
 async function fetchRaw(): Promise<Raw> {
-  const [claude, codex] = await Promise.all([
+  const [claude, codex, agy, qwen] = await Promise.all([
     sources.claude
       ? sources.claude().then(
           (text) => parseClaudeUsage(text),
@@ -59,8 +69,20 @@ async function fetchRaw(): Promise<Raw> {
           (e: unknown) => ({ limits: null, error: errText(e) }),
         )
       : Promise.resolve(null),
+    sources.agy
+      ? sources.agy().then(
+          (text) => parseAgyUsage(text),
+          (e: unknown) => ({ windows: [] as PlanWindow[], error: errText(e) }),
+        )
+      : Promise.resolve(null),
+    sources.qwen
+      ? sources.qwen().then(
+          (text) => ({ state: parseQwenModels(text) }),
+          (e: unknown) => ({ state: null, error: errText(e) }),
+        )
+      : Promise.resolve(null),
   ]);
-  return { at: Date.now(), claude, codex };
+  return { at: Date.now(), claude, codex, agy, qwen };
 }
 
 /** Обновить сейчас (одно обновление на всех: второй вызов ждёт идущее). */
@@ -82,7 +104,7 @@ export function refreshPlanUsage(): Promise<void> {
 
 /** Кэш старше `maxAgeMs` (или его нет) — обновить в фоне; ошибки не выходят наружу. */
 export function ensurePlanUsage(maxAgeMs: number = PLAN_TTL_MS): void {
-  if (!sources.claude && !(sources.codexHomes && sources.codexHomes.length > 0)) return;
+  if (!sources.claude && !sources.agy && !sources.qwen && !(sources.codexHomes && sources.codexHomes.length > 0)) return;
   if (inFlight || (cache && Date.now() - cache.at < maxAgeMs)) return;
   refreshPlanUsage().catch(() => {});
 }

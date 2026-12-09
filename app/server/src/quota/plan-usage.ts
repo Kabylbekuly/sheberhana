@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { DEFAULT_PLAN_THRESHOLD_PCT, PLAN_ENGINES, PlanUsageSchema } from "@sheberhana/shared";
 import type { PlanProvider, PlanStats, PlanUsage, PlanWindow } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
-import { latestWindowSnapshot } from "../db/quota.ts";
+import { getLimitHit, latestWindowSnapshot } from "../db/quota.ts";
 import { getSetting, setSetting } from "../db/settings.ts";
 import { codexWindows } from "./plan-codex.ts";
 import { ensurePlanUsage, planCache, planUsageRefreshing } from "./plan-cache.ts";
@@ -89,19 +89,61 @@ function codexProvider(raw: Raw | null, now: Date): PlanProvider {
   });
 }
 
-const NO_SOURCE: Record<string, string> = {
-  qwen: "qwen не сообщает лимит подписки",
-  antigravity: "agy не сообщает лимит подписки",
-};
+function agyProvider(raw: Raw | null, nowS: string): PlanProvider {
+  const a = raw?.agy ?? null;
+  const fetched = raw ? nowSecond(new Date(raw.at)) : null;
+  if (!a) return provider("antigravity", [], { reason: raw ? "agy /usage не настроен" : "сводка ещё не собиралась — нажмите «Обновить»" });
+  if (a.error) return provider("antigravity", [], { status: "error", reason: a.error });
+  const windows = live(a.windows, nowS);
+  if (windows.length === 0) return provider("antigravity", [], { reason: a.reason ?? "agy не сообщил лимит" });
+  return provider("antigravity", windows, { as_of: fetched });
+}
+
+/** qwen процента не отдаёт: сводка показывает только, жив ли вход в подписку. */
+function qwenProvider(raw: Raw | null): PlanProvider {
+  const q = raw?.qwen ?? null;
+  if (!q) return provider("qwen", [], { reason: "qwen не сообщает лимит подписки" });
+  if (q.error) return provider("qwen", [], { status: "error", reason: q.error });
+  if (q.state && !q.state.signedIn) {
+    return provider("qwen", [], {
+      status: "error",
+      reason: "вход в подписку qwen слетел: моделей нет, исполнители на qwen не запустятся — выполните в терминале qwen и /auth",
+    });
+  }
+  return provider("qwen", [], { reason: "qwen не сообщает процент лимита; вход в подписку в порядке" });
+}
+
+const NO_SOURCE: Record<string, string> = {};
+
+/**
+ * Движок отказал запуску по лимиту подписки (engines/limit.ts → setLimitHit), и время сброса ещё не наступило:
+ * окно «limit_hit» на 100% до сброса. Так видно и qwen, который процента не отдаёт, а выбор агента пропускает движок.
+ */
+function withLimitHit(db: DatabaseSync, p: PlanProvider, nowS: string): PlanProvider {
+  const hit = getLimitHit(db, p.engine);
+  if (!hit || hit.until <= nowS || p.windows.some((w) => w.used_pct >= 100)) return p;
+  const w: PlanWindow = { id: "limit_hit", minutes: null, used_pct: 100, resets_at: hit.until, source: "stream" };
+  const why = `движок отказал по лимиту ${hit.time.slice(0, 16)}: сброс ${hit.until_known ? "" : "примерно "}${hit.until.slice(0, 16)}`;
+  return provider(p.engine, [...p.windows, w], {
+    as_of: p.as_of ?? hit.time,
+    reason: p.reason ? `${why}; ${p.reason}` : why,
+    ...(p.plan ? { plan: p.plan } : {}),
+  });
+}
 
 /** Провайдеры сводки по текущему кэшу (без запуска команд). */
 export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanProvider[] {
   const nowS = nowSecond(now);
-  return PLAN_ENGINES.map((e) => {
-    if (e === "claude") return claudeProvider(db, planCache(), nowS);
-    if (e === "codex") return codexProvider(planCache(), now);
-    return provider(e, [], { reason: NO_SOURCE[e] ?? "нет источника" });
-  });
+  return PLAN_ENGINES.map((e) => withLimitHit(db, baseProvider(db, e, now), nowS));
+}
+
+function baseProvider(db: DatabaseSync, e: string, now: Date): PlanProvider {
+  const nowS = nowSecond(now);
+  if (e === "claude") return claudeProvider(db, planCache(), nowS);
+  if (e === "codex") return codexProvider(planCache(), now);
+  if (e === "antigravity") return agyProvider(planCache(), nowS);
+  if (e === "qwen") return qwenProvider(planCache());
+  return provider(e, [], { reason: NO_SOURCE[e] ?? "нет источника" });
 }
 
 /**
@@ -113,7 +155,8 @@ export function windowsForModel(windows: PlanWindow[], model?: string): PlanWind
   const m = (model ?? "").toLowerCase();
   return windows.filter((w) => {
     const i = w.id.indexOf(":");
-    return i < 0 || (m !== "" && m.includes(w.id.slice(i + 1)));
+    // «gemini|gpt» — окно группы моделей: любая из подстрок
+    return i < 0 || (m !== "" && w.id.slice(i + 1).split("|").some((k) => k !== "" && m.includes(k)));
   });
 }
 

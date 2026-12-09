@@ -1,11 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { AutopilotAction, AutopilotActionKind, AutopilotDecision, Runner } from "@sheberhana/shared";
+import type { AutopilotAction, AutopilotActionKind, AutopilotDecision, AutopilotJudge, Runner } from "@sheberhana/shared";
 import type { Board } from "../core/board.ts";
 import type { EventBus } from "../core/bus.ts";
 import { BoardError } from "../core/errors.ts";
 import { nowSecond } from "../core/time.ts";
-import { claimAction, countActionsSince, disableAutopilot, enabledProjects, finishAction, getAction, getAutopilot, markUndone } from "../db/autopilot.ts";
+import { claimAction, countActionsSince, disableAutopilot, finishAction, getAction, getAutopilot, markUndone } from "../db/autopilot.ts";
+import { listProjects } from "../db/projects.ts";
 import { listAttention } from "../overview/attention.ts";
+import { actJudge, undoJudge } from "./act-judge.ts";
+import type { ActJudgeDeps } from "./act-judge.ts";
 import { actRetry, RETRY_ACTIONS, undoRetry } from "./act-retry.ts";
 import { actSimple, undoSimple } from "./act-simple.ts";
 import type { ActSimpleDeps } from "./act-simple.ts";
@@ -25,6 +28,11 @@ export interface AutopilotDeps {
   listRunners: (projectId: number) => Runner[];
   waitTaskFree?: (projectId: number, taskId: string) => Promise<string | null>;
   engines: DecideEngines;
+  /** Папки планов и логов — ходу судьи (judge-run.ts). */
+  plansDir?: string | undefined;
+  logsDir?: string | undefined;
+  /** Подмена хода судьи (тесты). */
+  runJudge?: ActJudgeDeps["runJudge"];
   /** Подмена времени (тесты). */
   now?: () => Date;
 }
@@ -52,8 +60,8 @@ export function createAutopilot(deps: AutopilotDeps) {
   let disposed = false;
 
   // заметку в журнал задачи пишут сами act-функции — runner её не дублирует
-  const act = (d: AutopilotDecision): Promise<{ text: string; undo: unknown | null }> =>
-    RETRY.has(d.action) ? actRetry(deps, d) : actSimple(deps, d);
+  const act = (d: AutopilotDecision): Promise<{ text: string; undo: unknown | null; judge?: AutopilotJudge }> =>
+    d.action === "judge_answer" ? actJudge(deps, d) : RETRY.has(d.action) ? actRetry(deps, d) : actSimple(deps, d);
 
   /** Предел действий в час: на пределе автопилот проекта выключается с причиной. true — можно действовать. */
   function underLimit(pid: number): boolean {
@@ -79,23 +87,23 @@ export function createAutopilot(deps: AutopilotDeps) {
       created: nowSecond(now()),
     });
     if (!claimed) return;
-    let res: { text: string; undo: unknown | null };
+    let res: { text: string; undo: unknown | null; judge?: AutopilotJudge };
     try {
       res = await act(d);
     } catch (e) {
       finishAction(db, claimed.id, "failed", `автопилот: не удалось — ${d.reason}`, null, message(e));
       return;
     }
-    finishAction(db, claimed.id, "ok", res.text, res.undo);
+    finishAction(db, claimed.id, "ok", res.text, res.undo, "", res.judge ?? null);
   }
 
   async function project(pid: number): Promise<void> {
     const items = listAttention(db, { runners: deps.listRunners(pid), project: pid, now: now() }).items;
     for (const item of items) {
       if (disposed) return;
-      // владелец мог выключить автопилот посреди прохода
+      // владелец мог выключить автопилот посреди прохода; выключенный решает только вопросы исполнителей
       const settings = getAutopilot(db, pid);
-      if (!settings.enabled) return;
+      if (!settings.enabled && item.kind !== "question") continue;
       try {
         const res = decide(db, item, settings, deps.engines);
         if (!("decision" in res)) continue;
@@ -107,10 +115,19 @@ export function createAutopilot(deps: AutopilotDeps) {
     }
   }
 
-  /** Проекты с включённым автопилотом; сбой чтения не роняет проход (его ждут idle и остановка сервиса). */
+  /**
+   * Проекты прохода: включённый автопилот или включённое «решать вопросы» (оно же по умолчанию, без строки
+   * настройки). Сбой чтения не роняет проход (его ждут idle и остановка сервиса).
+   */
   function projects(): number[] {
     try {
-      return enabledProjects(db);
+      return listProjects(db)
+        .filter((p) => !p.archived)
+        .filter((p) => {
+          const s = getAutopilot(db, p.id);
+          return s.enabled || s.judge_questions !== false;
+        })
+        .map((p) => p.id);
     } catch (e) {
       console.error(`автопилот: список проектов: ${message(e)}`);
       return [];
@@ -149,7 +166,8 @@ export function createAutopilot(deps: AutopilotDeps) {
   async function undo(actionId: number, by: string): Promise<AutopilotAction> {
     const a = getAction(db, actionId);
     if (!a || a.undone_at !== null || a.undo === null || a.undo === undefined) throw new BoardError("conflict", UNDO_DENIED);
-    if (RETRY.has(a.action)) undoRetry(deps, a);
+    if (a.action === "judge_answer") undoJudge(deps, a);
+    else if (RETRY.has(a.action)) undoRetry(deps, a);
     else undoSimple(deps, a);
     markUndone(db, a.id, by, nowSecond(now()));
     return publicAction(getAction(db, a.id)!);

@@ -3,7 +3,7 @@ import { DateTimeSecSchema } from "./run.ts";
 
 /**
  * Лимиты подписок провайдеров — как их сообщает сам провайдер (а не оценка по нашим запускам, как в quota.ts):
- * Claude — вывод `claude -p /usage`, Codex — `rate_limits` из журналов сессий. qwen и agy лимит не сообщают.
+ * Claude — вывод `claude -p /usage`, Codex — `rate_limits` из журналов сессий, Antigravity — `agy -p /usage`. qwen лимит не сообщает.
  */
 
 /** Движки, чьи подписки показываются в сводке, — в этом порядке. */

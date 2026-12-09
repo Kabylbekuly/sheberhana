@@ -5,7 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import type { PlanUsage } from "@sheberhana/shared";
 import { mockApi, newClient, sent } from "../../test/helpers.tsx";
-import { PlanUsageButton, untilText } from "./PlanUsage.tsx";
+import { PlanUsageButton, untilText, windowLabel } from "./PlanUsage.tsx";
 
 const NOW = new Date();
 const later = (min: number) => {
@@ -64,12 +64,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("кнопка: полоски провайдеров с данными; сводка — проценты, сброс, «нет данных» с причиной, ссылка на «Расход»", async () => {
+test("кнопка: полоски провайдеров с данными, без данных — серая подпись «—» с причиной; сводка — проценты, сброс, «нет данных» с причиной, ссылка на «Расход»", async () => {
   mockApi({ "GET /api/plan-usage": usage() });
   show();
   const button = await screen.findByRole("button", { name: /Лимиты подписок: Claude 52%, Codex 96%/ });
   expect(within(button).getByText("52%")).toBeTruthy();
-  expect(within(button).queryByText(/Qw/)).toBeNull();
+  // движок без данных — подпись и «—» серым, причина во всплывающей подсказке; полоски и процента у него нет
+  const qwenBar = button.querySelector('[data-engine="qwen"]');
+  expect(qwenBar?.getAttribute("data-status")).toBe("none");
+  expect(qwenBar?.textContent).toBe("Qw—");
+  expect(qwenBar?.getAttribute("title")).toMatch(/qwen/i);
 
   await userEvent.click(button);
   const claude = (await screen.findByText("Claude")).closest("li")!;
@@ -120,4 +124,9 @@ test("время до сброса", () => {
   expect(untilText("2026-12-09 14:05:00", now)).toBe("через 2 ч 05 мин");
   expect(untilText("2026-12-11 17:00:00", now)).toBe("через 2 дн 5 ч");
   expect(untilText("2026-12-09 11:00:00", now)).toBe("сейчас");
+});
+
+test("окно отказа движка по лимиту подписано «Лимит исчерпан»", () => {
+  expect(windowLabel({ id: "limit_hit", minutes: null, used_pct: 100, resets_at: "2026-12-12 16:00:00", source: "stream" })).toBe("Лимит исчерпан");
+  expect(windowLabel({ id: "seven_day", minutes: 10080, used_pct: 10, resets_at: null, source: "cli" })).toBe("Неделя");
 });
