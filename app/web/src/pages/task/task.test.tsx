@@ -339,6 +339,18 @@ test("сложность в работе: только значение — ур
   expect(g.queryByRole("combobox")).toBeNull();
 });
 
+test("строгость в карточке: без галочек — «на доверии», с галочками — их список", async () => {
+  api();
+  renderAt(URL_);
+  const f = within(await screen.findByRole("region", { name: "Поля задачи" }));
+  expect(f.getByTestId("strict-flags").textContent).toBe("на доверии — без проверок");
+  cleanup();
+  api({ [`GET ${API}`]: detail({ strict_tests: true, strict_security: false, verify_agent: true }) });
+  renderAt(URL_);
+  const g = within(await screen.findByRole("region", { name: "Поля задачи" }));
+  expect(g.getByTestId("strict-flags").textContent).toBe("Тесты, Проверка другим агентом");
+});
+
 test("сложность, пока задачу можно менять: один список с подписью, без значка рядом", async () => {
   api({ [`GET ${API}`]: detail({ status: "new", complexity: "hard", complexity_auto: true }) });
   renderAt(URL_);

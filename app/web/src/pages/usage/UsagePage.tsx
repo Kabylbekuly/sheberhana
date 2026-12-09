@@ -14,6 +14,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ComplexityReport } from "./ComplexityReport.tsx";
 import { UsageReconcile } from "./UsageReconcile.tsx";
+import { PlanUsageSection } from "./PlanUsageSection.tsx";
 
 const CUTS: { by: UsageCut; label: string }[] = [
   { by: "run", label: t("Запуски") },
@@ -248,6 +249,7 @@ export function UsagePage() {
 
   return (
     <Page header={<PageHeader />}>
+      <PlanUsageSection />
       <div className="flex flex-wrap items-end gap-3">
         <div className="max-w-full overflow-x-auto">
           <ToggleGroup

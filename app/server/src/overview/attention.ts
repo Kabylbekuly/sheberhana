@@ -13,6 +13,7 @@ import type { AttentionItem, AttentionKind, AttentionList, Dashboard, Runner, Ta
 import { listIdeas } from "../api/ideas.ts";
 import { eventKind } from "../core/event-kind.ts";
 import { holdOptions } from "../core/hold-options.ts";
+import { parsePermissionDetails } from "../core/permission-request.ts";
 import { depsState } from "../core/rules.ts";
 import { listProjects } from "../db/projects.ts";
 import { activeLimitHits } from "../db/quota.ts";
@@ -110,6 +111,7 @@ function taskItem(row: Row, alive: (projectId: number, name: string) => boolean)
       // Пауза агента — вопрос владельцу; пауза владельца, сервиса или без записи в журнале — просто пауза.
       // Вопрос sheber ask — из task_questions; у старых пауз — догадка по тексту.
       const asked = row.q_question != null;
+      const askedDetails = asked ? str(row.q_details) : "";
       return {
         ...base,
         kind: kind === "hold" ? "question" : "hold",
@@ -118,7 +120,7 @@ function taskItem(row: Row, alive: (projectId: number, name: string) => boolean)
         who,
         question: asked ? str(row.q_question) : guessQuestion(reason),
         options: asked ? parseOptions(row.q_options) : holdOptions(reason),
-        details: asked ? str(row.q_details) : reason,
+        details: asked ? (parsePermissionDetails(askedDetails) ? "" : askedDetails) : reason,
         blocks,
       };
     }

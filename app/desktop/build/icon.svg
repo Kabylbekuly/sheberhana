@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- знак ветки из site/favicon.svg (64×64, ×12.875) на сетке значка macOS: поле 824 из 1024 -->
+  <rect x="100" y="100" width="824" height="824" rx="180" ry="180" fill="#f5b72f"/>
+  <path d="M 254.5 666.5 L 769.5 666.5 M 357.5 666.5 C 460.5 666.5 460.5 383.25 563.5 383.25 L 666.5 383.25" fill="none" stroke="#17181b" stroke-width="77.25" stroke-linecap="round"/>
+  <circle cx="666.5" cy="383.25" r="77.25" fill="#f5b72f" stroke="#17181b" stroke-width="64.4"/>
+</svg>

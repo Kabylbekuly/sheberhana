@@ -17,6 +17,10 @@ export const CreateTaskSchema = z.object({
   max_turns: z.number().int().optional(),
   parent_id: TaskIdSchema.optional(),
   body: z.string().optional(),
+  /** Галочки строгости (TaskSchema): нет — false; verify_agent нет — true при сложности hard. */
+  strict_tests: z.boolean().optional(),
+  strict_security: z.boolean().optional(),
+  verify_agent: z.boolean().optional(),
 });
 export type CreateTask = z.infer<typeof CreateTaskSchema>;
 
@@ -36,6 +40,9 @@ export const UpdateTaskSchema = z.object({
   /** null — отвязать от родителя. */
   parent_id: TaskIdSchema.nullable().optional(),
   body: z.string().optional(),
+  strict_tests: z.boolean().optional(),
+  strict_security: z.boolean().optional(),
+  verify_agent: z.boolean().optional(),
 });
 export type UpdateTask = z.infer<typeof UpdateTaskSchema>;
 

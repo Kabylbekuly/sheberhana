@@ -24,15 +24,28 @@ export const TELEGRAM_BLOCK_ID = "telegram";
 /** Как часто перечитывать настройки, пока ждём сообщение боту с кодом. */
 export const TELEGRAM_POLL_MS = 2000;
 
-/** Прокрутить к блоку «Telegram» и поставить в него фокус. */
+/** Прокрутить к блоку «Telegram» и поставить в него фокус; если блок свёрнут — раскрыть. */
 export function goToTelegramBlock() {
+  const focus = () => {
+    const el = document.getElementById(TELEGRAM_BLOCK_ID);
+    if (!el) return;
+    el.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    el.focus({ preventScroll: true });
+  };
   const el = document.getElementById(TELEGRAM_BLOCK_ID);
-  if (!el) return;
-  el.scrollIntoView?.({ behavior: "smooth", block: "start" });
-  el.focus({ preventScroll: true });
+  if (!el || el.closest("[hidden]")) {
+    document
+      .querySelector<HTMLButtonElement>('[data-slot="telegram-disclosure"] button[aria-expanded="false"]')
+      ?.click();
+  }
+  focus();
+  // блок мог смонтироваться только что — фокус после отрисовки
+  requestAnimationFrame(focus);
 }
 
-const waiting = (s: TelegramStatus | undefined) => s !== undefined && s.configured && !s.paired && s.pairing;
+/** Идёт привязка чата: выдан код и ждём сообщение боту. */
+export const telegramWaiting = (s: TelegramStatus | undefined) =>
+  s !== undefined && s.configured && !s.paired && s.pairing;
 
 function Step({ n, title, done, children }: { n: number; title: string; done: boolean; children: ReactNode }) {
   return (
@@ -58,7 +71,7 @@ export function TelegramBlock() {
   const settings = useQuery({
     queryKey: qk.notificationSettings(),
     queryFn: getNotificationSettings,
-    refetchInterval: (q) => (waiting(q.state.data?.telegram) ? TELEGRAM_POLL_MS : false),
+    refetchInterval: (q) => (telegramWaiting(q.state.data?.telegram) ? TELEGRAM_POLL_MS : false),
   });
   const status = settings.data?.telegram ?? DEFAULT_TELEGRAM_STATUS;
 

@@ -7,6 +7,7 @@ import type { AttentionItem, AttentionKind } from "@sheberhana/shared";
 import { json, mockApi, newClient, renderAt } from "../../../test/helpers.tsx";
 import { attentionItem, dashboard, engineQuota, project, quota, task } from "../../../test/fixtures.ts";
 import { Toaster } from "@/components/ui/sonner";
+import { setLanguageForTests } from "@/i18n";
 import { AttentionList, blocksText, groupCards, splitBlocks, stalledText } from "./AttentionList.tsx";
 
 // Главная целиком нужна только как фон панели: остальные блоки — заглушки.
@@ -15,10 +16,11 @@ vi.mock("../overview/DashboardOverview.tsx", () => ({
   DashboardProjects: () => null,
 }));
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   sessionStorage.clear();
+  await setLanguageForTests("ru");
 });
 
 const ID = "SPR-1-WEB-ADD_X";
@@ -1087,4 +1089,52 @@ test("fuse: предохранитель уже сняли (409) — ошибк�
   await user.click(await screen.findByRole("button", { name: "Продолжить" }));
   expect(await screen.findByText(/не срабатывал/)).toBeTruthy();
   expect(row("fuse")).toBeTruthy();
+});
+
+test("стык с сервером: длинный угаданный вопрос в паузе не дублируется под «Подробнее», а у sheber ask с отдельным details сохраняется", async () => {
+  const guessed = "Нужно расширить scope на app/web/src/pages/dashboard/attention/AttentionList.tsx или разрешить правку?";
+  const fullReason = `Сделал разбор задачи.\n${guessed}`;
+  const askedLong = "Какой формат хранения снимков состояния выбрать для ежедневной выгрузки всех проектов?";
+  setup([
+    attentionItem({
+      kind: "question",
+      task_id: "SPR-1-WEB-HOLD",
+      text: fullReason,
+      question: guessed,
+      options: ["Нужно расширить scope на app/web/src/pages/dashboard/attention/AttentionList.tsx", "разрешить правку"],
+      details: fullReason,
+    }),
+    attentionItem({
+      kind: "question",
+      task_id: "SPR-1-WEB-ASK",
+      text: askedLong,
+      question: askedLong,
+      options: ["JSON", "SQLite"],
+      details: "Отдельное пояснение агента без повтора вопроса.",
+    }),
+  ]);
+  await screen.findByText(guessed);
+  const cards = document.querySelectorAll('li[data-kind="question"]');
+  const holdDetails = cards[0]!.querySelector("details") as HTMLDetailsElement;
+  expect((holdDetails.textContent ?? "").split(guessed)).toHaveLength(2);
+  const askDetails = cards[1]!.querySelector("details") as HTMLDetailsElement;
+  expect(askDetails.textContent).toContain(askedLong);
+  expect(askDetails.textContent).toContain("Отдельное пояснение агента без повтора вопроса.");
+});
+
+test("по-английски: заголовки блоков, «More on this task: 1» и листание страниц «1 of 2»", async () => {
+  await setLanguageForTests("en");
+  const items = [
+    ...Array.from({ length: 11 }, (_, i) => attentionItem({ task_id: `SPR-1-WEB-E${i}`, options: ["Continue"] })),
+    attentionItem({ kind: "engine_limit", task_id: "SPR-1-WEB-E0", engine: "codex", text: "лимит движка codex исчерпан" }),
+  ];
+  setup(items);
+  const user = userEvent.setup();
+  expect((await screen.findByRole("heading", { name: /^Decide/ })).textContent).toBe("Decide11");
+  expect(screen.getByRole("button", { name: "More on this task: 1" })).toBeTruthy();
+  const pager = screen.getByRole("navigation", { name: "Pages" });
+  expect(within(pager).getByText("1 of 2")).toBeTruthy();
+  expect((within(pager).getByRole("button", { name: "Previous page" }) as HTMLButtonElement).disabled).toBe(true);
+  await user.click(within(pager).getByRole("button", { name: "Next page" }));
+  expect(within(pager).getByText("2 of 2")).toBeTruthy();
 });

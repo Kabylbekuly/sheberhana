@@ -30,11 +30,16 @@ function api(over: Record<string, unknown> = {}) {
     "GET /api/usage/complexity": complexityUsage(),
     "GET /api/fallback": { links: [], retries: 1 },
     "PUT /api/fallback": (r: Request) => r.json().then((b) => json(b)),
+    "GET /api/role-models": [],
     ...over,
   });
 }
 
-const chainBlock = () => screen.findByRole("region", { name: "Запасная цепочка" });
+/** Блок «Запасная цепочка» свёрнут: раскрыть и вернуть его содержимое. */
+async function chainBlock(): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole("button", { name: "Запасная цепочка" }));
+  return screen.findByRole("region", { name: "Запасная цепочка" });
+}
 const select = (name: string) => screen.getByLabelText(name) as HTMLButtonElement;
 /** Значения пунктов списка: открывает его, читает `data-option-value` и закрывает по Esc. */
 async function optionValues(user: ReturnType<typeof userEvent.setup>, field: HTMLElement): Promise<(string | null)[]> {
@@ -96,12 +101,49 @@ test("экзаменов нет — пояснение со ссылкой на 
   expect(document.querySelectorAll("[data-slot=rule-hint]")).toHaveLength(0);
 });
 
-test("объяснение видно до загрузки правил, заглушка — только на месте правил", async () => {
+test("объяснение доступно до загрузки правил, заглушка — только на месте правил", async () => {
   api({ "GET /api/routing": () => new Promise<Response>(() => {}) });
+  const user = userEvent.setup();
   renderAt("/routing");
-  expect(await screen.findByRole("heading", { name: "Как выбирается модель" })).toBeTruthy();
-  expect(screen.getByRole("status").textContent).toContain("загрузка правил");
+  const how = await screen.findByRole("button", { name: "Как выбирается модель" });
+  expect(how.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("list", { name: "Порядок выбора модели" })).toBeNull();
+  await user.click(how);
+  expect(screen.getByRole("list", { name: "Порядок выбора модели" })).toBeTruthy();
+  expect(screen.getByText("загрузка правил…").closest("[role=status]")).toBeTruthy();
   expect(screen.queryByLabelText("Модель: лёгкая")).toBeNull();
+  // без правил нет и сводки по сложности
+  expect(document.querySelector("[data-slot=routing-summary]")).toBeNull();
+});
+
+test("сверху сводка правил по сложности одной строкой", async () => {
+  api({
+    "GET /api/models": [...MODELS.slice(1), model({ id: 1, model_id: "claude-sonnet-5-5", name: "Sonnet" })],
+    "GET /api/routing": routingSettings({
+      rules: { ...routingSettings().rules, hard: null },
+    }),
+  });
+  renderAt("/routing");
+  await screen.findByLabelText("Модель: обычная");
+  await waitFor(() =>
+    expect(document.querySelector("[data-slot=routing-summary]")?.textContent).toBe(
+      "По сложности: лёгкая — claude-haiku-5-5 · обычная — Sonnet · сложная — модель движка по умолчанию",
+    ),
+  );
+});
+
+test("запасная цепочка свёрнута: GET /api/fallback уходит только после раскрытия", async () => {
+  const { calls } = api();
+  const user = userEvent.setup();
+  renderAt("/routing");
+  await screen.findByLabelText("Модель: обычная");
+  const toggle = screen.getByRole("button", { name: "Запасная цепочка" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("region", { name: "Запасная цепочка" })).toBeNull();
+  expect(sent(calls, "GET", "/api/fallback")).toHaveLength(0);
+  await user.click(toggle);
+  expect(await screen.findByRole("button", { name: "Сохранить цепочку" })).toBeTruthy();
+  expect(sent(calls, "GET", "/api/fallback")).toHaveLength(1);
 });
 
 test("показаны значения по умолчанию", async () => {
@@ -217,7 +259,9 @@ test("ошибка сервиса показана", async () => {
 
 test("порядок выбора: 5 пунктов в порядке MODEL_PRECEDENCE", async () => {
   api();
+  const user = userEvent.setup();
   renderAt("/routing");
+  await user.click(await screen.findByRole("button", { name: "Как выбирается модель" }));
   const list = await screen.findByRole("list", { name: "Порядок выбора модели" });
   const items = within(list).getAllByRole("listitem");
   expect(items).toHaveLength(5);
@@ -233,7 +277,6 @@ test("запасная цепочка: звенья загружены и пок
   });
   renderAt("/routing");
   const block = await chainBlock();
-  expect(within(block).getByRole("heading", { name: "Запасная цепочка" })).toBeTruthy();
   expect(within(block).getByText(/если движок упал, вышел, не закрыв задачу, или упёрся в лимит/)).toBeTruthy();
   const rows = await within(block).findAllByRole("listitem");
   expect(rows).toHaveLength(2);

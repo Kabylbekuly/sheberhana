@@ -42,7 +42,7 @@ function setup() {
   const project = (name: string, autoMerge = false) =>
     insertProject(db, CreateProjectSchema.parse({ name, path: `/tmp/${name}`, check: "npm test", auto_merge: autoMerge }), "2026-11-25 09:00").id;
   const mk = (pid: number, id: string) =>
-    board.create(pid, CreateTaskSchema.parse({ id, title: `Задача ${id}`, scope: [`src/${id}.ts`], body: DONE_BODY }));
+    board.create(pid, CreateTaskSchema.parse({ id, title: `Задача ${id}`, scope: [`src/${id}.ts`], body: DONE_BODY, strict_tests: true }));
   const work = (pid: number, id: string, agent = "dev-1") => {
     mk(pid, id);
     return board.take(pid, id, agent);
@@ -491,6 +491,11 @@ test("варианты пауз: владелец, сервис, агент, я�
   assert.deepEqual(find(listAttention(db, { runners: [] }).items, "SPR-1-A-A")!.options, ["Мой", "Твой"]);
   board.ask(pid, "SPR-1-A-A", { question: "Без вариантов?", options: [] });
   assert.deepEqual(find(listAttention(db, { runners: [] }).items, "SPR-1-A-A")!.options, []);
+  board.askPermission(pid, "SPR-1-A-A", ["flutter build", "make"]);
+  const perm = find(listAttention(db, { runners: [] }).items, "SPR-1-A-A")!;
+  assert.equal(perm.kind, "question");
+  assert.deepEqual(perm.options, ["Разрешить `flutter build` в проекте", "Не разрешать"]);
+  assert.equal(perm.details, "", "служебный JSON разрешения не попадает в «Подробнее» карточки");
 });
 
 test("без N+1: один и пять отказов по лимиту на разных задачах", (t) => {

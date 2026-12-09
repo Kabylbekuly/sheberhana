@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { DateTimeSecSchema } from "./run.ts";
 
-/** Лента запуска: ход запуска шагами «подумал / прочитал / искал / изменил / запустил / спросил / итог». */
-export const RunFeedKindSchema = z.enum(["start", "think", "read", "search", "edit", "run", "ask", "note", "other", "end"]);
+/** Лента запуска: ход запуска шагами «подумал / прочитал / искал / изменил / запустил / спросил / итог»; owner — сообщение владельца в терминал. */
+export const RunFeedKindSchema = z.enum(["start", "think", "read", "search", "edit", "run", "ask", "note", "owner", "other", "end"]);
 export type RunFeedKind = z.infer<typeof RunFeedKindSchema>;
 
 /** Наибольшая длина заголовка пункта ленты. */

@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockApi, renderAt } from "../test/helpers.tsx";
 import { dashboard, dashboardProject, project } from "../test/fixtures.ts";
+import { setLanguageForTests } from "../i18n/index.ts";
 
 vi.mock("../pages/projects/ProjectsPage.tsx", () => ({ ProjectsPage: () => <h2>стр:projects</h2> }));
 vi.mock("../pages/projects/ProjectFormPage.tsx", () => ({ ProjectFormPage: () => <h2>стр:project-form</h2> }));
@@ -17,7 +18,6 @@ vi.mock("../pages/agent-builder/AgentListPage.tsx", () => ({ AgentListPage: () =
 vi.mock("../pages/agent-builder/AgentFormPage.tsx", () => ({ AgentFormPage: () => <h2>стр:agent-form</h2> }));
 vi.mock("../pages/agent/AgentPage.tsx", () => ({ AgentPage: () => <h2>стр:agent</h2> }));
 vi.mock("../pages/ratings/RatingsPage.tsx", () => ({ RatingsPage: () => <h2>стр:ratings</h2> }));
-vi.mock("../pages/engines/EnginesPage.tsx",() => ({ EnginesPage: () => <h2>стр:engines</h2> }));
 vi.mock("../pages/usage/UsagePage.tsx", () => ({ UsagePage: () => <h2>стр:usage</h2> }));
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
@@ -31,9 +31,10 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
+  await setLanguageForTests("ru");
 });
 
 /** Проекты в дереве меню (после загрузки списка): ссылки верхнего уровня на `/p/<id>`. */
@@ -204,4 +205,14 @@ test("боковое меню человека со своим входом: с�
   const links = within(sidebar).getAllByRole("link", { name: "Доска" });
   expect(links).toHaveLength(1);
   expect(links[0]!.getAttribute("href")).toBe("/p/1");
+});
+
+test("боковое меню владельца по-английски: ссылка «Board» на /board", async () => {
+  await setLanguageForTests("en");
+  mockApi(API);
+  renderAt("/board");
+  const header = document.querySelector<HTMLElement>("[data-sidebar=header]")!;
+  const board = await within(header).findByRole("link", { name: "Board" });
+  expect(board.getAttribute("href")).toBe("/board");
+  expect(board.getAttribute("aria-current")).toBe("page");
 });

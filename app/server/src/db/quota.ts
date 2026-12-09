@@ -13,6 +13,7 @@ import type { LimitWindow } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 import { addDays, currentWindow, period, weekBounds } from "../quota/compute.ts";
 import { WEEK_HOURS, runPercents, snapshotBounds, withPercent } from "../quota/percent.ts";
+import { cachedPlanWindow } from "../quota/plan-cache.ts";
 import type { RunPct, WeekSnapshot } from "../quota/percent.ts";
 import { getSetting, setSetting } from "./settings.ts";
 
@@ -184,14 +185,15 @@ function engineQuota(db: DatabaseSync, engine: string, limits: EngineLimits, hit
   const nowS = nowSecond(now);
   const starts = engineRunStarts(db, engine, nowSecond(addDays(now, -WINDOW_HISTORY_DAYS)));
   const win = currentWindow(starts, l.window_hours, nowS);
-  // окно и неделя берут границы и процент из снимка движка, пока он не сброшен; иначе — по настроенному лимиту
-  const winSnap = latestWindowSnapshot(db, engine, "five_hour", nowS);
+  // окно и неделя берут границы и процент у провайдера (claude /usage, журнал codex — plan-cache.ts), затем из снимка
+  // потока движка, пока он не сброшен; иначе — по настроенному лимиту. Настоящий процент заменяет оценку и ручную сверку.
+  const winSnap = cachedPlanWindow(engine, "five_hour", now) ?? latestWindowSnapshot(db, engine, "five_hour", nowS);
   const winBounds = winSnap ? snapshotBounds(winSnap.resets_at, 5) : win;
   const window = withPercent(period(winBounds, winBounds ? engineSpentSince(db, engine, winBounds.since) : { tokens: 0, cost_usd: 0 }, {
     tokens: l.window_tokens,
     usd: l.window_usd,
   }), winSnap);
-  const weekSnap = latestWindowSnapshot(db, engine, "seven_day", nowS);
+  const weekSnap = cachedPlanWindow(engine, "seven_day", now) ?? latestWindowSnapshot(db, engine, "seven_day", nowS);
   const wb = weekSnap ? snapshotBounds(weekSnap.resets_at, WEEK_HOURS) : weekBounds(now, l.week_start);
   const week = withPercent(period(wb, engineSpentSince(db, engine, wb.since), { tokens: l.week_tokens, usd: l.week_usd }), weekSnap);
   const hit = hits.get(engine) ?? null;

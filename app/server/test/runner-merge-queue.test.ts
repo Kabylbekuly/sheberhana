@@ -82,11 +82,20 @@ test("две задачи правят один файл: первая влит�
   assert.match(last, /git merge main/);
 });
 
+test("задача на доверии (без галочки «Тесты»): очередь слияния тестов не гоняет — падающий check не мешает влить", async (t) => {
+  const s = await setup(t);
+  await taskCommit(s.repo, "SPR-1-X-T1", "b.txt", "b\n");
+  await s.toDone("SPR-1-X-T1", { check: "false" });
+  const res = await s.queue.mergeAll(s.pid);
+  assert.equal(res[0]!.result, "merged");
+  assert.equal(getTask(s.db, s.pid, "SPR-1-X-T1")!.merged, await headSha(s.repo, true));
+});
+
 test("check_fast проекта задан: слияние всё равно гоняет полный check и возвращает задачу", async (t) => {
   const s = await setup(t);
   updateProject(s.db, s.pid, { check_fast: "true" });
   await taskCommit(s.repo, "SPR-1-X-T1", "b.txt", "b\n");
-  await s.toDone("SPR-1-X-T1", { check: "false" });
+  await s.toDone("SPR-1-X-T1", { check: "false", strict_tests: true });
   const before = await headSha(s.repo);
 
   const res = await s.queue.mergeAll(s.pid);
@@ -98,7 +107,7 @@ test("check_fast проекта задан: слияние всё равно г�
 test("проверка не проходит: возврат, основная ветка не меняется", async (t) => {
   const s = await setup(t);
   await taskCommit(s.repo, "SPR-1-X-T1", "b.txt", "b\n");
-  await s.toDone("SPR-1-X-T1", { check: "false" });
+  await s.toDone("SPR-1-X-T1", { check: "false", strict_tests: true });
   const before = await headSha(s.repo);
 
   const res = await s.queue.mergeAll(s.pid);
@@ -112,7 +121,7 @@ test("проверка не проходит: в журнале — какие �
   const s = await setup(t);
   await taskCommit(s.repo, "SPR-1-X-T1", "b.txt", "b\n");
   const check = `printf '✔ ok one (1ms)\\n✖ форма: занятый ID (20012ms)\\n${"строка\\n".repeat(60)}ℹ fail 1\\n'; exit 1`;
-  await s.toDone("SPR-1-X-T1", { check });
+  await s.toDone("SPR-1-X-T1", { check, strict_tests: true });
 
   const res = await s.queue.mergeAll(s.pid);
   assert.equal(res[0]!.result, "bounced");
@@ -262,7 +271,7 @@ test("kb-out: применяется только после влития — н
   // задача, которую слияние возвращает: kb-out лежит до влития
   await taskCommit(s.repo, "SPR-1-X-T1", "src/api/a.ts", "a\n");
   const kept = write("SPR-1-X-T1", api.id, "стало\n");
-  await s.toDone("SPR-1-X-T1", { check: "false" });
+  await s.toDone("SPR-1-X-T1", { check: "false", strict_tests: true });
   assert.equal((await s.queue.mergeAll(s.pid))[0]!.result, "bounced");
   assert.equal(getPage(s.db, api.id)!.version, 1);
   assert.ok(fs.existsSync(kept));

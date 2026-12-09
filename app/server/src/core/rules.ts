@@ -242,6 +242,16 @@ export function chainComplexity(task: Task, all: Task[]): Complexity {
   return best;
 }
 
+/**
+ * Галочка «Безопасность» у стопки: у задачи или (у большой задачи и конца цепочки) хотя бы у одного звена под ней —
+ * линза security смотрит их общий дифф.
+ */
+export function chainStrictSecurity(task: Task, all: Task[]): boolean {
+  if (task.strict_security === true) return true;
+  const under = isEpicParent(task, all) ? epicKids(task, all) : chainBelow(task, all);
+  return under.some((t) => t.strict_security === true);
+}
+
 /** Scope без путей «только дописывать»: пересечение по ним не конфликт (git сводит их union-слиянием). */
 function withoutAppendOnly(scope: string[], appendOnly: string[]): string[] {
   if (appendOnly.length === 0) return scope;

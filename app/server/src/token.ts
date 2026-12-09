@@ -141,6 +141,8 @@ const PHONE_READ_DENY = [
  */
 const PHONE_WRITE_ALLOW: { method: string; path: RegExp }[] = [
   { method: "POST", path: /^\/api\/projects\/[^/]+\/tasks\/[^/]+\/(note|hold|resume|answer|approve|reject|return|rating)$/ },
+  // окно «Терминал» задачи (api/live.ts): сообщение агенту, «Остановить», «Продолжить» — то же, что ответить агенту
+  { method: "POST", path: /^\/api\/projects\/[^/]+\/tasks\/[^/]+\/live\/(input|stop|continue)$/ },
   { method: "POST", path: /^\/api\/projects\/[^/]+\/merge$/ },
   { method: "POST", path: /^\/api\/projects\/[^/]+\/kb\/questions\/[^/]+\/answer$/ },
   { method: "POST", path: /^\/api\/orchestras\/[^/]+\/messages$/ },
