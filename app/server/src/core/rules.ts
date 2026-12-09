@@ -156,6 +156,16 @@ export function chainReady(t: Task | undefined, all: Task[]): t is Task {
   return epicParentOf(t, all) === undefined && !isEpicParent(t, all);
 }
 
+/**
+ * Звено цепочки на паузе (hold, не влито): в режиме цепочки зависимые не ждут его и стартуют от его ветки
+ * (последнего коммита); их слияние ждёт, пока звено доделают. Подзадача и родитель большой задачи звеном
+ * обычной цепочки не бывают (для сестёр внутри одной большой задачи правило действует отдельно).
+ */
+export function chainPaused(t: Task | undefined, all: Task[]): t is Task {
+  if (t === undefined || t.status !== "hold" || isMerged(t)) return false;
+  return epicParentOf(t, all) === undefined && !isEpicParent(t, all);
+}
+
 /** Невлитые и не архивные зависимости задачи — транзитивно, в любом статусе. */
 export function unmergedAncestors(task: Task, all: Task[]): Task[] {
   const byId = new Map(all.map((t) => [t.id, t]));
@@ -172,25 +182,48 @@ export function unmergedAncestors(task: Task, all: Task[]): Task[] {
 
 /**
  * Режим цепочки: зависимость, от ветки которой стартует задача (вершина стопки), или null.
- * Все зависимости закрыты (done, влитые или архивные), невлитые — одна стопка: у вершины в предках все остальные
- * невлитые зависимости, и все её невлитые предки закрыты с прошедшей проверкой. Иначе (разные ветки, звено на паузе
- * или в работе) — null: задача ждёт, как без цепочки.
+ * Все зависимости удовлетворены (done, влитые, архивные или на паузе), невлитые — одна стопка: у вершины в предках
+ * все остальные невлитые зависимости, и все её невлитые предки закрыты с прошедшей проверкой либо на паузе.
+ * Для подзадачи большой задачи возвращает ID сестры на паузе (если все прочие зависимости удовлетворены и сестры
+ * на паузе образуют одну стопку), иначе null (старт от ветки родителя). Зависимости в new/work/review или на разных
+ * ветках — null: задача ждёт.
  */
 export function chainBaseOf(task: Task, all: Task[]): string | null {
-  // подзадача большой задачи стартует от ветки родителя (runner/epic.ts), не от звена
-  if (!chainModeOf(task.project_id) || epicParentOf(task, all) !== undefined) return null;
+  if (!chainModeOf(task.project_id)) return null;
   const byId = new Map(all.map((t) => [t.id, t]));
+  const parent = epicParentOf(task, all);
+  if (parent) {
+    const open: Task[] = [];
+    for (const id of depIds(task)) {
+      const dep = byId.get(id);
+      if (!dep) return null;
+      if (dep.status === "old" || (dep.status === "done" && isMerged(dep))) continue;
+      if (dep.parent_id === parent.id && isLanded(dep)) continue;
+      if (dep.parent_id === parent.id && dep.status === "hold" && !isMerged(dep)) {
+        open.push(dep);
+        continue;
+      }
+      return null;
+    }
+    for (const top of open) {
+      const below = unmergedAncestors(top, all);
+      if (!below.every((b) => b.parent_id === parent.id && (isLanded(b) || (b.status === "hold" && !isMerged(b))))) continue;
+      const ids = new Set(below.map((t) => t.id));
+      if (open.every((d) => d.id === top.id || ids.has(d.id))) return top.id;
+    }
+    return null;
+  }
   const open: Task[] = [];
   for (const id of depIds(task)) {
     const dep = byId.get(id);
     if (!dep) return null;
     if (dep.status === "old" || (dep.status === "done" && isMerged(dep))) continue;
-    if (!chainReady(dep, all)) return null;
+    if (!chainReady(dep, all) && !chainPaused(dep, all)) return null;
     open.push(dep);
   }
   for (const top of open) {
     const below = unmergedAncestors(top, all);
-    if (!below.every((b) => chainReady(b, all))) continue;
+    if (!below.every((b) => chainReady(b, all) || chainPaused(b, all))) continue;
     const ids = new Set(below.map((t) => t.id));
     if (open.every((d) => d.id === top.id || ids.has(d.id))) return top.id;
   }
@@ -242,6 +275,16 @@ export function chainComplexity(task: Task, all: Task[]): Complexity {
   return best;
 }
 
+/**
+ * Галочка «Безопасность» у стопки: у задачи или (у большой задачи и конца цепочки) хотя бы у одного звена под ней —
+ * линза security смотрит их общий дифф.
+ */
+export function chainStrictSecurity(task: Task, all: Task[]): boolean {
+  if (task.strict_security === true) return true;
+  const under = isEpicParent(task, all) ? epicKids(task, all) : chainBelow(task, all);
+  return under.some((t) => t.strict_security === true);
+}
+
 /** Scope без путей «только дописывать»: пересечение по ним не конфликт (git сводит их union-слиянием). */
 function withoutAppendOnly(scope: string[], appendOnly: string[]): string[] {
   if (appendOnly.length === 0) return scope;
@@ -283,13 +326,16 @@ export function scopeConflict(task: Task, all: Task[], appendOnly: string[] = ap
 export interface DepsState {
   waiting: string[];
   unmerged: string[];
-  /** Режим цепочки: зависимость, от ветки которой задача стартует; невлитые зависимости тогда не ждут. */
+  /** Режим цепочки: зависимости на паузе (hold), от ветки которых задача стартует без ожидания. */
+  paused?: string[];
+  /** Режим цепочки: зависимость, от ветки которой задача стартует; невлитые и на паузе тогда не ждут. */
   chain?: string;
 }
 
 export function depsState(task: Task, all: Task[]): DepsState {
   const waiting: string[] = [];
   const unmerged: string[] = [];
+  const paused: string[] = [];
   const chain = chainBaseOf(task, all);
   // подзадача большой задачи: сестра, влитая в ветку родителя, уже под ней; задача другого родителя или без
   // родителя ждёт влития в основную ветку, как без режима цепочки
@@ -305,9 +351,18 @@ export function depsState(task: Task, all: Task[]): DepsState {
       unmerged.push(id);
       if (chain !== null) continue;
     }
+    if (dep && dep.status === "hold" && !isMerged(dep) && chain !== null) {
+      paused.push(id);
+      continue;
+    }
     waiting.push(id);
   }
-  return chain === null ? { waiting, unmerged } : { waiting, unmerged, chain };
+  return {
+    waiting,
+    unmerged,
+    ...(paused.length > 0 ? { paused } : {}),
+    ...(chain !== null ? { chain } : {}),
+  };
 }
 
 export function depsMessage(task: Task, state: DepsState): string | null {

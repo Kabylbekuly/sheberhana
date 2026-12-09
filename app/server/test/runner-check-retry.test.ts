@@ -71,7 +71,7 @@ for (const scenario of ["pass", "fail", "unknown", "typecheck", "typecheck-silen
       const p = insertProject(db, CreateProjectSchema.parse({ name: "retry", path: dir, check: "npm test" }), "2026-12-07 00:00");
       const board = createBoard({ db, bus: new EventBus() });
       const id = "SPR-1-A-RETRY";
-      board.create(p.id, CreateTaskSchema.parse({ id, title: "retry", scope: ["a.ts"] }));
+      board.create(p.id, CreateTaskSchema.parse({ id, title: "retry", scope: ["a.ts"], strict_tests: true }));
       board.take(p.id, id, "dev");
       board.update(p.id, id, { body: "## Критерии готовности\n- [x] тест\n\n## Итог\nГотово" });
       await board.done(p.id, id, { review: false, guards: { isClean: async () => true, check: async () => result } });

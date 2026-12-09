@@ -207,7 +207,7 @@ function boardSetup() {
   const p = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: "/tmp/demo", check: "npm test" }), T0);
   const board = createBoard({ db, bus: new EventBus(), now: () => T0 });
   const id = "SPR-1-A-WF";
-  board.create(p.id, CreateTaskSchema.parse({ id, title: "Задача", scope: ["src/a.ts"] }));
+  board.create(p.id, CreateTaskSchema.parse({ id, title: "Задача", scope: ["src/a.ts"], strict_tests: true }));
   board.take(p.id, id, "dev-1");
   board.update(p.id, id, { body: DONE_BODY });
   return { db, pid: p.id, board, id };
@@ -547,7 +547,7 @@ test("POST /tasks/:id/done: DoD и защищённые пути из WORKFLOW.m
   registerErrorHandler(app);
   registerTasks(app, { db, board });
   const base = `/api/projects/${p.id}/tasks/${id}`;
-  board.create(p.id, CreateTaskSchema.parse({ id, title: "Задача", scope: ["src/a.ts", ".github/"] }));
+  board.create(p.id, CreateTaskSchema.parse({ id, title: "Задача", scope: ["src/a.ts", ".github/"], strict_tests: true }));
   board.take(p.id, id, "dev-1");
   board.update(p.id, id, { body: DONE_BODY });
   const done = () => app.inject({ method: "POST", url: `${base}/done`, payload: {} });

@@ -97,7 +97,7 @@ async function setup(t: { after: (fn: () => void) => void }, project: Record<str
   return { repo, db, pid, bus, board, queue, mk, prepare, take, commit, close, all, task, notes };
 }
 
-const finding = (p: string): LensFinding => ({ lens: "errors", path: p, line: 1, severity: "major", text: "нет проверки на пустую строку" });
+const finding = (p: string): LensFinding => ({ lens: "security", path: p, line: 1, severity: "major", text: "нет проверки на пустую строку" });
 
 test("chain_mode: настройка необязательна, читается и пишется; в режиме PR цепочка выключена", async (t) => {
   const s = await setup(t, {});
@@ -130,11 +130,11 @@ test("без chain_mode зависимая ждёт слияния, рабоча
 
 test("цепочка целиком: звено без линз, вершина от ветки звена, возврат линзами, одно слияние", async (t) => {
   const s = await setup(t);
-  // линзы — настоящий createLensRunner: errors в первом раунде находит замечание в shared.txt, дальше чисто
-  const eng = lensEngine((lens, round) => (lens === "errors" && round === 1 ? [finding("shared.txt")] : []));
+  // линзы — настоящий createLensRunner: security в первом раунде находит замечание в shared.txt, дальше чисто
+  const eng = lensEngine((lens, round) => (lens === "security" && round === 1 ? [finding("shared.txt")] : []));
   const lenses = createLensRunner({ db: s.db, board: s.board, bus: s.bus, engines: { fake: eng.adapter } });
   const runLenses = (id: string) => lenses.run(s.pid, id, { engine: "fake", signal: new AbortController().signal });
-  s.mk("SPR-1-X-A", { complexity: "hard" });
+  s.mk("SPR-1-X-A", { complexity: "hard", strict_security: true });
   s.mk("SPR-1-X-B", { depends_on: ["SPR-1-X-A"], complexity: "easy" });
   // A: от main, закрыта — над ней в стопке встанет B (new), поэтому линз нет и слияние ждёт
   const a = await s.take("SPR-1-X-A");
@@ -160,19 +160,19 @@ test("цепочка целиком: звено без линз, вершина 
   assert.equal(fs.readFileSync(path.join(b.wt, "shared.txt"), "utf8"), "a\n");
   await s.commit(b.wt, "shared.txt", "b\n");
 
-  // B — конец цепочки: линзы со сложностью всей стопки (B easy, A hard); у одной B (easy) линз не было бы
+  // B — конец цепочки: линзы по галочке «Безопасность» всей стопки (она у A); у одной B линз не было бы
   const project = getProject(s.db, s.pid)!;
   assert.deepEqual(lensesFor(project, s.task("SPR-1-X-B")), []);
   assert.equal(chainComplexity(s.task("SPR-1-X-B"), s.all()), "hard");
-  assert.deepEqual(chainLensesFor(project, s.task("SPR-1-X-B"), s.all()), ["security", "errors", "tests"]);
+  assert.deepEqual(chainLensesFor(project, s.task("SPR-1-X-B"), s.all()), ["security"]);
   await s.close("SPR-1-X-B");
   assert.equal(s.task("SPR-1-X-B").lenses_pending, true);
   const waitLens = await s.queue.mergeOne(s.pid, "SPR-1-X-A");
   assert.match(waitLens.message, /SPR-1-X-B \(линзы\)/);
 
-  // раннер линз тоже считает сложность по стопке: запускает все три линзы, они нашли замечание — оно у вершины
+  // раннер линз тоже смотрит галочку по стопке: запускает линзу security, она нашла замечание — оно у вершины
   assert.deepEqual((await runLenses("SPR-1-X-B")).findings, [finding("shared.txt")]);
-  assert.deepEqual(eng.jobs.map((j) => j.agent).sort(), ["lens-errors", "lens-security", "lens-tests"]);
+  assert.deepEqual(eng.jobs.map((j) => j.agent).sort(), ["lens-security"]);
   assert.equal(s.task("SPR-1-X-B").status, "new");
   assert.match(getTaskDetail(s.db, s.pid, "SPR-1-X-B")!.body, /нет проверки на пустую строку/);
   assert.equal(s.task("SPR-1-X-A").status, "done");
@@ -184,7 +184,7 @@ test("цепочка целиком: звено без линз, вершина 
   await s.commit(b.wt, "shared.txt", "fix\n");
   await s.close("SPR-1-X-B");
   assert.deepEqual((await runLenses("SPR-1-X-B")).findings, []);
-  assert.equal(eng.jobs.length, 6);
+  assert.equal(eng.jobs.length, 2);
   assert.equal(s.task("SPR-1-X-B").lenses_pending, undefined);
   const r = await s.queue.mergeOne(s.pid, "SPR-1-X-B");
   assert.equal(r.result, "merged", r.message);
@@ -234,7 +234,7 @@ test("слияние звена в конце цепочки вливает ве
   }
 });
 
-test("пауза среднего звена: следующее не берётся от его ветки, вершина и низ не вливаются; после исправления — дальше", async (t) => {
+test("пауза среднего звена: следующее идёт от его ветки, низ не вливается; при снятии паузы ждёт до закрытия", async (t) => {
   const s = await setup(t, { chain_mode: true, review_lenses: [] });
   s.mk("SPR-1-X-A");
   s.mk("SPR-1-X-B", { depends_on: ["SPR-1-X-A"] });
@@ -244,19 +244,22 @@ test("пауза среднего звена: следующее не берёт
     await s.commit(w.wt, `${id}.txt`, id + "\n");
     await s.close(id);
   }
-  // B закрыта, но владелец ставит её на паузу: C ждёт, как без цепочки
+  // B закрыта, но владелец ставит её на паузу: в режиме цепочки C не стоит — идёт от task/B; A всё равно ждёт B
   s.board.hold(s.pid, "SPR-1-X-B", "владелец нашёл ошибку");
   const c0 = s.task("SPR-1-X-C");
-  assert.equal(chainBaseOf(c0, s.all()), null);
-  assert.match(takeBlocker(c0, s.all()) ?? "", /ждёт: SPR-1-X-B/);
-  assert.equal(await chainStartBranch(s.db, getProject(s.db, s.pid)!, "SPR-1-X-C"), "main");
+  assert.equal(chainBaseOf(c0, s.all()), "SPR-1-X-B");
+  assert.equal(takeBlocker(c0, s.all()), null);
+  assert.deepEqual(depsState(c0, s.all()), { waiting: [], unmerged: [], paused: ["SPR-1-X-B"], chain: "SPR-1-X-B" });
+  assert.equal(await chainStartBranch(s.db, getProject(s.db, s.pid)!, "SPR-1-X-C"), "task/SPR-1-X-B");
   const waitA = await s.queue.mergeOne(s.pid, "SPR-1-X-A");
   assert.equal(waitA.result, "skipped");
   assert.match(waitA.message, /SPR-1-X-B \(hold\)/);
   assert.equal(s.task("SPR-1-X-A").merged, undefined);
 
-  // исправление B: снова от task/A, ветка B своя; затем C — от исправленной B
+  // пауза снята (B в new): теперь C ждёт до закрытия B; исправление B — снова от task/A; затем C — от исправленной B
   s.board.resume(s.pid, "SPR-1-X-B");
+  assert.equal(chainBaseOf(s.task("SPR-1-X-C"), s.all()), null);
+  assert.match(takeBlocker(s.task("SPR-1-X-C"), s.all()) ?? "", /ждёт: SPR-1-X-B/);
   const b = await s.take("SPR-1-X-B");
   assert.equal(b.base, "task/SPR-1-X-A");
   await s.commit(b.wt, "SPR-1-X-B.txt", "fixed\n");
@@ -373,7 +376,7 @@ test("ветки открытого звена нет: задача на пау�
 test("вершина не прошла проверку на сведённом дереве: звено не вливается, вершина возвращена", async (t) => {
   const s = await setup(t, { chain_mode: true, review_lenses: [] });
   s.mk("SPR-1-X-A");
-  s.mk("SPR-1-X-B", { depends_on: ["SPR-1-X-A"], check: "exit 1" });
+  s.mk("SPR-1-X-B", { depends_on: ["SPR-1-X-A"], check: "exit 1", strict_tests: true });
   for (const id of ["SPR-1-X-A", "SPR-1-X-B"]) {
     const w = await s.take(id);
     await s.commit(w.wt, `${id}.txt`, id + "\n");

@@ -36,7 +36,7 @@ export interface Scenario {
   logsDir: string;
   projectId: number;
   /** Запрос к API. Путь с «/» — как есть, иначе — относительно `/api/projects/<id>/`. */
-  api(method: "GET" | "POST" | "PATCH" | "DELETE", url: string, body?: unknown): Promise<ApiResponse>;
+  api(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", url: string, body?: unknown): Promise<ApiResponse>;
   /** Задача как `mk` в run.sh: scope из одного пути, check — `test "$(cat shared.txt)" != bad`. */
   mk(id: string, scope: string, prio?: string, extra?: Record<string, unknown>): Promise<TaskDetail>;
   task(id: string): Promise<TaskDetail>;
@@ -179,6 +179,8 @@ export async function makeScenario(
           priority: prio,
           scope: [scope],
           check: 'test "$(cat shared.txt)" != bad',
+          // сценарии run.sh проверяют строгий путь (Итог, check, предел возвратов): галочка «Тесты»
+          strict_tests: true,
           ...extra,
         });
         return task(id);

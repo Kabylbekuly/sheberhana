@@ -78,7 +78,9 @@ export function agyPermissions(job: EngineJob): { allow: string[] } {
   const allow: string[] = [];
   if (job.role === "worker") {
     allow.push(command("git"), command(sheber));
-    for (const c of job.allowedCommands) if (c.trim()) allow.push(command(c.trim()));
+    // задача на доверии: любые команды — command(*) (допущение, живьём не снято; все агенты сейчас на claude)
+    if (job.openCommands === true) allow.push(command("*"));
+    else for (const c of job.allowedCommands) if (c.trim()) allow.push(command(c.trim()));
     allow.push(`write_file(${taskDir})`);
   } else {
     allow.push(command(sheber), ...READ_ONLY_GIT.map(command));

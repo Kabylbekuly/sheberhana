@@ -11,7 +11,9 @@ import { allowUnsandboxed, CommandNotFound, sandboxed } from "./sandbox.ts";
 import { currentSandboxMode, type StrictRun } from "./sandbox-strict.ts";
 import { permissionRule } from "../core/permission-request.ts";
 import type { EngineAdapter, EngineJob } from "./types.ts";
-import { type Json, type MessageUsage, parseLine, parseResult, withMessageUsage } from "./claude-stream.ts";
+import { ClaudeLiveStdin, claudeLiveArgs, liveOf } from "./claude-live.ts";
+export { claudeLiveArgs, claudeLiveEnv, claudeUserLine } from "./claude-live.ts";
+import { type Json, type MessageUsage, parseLine, withMessageUsage } from "./claude-stream.ts";
 
 export { boardScript };
 export { parseLimitWindows, parseLine, parseResult } from "./claude-stream.ts";
@@ -42,6 +44,11 @@ export interface ClaudeAdapterOptions {
   name?: string;
   /** Аргументы CLI задания; по умолчанию claudeArgs (qwen.ts переводит их в ключи Qwen Code). */
   argsFor?: (job: EngineJob) => string[];
+  /**
+   * Живой ввод (`EngineJob.live`): `--input-format stream-json`, запрос и сообщения владельца — строками в stdin, процесс
+   * ждёт ответа на вопрос. По умолчанию да; обёртки без такого ввода (qwen.ts) выключают — их продолжают по id сессии.
+   */
+  liveInput?: boolean;
 }
 
 /**
@@ -164,9 +171,14 @@ export function claudeArgs(job: EngineJob): string[] {
     mode = "default";
     allow = ["Read", "Glob", "Grep", `Bash(${sheber}:*)`, "Bash(git log:*)", "Bash(git diff:*)", "Bash(git show:*)"];
   } else {
-    allow = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)", `Bash(${sheber}:*)`];
-    // звёздочка — только у префиксов из PREFIX_TABLE; остальные команды проекта разрешаются целиком
-    for (const c of job.allowedCommands) allow.push(permissionRule(c));
+    if (job.openCommands === true) {
+      // задача на доверии: в песочнице любые команды (Bash без правила — весь Bash)
+      allow = ["Read", "Edit", "Write", "Glob", "Grep", "Bash"];
+    } else {
+      allow = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)", `Bash(${sheber}:*)`];
+      // звёздочка — только у префиксов из PREFIX_TABLE; остальные команды проекта разрешаются целиком
+      for (const c of job.allowedCommands) allow.push(permissionRule(c));
+    }
   }
   const resuming = resumeOf(job);
   const args = ["-p", resuming ? resuming.prompt : job.prompt, "--model", job.model ?? "sonnet", "--permission-mode", mode];
@@ -228,10 +240,12 @@ const processEnv = claudeProcessEnv;
 
 export function createClaudeAdapter({
   bin = "claude", env = process.env, sandboxExec, sandboxMode = currentSandboxMode, login = "subscription", name = "claude", argsFor = claudeArgs,
+  liveInput = true,
 }: ClaudeAdapterOptions = {}): EngineAdapter {
   return {
     name,
     resume: true,
+    liveInput,
     // профиль песочницы хода чата и noShell (--tools без Bash) применяются ниже
     chatIsolation: true,
     // руки хода чата: --mcp-config из job.mcpConfig (claudeArgs, ветка readOnly)
@@ -259,7 +273,8 @@ export function createClaudeAdapter({
       let loginEnv: Record<string, string> = {};
       let oauth = "";
       try {
-        if (claudeStrictRun(job, sandboxMode()) !== undefined) {
+        // галочка «Безопасность» у задачи (job.strictSandbox) — строгий профиль и при sandbox_mode = legacy
+        if (claudeStrictRun(job, job.strictSandbox === true ? "strict" : sandboxMode()) !== undefined) {
           // строгий запуск: вход по долгому токену (по подписке) и своя папка состояния; к связке ключей не возвращаемся
           const l = await claudeStrictLaunch(job, sheberhanaHome(env), login);
           if ("error" in l) {
@@ -299,10 +314,14 @@ export function createClaudeAdapter({
         ch.push(e);
       };
       const childEnv = processEnv(env, { ...(board ? { SHEBER_BOARD_URL: board.url, SHEBER_BOARD_TOKEN: token } : {}), ...loginEnv });
+      // живая сессия: запрос — первым сообщением stdin, процесс ждёт следующих (claudeLiveArgs)
+      const live = liveOf(job, liveInput);
+      const plain = argsFor(job);
+      const liveArgs = live ? claudeLiveArgs(plain) : null;
       // ключ claude-api и токен владельца процессу агента не читаются (sandbox.ts)
       let cmd: ReturnType<typeof sandboxed>;
       try {
-        cmd = sandboxed(bin, argsFor(job), {
+        cmd = sandboxed(bin, liveArgs ? liveArgs.args : plain, {
           home: sheberhanaHome(env),
           env: childEnv,
           cwd: job.cwd,
@@ -329,14 +348,18 @@ export function createClaudeAdapter({
         cwd: job.cwd,
         env: childEnv,
         detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: [live ? "pipe" : "ignore", "pipe", "pipe"],
       });
+
+      // живой ввод (claude-live.ts): без него — пустые вызовы
+      const input = new ClaudeLiveStdin(live, child, liveArgs?.prompt ?? "", () => ch.closed);
 
       let killTimer: NodeJS.Timeout | undefined;
       const onAbort = () => {
         killGroup(child.pid, "SIGTERM");
         killTimer = setTimeout(() => killGroup(child.pid, "SIGKILL"), KILL_AFTER_MS);
         killTimer.unref();
+        input.close();
         send({ type: "end", exit_code: null, error: STOPPED });
       };
       job.signal.addEventListener("abort", onAbort, { once: true });
@@ -348,15 +371,17 @@ export function createClaudeAdapter({
       let stderr = "";
       // строгий запуск по долгому токену: CLI ответил 401 «OAuth access token is invalid» — токен не принят
       let rejected = false;
-      child.stderr.setEncoding("utf8");
-      child.stderr.on("data", (s: string) => {
+      // stdin зависит от режима, поэтому тип потоков — общий: stdout и stderr всегда "pipe"
+      child.stderr!.setEncoding("utf8");
+      child.stderr!.on("data", (s: string) => {
         stderr = (stderr + s).slice(-2000);
         if (oauth !== "" && isTokenRejected(stderr)) rejected = true;
       });
-      const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+      const rl = readline.createInterface({ input: child.stdout!, crlfDelay: Infinity });
       // вызовы инструментов по id: ответ (tool_result) уходит детектору зацикливания с подписью своего шага
       const calls = new Map<string, { tool: string; sig: string }>();
       rl.on("line", (line) => {
+        input.activity();
         if (oauth !== "" && isTokenRejected(line)) rejected = true;
         const r = parseLine(line);
         for (const e of r.events) send(e);
@@ -374,7 +399,10 @@ export function createClaudeAdapter({
           job.onSession?.(sessionId);
         }
         if (r.message) messages.set(r.message.id, r.message.usage);
-        if (r.result) result = r.result;
+        if (r.result) {
+          result = r.result;
+          input.result(r.result);
+        }
       });
       const linesDone = new Promise<void>((r) => rl.once("close", () => r()));
 
@@ -383,10 +411,11 @@ export function createClaudeAdapter({
       });
       child.once("close", (code, sig) => {
         clearTimeout(killTimer);
+        input.close();
         void linesDone.then(() => {
           if (ch.closed) return;
           if (result) {
-            const { usage, denials, denied } = parseResult(result);
+            const { usage, denials, denied } = input.outcome(result);
             if (denials) send({ type: "text", text: denials });
             if (denied.length > 0) {
               try {

@@ -197,7 +197,7 @@ test("hold, resume, release", async () => {
 
 test("done без «Итога» — 409, с force — 200 и done", async () => {
   const s = setup();
-  const t = await s.create("SPR-1-SERVER-ONE");
+  const t = await s.create("SPR-1-SERVER-ONE", { strict_tests: true });
   await s.post(`/tasks/${t.id}/take`, { agent: "dev-1" });
   const res = await s.post(`/tasks/${t.id}/done`, {});
   assert.equal(res.statusCode, 409);
