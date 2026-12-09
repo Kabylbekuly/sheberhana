@@ -99,9 +99,21 @@ function agyProvider(raw: Raw | null, nowS: string): PlanProvider {
   return provider("antigravity", windows, { as_of: fetched });
 }
 
-const NO_SOURCE: Record<string, string> = {
-  qwen: "qwen не сообщает лимит подписки",
-};
+/** qwen процента не отдаёт: сводка показывает только, жив ли вход в подписку. */
+function qwenProvider(raw: Raw | null): PlanProvider {
+  const q = raw?.qwen ?? null;
+  if (!q) return provider("qwen", [], { reason: "qwen не сообщает лимит подписки" });
+  if (q.error) return provider("qwen", [], { status: "error", reason: q.error });
+  if (q.state && !q.state.signedIn) {
+    return provider("qwen", [], {
+      status: "error",
+      reason: "вход в подписку qwen слетел: моделей нет, исполнители на qwen не запустятся — выполните в терминале qwen и /auth",
+    });
+  }
+  return provider("qwen", [], { reason: "qwen не сообщает процент лимита; вход в подписку в порядке" });
+}
+
+const NO_SOURCE: Record<string, string> = {};
 
 /** Провайдеры сводки по текущему кэшу (без запуска команд). */
 export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanProvider[] {
@@ -110,6 +122,7 @@ export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanPro
     if (e === "claude") return claudeProvider(db, planCache(), nowS);
     if (e === "codex") return codexProvider(planCache(), now);
     if (e === "antigravity") return agyProvider(planCache(), nowS);
+    if (e === "qwen") return qwenProvider(planCache());
     return provider(e, [], { reason: NO_SOURCE[e] ?? "нет источника" });
   });
 }
