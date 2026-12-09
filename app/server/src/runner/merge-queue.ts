@@ -248,6 +248,8 @@ export function createMergeQueue(deps: {
           ...(project.push_after_merge ? { remote: "origin" } : {}),
           verify: async (dir) => {
             flaky = undefined;
+            // задача без галочки «Тесты» (на доверии): очередь слияния тестов не гоняет
+            if (task.strict_tests !== true) return { ok: true, output: "" };
             // то же дерево уже проверено (при done или прошлым слиянием; с merge_check — только им) — тесты не запускаем
             const tree = await treeOf(dir);
             const tag = mergeCmd || undefined;

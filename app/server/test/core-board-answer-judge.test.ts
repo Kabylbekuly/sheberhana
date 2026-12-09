@@ -7,6 +7,7 @@ import { getProject, insertProject } from "../src/db/projects.ts";
 import { getTask, listEvents } from "../src/db/tasks.ts";
 import { EventBus } from "../src/core/bus.ts";
 import { createBoard, isOwnerAnswer } from "../src/core/board.ts";
+import { registerLive } from "../src/core/live-registry.ts";
 import { BoardError } from "../src/core/errors.ts";
 
 // answerByJudge: ответ судьи за владельца — заметка «решил <label> за владельца: … — <причина>» от by.who,
@@ -104,6 +105,50 @@ test("вопрос о разрешении команды: отказ forbidden,
   // владелец тем же вопросом отвечает как раньше
   s.board.answer(s.pid, ID, { option: 1 });
   assert.deepEqual(s.commands(), ["npm test", "flutter build"]);
+});
+
+test("answerByJudge в живую сессию: задача work за её агентом, ответ уходит после COMMIT", (t) => {
+  const s = setup();
+  t.after(() => s.db.close());
+  s.board.ask(s.pid, ID, { question: "Какую базу брать?", options: ["sqlite", "postgres"] });
+  const delivered: { reply: string; status: string }[] = [];
+  const off = registerLive(s.db, s.pid, ID, {
+    agent: "w1",
+    view: () => ({ live: true, state: "waiting" }),
+    waitingAnswer: () => true,
+    deliverAnswer: (reply) => delivered.push({ reply, status: getTask(s.db, s.pid, ID)!.status }),
+    send: () => "live",
+    stop: () => {},
+    cont: () => true,
+  });
+  t.after(off);
+  const task = s.board.answerByJudge(s.pid, ID, { option: 2 }, BY);
+  assert.equal(task.status, "work");
+  assert.equal(task.owner, "w1");
+  assert.equal(s.question(), undefined, "вопрос снят");
+  assert.deepEqual(delivered, [{ reply: "postgres", status: "work" }], "ответ отправлен один раз, когда задача уже в work");
+  assert.ok(s.events().some((e) => e.text === "решил claude/opus за владельца: postgres — вариант дешевле и обратим"));
+  assert.ok(s.events().some((e) => e.text.includes("ответ передан в живую сессию w1")));
+});
+
+test("answerByJudge без ждущей сессии: обычное снятие паузы в new, ответ не отправляется", (t) => {
+  const s = setup();
+  t.after(() => s.db.close());
+  s.board.ask(s.pid, ID, { question: "Какую базу брать?", options: ["sqlite", "postgres"] });
+  const delivered: string[] = [];
+  const off = registerLive(s.db, s.pid, ID, {
+    agent: "w1",
+    view: () => ({ live: true, state: "running" }),
+    waitingAnswer: () => false,
+    deliverAnswer: (reply) => delivered.push(reply),
+    send: () => "live",
+    stop: () => {},
+    cont: () => true,
+  });
+  t.after(off);
+  const task = s.board.answerByJudge(s.pid, ID, { option: 1 }, BY);
+  assert.equal(task.status, "new");
+  assert.deepEqual(delivered, []);
 });
 
 test("общая проверка ответа: не hold — conflict, чужой вариант — bad_request, пустой ответ — bad_request", () => {

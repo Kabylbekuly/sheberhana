@@ -1,3 +1,4 @@
+import { isTrusted } from "@sheberhana/shared";
 import type { Task } from "@sheberhana/shared";
 import { findingLines, isBlocking, lensReturnSection } from "./lenses.ts";
 import { getTaskDetail, listTasks, updateTask } from "../db/tasks.ts";
@@ -6,6 +7,7 @@ import { BoardError } from "./errors.ts";
 import { judgeBlocker, pickReview, rejectOutcome, reviewTakeBlocker } from "./review.ts";
 import { countedReturns } from "./board-counts.ts";
 import { LENS_WHO } from "./board-text.ts";
+import { needsVerifier, withVerifyNotes } from "./verify-agent.ts";
 import type { BoardCore } from "./board-core.ts";
 import type { LensesOutcome } from "./board-done.ts";
 
@@ -59,9 +61,15 @@ export function rejectOp(core: BoardCore, projectId: number, id: string, agent: 
     const task = needTask(projectId, id);
     const why = judgeBlocker(task, agent);
     if (why) throw reviewError(task, why);
-    const out = rejectOutcome(task.returns, max, countedReturns(db, projectId, task));
+    // проверка другим агентом — ровно один круг без паузы и предела; замечания остаются в теле задачи
+    // задача на доверии — без предела возвратов: пауза по пределу только у задач с галочками строгости
+    const verify = needsVerifier(task);
+    const out = verify
+      ? { returns: task.returns + 1, to: "new" as const, counted: 0 }
+      : rejectOutcome(task.returns, isTrusted(task) ? Number.POSITIVE_INFINITY : max, countedReturns(db, projectId, task));
     const patch: TaskPatch = { status: out.to, owner: "", reviewer: "", returns: out.returns };
-    if (out.holdReason) patch.hold_reason = out.holdReason;
+    if ("holdReason" in out && out.holdReason) patch.hold_reason = out.holdReason;
+    if (verify) patch.body = withVerifyNotes(getTaskDetail(db, projectId, id)!.body, agent, text);
     const t = move(projectId, id, ["review"], patch, `${id} нет в review/`);
     log.event(projectId, id, agent, `ВОЗВРАЩЕНА С ПРОВЕРКИ: ${text}`, "reject");
     if (out.to === "hold") {

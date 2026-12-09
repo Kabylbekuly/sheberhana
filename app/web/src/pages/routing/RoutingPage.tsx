@@ -1,25 +1,28 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MODEL_PRECEDENCE, MODEL_SOURCE_LABEL } from "@sheberhana/shared";
+import { COMPLEXITY_LABEL, COMPLEXITY_ORDER, MODEL_PRECEDENCE, MODEL_SOURCE_LABEL } from "@sheberhana/shared";
 import type { Model, ModelSource, RoutingSettings } from "@sheberhana/shared";
 import { Link } from "react-router";
 import { t, tNodes } from "@/i18n";
 import { getComplexityUsage, getRouting, listEngines, listModels, qk, updateRouting } from "../../api.ts";
-import { ErrorState, InlineError, LoadingState, Page, PageHeader, TextField, notifyOk } from "@/components/app";
+import { Disclosure, ErrorState, InlineError, LoadingState, Page, PageHeader, TextField, notifyOk } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { ChatModels } from "./ChatModels.tsx";
 import { FallbackEditor } from "./FallbackEditor.tsx";
 import { RulesEditor } from "./RulesEditor.tsx";
 import { examHint } from "./exam-hint.ts";
 import { ByAreaEditor, byAreaBody, byAreaError, rowsOfByArea } from "./ByAreaEditor.tsx";
 
 const SOURCE_HINT: Record<ModelSource, string> = {
-  agent: t("если модель задана у самого агента, она главнее всего"),
-  task: t("модель, выбранная в задаче"),
-  project_rule: t("правило проекта для сложности задачи"),
-  global_rule: t("правило с этой страницы для сложности задачи"),
-  engine_default: t("если ни одного правила нет, движок берёт свою модель"),
+  agent: "если модель задана у самого агента, она главнее всего",
+  task: "модель, выбранная в задаче",
+  project_rule: "правило проекта для сложности задачи",
+  global_rule: "правило с этой страницы для сложности задачи",
+  engine_default: "если ни одного правила нет, движок берёт свою модель",
 };
+// перевод — при показе, а не при загрузке модуля: язык мог смениться после импорта
+const sourceHint = (source: ModelSource) => t(SOURCE_HINT[source]);
 
 const emptyLabel = () => t("модель движка по умолчанию");
 
@@ -106,6 +109,35 @@ function Form({ initial, engines, models }: { initial: RoutingSettings; engines:
   );
 }
 
+/** Правила по сложности одной строкой: «лёгкая — Haiku · обычная — Sonnet · сложная — Opus». */
+function rulesSummary(rules: RoutingSettings["rules"], models: Model[] | undefined): string {
+  return COMPLEXITY_ORDER.map((level) => {
+    const rule = rules[level];
+    const name = rule ? models?.find((m) => m.model_id === rule.model)?.name?.trim() || rule.model : emptyLabel();
+    return `${t(COMPLEXITY_LABEL[level])} — ${name}`;
+  }).join(" · ");
+}
+
+/** Объяснение порядка выбора — содержимое раскрытия «Как выбирается модель». */
+function Precedence() {
+  return (
+    <section aria-label={t("Как выбирается модель")} className="flex max-w-3xl flex-col gap-2">
+      <ol aria-label={t("Порядок выбора модели")} className="m-0 flex flex-col gap-1 pl-5">
+        {MODEL_PRECEDENCE.map((source) => (
+          <li key={source}>
+            <strong>{t(MODEL_SOURCE_LABEL[source])}</strong> — {sourceHint(source)}
+          </li>
+        ))}
+      </ol>
+      <p className="m-0 text-muted-foreground">
+        {t(
+          "Правило с другим движком пропускается. После N неудач подряд на модели из правила — уровень выше; выше сложной — задача встаёт на паузу.",
+        )}
+      </p>
+    </section>
+  );
+}
+
 export function RoutingPage() {
   const routing = useQuery({ queryKey: qk.routing(), queryFn: getRouting });
   const engines = useQuery({ queryKey: qk.engines(), queryFn: listEngines });
@@ -114,21 +146,13 @@ export function RoutingPage() {
 
   return (
     <Page header={<PageHeader />}>
-      <section aria-label={t("Как выбирается модель")} className="flex max-w-3xl flex-col gap-2">
-        <h3 className="m-0">{t("Как выбирается модель")}</h3>
-        <ol aria-label={t("Порядок выбора модели")} className="m-0 flex flex-col gap-1 pl-5">
-          {MODEL_PRECEDENCE.map((source) => (
-            <li key={source}>
-              <strong>{t(MODEL_SOURCE_LABEL[source])}</strong> — {SOURCE_HINT[source]}
-            </li>
-          ))}
-        </ol>
-        <p className="m-0 text-muted-foreground">
-          {t(
-            "Правило с другим движком пропускается. После N неудач подряд на модели из правила — уровень выше; выше сложной — задача встаёт на паузу.",
-          )}
+      {routing.data ? (
+        <p data-slot="routing-summary" className="m-0 max-w-3xl text-sm">
+          {t("По сложности: {rules}", { rules: rulesSummary(routing.data.rules, models.data) })}
         </p>
-      </section>
+      ) : null}
+      <ChatModels />
+      <h3 className="m-0">{t("Модель по сложности")}</h3>
       {failed ? (
         <ErrorState
           error={failed}
@@ -141,11 +165,16 @@ export function RoutingPage() {
       ) : !routing.data || !engines.data || !models.data ? (
         <LoadingState rows={2} text={t("загрузка правил…")} />
       ) : (
-        <>
-          <Form initial={routing.data} engines={engines.data.map((e) => e.name)} models={models.data} />
-          <FallbackEditor engines={engines.data.map((e) => e.name)} models={models.data} />
-        </>
+        <Form initial={routing.data} engines={engines.data.map((e) => e.name)} models={models.data} />
       )}
+      <Disclosure title={t("Как выбирается модель")} contentClassName="pt-2">
+        <Precedence />
+      </Disclosure>
+      {engines.data && models.data ? (
+        <Disclosure title={t("Запасная цепочка")} contentClassName="pt-2">
+          <FallbackEditor engines={engines.data.map((e) => e.name)} models={models.data} />
+        </Disclosure>
+      ) : null}
     </Page>
   );
 }

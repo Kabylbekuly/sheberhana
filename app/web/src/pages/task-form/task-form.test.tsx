@@ -112,6 +112,26 @@ test("создание: ID собирается, в POST только запол
   for (const k of ["depends_on", "check", "model", "estimate_min"]) expect(k in body).toBe(false);
 });
 
+test("галочки строгости: по умолчанию сняты, «Проверка другим агентом» ставится сама при hard и снимается руками", async () => {
+  const user = userEvent.setup();
+  const { calls } = api({ "POST /api/projects/1/tasks": task({ id: "SPR-2-WEB-ADD_FORM" }), "GET /api/projects/1/tasks/SPR-2-WEB-ADD_FORM": detail() });
+  const { router } = renderAt("/p/1/tasks/new");
+  await fillNew(user);
+  const tests = screen.getByLabelText(/^Тесты/);
+  const security = screen.getByLabelText(/^Безопасность/);
+  const verify = screen.getByLabelText(/^Проверка другим агентом/);
+  for (const box of [tests, security, verify]) expect(box.getAttribute("aria-checked")).toBe("false");
+  await pickOption(user, screen.getByLabelText("Сложность"), "Сложная");
+  expect(verify.getAttribute("aria-checked")).toBe("true");
+  await user.click(verify);
+  expect(verify.getAttribute("aria-checked")).toBe("false");
+  await user.click(tests);
+  await user.click(screen.getByRole("button", { name: "Создать" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/1/tasks/SPR-2-WEB-ADD_FORM"));
+  const body = sent(calls, "POST", "/api/projects/1/tasks")[0]?.body as Record<string, unknown>;
+  expect(body).toMatchObject({ complexity: "hard", strict_tests: true, strict_security: false, verify_agent: false });
+});
+
 const NEW_ID = "SPR-2-WEB-ADD_FORM";
 const NEW_API = `/api/projects/1/tasks/${NEW_ID}`;
 

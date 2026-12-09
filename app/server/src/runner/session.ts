@@ -11,6 +11,7 @@ import { getProject } from "../db/projects.ts";
 import { getTask, listTasks } from "../db/tasks.ts";
 import type { DiscoverInput, EngineSession } from "../engines/types.ts";
 import { isClean } from "../git/worktree.ts";
+import { git } from "../git/exec.ts";
 import { runCheck } from "./check.ts";
 
 // Isolated by service database; never persisted or recovered for dead processes.
@@ -135,6 +136,19 @@ export function doneCheck(o: { check: string; checkFast?: string; mainBranch?: s
  * Правила закрытия из WORKFLOW.md главной ветки: читаются через git из рабочей копии (refs общие с репозиторием),
  * поэтому правка файла в ветке задачи не действует. Файла нет — null, закрытие как раньше.
  */
+/**
+ * В ветке рабочей копии есть коммиты сверх главной ветки (done задачи на доверии). git не ответил (нет главной ветки,
+ * не репозиторий) или папка стоит на самой главной ветке (рабочей копии задачи нет — ручной done через API) — true:
+ * не отказывать в закрытии из-за того, что сравнить не с чем.
+ */
+export async function hasBranchCommits(worktree: string, mainBranch: string): Promise<boolean> {
+  const head = await git(worktree, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  if (head.code !== 0 || head.stdout.trim() === mainBranch) return true;
+  const r = await git(worktree, ["rev-list", "--count", `${mainBranch}..HEAD`]);
+  if (r.code !== 0) return true;
+  return r.stdout.trim() !== "0";
+}
+
 export async function doneRules(worktree: string, mainBranch: string): Promise<DoneRules | null> {
   const parsed = await loadWorkflow(worktree, mainBranch);
   if (!parsed) return null;
@@ -369,6 +383,7 @@ export function createSession(opts: SessionOptions): EngineSession {
             isClean: () => isClean(worktree),
             check,
             rules: () => doneRules(worktree, opts.mainBranch ?? "main"),
+            committed: () => hasBranchCommits(worktree, opts.mainBranch ?? "main"),
           },
           ...(opts.lenses ? { lenses: true } : {}),
         });

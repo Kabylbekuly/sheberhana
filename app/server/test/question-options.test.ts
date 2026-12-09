@@ -86,7 +86,7 @@ test("sheber hold как прежде: текст целиком, вопрос �
   assert.equal(it.kind, "question");
   assert.equal(it.question, "Нужно расширить scope на app/web/labels.tsx или разрешить правку");
   assert.equal(it.details, report);
-  assert.deepEqual(it.options, []);
+  assert.deepEqual(it.options, ["Нужно расширить scope на app/web/labels.tsx", "разрешить правку"]);
   assert.equal(guessQuestion("Сделано. Жду релиза."), null);
   assert.equal(guessQuestion("Какой формат? Сделал часть."), "Какой формат?");
   s.work("SPR-1-A-OWN");
@@ -100,7 +100,7 @@ test("новая пауза и снятие с паузы убирают пре�
   s.work("SPR-1-A-RE");
   s.board.ask(s.pid, "SPR-1-A-RE", { question: "Первый?", options: ["а", "б"] });
   s.board.hold(s.pid, "SPR-1-A-RE", "Второй, обычный?");
-  assert.deepEqual(s.item("SPR-1-A-RE")!.options, []);
+  assert.deepEqual(s.item("SPR-1-A-RE")!.options, ["Да", "Нет", "Реши сам, как лучше"]);
   assert.equal(s.item("SPR-1-A-RE")!.question, "Второй, обычный?");
   s.board.ask(s.pid, "SPR-1-A-RE", { question: "Третий?", options: ["в"] });
   s.board.resume(s.pid, "SPR-1-A-RE");
@@ -135,11 +135,17 @@ test("POST …/answer: вариантом и текстом — заметка �
   res = await answer("SPR-1-A-OPT", { option: 1 });
   assert.equal(res.statusCode, 409, res.body);
 
-  // текстом; и вариант с пояснением
+  // пауза без вопроса агента: варианты строит сервер, номер вне вариантов — 400
   s.work("SPR-1-A-TXT");
   s.board.hold(s.pid, "SPR-1-A-TXT", "какой формат даты?");
+  res = await answer("SPR-1-A-TXT", { option: 4 });
+  assert.equal(res.statusCode, 400, res.body);
   res = await answer("SPR-1-A-TXT", { option: 1 });
-  assert.equal(res.statusCode, 400, res.body); // у старой паузы вариантов нет
+  assert.equal(res.statusCode, 200, res.body);
+  assert.ok(events(s.db, s.pid, "SPR-1-A-TXT").some((e) => e.text === "владелец: Да"));
+  // текстом; и вариант с пояснением
+  s.board.take(s.pid, "SPR-1-A-TXT", "dev-1");
+  s.board.hold(s.pid, "SPR-1-A-TXT", "какой формат даты?");
   res = await answer("SPR-1-A-TXT", { text: "ISO 8601" });
   assert.equal(res.statusCode, 200, res.body);
   assert.ok(events(s.db, s.pid, "SPR-1-A-TXT").some((e) => e.text === "владелец: ISO 8601"));

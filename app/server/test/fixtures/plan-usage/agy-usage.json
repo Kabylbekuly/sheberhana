@@ -1,0 +1,49 @@
+{
+  "conversation_id": "",
+  "status": "SUCCESS",
+  "response": "Gemini Models\tWeekly Limit Remaining\t2%\t2026-12-13T18:51:19Z\nGemini Models\tFive Hour Limit Remaining\t0%\t2026-12-09T14:22:03Z\nClaude and GPT models\tWeekly Limit Remaining\t50%\t2026-12-15T17:09:38Z\nClaude and GPT models\tFive Hour Limit Remaining\t100%\t\n",
+  "command": {
+    "name": "usage",
+    "data": {
+      "groups": [
+        {
+          "name": "Gemini Models",
+          "buckets": [
+            {
+              "id": "gemini-weekly",
+              "name": "Weekly Limit Remaining",
+              "window": "weekly",
+              "remaining_fraction": 0.024682849645614624,
+              "reset_time": "2026-12-13T18:51:19Z"
+            },
+            {
+              "id": "gemini-5h",
+              "name": "Five Hour Limit Remaining",
+              "window": "5h",
+              "remaining_fraction": 0,
+              "reset_time": "2026-12-09T14:22:03Z"
+            }
+          ]
+        },
+        {
+          "name": "Claude and GPT models",
+          "buckets": [
+            {
+              "id": "3p-weekly",
+              "name": "Weekly Limit Remaining",
+              "window": "weekly",
+              "remaining_fraction": 0.5,
+              "reset_time": "2026-12-15T17:09:38Z"
+            },
+            {
+              "id": "3p-5h",
+              "name": "Five Hour Limit Remaining",
+              "window": "5h",
+              "remaining_fraction": 1
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

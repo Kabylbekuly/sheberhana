@@ -105,6 +105,10 @@ interface Values {
   kind: WhoKind;
   /** Исполнитель-человек (id строкой); пусто — не назначена. */
   assignee: string;
+  /** Галочки строгости: без них задача на доверии. «Проверка другим агентом» ставится сама при сложности hard. */
+  strictTests: boolean;
+  strictSecurity: boolean;
+  verifyAgent: boolean;
 }
 
 function fromTask(task: TaskDetail): Values {
@@ -126,6 +130,9 @@ function fromTask(task: TaskDetail): Values {
     body: task.body,
     kind: isHumanTask(task) ? "human" : "ai",
     assignee: task.assignee_user_id === undefined ? "" : String(task.assignee_user_id),
+    strictTests: task.strict_tests === true,
+    strictSecurity: task.strict_security === true,
+    verifyAgent: task.verify_agent === true,
   };
 }
 
@@ -144,6 +151,9 @@ function diff(v: Values, task: TaskDetail): UpdateTask {
   if (v.model !== o.model) p.model = v.model;
   if (v.maxTurns !== o.maxTurns && v.maxTurns.trim() !== "") p.max_turns = Number(v.maxTurns);
   if (v.body !== o.body) p.body = v.body;
+  if (v.strictTests !== o.strictTests) p.strict_tests = v.strictTests;
+  if (v.strictSecurity !== o.strictSecurity) p.strict_security = v.strictSecurity;
+  if (v.verifyAgent !== o.verifyAgent) p.verify_agent = v.verifyAgent;
   return p;
 }
 
@@ -194,6 +204,9 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
           body: DEFAULT_BODY,
           kind: search.get("kind") === "human" ? "human" : "ai",
           assignee: "",
+          strictTests: false,
+          strictSecurity: false,
+          verifyAgent: false,
         },
   );
   const [busy, setBusy] = useState(false);
@@ -267,6 +280,29 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
 
   const inWork = existing?.status === "work";
   const human = v.kind === "human";
+  // галочки строгости (не у задачи для человека): без них — задача на доверии, проверок на пути нет
+  const strictBoxes = human ? null : (
+    <div className="flex flex-col gap-1" data-testid="strict-flags">
+      <CheckboxField
+        label={t("Тесты")}
+        hint={t("закрытие ждёт проверку задачи, слияние — тесты")}
+        checked={v.strictTests}
+        onCheckedChange={(c) => set("strictTests", c)}
+      />
+      <CheckboxField
+        label={t("Безопасность")}
+        hint={t("линза security и строгий профиль песочницы")}
+        checked={v.strictSecurity}
+        onCheckedChange={(c) => set("strictSecurity", c)}
+      />
+      <CheckboxField
+        label={t("Проверка другим агентом")}
+        hint={t("ставится сама при сложности «Сложная»")}
+        checked={v.verifyAgent}
+        onCheckedChange={(c) => set("verifyAgent", c)}
+      />
+    </div>
+  );
   // сервис делает задачу «для человека» назначением и обратно не переводит; взятую агентом — не переназначить
   const kindLocked = !existing
     ? undefined
@@ -318,6 +354,11 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
     if (!human && v.model) body.model = v.model;
     if (!human && v.maxTurns.trim()) body.max_turns = Number(v.maxTurns);
     if (v.body.trim()) body.body = v.body;
+    if (!human) {
+      body.strict_tests = v.strictTests;
+      body.strict_security = v.strictSecurity;
+      body.verify_agent = v.verifyAgent;
+    }
     await createTask(pid, body);
     if (human) await assignTask(pid, newId, who);
     await files.flush(newId);
@@ -607,6 +648,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                 />
                 <p className={"m-0 break-all font-mono text-xs " + (idError ? "text-destructive" : "text-muted-foreground")}>ID: {newId}</p>
                 <CheckboxField label={t("Черновик — исполнителям пока не достаётся")} checked={v.draft} onCheckedChange={(c) => set("draft", c)} />
+                {strictBoxes}
               </section>
             ) : null}
             <section className="flex flex-col gap-2">
@@ -619,6 +661,7 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                 onKind={(k) => set("kind", k)}
                 onAssignee={(a) => set("assignee", a)}
               />
+              {existing ? strictBoxes : null}
               <SelectField label={t("Приоритет")} options={PRIORITIES} value={v.priority} onValueChange={(v) => set("priority", v)} />
               <SelectField
                 label={t("Сложность")}
@@ -632,7 +675,10 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
                       ? t("предложено автоматически")
                       : undefined
                 }
-                onValueChange={(v) => set("complexity", v)}
+                onValueChange={(c) =>
+                  // «Проверка другим агентом» сама ставится при hard и снимается при уходе с hard; снять можно руками
+                  setV((s) => ({ ...s, complexity: c, verifyAgent: c === "hard" ? true : s.complexity === "hard" ? false : s.verifyAgent }))
+                }
               />
               {!inWork && estimate.data ? (
                 <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="complexity-hint">

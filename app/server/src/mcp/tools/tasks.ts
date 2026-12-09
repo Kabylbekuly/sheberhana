@@ -46,7 +46,10 @@ export const tools: McpTool[] = [
       TASK_ID_HELP +
       " scope — пути и маски файлов, которые исполнителю можно менять (без scope исполнитель задачу не возьмёт). " +
       "body — markdown с разделами «## Цель» и «## Критерии готовности» (пункты «- [ ] …»). " +
-      "draft: true — черновик, в очередь попадёт после mark_ready.",
+      "draft: true — черновик, в очередь попадёт после mark_ready. " +
+      "Без галочек строгости задача на доверии (done — только коммит и чистое дерево, без линз и тестов при слиянии); " +
+      "strict_tests — проверка check при done и тесты при слиянии, strict_security — линза security и строгая песочница, " +
+      "verify_agent — проверка другим агентом (по умолчанию true при complexity hard).",
     input: Pid.extend(CreateTaskSchema.shape).extend({ id: z.string().describe(TASK_ID_HELP) }),
     call: (a) => ({ method: "POST", url: `${p(a)}/tasks`, body: rest(a, "project_id") }),
     shape: compactTask,

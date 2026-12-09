@@ -1,0 +1,186 @@
+import type { DatabaseSync } from "node:sqlite";
+import { DEFAULT_PLAN_THRESHOLD_PCT, PLAN_ENGINES, PlanUsageSchema } from "@sheberhana/shared";
+import type { PlanProvider, PlanStats, PlanUsage, PlanWindow } from "@sheberhana/shared";
+import { nowSecond } from "../core/time.ts";
+import { latestWindowSnapshot } from "../db/quota.ts";
+import { getSetting, setSetting } from "../db/settings.ts";
+import { codexWindows } from "./plan-codex.ts";
+import { ensurePlanUsage, planCache, planUsageRefreshing } from "./plan-cache.ts";
+import type { Raw } from "./plan-cache.ts";
+
+/**
+ * Сводка лимитов подписок (GET /api/plan-usage, строка состояния сайта, выбор агента). Цифры — от провайдера:
+ * Claude — `claude -p /usage`, при неудаче — последнее событие лимита из потока наших запусков (limit_snapshots);
+ * Codex — журналы сессий. Сырые ответы кэшируются на PLAN_TTL_MS; окна собираются при каждом ответе (дёшево),
+ * поэтому сброс окна виден сразу.
+ */
+
+/** Для выбора агента: старше — обновить в фоне, а решать по тому, что есть. */
+export const PLAN_PICK_STALE_MS = 10 * 60_000;
+/** За сколько дней плитки «Расхода». */
+export const PLAN_STATS_DAYS = 7;
+export const PLAN_THRESHOLD_KEY = "plan_usage_threshold";
+
+/** Окна, ещё не сброшенные к `now` (без времени сброса — считаются действующими). */
+function live(windows: PlanWindow[], nowS: string): PlanWindow[] {
+  return windows.filter((w) => w.resets_at === null || w.resets_at > nowS);
+}
+
+function provider(engine: string, windows: PlanWindow[], extra: Partial<PlanProvider> & { status?: PlanProvider["status"] }): PlanProvider {
+  const max = windows.length > 0 ? Math.max(...windows.map((w) => w.used_pct)) : null;
+  return {
+    engine,
+    status: extra.status ?? (windows.length > 0 ? "ok" : "none"),
+    windows,
+    max_pct: max,
+    as_of: extra.as_of ?? null,
+    ...(extra.reason ? { reason: extra.reason } : {}),
+    ...(extra.plan ? { plan: extra.plan } : {}),
+  };
+}
+
+/** Окна Claude из потока наших запусков (rate_limit_event), ещё не сброшенные. */
+function claudeStreamWindows(db: DatabaseSync, nowS: string): { windows: PlanWindow[]; as_of: string | null } {
+  const windows: PlanWindow[] = [];
+  let asOf: string | null = null;
+  for (const [id, minutes] of [["five_hour", 300], ["seven_day", 10080]] as const) {
+    const s = latestWindowSnapshot(db, "claude", id, nowS);
+    if (!s) continue;
+    windows.push({ id, minutes, used_pct: s.utilization * 100, resets_at: s.resets_at, source: "stream" });
+    const row = db
+      .prepare("SELECT MAX(time) AS t FROM limit_snapshots WHERE engine = 'claude' AND window = ? AND resets_at = ?")
+      .get(id, s.resets_at) as { t: string | null } | undefined;
+    if (row?.t && (asOf === null || row.t > asOf)) asOf = row.t;
+  }
+  return { windows, as_of: asOf };
+}
+
+function claudeProvider(db: DatabaseSync, raw: Raw | null, nowS: string): PlanProvider {
+  const stream = claudeStreamWindows(db, nowS);
+  const cli = raw?.claude ?? null;
+  const fetched = raw ? nowSecond(new Date(raw.at)) : null;
+  if (cli && cli.windows.length > 0) {
+    const windows = live(cli.windows, nowS);
+    // /usage не печатает окно 5 часов, пока в нём нет расхода: берём его из потока, если есть
+    for (const w of stream.windows) if (!windows.some((x) => x.id === w.id)) windows.push(w);
+    return provider("claude", windows, { as_of: fetched });
+  }
+  const why = cli?.error ?? cli?.reason ?? (raw ? undefined : "сводка ещё не собиралась — нажмите «Обновить»");
+  if (stream.windows.length > 0) {
+    return provider("claude", stream.windows, { as_of: stream.as_of, ...(why ? { reason: `${why}; цифры — из последнего запуска` } : {}) });
+  }
+  return provider("claude", [], {
+    status: cli?.error ? "error" : "none",
+    reason: why ?? "Claude не сообщил лимит",
+  });
+}
+
+function codexProvider(raw: Raw | null, now: Date): PlanProvider {
+  const c = raw?.codex ?? null;
+  if (!c) return provider("codex", [], { reason: raw ? "журналы codex не настроены" : "сводка ещё не собиралась — нажмите «Обновить»" });
+  if (c.error) return provider("codex", [], { status: "error", reason: `журналы codex не читаются: ${c.error}` });
+  if (!c.limits) return provider("codex", [], { reason: "в журналах codex нет сведений о лимите — запустите codex хотя бы раз" });
+  const windows = codexWindows(c.limits, now);
+  const reset = windows.some((w) => w.resets_at === null && w.used_pct === 0);
+  return provider("codex", windows, {
+    as_of: c.limits.time,
+    ...(c.limits.plan ? { plan: c.limits.plan } : {}),
+    ...(reset ? { reason: "окно сброшено, после сброса codex не запускался" } : {}),
+  });
+}
+
+function agyProvider(raw: Raw | null, nowS: string): PlanProvider {
+  const a = raw?.agy ?? null;
+  const fetched = raw ? nowSecond(new Date(raw.at)) : null;
+  if (!a) return provider("antigravity", [], { reason: raw ? "agy /usage не настроен" : "сводка ещё не собиралась — нажмите «Обновить»" });
+  if (a.error) return provider("antigravity", [], { status: "error", reason: a.error });
+  const windows = live(a.windows, nowS);
+  if (windows.length === 0) return provider("antigravity", [], { reason: a.reason ?? "agy не сообщил лимит" });
+  return provider("antigravity", windows, { as_of: fetched });
+}
+
+/** qwen процента не отдаёт: сводка показывает только, жив ли вход в подписку. */
+function qwenProvider(raw: Raw | null): PlanProvider {
+  const q = raw?.qwen ?? null;
+  if (!q) return provider("qwen", [], { reason: "qwen не сообщает лимит подписки" });
+  if (q.error) return provider("qwen", [], { status: "error", reason: q.error });
+  if (q.state && !q.state.signedIn) {
+    return provider("qwen", [], {
+      status: "error",
+      reason: "вход в подписку qwen слетел: моделей нет, исполнители на qwen не запустятся — выполните в терминале qwen и /auth",
+    });
+  }
+  return provider("qwen", [], { reason: "qwen не сообщает процент лимита; вход в подписку в порядке" });
+}
+
+const NO_SOURCE: Record<string, string> = {};
+
+/** Провайдеры сводки по текущему кэшу (без запуска команд). */
+export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanProvider[] {
+  const nowS = nowSecond(now);
+  return PLAN_ENGINES.map((e) => {
+    if (e === "claude") return claudeProvider(db, planCache(), nowS);
+    if (e === "codex") return codexProvider(planCache(), now);
+    if (e === "antigravity") return agyProvider(planCache(), nowS);
+    if (e === "qwen") return qwenProvider(planCache());
+    return provider(e, [], { reason: NO_SOURCE[e] ?? "нет источника" });
+  });
+}
+
+/**
+ * Окна подписки, которые ограничивают агента на модели `model`: общие окна («seven_day», «five_hour») — всегда,
+ * окна одной модели («seven_day:fable») — только если id модели агента содержит её имя. Лимит Fable не
+ * останавливает Opus и Sonnet: их держит только общий лимит, в который Fable тоже входит.
+ */
+export function windowsForModel(windows: PlanWindow[], model?: string): PlanWindow[] {
+  const m = (model ?? "").toLowerCase();
+  return windows.filter((w) => {
+    const i = w.id.indexOf(":");
+    // «gemini|gpt» — окно группы моделей: любая из подстрок
+    return i < 0 || (m !== "" && w.id.slice(i + 1).split("|").some((k) => k !== "" && m.includes(k)));
+  });
+}
+
+/**
+ * Загрузка подписки для выбора агента на движке `engine` и модели `model`, 0..100; нет данных — undefined
+ * (выбор работает как раньше). Кэш старше PLAN_PICK_STALE_MS — обновляется в фоне.
+ */
+export function planPctFor(db: DatabaseSync, engine: string, model?: string, now: Date = new Date()): number | undefined {
+  if (!(PLAN_ENGINES as readonly string[]).includes(engine)) return undefined;
+  ensurePlanUsage(PLAN_PICK_STALE_MS);
+  const p = planProviders(db, now).find((x) => x.engine === engine);
+  if (!p) return undefined;
+  const ws = windowsForModel(p.windows, model);
+  return ws.length > 0 ? Math.max(...ws.map((w) => w.used_pct)) : undefined;
+}
+
+export function getPlanThreshold(db: DatabaseSync): number {
+  const n = Number(getSetting(db, PLAN_THRESHOLD_KEY));
+  return Number.isInteger(n) && n >= 1 && n <= 100 ? n : DEFAULT_PLAN_THRESHOLD_PCT;
+}
+
+export function setPlanThreshold(db: DatabaseSync, pct: number): void {
+  setSetting(db, PLAN_THRESHOLD_KEY, String(pct));
+}
+
+/** Плитки: запуски агентов, их время и влитые задачи за `days` дней. */
+export function planStats(db: DatabaseSync, now: Date = new Date(), days = PLAN_STATS_DAYS): PlanStats {
+  const since = nowSecond(new Date(now.getTime() - days * 86_400_000));
+  const runs = db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(seconds), 0) AS s FROM runs WHERE started >= ?").get(since) as { n: number; s: number };
+  const merged = db
+    .prepare("SELECT COUNT(DISTINCT project_id || ':' || task_id) AS n FROM task_events WHERE kind = 'merged' AND time >= ?")
+    .get(since) as { n: number };
+  return { days, runs: Number(runs.n), seconds: Math.max(0, Math.round(Number(runs.s))), merged: Number(merged.n) };
+}
+
+/** Ответ GET /api/plan-usage. */
+export function buildPlanUsage(db: DatabaseSync, now: Date = new Date()): PlanUsage {
+  return PlanUsageSchema.parse({
+    now: nowSecond(now),
+    fetched_at: planCache() ? nowSecond(new Date(planCache()!.at)) : null,
+    refreshing: planUsageRefreshing(),
+    threshold_pct: getPlanThreshold(db),
+    providers: planProviders(db, now),
+    stats: planStats(db, now),
+  });
+}

@@ -22,6 +22,11 @@ export interface DoneGuards {
    * Порядок при закрытии: DoD отмечен → нет незакоммиченного → защищённые пути не тронуты → after_done → check.
    */
   rules?(): Promise<DoneRules | null>;
+  /**
+   * В ветке задачи есть коммиты относительно главной. Нужен задаче на доверии (без галочки «Тесты»): done требует
+   * только коммит и чистое дерево. Нет поля — не проверяется (ручной done через API).
+   */
+  committed?(): Promise<boolean>;
 }
 
 export interface DoneRules {
@@ -58,6 +63,9 @@ export interface DoneResult {
   check: string;
 }
 
+/** Запись журнала о закрытии задачи на доверии. */
+export const TRUSTED_NOTE = "готово (задача на доверии: проверка check не запускалась)";
+
 // Долгие проверки (isClean, check) идут до транзакции, переход — после, с повторной проверкой статуса.
 export async function doneOp(core: BoardCore, projectId: number, id: string, opts: DoneOptions): Promise<DoneResult> {
   const { db, op, needProject, openChildrenError, move } = core;
@@ -75,7 +83,18 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
   let note: string;
   let output = "";
   let flaky: string[] = [];
-  if (!opts.force) {
+  const strictTests = detail.strict_tests === true;
+  if (!opts.force && !strictTests) {
+    // задача на доверии (решение владельца 09.12.2026): без «Итога», критериев, WORKFLOW и проверки check —
+    // только чистое дерево и коммит в ветке
+    if ((await opts.guards.isClean()) === false) {
+      throw new BoardError("conflict", `${id}: есть незакоммиченные изменения — сначала git commit`);
+    }
+    if (opts.guards.committed && (await opts.guards.committed()) === false) {
+      throw new BoardError("conflict", `${id}: в ветке задачи нет коммитов — закоммить сделанное (git commit), затем done`);
+    }
+    note = TRUSTED_NOTE;
+  } else if (!opts.force) {
     if (!reportOk(detail.body)) {
       throw new BoardError(
         "conflict",
@@ -194,7 +213,7 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
     if (cur.status !== "work") throw new BoardError("conflict", notWork);
     const open = openChildrenError(projectId, id);
     if (open) throw open;
-    if (cur.check === "") note = "готово (поля check нет, автоматически не проверялось)";
+    if (strictTests && !opts.force && cur.check === "") note = "готово (поля check нет, автоматически не проверялось)";
     // барьер линз: статус прежний (review/done), но проверка и слияние ждут итога — флаг lenses_pending;
     // режим цепочки: промежуточное звено без линз, конец цепочки — со сложностью всей стопки
     // проект читаем до правил цепочки: чтение заполняет флаг chain_mode (после рестарта он пуст)
