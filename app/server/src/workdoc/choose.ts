@@ -1,10 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import { DocVariantSchema, pendingAnchorKey, stripDocAnchors } from "@sheberhana/shared";
+import { DocVariantSchema, MAX_RUNNING_PLANS, pendingAnchorKey, stripDocAnchors } from "@sheberhana/shared";
 import type { DocChooseResult, DocLink, DocVariant, Plan } from "@sheberhana/shared";
 import type { Board } from "../core/board.ts";
 import type { EventBus } from "../core/bus.ts";
 import { BoardError } from "../core/errors.ts";
-import { listPlansByStatus, runningPlan } from "../db/plans.ts";
+import { listPlansByStatus, runningPlans } from "../db/plans.ts";
 import { getTask } from "../db/tasks.ts";
 import { withTx } from "../db/tx.ts";
 import type { Planner } from "../planning/planner.ts";
@@ -13,7 +13,7 @@ import { getWorkDoc } from "./store.ts";
 
 // Выбор варианта ⌘K в рабочем документе (SPR-54-EPIC-WORK_DOC):
 // append — заметка в существующую задачу от автора абзаца; task — связь в очереди документа и быстрая задача техлида.
-// В проекте идёт не больше одного плана, поэтому быстрые задачи запускаются по одной через kickQueue.
+// В проекте идёт не больше MAX_RUNNING_PLANS планов: kickQueue запускает следующую быструю задачу, пока предел не достигнут.
 
 /** Предел текста быстрой задачи (QuickTaskSchema в @sheberhana/shared). */
 export const QUICK_TASK_TEXT_MAX = 5000;
@@ -169,14 +169,12 @@ function maxPlanId(db: DatabaseSync): number {
 
 /**
  * План, который startQuickTask уже вставил синхронно (launch пишет строку плана до первого await):
- * идущий план вида task проекта с тем же заданием, вставленный во время этого вызова (id больше `before`)
+ * среди идущих планов проекта — вида task, с тем же заданием, вставленный во время этого вызова (id больше `before`)
  * и ещё не связанный с другой связью. План, который был до вызова, — чужой, даже с тем же заданием.
  */
 function insertedPlan(db: DatabaseSync, projectId: number, text: string, before: number): Plan | undefined {
   try {
-    const plan = runningPlan(db, projectId);
-    if (!plan || plan.id <= before || plan.kind !== "task" || plan.goal !== text) return undefined;
-    return findLinkByPlan(db, plan.id) ? undefined : plan;
+    return runningPlans(db, projectId).find((p) => p.id > before && p.kind === "task" && p.goal === text && !findLinkByPlan(db, p.id));
   } catch (e) {
     console.error(`очередь документов проекта №${projectId}: идущий план не прочитан — ${errorText(e)}`);
     return undefined;
@@ -184,7 +182,7 @@ function insertedPlan(db: DatabaseSync, projectId: number, text: string, before:
 }
 
 /**
- * Очередь документа: если в проекте нет идущего плана — самая старая связь `queued` (вид task) уходит в быструю задачу.
+ * Очередь документа: пока идущих планов проекта меньше MAX_RUNNING_PLANS — самая старая связь `queued` (вид task) уходит в быструю задачу.
  * Весь проход (чтение планов и связей, пометка `planning`, текст, запуск) — в одном try: kickQueue не бросает.
  * Связь сначала помечается `planning` (второй вызов её уже не возьмёт). plan_id пишется сразу, как строка плана появилась
  * (до ожидания запуска), и ещё раз по итогу запуска — так перезапуск сервиса не оставит запущенный план без связи.
@@ -212,7 +210,7 @@ async function kickOnce(deps: ChooseDeps, projectId: number, picked: { link?: Do
   let attached: number | null = null;
   let plan: Plan;
   try {
-    if (listPlansByStatus(db, ["running"], projectId).length > 0) return null;
+    if (listPlansByStatus(db, ["running"], projectId).length >= MAX_RUNNING_PLANS) return null;
     next = listLinksByStatus(db, ["queued"], projectId).find((l) => l.kind === "task");
     if (!next) return null;
     updateDocLink(db, projectId, next.id, { status: "planning", error: null });

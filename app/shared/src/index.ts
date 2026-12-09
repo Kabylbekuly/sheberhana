@@ -387,6 +387,7 @@ export {
   QuickTaskSchema,
   SWARM_MAX_PARALLEL,
   SWARM_ASSEMBLE_SUFFIX,
+  MAX_RUNNING_PLANS,
 } from "./plan.ts";
 export type {
   PlanStatus,

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Project, Task } from "@sheberhana/shared";
 import { LANDED_MARK, chainBaseOf, chainBelow, chainModeOf, epicParentOf, stackedOn, unmergedAncestors } from "../core/rules.ts";
+import { getProject } from "../db/projects.ts";
 import { listTasks, updateTask } from "../db/tasks.ts";
 import { git } from "../git/exec.ts";
 import { branchExists, ensureBranch } from "../git/worktree.ts";
@@ -13,29 +14,44 @@ import { branchExists, ensureBranch } from "../git/worktree.ts";
 export class ChainBranchMissing extends Error {}
 
 /**
- * Ветка, от которой создаётся рабочая копия задачи: у подзадачи большой задачи — task/<родитель> (первая
- * подзадача создаёт её от основной), в режиме цепочки — task/<вершина стопки>, иначе основная.
- * Звено открыто (chainBaseOf), а его ветки нет — ChainBranchMissing: задача не должна молча уйти от основной.
+ * Ветка, от которой создаётся рабочая копия задачи: в режиме цепочки — task/<вершина стопки> (включая звено или
+ * сестру большой задачи на паузе), у подзадачи большой задачи без сестры на паузе — task/<родитель> (первая
+ * подзадача создаёт её от основной), иначе основная.
+ * Закрытое звено без ветки — ChainBranchMissing: задача не должна молча уйти от основной.
+ * Звено на паузе без ветки (ещё не было коммитов) — старт как без него (его основа, task/<родитель> или основная).
  */
 export async function chainStartBranch(db: DatabaseSync, project: Project, id: string): Promise<string> {
+  // чтение проекта освежает флаг chainModeOf (setChainMode в toProject): после перезапуска он ещё пуст
+  getProject(db, project.id);
   const all = listTasks(db, project.id);
   const task = all.find((t) => t.id === id);
   // подзадачу вернули после влития в ветку родителя (владелец, пауза): старая метка влития больше не верна
   if (task && task.status !== "done" && task.merged?.startsWith(LANDED_MARK)) updateTask(db, project.id, id, { merged: "" });
   const parent = task ? epicParentOf(task, all) : undefined;
-  if (parent) {
+  const fallback = async (): Promise<string> => {
+    if (!parent) return project.main_branch;
     const br = `task/${parent.id}`;
     if (!(await ensureBranch(project.path, br, project.main_branch))) {
       throw new ChainBranchMissing(`ветку большой задачи ${br} не удалось создать от ${project.main_branch}`);
     }
     return br;
-  }
-  const base = task ? chainBaseOf(task, all) : null;
-  if (base === null) return project.main_branch;
-  if (!(await branchExists(project.path, `task/${base}`))) {
+  };
+  if (!task) return fallback();
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const seen = new Set<string>([task.id]);
+  let base = chainBaseOf(task, all);
+  while (base !== null && !seen.has(base)) {
+    seen.add(base);
+    if (await branchExists(project.path, `task/${base}`)) return `task/${base}`;
+    const link = byId.get(base);
+    if (link?.status === "hold") {
+      // у звена на паузе может не быть ветки (ни одного коммита) — стартуем как без него: от его основы или родителя/main
+      base = chainBaseOf(link, all);
+      continue;
+    }
     throw new ChainBranchMissing(`звено цепочки ${base} не влито, а ветки task/${base} нет — старт от ${project.main_branch} потерял бы его коммиты`);
   }
-  return `task/${base}`;
+  return fallback();
 }
 
 /** Вершина стопки и звенья под ней (от корня к вершине). */

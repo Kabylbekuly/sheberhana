@@ -236,14 +236,23 @@ test("остановка: идущие разделы останавливают
   assert.deepEqual(fillInfo(s.db, p0.id).sections.map((x) => x.status), ["stopped", "stopped", "stopped"]);
 });
 
-test("ни одной страницы — failed с причиной; второй план при идущем — conflict", async (t) => {
+test("ни одной страницы — failed с причиной; три плана идут, четвёртый — conflict с номерами идущих", async (t) => {
   const seen: Seen = { jobs: [], live: 0, max: 0 };
-  const s = await setup(t, { role: roleEngine(seen, { write: false }) });
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const s = await setup(t, { role: roleEngine(seen, { write: false, wait: () => gate }) });
   const p0 = await s.planner.startKbFill(s.pid, req(["api"]));
+  const p1 = await s.planner.startKbFill(s.pid, req(["web"]));
+  const p2 = await s.planner.startKbFill(s.pid, req(["data"]));
+  assert.deepEqual([p0.status, p1.status, p2.status], ["running", "running", "running"]);
   await assert.rejects(
-    s.planner.startKbFill(s.pid, req(["web"])),
-    (e: unknown) => e instanceof BoardError && e.code === "conflict" && e.message.includes(`план №${p0.id}`),
+    s.planner.startKbFill(s.pid, req(["build"])),
+    (e: unknown) =>
+      e instanceof BoardError &&
+      e.code === "conflict" &&
+      e.message === `в проекте уже идут 3 плана (№${p0.id}, №${p1.id}, №${p2.id})`,
   );
+  release();
   await s.planner.idle();
   const plan = getPlan(s.db, p0.id)!;
   assert.equal(plan.status, "failed");

@@ -117,22 +117,32 @@ test("список: число задач и расход, новые снача
   assert.equal(list[1]!.run?.id, first.run_id);
 });
 
-test("неверное тело — 400; второй запуск при идущем — 409; stop → stopped", async (t) => {
+test("неверное тело — 400; три плана идут, четвёртый — 409 с номерами; stop → stopped", async (t) => {
   const s = await setup(t);
   for (const payload of [{}, { goal: "" }, { goal: 5 }]) {
     const bad = await s.post("/plans", payload);
     assert.equal(bad.statusCode, 400);
     assert.equal(ApiErrorSchema.parse(bad.json()).error, "bad_request");
   }
-  const slow = PlanSchema.parse((await s.post("/plans", { goal: "FAKE_PLAN_SLOW" })).json());
+  const slow = [];
+  for (let i = 0; i < 3; i++) {
+    const res = await s.post("/plans", { goal: "FAKE_PLAN_SLOW" });
+    assert.equal(res.statusCode, 201, res.body);
+    slow.push(PlanSchema.parse(res.json()));
+  }
   const again = await s.post("/plans", { goal: "ещё" });
   assert.equal(again.statusCode, 409);
-  assert.match(ApiErrorSchema.parse(again.json()).message, /уже идёт планирование/);
+  assert.match(
+    ApiErrorSchema.parse(again.json()).message,
+    new RegExp(`в проекте уже идут 3 плана \\(№${slow[0]!.id}, №${slow[1]!.id}, №${slow[2]!.id}\\)`),
+  );
 
-  const stopped = await s.post(`/plans/${slow.id}/stop`);
+  const stopped = await s.post(`/plans/${slow[0]!.id}/stop`);
   assert.equal(stopped.statusCode, 200);
   assert.equal(PlanSchema.parse(stopped.json()).status, "stopped");
-  assert.equal((await s.post(`/plans/${slow.id}/stop`)).statusCode, 409);
+  assert.equal((await s.post(`/plans/${slow[0]!.id}/stop`)).statusCode, 409);
+  // место освободилось — новый план запускается
+  assert.equal((await s.post("/plans", { goal: "FAKE_PLAN_SLOW" })).statusCode, 201);
 });
 
 test("approve: задачи в new, план approved, повторно — 409", async (t) => {
