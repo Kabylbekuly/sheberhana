@@ -144,7 +144,9 @@ export function pickAgent(i: PickInput): PickResult {
   const unlimited = installedPool.filter((c) => !c.limit_until);
   const usable = unlimited.filter((c) => !overPlan(c));
   const limitedEngines = [...new Map(limitedPool.map((c) => [c.agent.engine, c.limit_until!])).entries()];
-  const planEngines = [...new Map(unlimited.filter(overPlan).map((c) => [c.agent.engine, c.plan_pct!])).entries()];
+  const planEngines = [
+    ...new Map(unlimited.filter(overPlan).map((c) => [c.agent.model ? `${c.agent.engine} (${c.agent.model})` : c.agent.engine, c.plan_pct!])).entries(),
+  ];
   const skipNote =
     (skipped.length > 0 ? `; движок не установлен — пропущены: ${skipped.join(", ")}` : "") +
     limitedEngines.map(([e, until]) => `; ${e} — лимит до ${until.slice(0, 16)}, пропущен`).join("") +
@@ -289,7 +291,7 @@ export function pickCandidates(
   installed: (engine: string) => boolean,
   limitUntil: (engine: string) => string | undefined = () => undefined,
   load: (engine: string) => number = () => 0,
-  planPct: (engine: string) => number | undefined = () => undefined,
+  planPct: (engine: string, model?: string) => number | undefined = () => undefined,
 ): PickCandidate[] {
   const roles = new Map(listRoles(db).map((r) => [r.id, r]));
   const models = listModels(db);
@@ -312,8 +314,10 @@ export function pickCandidates(
     if (until) c.limit_until = until;
     // только true: у надёжных поля нет, как у прочих необязательных сведений
     if (isUnreliable(reliability, agent.engine, agent.model)) c.unreliable = true;
-    const plan = plans.has(agent.engine) ? plans.get(agent.engine) : planPct(agent.engine);
-    plans.set(agent.engine, plan);
+    // у модели может быть свой лимит (Fable): ключ — движок и модель
+    const planKey = `${agent.engine}/${agent.model ?? ""}`;
+    const plan = plans.has(planKey) ? plans.get(planKey) : planPct(agent.engine, agent.model ?? undefined);
+    plans.set(planKey, plan);
     if (plan !== undefined) c.plan_pct = plan;
     const share = loadOf(agent.engine);
     if (share > 0) c.load = share;

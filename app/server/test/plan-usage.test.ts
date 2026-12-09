@@ -195,7 +195,7 @@ test("claude /usage упал — цифры из потока запуска с 
   const week = buildQuota(db, now).engines.find((e) => e.engine === "claude")!.week;
   assert.equal(week.used_pct, 77);
   assert.equal(week.source, "engine");
-  assert.equal(planPctFor(db, "claude", now), 77);
-  assert.equal(planPctFor(db, "qwen", now), undefined);
+  assert.equal(planPctFor(db, "claude", undefined, now), 77);
+  assert.equal(planPctFor(db, "qwen", undefined, now), undefined);
   configurePlanUsage({});
 });

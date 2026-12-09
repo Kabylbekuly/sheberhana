@@ -105,14 +105,29 @@ export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanPro
 }
 
 /**
- * Загрузка подписки движка для выбора агента, 0..100; нет данных — undefined (выбор работает как раньше).
- * Кэш старше PLAN_PICK_STALE_MS — обновляется в фоне.
+ * Окна подписки, которые ограничивают агента на модели `model`: общие окна («seven_day», «five_hour») — всегда,
+ * окна одной модели («seven_day:fable») — только если id модели агента содержит её имя. Лимит Fable не
+ * останавливает Opus и Sonnet: их держит только общий лимит, в который Fable тоже входит.
  */
-export function planPctFor(db: DatabaseSync, engine: string, now: Date = new Date()): number | undefined {
+export function windowsForModel(windows: PlanWindow[], model?: string): PlanWindow[] {
+  const m = (model ?? "").toLowerCase();
+  return windows.filter((w) => {
+    const i = w.id.indexOf(":");
+    return i < 0 || (m !== "" && m.includes(w.id.slice(i + 1)));
+  });
+}
+
+/**
+ * Загрузка подписки для выбора агента на движке `engine` и модели `model`, 0..100; нет данных — undefined
+ * (выбор работает как раньше). Кэш старше PLAN_PICK_STALE_MS — обновляется в фоне.
+ */
+export function planPctFor(db: DatabaseSync, engine: string, model?: string, now: Date = new Date()): number | undefined {
   if (!(PLAN_ENGINES as readonly string[]).includes(engine)) return undefined;
   ensurePlanUsage(PLAN_PICK_STALE_MS);
   const p = planProviders(db, now).find((x) => x.engine === engine);
-  return p?.max_pct ?? undefined;
+  if (!p) return undefined;
+  const ws = windowsForModel(p.windows, model);
+  return ws.length > 0 ? Math.max(...ws.map((w) => w.used_pct)) : undefined;
 }
 
 export function getPlanThreshold(db: DatabaseSync): number {
