@@ -5,7 +5,10 @@ import { BoardError } from "../src/core/errors.ts";
 import {
   appendOnlyOf,
   canTransition,
+  chainBaseOf,
+  chainPaused,
   setAppendOnly,
+  setChainMode,
   depsMessage,
   depsState,
   isFreeScope,
@@ -132,6 +135,31 @@ test("зависимости", () => {
   assert.equal(depsMessage(t, st), null);
   st = depsState(t, [t, task("X", { status: "work" })]);
   assert.equal(depsMessage(t, st), "A ждёт: X");
+  st = depsState(t, [t, task("X", { status: "hold" })]);
+  assert.deepEqual(st, { waiting: ["X"], unmerged: [] });
+  assert.equal(depsMessage(t, st), "A ждёт: X");
+});
+
+test("зависимости в chain_mode: звено в hold не держит, в new/work/review держит", (t) => {
+  setChainMode(1, true);
+  t.after(() => setChainMode(1, false));
+  const dep = task("X", { status: "hold" });
+  const a = task("A", { depends_on: ["X"] });
+  assert.equal(chainPaused(dep, [dep, a]), true);
+  assert.equal(chainBaseOf(a, [dep, a]), "X");
+  assert.deepEqual(depsState(a, [dep, a]), { waiting: [], unmerged: [], paused: ["X"], chain: "X" });
+  assert.equal(takeBlocker(a, [dep, a]), null);
+  // влитая задача на паузе звеном на паузе не считается
+  const mergedHold = task("X", { status: "hold", merged: "abc1234" });
+  assert.equal(chainPaused(mergedHold, [mergedHold, a]), false);
+  assert.equal(chainBaseOf(a, [mergedHold, a]), null);
+  // new, work, review — держат
+  for (const status of ["new", "work", "review"] as const) {
+    const busy = task("X", { status });
+    assert.equal(chainBaseOf(a, [busy, a]), null, status);
+    assert.deepEqual(depsState(a, [busy, a]), { waiting: ["X"], unmerged: [] }, status);
+    assert.match(takeBlocker(a, [busy, a]) ?? "", /ждёт: X/, status);
+  }
 });
 
 test("takeBlocker", () => {

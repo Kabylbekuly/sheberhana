@@ -8,6 +8,8 @@ export interface PlanCheckTask {
   scope: string[];
   depends_on: string[];
   body: string;
+  /** Оценка задачи в минутах (estimate_min доски); нет — в критических минутах считается за 0. */
+  estimate_min?: number | undefined;
 }
 
 const KIND_ORDER: PlanIssueKind[] = ["no_scope", "no_criteria", "missing_dep", "cycle", "scope_overlap"];
@@ -116,6 +118,10 @@ export interface PlanWidth {
   width: number;
   /** Сколько волн подряд: уровни зависимостей, внутри уровня — группы без пересечения scope. */
   levels: number;
+  /** Задач в самой длинной цепочке depends_on внутри плана; задачи в цикле не считаются. */
+  critical_path: number;
+  /** Наибольшая сумма estimate_min по цепочке depends_on; нет оценок — 0. */
+  critical_minutes: number;
 }
 
 /**
@@ -123,7 +129,7 @@ export interface PlanWidth {
  * раскраска по ID: задача идёт в первую волну уровня, с задачами которой не пересекается по scope (без append_only).
  * Задачи в цикле зависимостей начать нельзя — они не считаются.
  */
-export function planWidth(tasks: Pick<PlanCheckTask, "id" | "scope" | "depends_on">[], appendOnly: string[] = []): PlanWidth {
+export function planWidth(tasks: Pick<PlanCheckTask, "id" | "scope" | "depends_on" | "estimate_min">[], appendOnly: string[] = []): PlanWidth {
   const { list, edges } = graph(tasks);
   const level = new Map<string, number>();
   const visiting = new Set<string>();
@@ -153,24 +159,49 @@ export function planWidth(tasks: Pick<PlanCheckTask, "id" | "scope" | "depends_o
   }
   let width = 0;
   let levels = 0;
+  // критический путь: по уровням снизу вверх, зависимости уже посчитаны (уровень зависимости строго меньше)
+  const chainN = new Map<string, number>();
+  const chainM = new Map<string, number>();
+  let critical_path = 0;
+  let critical_minutes = 0;
   for (const d of [...byLevel.keys()].sort((a, b) => a - b)) {
     const waves: (typeof list)[] = [];
     for (const t of byLevel.get(d)!) {
       const wave = waves.find((w) => w.every((o) => !clash(t.scope, o.scope, appendOnly)));
       if (wave) wave.push(t);
       else waves.push([t]);
+      let n = 0;
+      let m = 0;
+      for (const w of edges.get(t.id) ?? []) {
+        n = Math.max(n, chainN.get(w)!);
+        m = Math.max(m, chainM.get(w)!);
+      }
+      chainN.set(t.id, n + 1);
+      chainM.set(t.id, m + (t.estimate_min ?? 0));
+      critical_path = Math.max(critical_path, n + 1);
+      critical_minutes = Math.max(critical_minutes, chainM.get(t.id)!);
     }
     levels += waves.length;
     for (const w of waves) width = Math.max(width, w.length);
   }
-  return { width, levels };
+  return { width, levels, critical_path, critical_minutes };
 }
 
-/** Строка для плана: «параллельно: до N задач, уровней: K». */
+/** «1 задача», «2 задачи», «5 задач», «11 задач», «21 задача». */
+function taskWord(n: number): string {
+  const dec = n % 10;
+  const hun = n % 100;
+  if (dec === 1 && hun !== 11) return "задача";
+  if (dec >= 2 && dec <= 4 && (hun < 12 || hun > 14)) return "задачи";
+  return "задач";
+}
+
+/** Строка для плана: «параллельно: до N задач, критический путь: K задач (~M мин), уровней: L»; минуты — только если > 0. */
 export function planWidthText(w: PlanWidth): string {
   // «до 1 задачи», «до 21 задачи», «до 2 задач», «до 11 задач»
   const one = w.width % 10 === 1 && w.width % 100 !== 11;
-  return `параллельно: до ${w.width} ${one ? "задачи" : "задач"}, уровней: ${w.levels}`;
+  const minutes = w.critical_minutes > 0 ? ` (~${w.critical_minutes} мин)` : "";
+  return `параллельно: до ${w.width} ${one ? "задачи" : "задач"}, критический путь: ${w.critical_path} ${taskWord(w.critical_path)}${minutes}, уровней: ${w.levels}`;
 }
 
 export function planIssues(tasks: PlanCheckTask[], knownIds: Iterable<string>, appendOnly: string[] = []): PlanIssue[] {

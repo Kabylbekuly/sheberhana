@@ -70,6 +70,9 @@ export const SWARM_MAX_PARALLEL = 5;
 /** Окончание ID сборочной подзадачи роя: «<ID главной>_ASSEMBLE». */
 export const SWARM_ASSEMBLE_SUFFIX = "_ASSEMBLE";
 
+/** Сколько планов одного проекта идут одновременно. */
+export const MAX_RUNNING_PLANS = 3;
+
 export const CreatePlanSchema = z.object({
   goal: z.string().trim().min(1).max(20000),
   engine: z.string().min(1).optional(),
@@ -142,6 +145,10 @@ export const PlanParallelismSchema = z.object({
   levels: Count,
   /** Готовая строка: «параллельно: до N задач, уровней: K». */
   text: z.string(),
+  /** Число задач в самой длинной цепочке depends_on внутри плана. */
+  critical_path: Count.optional(),
+  /** Сумма estimate (минуты) по самой длинной по минутам цепочке. */
+  critical_minutes: Count.optional(),
 });
 export type PlanParallelism = z.infer<typeof PlanParallelismSchema>;
 

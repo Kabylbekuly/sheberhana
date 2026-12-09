@@ -223,7 +223,9 @@ test("ограничения и каскады схемы: kb_links, notificatio
   const insPlan = db.prepare("INSERT INTO plans (project_id, goal, kind, status, engine, max_turns, created, updated) VALUES (?, 'g', ?, ?, 'e', 1, ?, ?)");
   const fillId = Number(insPlan.run(pid, "kb_fill", "running", S, S).lastInsertRowid);
   assert.throws(() => insPlan.run(pid, "weird", "ready", S, S), /CHECK/);
-  assert.throws(() => insPlan.run(pid, "tasks", "running", S, S), /UNIQUE/);
+  // второй running-план разрешён: уникальный индекс plans_one_running снят миграцией SPR-77
+  const secondRunning = Number(insPlan.run(pid, "tasks", "running", S, S).lastInsertRowid);
+  assert.ok(secondRunning > fillId);
   const insFill = db.prepare("INSERT INTO plan_kb_fill (plan_id, budget_usd) VALUES (?, ?)");
   insFill.run(fillId, 2.5);
   assert.equal(db.prepare("SELECT fill FROM plan_kb_fill").get()!.fill, "[]");

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { AUTOPILOT_NEVER, AUTOPILOT_NOTIFY_ONLY } from "@sheberhana/shared";
+import { AUTOPILOT_NEVER, AUTOPILOT_NOTIFY_ONLY, isFreeScope } from "@sheberhana/shared";
 import type { AttentionItem, AttentionKind, AutopilotActionKind, AutopilotDecision, AutopilotSettings, Task, TaskEvent } from "@sheberhana/shared";
 import { eventKind } from "../core/event-kind.ts";
 import { isBlocking } from "../core/lenses-text.ts";
@@ -12,6 +12,8 @@ import { getTask, getTaskDetail, getTaskFindings, listPlanTasks, listTasks } fro
 import type { EngineAdapter } from "../engines/types.ts";
 import { planDetail } from "../planning/view.ts";
 import { fallbackLinks, linkIndex } from "../runner/fallback.ts";
+import { ENV_RETRY_MAX } from "./act-env.ts";
+import { classifyHold } from "./hold-classify.ts";
 import { askerOf, forbiddenTopic, pickJudge } from "./judge-rules.ts";
 
 // Решение автопилота по одному пункту «Ждёт меня»: какое действие сделать или почему оставить владельцу.
@@ -112,6 +114,79 @@ function judgeQuestion(db: DatabaseSync, item: AttentionItem, settings: Autopilo
     ...(asker !== null ? { asker_engine: asker.engine } : {}),
     ...(asker?.model != null ? { asker_model: asker.model } : {}),
   });
+}
+
+/** Сколько retry_env по задаче уже было (отменённые и упавшие тоже считаются — как retriedStrong). */
+function envRetries(db: DatabaseSync, pid: number, taskId: string): number {
+  const row = db
+    .prepare("SELECT COUNT(*) AS n FROM autopilot_actions WHERE project_id = ? AND task_id = ? AND action = 'retry_env'")
+    .get(pid, taskId) as { n: number };
+  return Number(row.n);
+}
+
+/** Техлид для правки карточки: тот же выбор, что судья вопроса (другой движок/модель, чередование). */
+function cardLead(db: DatabaseSync, pid: number, taskId: string, engines: DecideEngines): { engine: string; model?: string; reason: string } | { error: string } {
+  const pick = pickJudge(db, pid, engines, askerOf(db, pid, taskId));
+  if (pick.judge === null) return { error: pick.reason };
+  return { engine: pick.judge.engine, ...(pick.judge.model !== null ? { model: pick.judge.model } : {}), reason: pick.reason };
+}
+
+/**
+ * Маршрут паузы по её виду (classifyHold). rest — что делать с видами question/none: для вопроса исполнителя
+ * это ветка судьи SPR-71, для прочих пауз — прежний отказ. Прежние ветки (предел возвратов, stalled) решает decide.
+ */
+function holdRoute(db: DatabaseSync, item: AttentionItem, task: Task, events: TaskEvent[], engines: DecideEngines, rest: DecideResult): DecideResult {
+  // «Ждёт меня» скрывает details служебных вопросов — разрешение команды узнаём из task_questions
+  const row = db.prepare("SELECT details FROM task_questions WHERE project_id = ? AND task_id = ?").get(item.project_id, task.id) as
+    | { details: string }
+    | undefined;
+  const cls = classifyHold(item, events, row?.details ?? item.details ?? "");
+  switch (cls.kind) {
+    case "permission":
+      return act(item, "judge_permission", cls.reason);
+    case "env": {
+      const n = envRetries(db, item.project_id, task.id);
+      return n >= ENV_RETRY_MAX
+        ? act(item, "repair_env", `${cls.reason} — повторов уже ${n} (предел ${ENV_RETRY_MAX}), нужна задача-починка`)
+        : act(item, "retry_env", cls.reason);
+    }
+    case "card": {
+      const lead = cardLead(db, item.project_id, task.id, engines);
+      if ("error" in lead) return leave(lead.error);
+      return act(item, "rewrite_card", `${cls.reason} — ${lead.reason}`, { engine: lead.engine, ...(lead.model !== undefined ? { model: lead.model } : {}) });
+    }
+    case "sandbox_check":
+      return act(item, "recheck_sandbox", cls.reason);
+    case "human":
+      return act(item, "close_owner_todo", cls.reason);
+    case "owner_only":
+      return leave(`тема для владельца: ${cls.reason}`);
+    default:
+      return rest;
+  }
+}
+
+/**
+ * Задача в new с пустым scope: техлид сам заполнит карточку (rewrite_card). Ключ scope:<id>:<updated> —
+ * правка карточки даёт новое состояние и новую попытку. Только чтение базы.
+ */
+export function decideScope(db: DatabaseSync, task: Task, settings: AutopilotSettings, engines: DecideEngines): DecideResult {
+  if (settings.judge_questions === false) return leave("карточки решает владелец (режим «решать вопросы» выключен)");
+  if (task.status !== "new" || task.owner || !isFreeScope(task.scope)) return leave(`${task.id} не в new с пустым scope`);
+  const lead = cardLead(db, task.project_id, task.id, engines);
+  if ("error" in lead) return leave(lead.error);
+  return {
+    decision: {
+      action: "rewrite_card",
+      item_kind: "hold",
+      item_key: `scope:${task.id}:${task.updated}`,
+      project_id: task.project_id,
+      task_id: task.id,
+      reason: `пустой scope — техлид заполнит карточку: ${lead.reason}`,
+      engine: lead.engine,
+      ...(lead.model !== undefined ? { model: lead.model } : {}),
+    },
+  };
 }
 
 function planReady(db: DatabaseSync, item: AttentionItem, settings: AutopilotSettings): DecideResult {
@@ -232,8 +307,15 @@ export function decide(db: DatabaseSync, item: AttentionItem, settings: Autopilo
   if (NEVER.has(item.kind)) return leave("этот вид всегда решает владелец");
   if (NOTIFY_ONLY.has(item.kind)) return leave("об этом автопилот только сообщает");
   switch (item.kind) {
-    case "question":
-      return judgeQuestion(db, item, settings, engines);
+    case "question": {
+      if (settings.judge_questions === false) return judgeQuestion(db, item, settings, engines);
+      if (!item.task_id) return leave("в пункте нет задачи");
+      const task = getTask(db, item.project_id, item.task_id);
+      if (!task) return leave(`${item.task_id} не найдена`);
+      if (task.status !== "hold") return leave(`${task.id} уже не на паузе`);
+      const events = getTaskDetail(db, item.project_id, item.task_id)?.events ?? [];
+      return holdRoute(db, item, task, events, engines, judgeQuestion(db, item, settings, engines));
+    }
     case "kb_question":
       return kbQuestion(db, item);
     case "plan_ready":
@@ -241,6 +323,7 @@ export function decide(db: DatabaseSync, item: AttentionItem, settings: Autopilo
     case "bounced":
     case "hold":
     case "stalled":
+    case "check_failed":
     case "unmerged":
     case "review_waiting":
       break;
@@ -257,11 +340,19 @@ export function decide(db: DatabaseSync, item: AttentionItem, settings: Autopilo
       return lensesStuck(db, item, task);
     case "hold":
       if (task.status !== "hold") return leave(`${task.id} уже не на паузе`);
-      if (!reviewMaxHold(events)) return leave("пауза не после предела возвратов — решает владелец");
-      return lensesStuck(db, item, task);
-    case "stalled":
+      if (reviewMaxHold(events)) return lensesStuck(db, item, task);
+      if (settings.judge_questions === false) return leave("пауза не после предела возвратов — решает владелец");
+      return holdRoute(db, item, task, events, engines, leave("пауза не после предела возвратов — решает владелец"));
+    case "stalled": {
       if (task.status !== "hold") return leave(`${task.id} уже не на паузе`);
-      return stalled(db, item, task, events, engines);
+      const prev = stalled(db, item, task, events, engines);
+      if ("decision" in prev || settings.judge_questions === false) return prev;
+      return holdRoute(db, item, task, events, engines, prev);
+    }
+    case "check_failed":
+      if (settings.judge_questions === false) return leave("этот вид автопилот не разбирает");
+      if (task.status !== "work") return leave(`${task.id} уже не в work`);
+      return holdRoute(db, item, task, events, engines, leave("этот вид автопилот не разбирает"));
     default:
       return mergeReady(db, item, task, events);
   }

@@ -90,6 +90,15 @@ test("раскладка по блокам: «Решить» — вопросы 
   expect(b.fails.map((x) => x.task_id)).toEqual(["G", "H"]);
 });
 
+test("«Решить»: предохранитель очереди — первым, даже после вопросов", () => {
+  const items = [
+    attentionItem({ kind: "question", task_id: "A", blocks: 5 }),
+    attentionItem({ kind: "hold", task_id: "B" }),
+    attentionItem({ kind: "fuse", task_id: null }),
+  ];
+  expect(splitBlocks(items).decide.map((x) => x.task_id ?? x.kind)).toEqual(["fuse", "A", "B"]);
+});
+
 test("подписи: «держит N задач», сбой без слова «пауза»", () => {
   expect(blocksText(1)).toBe("держит 1 задачу");
   expect(blocksText(3)).toBe("держит 3 задачи");

@@ -23,6 +23,7 @@ import { createStuckDetector } from "./stuck-detector.ts";
 import type { StuckSignal } from "./stuck-detector.ts";
 import { STOPPED, prepareJob } from "./worker-context.ts";
 import type { WorkerCtx } from "./worker-context.ts";
+import { authHit } from "./auth-hit.ts";
 
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 
@@ -350,11 +351,14 @@ export async function launch(
   return { exitCode, usage, seconds, endError, runId: run.id, ...denied };
 }
 
-/** Отказ движка по лимиту: запомнить и вернуть строку причины; не отказ — null. */
+/**
+ * Отказ движка по лимиту или из-за слетевшего входа (runner/auth-hit.ts): запомнить и вернуть строку причины;
+ * не отказ — null.
+ */
 export function limitHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: string): string | null {
   const { db } = ctx;
   const found = detectEngineLimit(engine, res.endError);
-  if (!found) return null;
+  if (!found) return authHit(ctx, engine, res, taskId);
   const now = new Date();
   const known = found.until !== null;
   const until = found.until ?? new Date(now.getTime() + engineLimit(db, engine).window_hours * 3600_000);

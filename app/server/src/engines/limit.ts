@@ -113,3 +113,21 @@ export function detectEngineLimit(
   if (!patterns || !patterns.some((p) => p.test(text))) return null;
   return { text: text.slice(0, 500), until: parseUntil(text, now) };
 }
+
+/**
+ * Запуск отказал, потому что слетел вход в подписку: повтор и «сбой окружения» тут не помогут, нужен вход владельца.
+ * qwen 1.0.0-preview.2 (09–10.12.2026): «session_changed: Your login credentials are no longer valid. Run /auth to
+ * sign in again.», а без входа — «Unknown model "qwen4-max". Run --list-models to see available models.»
+ */
+const AUTH_PATTERNS: Record<string, RegExp[]> = {
+  claude: [/please run \/login/i, /oauth token has expired/i, /invalid api key/i, /not logged in/i],
+  qwen: [/login credentials are no longer valid/i, /run \/auth to sign in/i, /unknown model "[^"]*"\.\s*run --list-models/i],
+};
+
+/** Текст отказа из-за слетевшего входа (до 500 знаков); не он — null. */
+export function detectAuthLost(engine: string, text: string): string | null {
+  const patterns = AUTH_PATTERNS[engine];
+  if (!patterns || !patterns.some((p) => p.test(text))) return null;
+  // цвет терминала из текста убрать: он попадает в сводку и паузы
+  return text.replace(/\u001b\[[0-9;]*m/g, "").slice(0, 500);
+}

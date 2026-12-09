@@ -15,10 +15,10 @@ import {
 } from "../src/index.ts";
 import type { AutopilotAction, AutopilotJudge, AutopilotSettings } from "../src/index.ts";
 
-test("AutopilotSettingsSchema.parse({}) не включает поле судьи; judge_questions необязательное boolean", () => {
+test("AutopilotSettingsSchema.parse({}) включает судью вопросов; явное false сохраняется", () => {
   const empty: AutopilotSettings = AutopilotSettingsSchema.parse({});
-  assert.equal(empty.judge_questions, undefined);
-  assert.equal("judge_questions" in empty, false);
+  assert.equal(empty.judge_questions, true);
+  assert.equal(AutopilotSettingsSchema.parse({ judge_questions: undefined }).judge_questions, true);
   assert.equal(AutopilotSettingsSchema.parse({ judge_questions: true }).judge_questions, true);
   assert.equal(AutopilotSettingsSchema.parse({ judge_questions: false }).judge_questions, false);
   assert.equal(AutopilotSettingsSchema.safeParse({ judge_questions: "yes" }).success, false);
