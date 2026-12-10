@@ -401,11 +401,14 @@ test("tomlLiteral: правило ловит битые литералы", () =>
   assert.deepEqual(tomlLiteral(`{x = ["*A*", "b"], "/p q" = {enabled = true}}`), { x: ["*A*", "b"], "/p q": { enabled: true } });
 });
 
-test("значения всех -c у каждой роли — TOML-литералы; профиль прав описан и выбран, extends, сеть только у исполнителя", () => {
+test("значения всех -c у каждой роли — TOML-литералы; профиль прав описан и выбран, extends; сеть у исполнителя и lead, запись lead — только папки плана и задач", () => {
   const denied = ["/q/anthropic-key", `/q/"x"\\token`, "/h/.sheberhana/codex-home/auth.json", "/h/.codex/auth.json"];
-  const want = { worker: ["sheberhana_worker", ":workspace", true], reviewer: ["sheberhana_reader", ":read-only", undefined], lead: ["sheberhana_reader", ":read-only", undefined] } as const;
+  const want = { worker: ["sheberhana_worker", ":workspace", true], reviewer: ["sheberhana_reader", ":read-only", undefined], lead: ["sheberhana_reader", ":read-only", true] } as const;
   for (const role of ["worker", "reviewer", "lead"] as const) {
-    const a = codexArgs(setup(role).job, denied);
+    const env = setup(role);
+    if (role === "lead") env.job.outDir = path.join(path.dirname(env.job.taskFile!), "..", "plan-7");
+    const writable = role === "lead" ? [env.job.outDir!, path.dirname(env.job.taskFile!)] : [];
+    const a = codexArgs(env.job, denied);
     const cfg: Record<string, any> = {};
     a.forEach((x, k) => {
       if (a[k - 1] !== "-c") return;
@@ -419,7 +422,11 @@ test("значения всех -c у каждой роли — TOML-литер�
     assert.ok(prof, `${role}: профиль ${name} не описан в -c`);
     assert.deepEqual(Object.keys(cfg).filter((k) => k.startsWith("permissions.")), [`permissions.${name}`], `${role}: один профиль`);
     assert.equal(prof.extends, ext, role);
-    assert.deepEqual(prof.filesystem, Object.fromEntries(denied.map((s) => [s, "none"])), role);
+    assert.deepEqual(
+      prof.filesystem,
+      Object.fromEntries([...denied.map((s) => [s, "none"]), ...writable.map((w) => [w, "write"])]),
+      role,
+    );
     assert.deepEqual(prof.network, net === undefined ? undefined : { enabled: net }, `${role}: сеть`);
     assert.deepEqual(cfg["shell_environment_policy.exclude"], ["*KEY*", "*SECRET*", "*PASSWORD*"]);
   }
@@ -660,10 +667,12 @@ test("обычный файл вместо ссылки не трогаем: end
   assert.equal(fs.readFileSync(path.join(dir, "auth.json"), "utf8"), "копия");
 });
 
-test("аргументы проверяющего и lead: точный список — профиль sheberhana_reader (read-only), без записи и сети, без -m при пустой модели", () => {
+test("аргументы проверяющего и lead: точный список — профиль sheberhana_reader (read-only); lead пишет только в папку задач и ходит в сеть; без -m при пустой модели", () => {
   for (const role of ["reviewer", "lead"] as const) {
     const e = setup(role);
     const a = codexArgs(e.job, ["/q/token", "/h/.codex/auth.json"]);
+    const leadFs = role === "lead" ? `, ${JSON.stringify(path.dirname(e.job.taskFile!))} = "write"` : "";
+    const leadNet = role === "lead" ? ", network = {enabled = true}" : "";
     assert.deepEqual(
       a,
       [
@@ -673,7 +682,7 @@ test("аргументы проверяющего и lead: точный спис
         "-C",
         e.job.cwd,
         "-c",
-        `permissions.sheberhana_reader={extends = ":read-only", filesystem = {"/q/token" = "none", "/h/.codex/auth.json" = "none"}}`,
+        `permissions.sheberhana_reader={extends = ":read-only", filesystem = {"/q/token" = "none", "/h/.codex/auth.json" = "none"${leadFs}}${leadNet}}`,
         "-c",
         `default_permissions="sheberhana_reader"`,
         ...SHELL_POLICY,
@@ -683,7 +692,7 @@ test("аргументы проверяющего и lead: точный спис
     );
     assert.ok(!a.includes("--sandbox"), role);
     assert.ok(!a.some((x) => x.includes("sheberhana_worker")) && !a.includes("--add-dir"), role);
-    assert.ok(!a.some((x) => x.includes("network")), role);
+    if (role === "reviewer") assert.ok(!a.some((x) => x.includes("network")), role);
     assert.ok(!a.includes("-m"), role);
     assert.ok(!a.some((x) => /danger|bypass|full-auto/.test(x)), role);
   }

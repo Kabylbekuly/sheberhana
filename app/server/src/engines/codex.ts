@@ -84,14 +84,28 @@ const tomlString = (s: string) => JSON.stringify(s);
 
 /**
  * Значение `-c permissions.<профиль>=…`: встроенная таблица TOML (codex разбирает значение `-c` как TOML).
- * Исполнитель — `:workspace` с сетью (доска на 127.0.0.1), проверяющий и lead — `:read-only` без сети.
+ * Исполнитель — `:workspace` с сетью (доска на 127.0.0.1), проверяющий — `:read-only` без сети, lead —
+ * `:read-only` с записью только в `writable` (папка плана и папка файлов задач) и сетью ради доски: код проекта
+ * ему менять нельзя. Без записи codex-lead не мог положить ни одного файла плана (10.12.2026, планы №41–42).
  * Пути `denied` — `"none"`: ни чтения, ни записи для команд, которые запускает codex.
  */
-export function codexPermissionsValue(role: EngineJob["role"], denied: string[]): string {
-  const fsTable = `{${denied.map((p) => `${tomlString(p)} = "none"`).join(", ")}}`;
-  return role === "worker"
-    ? `{extends = ":workspace", filesystem = ${fsTable}, network = {enabled = true}}`
-    : `{extends = ":read-only", filesystem = ${fsTable}}`;
+export function codexPermissionsValue(role: EngineJob["role"], denied: string[], writable: string[] = []): string {
+  const entries = [
+    ...denied.map((p) => `${tomlString(p)} = "none"`),
+    ...(role === "lead" ? writable.map((p) => `${tomlString(p)} = "write"`) : []),
+  ];
+  const fsTable = `{${entries.join(", ")}}`;
+  if (role === "worker") return `{extends = ":workspace", filesystem = ${fsTable}, network = {enabled = true}}`;
+  if (role === "lead") return `{extends = ":read-only", filesystem = ${fsTable}, network = {enabled = true}}`;
+  return `{extends = ":read-only", filesystem = ${fsTable}}`;
+}
+
+/** Куда lead пишет: папка плана и папка файлов задач (как у claude-lead: Edit/Write только туда). */
+export function codexLeadWritable(job: EngineJob): string[] {
+  const dirs: string[] = [];
+  if (job.outDir) dirs.push(job.outDir);
+  if (job.taskFile) dirs.push(path.dirname(job.taskFile));
+  return [...new Set(dirs)];
 }
 
 /**
@@ -159,7 +173,8 @@ export function codexArgs(job: EngineJob, denied: string[]): string[] {
   if (job.model) args.push("-m", job.model);
   // личные MCP владельца не подхватываются: процесс читает CODEX_HOME из prepareCodexHome, а не ~/.codex
   const profile = job.role === "worker" ? CODEX_WORKER_PROFILE : CODEX_READER_PROFILE;
-  args.push("-c", `permissions.${profile}=${codexPermissionsValue(job.role, denied)}`);
+  const writable = job.role === "lead" ? codexLeadWritable(job) : [];
+  args.push("-c", `permissions.${profile}=${codexPermissionsValue(job.role, denied, writable)}`);
   args.push("-c", `default_permissions=${tomlString(profile)}`);
   if (job.role === "worker") {
     args.push("--add-dir", path.dirname(sheber));
