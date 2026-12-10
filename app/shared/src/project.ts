@@ -365,5 +365,7 @@ export const GitGuardViewSchema = z.object({
   trusted_at: z.string().nullable(),
   /** набор запомнен сам при первой проверке и владельцем ещё не подтверждён */
   trusted_auto: z.boolean(),
+  /** смена path (не первая автоматическая инициализация) ждёт подтверждения владельца; в прежних ответах поля нет — false */
+  pending_accept: z.boolean().default(false),
 });
 export type GitGuardView = z.infer<typeof GitGuardViewSchema>;

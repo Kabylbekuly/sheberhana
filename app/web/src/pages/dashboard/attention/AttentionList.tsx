@@ -55,6 +55,7 @@ const BLOCK_OF: Record<AttentionKind, AttentionBlock> = {
   mcp_request: "decide",
   room_waiting: "decide",
   fuse: "decide",
+  git_guard: "accept",
   unmerged: "accept",
   review_waiting: "accept",
   stalled: "fails",
