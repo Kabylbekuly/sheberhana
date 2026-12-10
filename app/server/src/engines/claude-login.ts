@@ -1,7 +1,10 @@
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import type { ClaudeTokenStatus } from "@sheberhana/shared";
+import { DEFAULT_ACCOUNT_ID, type ClaudeTokenStatus, type EngineAccountRef } from "@sheberhana/shared";
+import { AccountConfigError, resolveAccountPaths } from "./accounts.ts";
+import type { EngineJob } from "./types.ts";
 import { nowSecond } from "../core/time.ts";
 import { claudeProjectDirName } from "./sandbox-chat.ts";
 
@@ -102,8 +105,8 @@ export function claudeHomeDir(home: string): string {
 }
 
 /** Долгий токен из `<home>/claude-oauth-token` — с теми же требованиями к файлу, что у ключа claude-api. */
-export async function readClaudeToken(home: string): Promise<{ token: string } | { error: string }> {
-  const r = await readSecretFile(claudeTokenFile(home), TOKEN_WORDS);
+export async function readClaudeToken(home: string, tokenFile: string = claudeTokenFile(home)): Promise<{ token: string } | { error: string }> {
+  const r = await readSecretFile(tokenFile, TOKEN_WORDS);
   return "error" in r ? r : { token: r.value };
 }
 
@@ -132,20 +135,53 @@ export async function prepareClaudeHome(configDir: string, cwd: string): Promise
 /**
  * Окружение строгого запуска claude сверх окружения сервиса: CLAUDE_CONFIG_DIR — своя папка состояния; по подписке —
  * ещё CLAUDE_CODE_OAUTH_TOKEN из файла (`secret` — что вычищать из событий). Токена нет или файл не годен — отказ с
- * причиной: к входу из связки ключей не возвращаемся. По ключу API файл токена не нужен и токен не передаётся.
+ * причиной: к входу из связки ключей не возвращаемся. `tokenFile` и `accountLabel` — токен аккаунта не default (accounts.ts). По ключу API файл токена не нужен и токен не передаётся.
  */
 export async function strictLoginEnv(
   home: string,
   login: ClaudeLogin,
   configDir: string = claudeHomeDir(home),
+  tokenFile: string = claudeTokenFile(home),
+  accountLabel?: string,
 ): Promise<{ env: Record<string, string>; secret?: string } | { error: string }> {
   if (login === "api") return { env: { CLAUDE_CONFIG_DIR: configDir } };
-  const r = await readClaudeToken(home);
-  if ("error" in r) return { error: `${NO_TOKEN_ERROR}: ${r.error}` };
+  const r = await readClaudeToken(home, tokenFile);
+  if ("error" in r) {
+    // аккаунт не default: чужой токен и вход default не подставляются, вход сервис сам не выполняет
+    if (accountLabel !== undefined) return { error: `нет входа аккаунта Claude ${accountLabel}: вход выполняет владелец вручную (docs/ENGINE_ACCOUNTS.md): ${r.error}` };
+    return { error: `${NO_TOKEN_ERROR}: ${r.error}` };
+  }
   return { env: { CLAUDE_CODE_OAUTH_TOKEN: r.token, CLAUDE_CONFIG_DIR: configDir }, secret: r.token };
 }
 
 /** Ответ CLI: долгий токен отклонён (`401` и `OAuth access token is invalid`). */
 export function isTokenRejected(text: string): boolean {
   return /\b401\b/.test(text) && text.includes("OAuth access token is invalid");
+}
+
+/** Аккаунт Claude не default: папка состояния и файл токена именно этого аккаунта (accounts.ts). */
+export interface ClaudeAccount {
+  ref: EngineAccountRef;
+  state: string;
+  tokenFile: string;
+  /** «claude/<id>» для текстов отказов. */
+  label: string;
+}
+
+/**
+ * Аккаунт задания: нет account_id или default — null (прежние пути). Неизвестный аккаунт — отказ запуска, не default.
+ * Только движок claude по подписке: claude-api и обёртки (qwen) аккаунтов не знают.
+ */
+export function claudeAccountOf(job: EngineJob, home: string, applies: boolean): ClaudeAccount | null | { error: string } {
+  const id = job.accountId;
+  if (!applies || id === undefined || id === DEFAULT_ACCOUNT_ID) return null;
+  try {
+    const ref: EngineAccountRef = { engine: "claude", account_id: id };
+    const p = resolveAccountPaths(home, ref, os.homedir());
+    if (p.tokenFile === undefined) return { error: `аккаунт claude/${id}: нет файла токена` };
+    return { ref, state: p.state, tokenFile: p.tokenFile, label: `claude/${id}` };
+  } catch (e) {
+    if (e instanceof AccountConfigError) return { error: e.message };
+    throw e;
+  }
 }

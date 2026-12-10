@@ -88,7 +88,7 @@ const LEGACY_GOLDEN =
   "(version 1)\n(allow default)\n" +
   '(deny file-read* file-write* (literal "/nonexistent-sheber/home/anthropic-key") (literal "/nonexistent-sheber/home/token") ' +
   '(literal "/nonexistent-sheber/home/typesafe-key") (literal "/nonexistent-sheber/home/backup-key") (literal "/nonexistent-sheber/home/telegram-token") ' +
-  `(literal "/nonexistent-sheber/home/vapid.json")${TOKEN_LIT} (literal "/nonexistent-sheber/user/.codex/auth.json"))\n` +
+  `(literal "/nonexistent-sheber/home/vapid.json")${TOKEN_LIT} (literal "/nonexistent-sheber/home/accounts.json") (literal "/nonexistent-sheber/user/.codex/auth.json"))\n` +
   '(deny file-write-unlink (literal "/nonexistent-sheber/home") (literal "/nonexistent-sheber") (literal "/") (literal "/nonexistent-sheber/user/.codex") (literal "/nonexistent-sheber/user"))\n' +
   '(deny process-exec (literal "/usr/bin/open") (literal "/bin/launchctl") (literal "/usr/bin/osascript"))\n' +
   '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.lsd.mapdb") (global-name "com.apple.lsd.modifydb"))\n';
@@ -587,4 +587,50 @@ test("настоящий Seatbelt, strict: ключи и база доски н�
   const o = { home, user, cwd };
   for (const f of files) assert.equal(inStrict(o, process.execPath, ["-e", TRY, "r", f]).status, 3, f);
   assert.equal(inStrict(o, process.execPath, ["-e", TRY, "r", path.join(home, "neighbour")]).status, 0);
+});
+
+test("настоящий Seatbelt, strict + аккаунт B: своё состояние пишется; состояние и токен A, токен B, default и accounts.json не читаются", { skip: REAL_SKIP }, async (t) => {
+  const root = tmp(t, os.homedir());
+  const home = path.join(root, "qhome");
+  const user = path.join(root, "user");
+  const cwd = path.join(root, "wt");
+  fs.mkdirSync(cwd, { recursive: true });
+  const dirOf = (id: string) => path.join(home, "accounts", "claude", id);
+  const files = [path.join(dirOf("a"), "state", "s.json"), path.join(dirOf("a"), "claude-oauth-token"), path.join(dirOf("b"), "claude-oauth-token"), path.join(home, "claude-home", "s.json"), path.join(home, "claude-oauth-token"), path.join(home, "accounts.json")];
+  for (const f of files) {
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, "секрет");
+  }
+  fs.writeFileSync(path.join(home, "accounts.json"), JSON.stringify([{ engine: "claude", id: "a", label: "a", enabled: true }, { engine: "claude", id: "b", label: "b", enabled: true }]));
+  const own = path.join(dirOf("b"), "state");
+  const ownProject = await prepareClaudeHome(own, cwd);
+  const cmd = (args: string[]) => {
+    const c = sandboxed(process.execPath, args, {
+      home, userHome: user, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd, warn: () => {},
+      strict: { cwd, claudeHome: own }, account: { engine: "claude", account_id: "b" },
+    });
+    assert.equal(c.sandboxed, true);
+    return spawnSync(c.bin, c.args, { cwd, encoding: "utf8" }).status;
+  };
+  const node = (op: string, p: string) => cmd(["-e", TRY, op, p]);
+  assert.equal(node("w", path.join(own, ".claude.json")), 0, "своё состояние пишется");
+  assert.equal(node("w", path.join(ownProject, "s.jsonl")), 0, "своя папка проекта пишется");
+  for (const f of files) {
+    assert.equal(node("r", f), 3, `чтение ${f}`);
+    assert.equal(node("w", f), 3, `запись ${f}`);
+  }
+  assert.equal(node("w", path.join(dirOf("a"), "state", "new.json")), 3, "в состояние A не пишется");
+});
+
+test("strictRules: accounts закрыт целиком, состояние своего аккаунта открыто обратно, accounts и его предки — нет", (t) => {
+  const root = tmp(t);
+  const home = path.join(root, "qhome");
+  const own = path.join(home, "accounts", "claude", "b", "state");
+  const r = strictRules(home, path.join(root, "user"), { cwd: path.join(root, "wt"), claudeHome: own });
+  assert.ok(r.denyRead.includes(path.join(home, "accounts")));
+  assert.deepEqual(r.claudeHome, [own]);
+  assert.deepEqual(r.claudeProjects, [path.join(own, "projects")]);
+  for (const bad of [path.join(home, "accounts"), path.join(home, "accounts", "claude")]) {
+    assert.deepEqual(strictRules(home, path.join(root, "user"), { cwd: path.join(root, "wt"), claudeHome: bad }).claudeHome, [], bad);
+  }
 });

@@ -134,8 +134,8 @@ export const STRICT_HOME_DENY_FILES = [
   ".netrc", ".npmrc", ".git-credentials", ".config/git/credentials", ".pypirc", ".claude.json", ".claude.json.backup",
   ".claude.json.lock",
 ] as const;
-/** Папки SHEBERHANA_HOME, закрытые целиком: копии базы, логи запусков, чаты, планы, копии вне машины. */
-export const STRICT_SHEBERHANA_DENY = ["backups", "logs", "chats", "plans", "offsite"] as const;
+/** Папки SHEBERHANA_HOME, закрытые целиком: копии базы, логи запусков, чаты, планы, копии вне машины, состояния и токены аккаунтов (свой `claudeHome` открывается обратно). */
+export const STRICT_SHEBERHANA_DENY = ["backups", "logs", "chats", "plans", "offsite", "accounts"] as const;
 /** Файлы SHEBERHANA_HOME: база доски с журналом WAL и лог сервиса; сверх них — всё, что начинается с этих имён. */
 export const STRICT_SHEBERHANA_DENY_FILES = ["sheberhana.db", "sheberhana.db-wal", "sheberhana.db-shm", "sheberhana.db-journal", "server.log"] as const;
 
@@ -223,7 +223,14 @@ export function strictRules(home: string, userHome: string, run: StrictRun): Str
   if (run.taskFile && run.taskId) ownDirs.push(path.join(path.dirname(run.taskFile), "kb-out", run.taskId));
   // папка состояния claude лежит в SHEBERHANA_HOME: открывается после запретов базы; та, что содержит закрытое (сама
   // SHEBERHANA_HOME или выше), — не открывается
-  const claudeHome = run.claudeHome !== undefined ? safe(forms([run.claudeHome])) : [];
+  // внутри accounts/ открывается только `<engine>/<id>/state` одного аккаунта: папка выше открыла бы чужие состояния
+  const accountsDir = path.join(path.resolve(home), "accounts");
+  const accountState = (p: string) => {
+    if (!within(p, accountsDir)) return true;
+    const rel = path.relative(accountsDir, p).split(path.sep);
+    return rel.length === 3 && rel[2] === "state";
+  };
+  const claudeHome = run.claudeHome !== undefined && accountState(path.resolve(run.claudeHome)) ? safe(forms([run.claudeHome])) : [];
   const claudeProjects = claudeHome.length > 0 ? forms([path.join(run.claudeHome as string, "projects")]) : [];
   const claudeOwnProject = claudeHome.length > 0 ? forms([path.join(run.claudeHome as string, "projects", claudeProjectDirName(run.cwd))]) : [];
   const claudeAt = (names: readonly string[]) => (claudeHome.length > 0 ? forms(names.map((n) => path.join(run.claudeHome as string, n))) : []);

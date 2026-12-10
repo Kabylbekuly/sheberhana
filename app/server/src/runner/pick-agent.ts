@@ -75,6 +75,11 @@ export interface PickCandidate {
    * Нет — данных нет, агент выбирается как раньше.
    */
   plan_pct?: number;
+  /**
+   * Свободный аккаунт движка (account-select.ts), если это не default: запуск идёт на нём. Агент в рейтинге один —
+   * по числу аккаунтов его не размножаем.
+   */
+  account_id?: string;
 }
 
 export interface PickInput {
@@ -289,9 +294,10 @@ export function pickVerifier(agents: PickCandidate[], exec: { engine: string; mo
 export function pickCandidates(
   db: DatabaseSync,
   installed: (engine: string) => boolean,
-  limitUntil: (engine: string) => string | undefined = () => undefined,
+  limitUntil: (engine: string, model?: string) => string | undefined = () => undefined,
   load: (engine: string) => number = () => 0,
   planPct: (engine: string, model?: string) => number | undefined = () => undefined,
+  account: (engine: string, model?: string) => string | undefined = () => undefined,
 ): PickCandidate[] {
   const roles = new Map(listRoles(db).map((r) => [r.id, r]));
   const models = listModels(db);
@@ -310,7 +316,7 @@ export function pickCandidates(
       ? (same.find((m) => m.engine === agent.engine || m.provider === engineProvider(agent.engine)) ?? same[0])
       : undefined;
     const c: PickCandidate = { agent, installed: installed(agent.engine) };
-    const until = limitUntil(agent.engine);
+    const until = limitUntil(agent.engine, agent.model ?? undefined);
     if (until) c.limit_until = until;
     // только true: у надёжных поля нет, как у прочих необязательных сведений
     if (isUnreliable(reliability, agent.engine, agent.model)) c.unreliable = true;
@@ -319,6 +325,8 @@ export function pickCandidates(
     const plan = plans.has(planKey) ? plans.get(planKey) : planPct(agent.engine, agent.model ?? undefined);
     plans.set(planKey, plan);
     if (plan !== undefined) c.plan_pct = plan;
+    const acc = account(agent.engine, agent.model ?? undefined);
+    if (acc) c.account_id = acc;
     const share = loadOf(agent.engine);
     if (share > 0) c.load = share;
     if (role) {

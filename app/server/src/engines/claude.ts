@@ -1,12 +1,14 @@
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import path from "node:path";
 import readline from "node:readline";
-import type { EngineEvent, SandboxMode } from "@sheberhana/shared";
+import type { EngineAccountRef, EngineEvent, SandboxMode } from "@sheberhana/shared";
 import { sheberhanaHome } from "../home.ts";
 import { starsHelp } from "../ratings/stars.ts";
 import { boardScript, Channel, installBoardScript, killGroup, startBoard } from "./board-server.ts";
-import { type ClaudeLogin, claudeHomeDir, isTokenRejected, prepareClaudeHome, strictLoginEnv, TOKEN_REJECTED_ERROR } from "./claude-login.ts";
+import { type ClaudeAccount, type ClaudeLogin, claudeAccountOf, claudeHomeDir, isTokenRejected, prepareClaudeHome, strictLoginEnv, TOKEN_REJECTED_ERROR } from "./claude-login.ts";
+export { type ClaudeAccount, claudeAccountOf };
 import { allowUnsandboxed, CommandNotFound, sandboxed } from "./sandbox.ts";
 import { currentSandboxMode, type StrictRun } from "./sandbox-strict.ts";
 import { permissionRule } from "../core/permission-request.ts";
@@ -78,8 +80,9 @@ export async function claudeStrictLaunch(
   home: string,
   login: ClaudeLogin,
   configDir: string = claudeHomeDir(home),
+  account?: ClaudeAccount,
 ): Promise<{ env: Record<string, string>; secret?: string; run: StrictRun } | { error: string }> {
-  const l = await strictLoginEnv(home, login, configDir);
+  const l = await strictLoginEnv(home, login, configDir, account?.tokenFile, account?.label);
   if ("error" in l) return l;
   try {
     await prepareClaudeHome(configDir, job.cwd);
@@ -272,11 +275,23 @@ export function createClaudeAdapter({
       let strict: StrictRun | undefined;
       let loginEnv: Record<string, string> = {};
       let oauth = "";
+      let own: EngineAccountRef | undefined;
       try {
+        const home = sheberhanaHome(env);
+        const acc = claudeAccountOf(job, home, name === "claude" && login === "subscription");
+        if (acc !== null && "error" in acc) {
+          yield { type: "end", exit_code: 1, error: acc.error };
+          return;
+        }
+        if (acc !== null && job.chatIsolation) {
+          // профиль хода чата закрывает SHEBERHANA_HOME целиком, состояние аккаунта в нём не открыть
+          yield { type: "end", exit_code: 1, error: `ход чата на аккаунте ${acc.label} не поддержан: используйте аккаунт default` };
+          return;
+        }
         // галочка «Безопасность» у задачи (job.strictSandbox) — строгий профиль и при sandbox_mode = legacy
         if (claudeStrictRun(job, job.strictSandbox === true ? "strict" : sandboxMode()) !== undefined) {
           // строгий запуск: вход по долгому токену (по подписке) и своя папка состояния; к связке ключей не возвращаемся
-          const l = await claudeStrictLaunch(job, sheberhanaHome(env), login);
+          const l = await claudeStrictLaunch(job, home, login, acc?.state ?? claudeHomeDir(home), acc ?? undefined);
           if ("error" in l) {
             yield { type: "end", exit_code: 1, error: l.error };
             return;
@@ -284,6 +299,23 @@ export function createClaudeAdapter({
           strict = l.run;
           loginEnv = l.env;
           oauth = l.secret ?? "";
+          if (acc) own = acc.ref;
+        } else if (acc) {
+          // не строгий режим, аккаунт не default: свой токен и своя папка состояния, вход default не наследуется
+          const l = await strictLoginEnv(home, login, acc.state, acc.tokenFile, acc.label);
+          if ("error" in l) {
+            yield { type: "end", exit_code: 1, error: l.error };
+            return;
+          }
+          try {
+            await fs.mkdir(acc.state, { recursive: true, mode: 0o700 });
+          } catch (e) {
+            yield { type: "end", exit_code: 1, error: `папка состояния ${acc.label} не создана: ${(e as NodeJS.ErrnoException).code ?? String(e)}` };
+            return;
+          }
+          loginEnv = l.env;
+          oauth = l.secret ?? "";
+          own = acc.ref;
         }
       } catch (e) {
         yield { type: "end", exit_code: 1, error: e instanceof Error ? e.message : String(e) };
@@ -331,6 +363,7 @@ export function createClaudeAdapter({
           ...(job.chatIsolation ? { chat: job.chatIsolation } : {}),
           // sandbox_mode = strict: запись только по списку, ключи и база закрыты (режим — на каждый запуск)
           strict,
+          account: own,
         });
         // строгий режим без профиля (нет sandbox-exec при SHEBERHANA_ALLOW_UNSANDBOXED, вложенный запуск) — отказ: токен входа
         // в процесс без профиля не передаём. Исход с error (отказ «вложенный») запускается как есть — он сам завершается ошибкой.
