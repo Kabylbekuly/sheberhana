@@ -225,3 +225,16 @@ test("задание агента: файлы, основная ветка, пр
   assert.match(p, /npm test/);
   assert.match(p, /git commit --no-edit/);
 });
+
+test("сбой setup при пересоздании рабочей копии: движок не запущен, причина в отказе, копия убрана", async (t) => {
+  resolves.jobs.length = 0;
+  const s = await setup(t, resolves);
+  await gitOk(s.repo, ["worktree", "remove", "--force", taskWorktree(s.repo, "SPR-1-X-T2")]);
+  updateProject(s.db, s.pid, { setup: "echo 'composer: boom' >&2; exit 3" });
+  const res = await s.queue.mergeAll(s.pid);
+  assert.equal(resolves.jobs.length, 0, "движок не запускался");
+  assert.equal(listRuns(s.db, { projectId: s.pid, taskId: "SPR-1-X-T2" }).length, 0);
+  assert.equal(fs.existsSync(taskWorktree(s.repo, "SPR-1-X-T2")), false);
+  assert.equal(res.find((r) => r.id === "SPR-1-X-T2")?.result, "bounced");
+  assert.ok(s.texts("SPR-1-X-T2").some((x) => x.includes("не удалось подготовить рабочую копию: composer: boom")), s.texts("SPR-1-X-T2").join("\n"));
+});
