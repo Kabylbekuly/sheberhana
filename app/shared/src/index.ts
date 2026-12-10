@@ -91,6 +91,30 @@ export type {
   ComplexityUsageRow,
   ComplexityUsage,
 } from "./routing.ts";
+// ── ./engine-account.ts
+export {
+  DEFAULT_ACCOUNT_ID,
+  ACCOUNT_ENGINES,
+  AccountIdSchema,
+  AccountLabelSchema,
+  AccountEngineSchema,
+  EngineAccountRefSchema,
+  EngineAccountConfigSchema,
+  EngineAccountsConfigSchema,
+  accountIdOf,
+  accountOrder,
+  pickAccount,
+} from "./engine-account.ts";
+export type {
+  AccountId,
+  AccountEngine,
+  EngineAccountRef,
+  EngineAccountConfig,
+  EngineAccountsConfig,
+  AccountLimitWindow,
+  AccountCandidate,
+  AccountPick,
+} from "./engine-account.ts";
 // ── ./quota.ts
 export {
   QUOTA_ENGINES,

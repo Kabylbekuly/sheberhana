@@ -2,6 +2,8 @@ import cp from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { EngineAccountRef } from "@sheberhana/shared";
+import { accountSecretFiles } from "./accounts.ts";
 import { type ChatRules, chatSandboxRules } from "./sandbox-chat.ts";
 import { type StrictRun, strictProfile, strictRules } from "./sandbox-strict.ts";
 import type { ChatIsolation } from "./types.ts";
@@ -124,9 +126,29 @@ export function toolSecretPaths(userHome: string): string[] {
   return [...out];
 }
 
-/** Всё, что агенту недоступно: секреты SHEBERHANA_HOME и вход других инструментов в домашней папке, без повторов. */
-export function deniedPaths(home: string, userHome: string = os.homedir()): string[] {
-  return [...new Set([...secretPaths(home), ...toolSecretPaths(userHome)])];
+/**
+ * Секреты аккаунтов движков (accounts.ts): конфиг, токены Claude и входы Codex всех аккаунтов, с целями ссылок.
+ * `own` — аккаунт запуска: открывается только его вход Codex; токен, конфиг и чужие состояния закрыты.
+ */
+export function accountSecretPaths(home: string, own?: EngineAccountRef): string[] {
+  const out = new Set<string>();
+  for (const p of accountSecretFiles(home, own)) {
+    out.add(p);
+    for (const t of linkTargets(p)) out.add(t);
+  }
+  return [...out];
+}
+
+/** Всё, что агенту недоступно: секреты SHEBERHANA_HOME, аккаунтов и вход других инструментов в домашней папке, без повторов. */
+export function deniedPaths(home: string, userHome: string = os.homedir(), own?: EngineAccountRef): string[] {
+  const homes = [path.resolve(home)];
+  try {
+    homes.push(fs.realpathSync(home));
+  } catch {
+    // папки ещё нет
+  }
+  const accounts = homes.flatMap((h) => accountSecretPaths(h, own));
+  return [...new Set([...secretPaths(home), ...accounts, ...toolSecretPaths(userHome)])];
 }
 
 /**
@@ -251,6 +273,8 @@ export interface SandboxOptions {
   allowUnsandboxed?: boolean;
   /** Домашняя папка владельца (вход codex и др. — TOOL_SECRET_FILES); по умолчанию os.homedir(). */
   userHome?: string;
+  /** Аккаунт запуска: открывается только его вход Codex (state/auth.json); чужие состояния, токены и accounts.json закрыты. */
+  account?: EngineAccountRef | undefined;
   /** Ход чата проекта: профиль чата (chatSandboxRules) поверх запрета секретов. Нет — профиль исполнителя. */
   chat?: ChatIsolation | undefined;
   /** Строгий профиль (sandbox-strict.ts) для этого запуска; при `chat` не действует — у хода чата свой профиль. */
@@ -392,6 +416,7 @@ export function sandboxed(
     inside = process.env[SANDBOX_MARKER] === "1",
     allowUnsandboxed = false,
     userHome,
+    account,
     chat,
     strict,
   }: SandboxOptions,
@@ -437,7 +462,7 @@ export function sandboxed(
     warnOnce(`${sandboxExec}\0nested\0${inside ? "inside" : "foreign"}`, error, warn);
     return { bin: "/bin/sh", args: ["-c", `echo "$1" >&2; exit ${NESTED_EXIT}`, "sheberhana-sandbox", error], sandboxed: false, error };
   }
-  const secrets = deniedPaths(home, userHome);
+  const secrets = deniedPaths(home, userHome, account);
   const profile = chat
     ? sandboxProfile(secrets, chatSandboxRules(home, userHome ?? os.homedir(), chat))
     : strict

@@ -222,7 +222,7 @@ test("аргументы исполнителя: точный список — �
   const a = e.args();
   // секреты — из SHEBERHANA_HOME исполнителя (env адаптера); вход codex — ссылка в CODEX_HOME и её цель
   const link = path.join(home, ".sheberhana", "codex-home", "auth.json");
-  const denied = [...SECRET_FILES.map((f) => path.join(qhome, f)), link, auth];
+  const denied = [...SECRET_FILES.map((f) => path.join(qhome, f)), path.join(qhome, "accounts.json"), link, auth];
   const fsTable = denied.map((p) => `"${p}" = "none"`).join(", ");
   assert.deepEqual(a, [
     "exec",

@@ -131,3 +131,56 @@ test("окно отказа движка по лимиту подписано «
   expect(windowLabel({ id: "auth_lost", minutes: null, used_pct: 100, resets_at: null, source: "stream" })).toBe("Вход слетел");
   expect(windowLabel({ id: "seven_day", minutes: 10080, used_pct: 10, resets_at: null, source: "cli" })).toBe("Неделя");
 });
+
+function twoClaude(): PlanUsage {
+  const u = usage();
+  u.providers = [
+    { engine: "claude", status: "ok", max_pct: 30, as_of: later(-1), windows: [{ id: "seven_day", minutes: 10080, used_pct: 30, resets_at: later(90), source: "cli" }] },
+    {
+      engine: "claude",
+      account_id: "work",
+      account_label: "Рабочий",
+      status: "ok",
+      max_pct: 70,
+      as_of: later(-1),
+      windows: [{ id: "seven_day", minutes: 10080, used_pct: 70, resets_at: later(300), source: "cli" }],
+    },
+    { engine: "claude", account_id: "spare", status: "error", max_pct: null, as_of: null, windows: [], reason: "вход слетел" },
+  ];
+  return u;
+}
+
+test("два аккаунта одного движка: свои метки, проценты, ошибки; без повторов ключей; старый ответ без метки", async () => {
+  const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  const fresh = twoClaude();
+  fresh.providers[1] = { ...fresh.providers[1]!, max_pct: 75, windows: [{ ...fresh.providers[1]!.windows[0]!, used_pct: 75 }] };
+  mockApi({ "GET /api/plan-usage": twoClaude(), "POST /api/plan-usage/refresh": fresh });
+  show();
+  const button = await screen.findByRole("button", { name: /Claude · default 30%, Claude · Рабочий 70%, Claude · spare ошибка/ });
+  expect(button.querySelectorAll("[data-engine='claude']")).toHaveLength(3);
+  await userEvent.click(button);
+  const rows = document.querySelectorAll("li[data-engine='claude']");
+  expect(rows).toHaveLength(3);
+  const work = document.querySelector("li[data-account='work']") as HTMLElement;
+  expect(within(work).getByText("Рабочий").getAttribute("title")).toBe("Аккаунт: work");
+  expect(within(work).getByText("70% использовано")).toBeTruthy();
+  expect(within(work).getByRole("progressbar").getAttribute("aria-label")).toMatch(/Claude · Рабочий: 70% использовано/);
+  const dflt = document.querySelector("li[data-account='default']") as HTMLElement;
+  expect(within(dflt).getByText("30% использовано")).toBeTruthy();
+  const spare = document.querySelector("li[data-account='spare']") as HTMLElement;
+  expect(within(spare).getByText("вход слетел")).toBeTruthy();
+  expect(within(spare).getByText("нет данных")).toBeTruthy();
+
+  await userEvent.click(screen.getByRole("button", { name: "Обновить лимиты" }));
+  expect(await screen.findByText("75% использовано")).toBeTruthy();
+  expect(document.querySelectorAll("li[data-engine='claude']")).toHaveLength(3);
+  expect(err.mock.calls.some((c) => String(c[0]).includes("same key"))).toBe(false);
+  err.mockRestore();
+});
+
+test("один аккаунт default без метки", async () => {
+  mockApi({ "GET /api/plan-usage": usage() });
+  show();
+  await userEvent.click(await screen.findByRole("button", { name: /Лимиты подписок/ }));
+  expect(document.querySelector("li[data-engine='claude'] [title^='Аккаунт']")).toBeNull();
+});

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DateTimeSecSchema } from "./run.ts";
+import { AccountIdSchema, AccountLabelSchema } from "./engine-account.ts";
 
 /**
  * Лимиты подписок провайдеров — как их сообщает сам провайдер (а не оценка по нашим запускам, как в quota.ts):
@@ -32,6 +33,9 @@ export type PlanWindow = z.infer<typeof PlanWindowSchema>;
 
 export const PlanProviderSchema = z.object({
   engine: z.string(),
+  /** Аккаунт движка: одна строка providers на аккаунт; нет поля — default. */
+  account_id: AccountIdSchema.optional(),
+  account_label: AccountLabelSchema.optional(),
   /** ok — есть хотя бы одно окно; none — источника нет; error — источник есть, но прочитать не вышло. */
   status: z.enum(["ok", "none", "error"]),
   windows: z.array(PlanWindowSchema),

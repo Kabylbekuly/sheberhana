@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AgentRoleSchema } from "./agent.ts";
 import { ComplexitySchema, TaskSchema, TaskDetailSchema } from "./task.ts";
 import { ModelSourceSchema } from "./routing.ts";
+import { AccountIdSchema } from "./engine-account.ts";
 
 export const DateTimeSecSchema = z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
 const Count = z.number().int().min(0);
@@ -28,6 +29,8 @@ export const RunSchema = z.object({
   agent_id: z.number().int().optional(),
   role: AgentRoleSchema,
   engine: z.string(),
+  /** Аккаунт движка; нет поля — default. */
+  account_id: AccountIdSchema.optional(),
   model: z.string().optional(),
   started: DateTimeSecSchema,
   finished: DateTimeSecSchema.optional(),

@@ -1,8 +1,10 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { PlanWindow } from "@sheberhana/shared";
+import type { EngineAccountRef, PlanWindow } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
+import { resolveAccountPaths } from "../engines/accounts.ts";
+import { readSecretFile, TOKEN_WORDS } from "../engines/claude-login.ts";
 
 /**
  * Лимит подписки Claude из `claude -p /usage`: команда локальная (модель не вызывается, расход 0), печатает строки
@@ -151,21 +153,56 @@ export function claudeUsageDir(home: string): string {
 
 /** Запуск `claude -p /usage` в своей папке. Ошибка — исключение с коротким текстом (без окружения и токенов). */
 export function execClaudeUsage(home: string, bin = "claude"): RunClaudeUsage {
-  return () =>
+  return () => runUsage(claudeUsageDir(home), process.env, bin);
+}
+
+/** Переменные окружения, которые выбирают вход Claude: у аккаунта они заданы только им самим. */
+const LOGIN_VARS = ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"];
+
+/**
+ * `claude -p /usage` для аккаунта, отличного от default: с его долгим токеном и папкой состояния, в своей рабочей папке.
+ * Вход владельца (связка ключей, `~/.claude`) не используется: токена нет или файл не годен — отказ с причиной, а не
+ * запрос от чужого имени. Токен не попадает в текст ошибки.
+ */
+export function execClaudeUsageFor(home: string, ref: EngineAccountRef, userHome: string, bin = "claude", env: NodeJS.ProcessEnv = process.env): RunClaudeUsage {
+  return async () => {
+    const paths = resolveAccountPaths(home, ref, userHome);
+    if (!paths.tokenFile) throw new Error(`аккаунт ${ref.engine}/${ref.account_id} не Claude`);
+    const t = await readSecretFile(paths.tokenFile, TOKEN_WORDS);
+    if ("error" in t) throw new Error(t.error);
+    const clean: NodeJS.ProcessEnv = { ...env };
+    for (const k of LOGIN_VARS) delete clean[k];
+    clean.CLAUDE_CODE_OAUTH_TOKEN = t.value;
+    clean.CLAUDE_CONFIG_DIR = paths.state;
+    try {
+      fs.mkdirSync(paths.state, { recursive: true, mode: 0o700 });
+    } catch (e) {
+      throw new Error(`нет папки состояния аккаунта: ${(e as NodeJS.ErrnoException).code ?? "ошибка"}`);
+    }
+    try {
+      return await runUsage(path.join(claudeUsageDir(home), `${ref.engine}-${ref.account_id}`), clean, bin);
+    } catch (e) {
+      throw new Error((e instanceof Error ? e.message : String(e)).split(t.value).join("***"));
+    }
+  };
+}
+
+function runUsage(cwd: string, env: NodeJS.ProcessEnv, bin: string): Promise<string> {
+  return (
     new Promise((resolve, reject) => {
-      const cwd = claudeUsageDir(home);
       try {
         fs.mkdirSync(cwd, { recursive: true, mode: 0o700 });
       } catch (e) {
         reject(new Error(`нет папки ${cwd}: ${(e as NodeJS.ErrnoException).code ?? "ошибка"}`));
         return;
       }
-      execFile(bin, [...CLAUDE_USAGE_ARGS], { cwd, timeout: EXEC_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      execFile(bin, [...CLAUDE_USAGE_ARGS], { cwd, env, timeout: EXEC_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) {
           const code = (err as NodeJS.ErrnoException).code;
           if (code === "ENOENT") reject(new Error("claude не установлен"));
           else reject(new Error(`claude /usage: ${String(stderr).trim().split("\n")[0]?.slice(0, 200) || err.message.split("\n")[0]}`));
         } else resolve(String(stdout));
       });
-    });
+    })
+  );
 }
