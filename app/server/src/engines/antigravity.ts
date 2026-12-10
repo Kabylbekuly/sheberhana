@@ -123,7 +123,7 @@ export function agyBoardHelp(job: EngineJob): string {
     ].join("\n");
   }
   return [
-    `Доска: команда ${sheber} (note, hold, done, expand-scope, discover).`,
+    `Доска: команда ${sheber} (note, hold, done, expand-scope, discover, search). Перед сложной задачей поищи похожее: ${sheber} search "слова из задачи".`,
     `По ходу работы пиши ${sheber} note ${id} ${job.agent} "что сделано".`,
     `Нужен свободный соседний файл вне scope без паузы: ${sheber} expand-scope <путь> --reason "зачем". Если файл занят другой задачей — доска откажет с причиной.`,
     `Нашёл побочный баг или доработку вне scope: ${sheber} discover "<заголовок>" --scope <пути> --body "описание" — создаст новую задачу в текущем спринте, не прерывая текущую.`,
