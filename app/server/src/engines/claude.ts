@@ -13,9 +13,8 @@ import { allowUnsandboxed, CommandNotFound, sandboxed } from "./sandbox.ts";
 import { currentSandboxMode, type StrictRun } from "./sandbox-strict.ts";
 import { permissionRule } from "../core/permission-request.ts";
 import type { EngineAdapter, EngineJob } from "./types.ts";
-import { agentHooksArgs, agentHooksProfile } from "./agent-hooks/claude.ts";
+import { openClaudeHooks } from "./agent-hooks/claude.ts";
 import { agentHookEnv } from "./agent-hooks/launcher.ts";
-import { type AgentHooksChannel, startAgentHooks } from "./agent-hooks/transport.ts";
 import { ClaudeLiveStdin, claudeLiveArgs, liveOf } from "./claude-live.ts";
 export { claudeLiveArgs, claudeLiveEnv, claudeUserLine } from "./claude-live.ts";
 import { type Json, type MessageUsage, parseLine, withMessageUsage } from "./claude-stream.ts";
@@ -348,36 +347,14 @@ export function createClaudeAdapter({
         if (e.type === "step" && e.key !== undefined) e.key = scrub(e.key);
         ch.push(e);
       };
-      // канал hook-событий — до spawn и только у движка с подтверждённым профилем (agent-hooks/claude.ts); сбой канала
-      // не мешает запуску: состояние остаётся неизвестным
-      let hooks: AgentHooksChannel | null = null;
-      let hooksOpen = true;
-      const hookArgs = job.onAgentState && agentHooksProfile(name) !== null ? agentHooksArgs(name) : [];
-      if (hookArgs.length > 0) {
-        try {
-          hooks = await startAgentHooks({
-            // после end и закрытия канала (выход, abort, ошибка) старый callback не действует
-            onState: (u) => {
-              if (hooksOpen && !ch.closed) job.onAgentState?.(u);
-            },
-            signal: job.signal,
-          });
-        } catch (e) {
-          console.error(`hook агента ${name}: канал не открыт: ${e instanceof Error ? e.message : String(e)}`);
-        }
-      }
-      const closeHooks = () => {
-        hooksOpen = false;
-        hooks?.close();
-      };
+      const hk = await openClaudeHooks(name, job, () => ch.closed);
       const childEnv = processEnv(env, {
         ...(board ? { SHEBER_BOARD_URL: board.url, SHEBER_BOARD_TOKEN: token } : {}),
-        ...loginEnv,
-        ...(hooks ? agentHookEnv(hooks) : {}),
+        ...loginEnv, ...(hk.channel ? agentHookEnv(hk.channel) : {}),
       });
-      // живая сессия: запрос — первым сообщением stdin, процесс ждёт следующих (claudeLiveArgs)
+      // живая сессия: запрос — первым сообщением stdin (claudeLiveArgs)
       const live = liveOf(job, liveInput);
-      const plain = [...argsFor(job), ...(hooks ? hookArgs : [])];
+      const plain = [...argsFor(job), ...hk.args];
       const liveArgs = live ? claudeLiveArgs(plain) : null;
       // ключ claude-api и токен владельца процессу агента не читаются (sandbox.ts)
       let cmd: ReturnType<typeof sandboxed>;
@@ -402,7 +379,7 @@ export function createClaudeAdapter({
       } catch (e) {
         // нет sandbox-exec (без SHEBERHANA_ALLOW_UNSANDBOXED=1) или команда не нашлась: агента без песочницы не запускаем
         board?.close();
-        closeHooks();
+        hk.close();
         if (e instanceof CommandNotFound) yield { type: "end", exit_code: 127, error: `${name} не запустился: ${e.message}` };
         else yield { type: "end", exit_code: 1, error: e instanceof Error ? e.message : String(e) };
         return;
@@ -516,7 +493,7 @@ export function createClaudeAdapter({
         // потребитель ушёл раньше времени: процесс не оставляем (при отмене SIGKILL уже запланирован)
         if (!killTimer && child.exitCode === null && child.signalCode === null) killGroup(child.pid, "SIGTERM");
         board?.close();
-        closeHooks();
+        hk.close();
       }
     },
   };

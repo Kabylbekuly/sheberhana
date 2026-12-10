@@ -1,5 +1,7 @@
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { AgentState } from "@sheberhana/shared";
+import type { EngineJob } from "../types.ts";
+import { type AgentHooksChannel, startAgentHooks } from "./transport.ts";
 
 /**
  * Hooks Claude Code только для одного запуска: настройки передаются ключом `--settings '<json>'` (Claude Code
@@ -77,4 +79,35 @@ export function claudeHooksSettings(node?: string): { hooks: Record<string, unkn
 /** Аргументы CLI для запуска; пусто, если у движка нет подтверждённого профиля. */
 export function agentHooksArgs(engine: string, node?: string): string[] {
   return agentHooksProfile(engine) === "claude" ? ["--settings", JSON.stringify(claudeHooksSettings(node))] : [];
+}
+
+/** Канал hook-событий до spawn: после close и при closed() старый callback не действует; сбой канала не мешает запуску. */
+export async function openClaudeHooks(
+  engine: string,
+  job: EngineJob,
+  closed: () => boolean,
+): Promise<{ channel: AgentHooksChannel | null; args: string[]; close: () => void }> {
+  let channel: AgentHooksChannel | null = null;
+  let open = true;
+  const args = job.onAgentState ? agentHooksArgs(engine) : [];
+  if (args.length > 0) {
+    try {
+      channel = await startAgentHooks({
+        onState: (u) => {
+          if (open && !closed()) job.onAgentState?.(u);
+        },
+        signal: job.signal,
+      });
+    } catch (e) {
+      console.error(`hook агента ${engine}: канал не открыт: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  return {
+    channel,
+    args: channel ? args : [],
+    close: () => {
+      open = false;
+      channel?.close();
+    },
+  };
 }
