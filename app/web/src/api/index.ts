@@ -25,6 +25,7 @@ import { mcpKeys } from "./mcp.ts";
 import { modelsKeys } from "./models.ts";
 import { notificationsKeys } from "./notifications.ts";
 import { orchestrasKeys } from "./orchestras.ts";
+import { ownerTodosKeys } from "./owner-todos.ts";
 import { passportKeys } from "./passport.ts";
 import { planUsageKeys } from "./plan-usage.ts";
 import { plansKeys } from "./plans.ts";
@@ -70,6 +71,7 @@ export * from "./mcp.ts";
 export * from "./models.ts";
 export * from "./notifications.ts";
 export * from "./orchestras.ts";
+export * from "./owner-todos.ts";
 export * from "./passport.ts";
 export * from "./plans.ts";
 export * from "./preview.ts";
@@ -117,6 +119,7 @@ export const qk = {
   ...modelsKeys,
   ...notificationsKeys,
   ...orchestrasKeys,
+  ...ownerTodosKeys,
   ...passportKeys,
   ...planUsageKeys,
   ...plansKeys,
