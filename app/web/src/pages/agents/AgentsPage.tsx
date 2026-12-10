@@ -44,6 +44,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { plural, t } from "@/i18n";
 import { AgentStateBadge } from "./AgentStateBadge.tsx";
+import { RunnerMemory } from "@/components/app/ProcessMemory.tsx";
 
 const taskHref = (pid: number, id: string) => `/p/${pid}/tasks/${encodeURIComponent(id)}`;
 
@@ -154,6 +155,7 @@ function RunnerCard({
                 <dd className="m-0">{usd(cost)}</dd>
               </div>
             ) : null}
+            {runner.alive ? <RunnerMemory projectId={pid} runnerName={runner.name} taskId={runner.task_id} runId={current?.run.id} /> : null}
             {runner.reason ? (
               <div className="flex gap-1">
                 <dt>{t("Причина:")}</dt>

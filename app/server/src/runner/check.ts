@@ -7,6 +7,7 @@ import type { SandboxMode } from "@sheberhana/shared";
 import { allowUnsandboxed, probeSandbox, SANDBOX_EXEC, sandboxed } from "../engines/sandbox.ts";
 import { currentSandboxMode } from "../engines/sandbox-strict.ts";
 import { sheberhanaHome } from "../home.ts";
+import { registerProcess } from "../memory/runtime.ts";
 import { acquireCheckSlot, DEFAULT_CHECK_SLOTS, DEFAULT_FAST_CHECK_SLOTS, type CheckKind } from "./check-slots.ts";
 
 export interface CheckResult {
@@ -19,7 +20,17 @@ export interface CheckResult {
   flaky?: string[];
 }
 
+/** Чья проверка: только связь для учёта памяти, без cwd и команды. */
+export interface CheckOwner {
+  project_id?: number | null;
+  task_id?: string | null;
+  runner?: string | null;
+  run_id?: number | null;
+}
+
 export interface RunCheckOptions {
+  /** Владелец проверки для учёта памяти (memory/runtime.ts); без него проверка — самостоятельная, с безопасной меткой. */
+  owner?: CheckOwner;
   env?: Record<string, string>;
   timeoutMs?: number;
   lines?: number;
@@ -44,6 +55,27 @@ export interface RunCheckOptions {
   allowUnsandboxed?: boolean;
   /** Режим песочницы этой проверки; по умолчанию — настройка sandbox_mode на момент запуска (currentSandboxMode). */
   sandboxMode?: SandboxMode;
+}
+
+let checkSeq = 0;
+
+/** Регистрация запущенной группы проверки как check; ключ уникален на каждый запуск (повторы тоже). */
+function registerCheck(pid: number, owner: CheckOwner | undefined): () => void {
+  const key = `check:${++checkSeq}`;
+  const taskId = owner?.task_id ?? null;
+  try {
+    return registerProcess({
+      kind: "check",
+      key,
+      name: taskId ? `Проверка · ${taskId}`.slice(0, 120) : "Проверка",
+      project_id: owner?.project_id ?? null,
+      runner: owner?.runner ?? null,
+      run_id: owner?.run_id ?? null,
+      task_id: taskId,
+    }, pid);
+  } catch {
+    return () => {};
+  }
 }
 
 const DEFAULT_TIMEOUT_MS = 20 * 60 * 1000;
@@ -246,6 +278,8 @@ async function execCheck(dir: string, command: string, opts: RunCheckOptions, co
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
     });
+    // сбой spawn (нет pid) — не процесс; очищается в finish на error/exit/abort/timeout
+    const unregister = child.pid !== undefined ? registerCheck(child.pid, opts.owner) : () => {};
     let raw = "";
     let abortNote = "";
     let timedOut = false;
@@ -274,6 +308,7 @@ async function execCheck(dir: string, command: string, opts: RunCheckOptions, co
     const finish = (ok: boolean, code: number | null = null) => {
       if (settled) return;
       settled = true;
+      unregister();
       clearTimeout(timer);
       opts.signal?.removeEventListener("abort", onAbort);
       // потомки могли пережить основной процесс — добиваем группу

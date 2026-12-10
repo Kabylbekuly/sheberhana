@@ -1,10 +1,12 @@
 import { execFile, execFileSync } from "node:child_process";
 import { SMALL_MACHINE_GB } from "@sheberhana/shared";
-import type { MachineState, MemoryPressure } from "@sheberhana/shared";
+import type { MachineState, MemoryPressure, ProcessMemorySnapshot } from "@sheberhana/shared";
 import os from "node:os";
 import type { DatabaseSync } from "node:sqlite";
 import { DEFAULT_OVERLOAD_LOAD_PER_CORE, getEngineConcurrency, getMinFreeMb, getOverloadLoadPerCore } from "../db/settings.ts";
 import { machineCores } from "./check-slots.ts";
+import { readSnapshot } from "../memory/runtime.ts";
+import { memoryWaitDetail } from "../memory/wait-reason.ts";
 
 // Допуск нового исполнителя по ресурсам машины.
 // Память: доступная сейчас минус оценка того, что вот-вот займут — новый агент (~0.5 ГБ на CLI) и уже
@@ -146,6 +148,10 @@ export interface AdmitInput {
   pressure?: MemoryPressure;
   /** Порог перегрузки: нагрузка за минуту на ядро; нет — по умолчанию (2), 0 — нагрузка не учитывается. */
   loadPerCore?: number;
+  /** Готовый снимок памяти процессов (только кеш) для пояснения причины; нет — без пояснения. На допуск не влияет. */
+  processMemory?: ProcessMemorySnapshot;
+  /** Время для возраста снимка, мс; нет — Date.now(). */
+  nowMs?: number;
 }
 
 /** Что держит машину перегруженной: память (давление) или процессор (нагрузка). */
@@ -191,6 +197,13 @@ export interface AdmitCheck {
   blocker: { kind: "memory" | "cpu"; text: string } | null;
 }
 
+/** Причина с пояснением потребителей памяти из готового снимка; без снимка — как есть. */
+function withDetail(text: string, i: AdmitInput, kind: "memory" | "cpu"): string {
+  if (!i.processMemory) return text;
+  const detail = memoryWaitDetail(i.processMemory, i.nowMs ?? Date.now(), kind);
+  return detail ? `${text}; ${detail}` : text;
+}
+
 /** Допуск по показаниям: нужная память и причина отказа. Сначала память, потом перегрузка машины. */
 export function admitCheck(i: AdmitInput): AdmitCheck {
   const freeMb = i.availableBytes / 2 ** 20;
@@ -198,10 +211,11 @@ export function admitCheck(i: AdmitInput): AdmitCheck {
   const needBytes = Math.round(needMb * 2 ** 20);
   if (freeMb < needMb) {
     const text = `ждёт памяти: свободно ${gb(freeMb)}, нужно ${gb(needMb)} (запас ${gb(i.minFreeMb)})`;
-    return { needBytes, blocker: { kind: "memory", text: i.totalBytes ? `${text}; ${memoryHint(i.totalBytes)}` : text } };
+    const full = i.totalBytes ? `${text}; ${memoryHint(i.totalBytes)}` : text;
+    return { needBytes, blocker: { kind: "memory", text: withDetail(full, i, "memory") } };
   }
   const busy = overload(i);
-  if (busy) return { needBytes, blocker: { kind: busy.kind, text: `ждёт разгрузки машины: ${busy.what}` } };
+  if (busy) return { needBytes, blocker: { kind: busy.kind, text: withDetail(`ждёт разгрузки машины: ${busy.what}`, i, busy.kind) } };
   return { needBytes, blocker: null };
 }
 
@@ -215,6 +229,7 @@ export function admitInput(
   db: DatabaseSync,
   probe: MachineProbe,
   counts: { pendingAgents: number; waitingFullChecks: number },
+  processMemory: ProcessMemorySnapshot = readSnapshot(),
 ): AdmitInput {
   const total = probe.totalBytes?.();
   const pressure = probe.pressure?.();
@@ -227,6 +242,7 @@ export function admitInput(
     ...counts,
     ...(pressure ? { pressure } : {}),
     loadPerCore: getOverloadLoadPerCore(db),
+    processMemory,
   };
 }
 
@@ -257,8 +273,9 @@ export function admitNow(
   db: DatabaseSync,
   probe: MachineProbe,
   counts: { pendingAgents: number; waitingFullChecks: number },
+  processMemory?: ProcessMemorySnapshot,
 ): string | null {
-  return admitBlocker(admitInput(db, probe, counts));
+  return admitBlocker(admitInput(db, probe, counts, processMemory));
 }
 
 // --- Предел одновременных сессий движка (настройка engine_concurrency), общий на процесс сервиса: все проекты.

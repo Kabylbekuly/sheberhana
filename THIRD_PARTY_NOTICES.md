@@ -32,3 +32,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Orca: сбор памяти процессов macOS
+
+Разбор вывода `top -l 1 -stats pid,mem` и правило «один PID — один владелец» в `app/server/src/memory/darwin.ts`
+и `app/server/src/memory/collector.ts` адаптированы по мотивам
+<https://github.com/stablyai/orca/tree/45b82e6/src/main/memory>
+(`darwin-process-footprint.ts`, `collector.ts`), commit 45b82e6. Electron, нативный helper, имя и логотип проекта не перенесены.
+Лицензия — MIT, Copyright (c) 2026 Lovecast Inc.; полный текст приведён выше в разделе «Orca (stablyai/orca)» и относится к этому разделу тоже.

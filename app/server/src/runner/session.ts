@@ -361,6 +361,7 @@ export function createSession(opts: SessionOptions): EngineSession {
     let timedOut = false;
     const t0 = Date.now();
     const res = await runCheck(worktree, command, {
+      owner: { project_id: projectId, task_id: taskId, runner: agent },
       kind,
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
       limit: opts.checkLimit ? () => opts.checkLimit!(kind) : undefined,

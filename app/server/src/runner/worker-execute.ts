@@ -6,6 +6,7 @@ import { priceUsage, usageLine } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
 import { getModelByKey, listModels } from "../db/agents.ts";
 import { saveLimitSnapshots } from "../db/quota.ts";
+import { registerProcess } from "../memory/runtime.ts";
 import { finishRun, insertRun, insertUsage, setRunPid, setRunSession } from "../db/runs.ts";
 import { getTask, getTaskDetail } from "../db/tasks.ts";
 import type { EngineAdapter, EngineDenial, EngineRole } from "../engines/types.ts";
@@ -168,7 +169,17 @@ export async function launch(
     account_id: account,
   });
   // pid процесса — в запись запуска: после падения сервиса по нему снимем сироту (runner/restart.ts)
-  job.onStart = (procPid) => setRunPid(db, run.id, procPid);
+  // и в реестр памяти (memory/runtime.ts): новая попытка заменяет регистрацию, finally освобождает
+  let releaseOwner = () => {};
+  job.onStart = (procPid) => {
+    setRunPid(db, run.id, procPid);
+    releaseOwner();
+    try {
+      releaseOwner = registerProcess({ kind: "runner", key: `runner:${run.id}`, name: `${name} · ${role}`.slice(0, 120), project_id: pid, runner: name, run_id: run.id, task_id: id }, procPid);
+    } catch {
+      releaseOwner = () => {};
+    }
+  };
   // снимок окон лимита подписки — для процентов; сбой записи запуск не роняет
   job.onSession = (sessionId) => {
     try {
@@ -319,6 +330,8 @@ export async function launch(
       ended = true;
       emit({ type: "end", exit_code: 1, error: e instanceof Error ? e.message : String(e) });
     }
+  } finally {
+    releaseOwner();
   }
   watchdog?.stop();
   live?.close();
