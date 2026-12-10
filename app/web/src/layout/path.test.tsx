@@ -64,6 +64,7 @@ const EXPECTED: Record<string, { url: string; crumbs: Link[]; title: string; red
   "p/:pid/chats": { url: "/p/7/chats", crumbs: [PROJECT], title: "Идеи", redirect: "/p/7" },
   // старая идея: перенесённого чата сервис не знает (в тесте — ошибка 404) — чаты проекта
   "p/:pid/chats/:id": { url: "/p/7/chats/3", crumbs: [PROJECT, IDEAS], title: "Объект", redirect: "/p/7" },
+  "p/:pid/search": { url: "/p/7/search", crumbs: [PROJECT], title: "Поиск по запускам" },
   "p/:pid/kb": { url: "/p/7/kb", crumbs: [PROJECT], title: "База знаний" },
   "p/:pid/kb/trash": { url: "/p/7/kb/trash", crumbs: [PROJECT, KB], title: "Корзина" },
   "p/:pid/kb/questions": { url: "/p/7/kb/questions", crumbs: [PROJECT, KB], title: "Вопросы владельцу" },

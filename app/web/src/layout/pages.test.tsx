@@ -57,7 +57,7 @@ test("новая страница одним файлом: маршрут поя
 test("новая страница одним файлом: пункт меню встаёт по order, счётчик и активность работают", () => {
   const pages = withReports();
   const main = navGroups(7, { waiting: 2, inFlight: 0, agents: 0 }, pages)[0]!;
-  expect(main.items.map((i) => i.label)).toEqual(["Ждёт меня", "Доска", "Отчёты", "Документы", "База знаний"]);
+  expect(main.items.map((i) => i.label)).toEqual(["Ждёт меня", "Доска", "Отчёты", "Документы", "База знаний", "Поиск по запускам"]);
   const item = main.items.find((i) => i.label === "Отчёты")!;
   expect(item.to).toBe("/reports");
   expect(item.badge).toEqual({ count: 2, tone: "normal" });
@@ -67,7 +67,7 @@ test("новая страница одним файлом: пункт меню �
   // палитра команд знает новый пункт, меню без временного модуля — прежнее и укладывается в предел
   expect(navItems(7, pages).map((i) => i.label)).toContain("Отчёты");
   const realMain = navGroups(7)[0]!.items;
-  expect(realMain.map((i) => i.label)).toEqual(["Ждёт меня", "Доска", "Документы", "База знаний"]);
+  expect(realMain.map((i) => i.label)).toEqual(["Ждёт меня", "Доска", "Документы", "База знаний", "Поиск по запускам"]);
   expect(realMain.length).toBeLessThanOrEqual(MAIN_NAV_LIMIT);
 });
 
