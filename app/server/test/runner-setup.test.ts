@@ -159,7 +159,7 @@ test("таймаут setup тоже ставит паузу без запуск�
   const { ensureTaskWorktree } = await import("../src/git/worktree.ts");
   const r = await ensureTaskWorktree(s.repo, "SPR-1-A-ONE", { setup: "sleep 5", setupTimeoutMs: 100 });
   assert.match(r.setupError ?? "", /не уложилась/);
-  await gitOk(s.repo, ["worktree", "remove", "--force", r.path]);
+  assert.equal(fs.existsSync(r.path), false, "свежая копия после таймаута убрана самой подготовкой");
   updateProject(s.db, s.pid, { setup: "exit 1" });
   await runWorker(s.opts());
   assert.equal(getTask(s.db, s.pid, "SPR-1-A-ONE")!.status, "hold");
