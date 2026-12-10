@@ -386,3 +386,131 @@ test("claude strict без sandbox-exec при SHEBERHANA_ALLOW_UNSANDBOXED=1: �
   assert.equal(legacy.exit_code, 0, legacy.error);
   assert.equal(e.childEnv().get("CLAUDE_CODE_OAUTH_TOKEN"), "service-oauth");
 });
+
+// ---------- аккаунты (SPR-81): два запуска со своими токенами и папками состояния ----------
+
+const TOKEN_A = "sk-ant-oat01-ACCOUNT-A-token-111";
+const TOKEN_B = "sk-ant-oat01-ACCOUNT-B-token-222";
+
+function addAccounts(home: string, ids: string[]): void {
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(path.join(home, "accounts.json"), JSON.stringify(ids.map((id) => ({ engine: "claude", id, label: id, enabled: true }))));
+}
+
+function writeAccountToken(home: string, id: string, token: string, mode = 0o600): string {
+  const dir = path.join(home, "accounts", "claude", id);
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, "claude-oauth-token");
+  fs.writeFileSync(f, `${token}\n`);
+  fs.chmodSync(f, mode);
+  return f;
+}
+
+/** Окружение заглушки со своим файлом env: два запуска рядом не пишут в один файл. */
+function envOf(e: Env, tag: string): { env: NodeJS.ProcessEnv; read(): Map<string, string> } {
+  const file = path.join(e.root, `env-${tag}`);
+  const m = e.env("ok");
+  return {
+    env: { ...m, STUB_ENV: file },
+    read: () => new Map(fs.readFileSync(file, "utf8").split("\n").filter((l) => l.indexOf("=") > 0).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)])),
+  };
+}
+
+for (const mode of ["strict", "legacy"] as const) {
+  test(`claude ${mode}: два параллельных запуска A и B — свои CLAUDE_CONFIG_DIR и токены, токены вычищены из событий, default не тронут`, async (t) => {
+    const e = setup(t);
+    addAccounts(e.home, ["a", "b"]);
+    writeToken(e.home, TOKEN);
+    writeAccountToken(e.home, "a", TOKEN_A);
+    writeAccountToken(e.home, "b", TOKEN_B);
+    const ea = envOf(e, "a");
+    const eb = envOf(e, "b");
+    const ed = envOf(e, "d");
+    const mk = (x: ReturnType<typeof envOf>) => createClaudeAdapter({ bin: e.bin, env: x.env, sandboxExec: e.exec, sandboxMode: () => mode });
+    const [ra, rb, rd] = await Promise.all([
+      collect(mk(ea), { ...e.job, accountId: "a" }),
+      collect(mk(eb), { ...e.job, accountId: "b" }),
+      collect(mk(ed), e.job),
+    ]);
+    const stateOf = (id: string) => path.join(e.home, "accounts", "claude", id, "state");
+    assert.equal(ea.read().get("CLAUDE_CODE_OAUTH_TOKEN"), TOKEN_A);
+    assert.equal(ea.read().get("CLAUDE_CONFIG_DIR"), stateOf("a"));
+    assert.equal(eb.read().get("CLAUDE_CODE_OAUTH_TOKEN"), TOKEN_B);
+    assert.equal(eb.read().get("CLAUDE_CONFIG_DIR"), stateOf("b"));
+    if (mode === "strict") {
+      assert.equal(ed.read().get("CLAUDE_CODE_OAUTH_TOKEN"), TOKEN);
+      assert.equal(ed.read().get("CLAUDE_CONFIG_DIR"), path.join(e.home, "claude-home"));
+      assert.ok(fs.statSync(path.join(stateOf("a"), "projects", claudeProjectDirName(e.job.cwd))).isDirectory());
+    } else {
+      assert.equal(ed.read().get("CLAUDE_CODE_OAUTH_TOKEN"), "service-oauth", "default без account_id — окружение сервиса, как раньше");
+      assert.ok(fs.statSync(stateOf("b")).isDirectory());
+    }
+    for (const [evs, own, other] of [[ra, TOKEN_A, TOKEN_B], [rb, TOKEN_B, TOKEN_A]] as const) {
+      assert.equal(endOf(evs).exit_code, 0);
+      const text = JSON.stringify(evs);
+      assert.ok(!text.includes(own) && !text.includes(other), text);
+      assert.ok(evs.some((x) => x.type === "text" && x.text === "plain ***"));
+    }
+    assert.equal(endOf(rd).exit_code, 0);
+    assert.equal(fs.readFileSync(path.join(e.home, "claude-oauth-token"), "utf8"), TOKEN, "токен default не переписан");
+    assert.equal(fs.existsSync(path.join(e.home, "claude-home")), mode === "strict", "default-состояние создаёт только его запуск");
+    if (mode === "strict") {
+      // профиль A: открыто своё состояние, а accounts закрыт целиком (чужие состояния) и токены закрыты литералами
+      const prof = e.profile();
+      assert.ok(prof.includes(`(subpath "${path.join(e.home, "accounts")}")`), "accounts закрыт целиком");
+    }
+  });
+
+  test(`claude ${mode}: токена B нет — B не запускается, токен A и вход default не подставляются`, async (t) => {
+    const e = setup(t);
+    addAccounts(e.home, ["a", "b"]);
+    writeToken(e.home, TOKEN);
+    writeAccountToken(e.home, "a", TOKEN_A);
+    const a = createClaudeAdapter({ bin: e.bin, env: e.env("ok"), sandboxExec: e.exec, sandboxMode: () => mode });
+    const end = endOf(await collect(a, { ...e.job, accountId: "b" }));
+    assert.equal(end.exit_code, 1);
+    assert.match(end.error ?? "", /^нет входа аккаунта Claude claude\/b: вход выполняет владелец вручную .*: нет файла токена .*accounts\/claude\/b\/claude-oauth-token/);
+    assert.ok(!(end.error ?? "").includes(TOKEN_A) && !(end.error ?? "").includes(TOKEN));
+    assert.equal(e.launched(), false, "claude не запускался");
+    // права шире 0600 — тоже отказ без запуска
+    writeAccountToken(e.home, "b", TOKEN_B, 0o644);
+    assert.match(endOf(await collect(a, { ...e.job, accountId: "b" })).error ?? "", /права файла токена шире 0600/);
+    assert.equal(e.launched(), false);
+  });
+}
+
+test("claude: неизвестный аккаунт и аккаунт при сломанном accounts.json — отказ, default не подставляется; ход чата на аккаунте не поддержан", async (t) => {
+  const e = setup(t);
+  writeToken(e.home);
+  const a = createClaudeAdapter({ bin: e.bin, env: e.env("ok"), sandboxExec: e.exec, sandboxMode: () => "strict" });
+  assert.match(endOf(await collect(a, { ...e.job, accountId: "ghost" })).error ?? "", /неизвестный аккаунт claude\/ghost/);
+  fs.writeFileSync(path.join(e.home, "accounts.json"), "{ не json");
+  assert.match(endOf(await collect(a, { ...e.job, accountId: "ghost" })).error ?? "", /accounts\.json: не JSON/);
+  assert.equal(e.launched(), false);
+  addAccounts(e.home, ["a"]);
+  writeAccountToken(e.home, "a", TOKEN_A);
+  const chat = { ...e.job, accountId: "a", chatIsolation: { cwd: e.job.cwd, projects: [] } } as unknown as EngineJob;
+  assert.match(endOf(await collect(a, chat)).error ?? "", /ход чата на аккаунте claude\/a не поддержан/);
+  assert.equal(e.launched(), false);
+});
+
+test("claude-api: account_id игнорируется — прежний режим, токена OAuth в окружении нет", async (t) => {
+  const e = setup(t);
+  addAccounts(e.home, ["a"]);
+  writeAccountToken(e.home, "a", TOKEN_A);
+  const a = createClaudeAdapter({ bin: e.bin, env: e.env("ok"), sandboxExec: e.exec, sandboxMode: () => "strict", login: "api", name: "claude-api" });
+  assert.equal(endOf(await collect(a, { ...e.job, accountId: "a" })).exit_code, 0);
+  assert.equal(e.childEnv().get("CLAUDE_CONFIG_DIR"), path.join(e.home, "claude-home"));
+  assert.ok(!JSON.stringify([...e.childEnv()]).includes(TOKEN_A));
+});
+
+test("strictLoginEnv: токен аккаунта из своего файла; ошибка называет аккаунт, а не команды default", async (t) => {
+  const home = path.join(tmp(t), "qhome");
+  const f = writeAccountToken(home, "a", TOKEN_A);
+  assert.deepEqual(await strictLoginEnv(home, "subscription", "/x/state", f, "claude/a"), {
+    env: { CLAUDE_CODE_OAUTH_TOKEN: TOKEN_A, CLAUDE_CONFIG_DIR: "/x/state" }, secret: TOKEN_A,
+  });
+  fs.rmSync(f);
+  const r = await strictLoginEnv(home, "subscription", "/x/state", f, "claude/a");
+  assert.ok("error" in r && r.error.startsWith("нет входа аккаунта Claude claude/a") && !r.error.includes("claude setup-token` и"));
+});
