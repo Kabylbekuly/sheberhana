@@ -5,6 +5,7 @@ import type { Agent, EngineEvent, Project, Task } from "@sheberhana/shared";
 import { priceUsage, usageLine } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
 import { getModelByKey, listModels } from "../db/agents.ts";
+import { indexRun, indexTask } from "../search/indexer.ts";
 import { saveLimitSnapshots } from "../db/quota.ts";
 import { finishRun, insertRun, insertUsage, setRunPid, setRunSession } from "../db/runs.ts";
 import { getTask, getTaskDetail } from "../db/tasks.ts";
@@ -360,6 +361,11 @@ export async function launch(
   if (body !== null && getTask(db, pid, id) && body !== getTaskDetail(db, pid, id)!.body) {
     board.update(pid, id, { body });
   }
+  // индекс поиска: без ожидания, сбой пишется в лог и не меняет итог запуска
+  const indexFail = (m: string, e: unknown): void => opts.log(e instanceof Error && m.includes(e.message) ? m : `${m}: ${String(e)}`);
+  void indexRun(db, opts.logsDir ?? "", run.id, indexFail)
+    .then(() => indexTask(db, pid, id, indexFail))
+    .catch((e: unknown) => indexFail("индекс поиска: сбой", e));
   if (stuckSignal && !signal.aborted) {
     // пауза с причиной цикла: владелец или эскалация решают, что дальше; задачу, ушедшую от нас, не трогаем
     const cur = getTask(db, pid, id);
