@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * *"
 
 permissions:
   contents: read
@@ -37,11 +40,26 @@ jobs:
 
       - run: npm ci
 
-      - name: typecheck
-        run: npm run typecheck
-
       - name: build site
         run: npm run build
 
+      # Полный прогон частями: typecheck и check-rules делает сама часть 1/1.
       - name: tests
-        run: npm test
+        run: npm run test:part -- 1/1
+
+      - name: самые медленные тесты
+        if: always()
+        run: |
+          {
+            echo "## Самые медленные тесты"
+            echo '```'
+            npm run test:timings -- --top 30
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: test-timings artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-timings
+          path: app/node_modules/.cache/sheberhana/test-timings.json
