@@ -176,7 +176,7 @@ function withInstruction(db: DatabaseSync, prompt: string, agent?: Agent): strin
 function defaultWorkerHelp(job: EngineJob): string {
   const id = job.taskId ?? "";
   return [
-    `Доска: команда sheber (note, hold, ask, expand-scope, discover, done).`,
+    `Доска: команда sheber (note, hold, ask, expand-scope, discover, search, done). Перед сложной задачей поищи похожее: sheber search "слова из задачи".`,
     `По ходу работы пиши sheber note ${id} ${job.agent} "что сделано".`,
     `Нужен свободный соседний файл вне scope без паузы: sheber expand-scope <путь> --reason "зачем". Если файл занят другой задачей — доска откажет с причиной.`,
     `Нашёл побочный баг или доработку вне scope: sheber discover "<заголовок>" --scope <пути> --body "описание" — создаст новую задачу в текущем спринте, не прерывая текущую.`,

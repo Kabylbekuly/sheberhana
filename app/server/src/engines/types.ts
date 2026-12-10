@@ -19,6 +19,8 @@ export interface EngineSession {
   reject(text: string): Promise<{ ok: boolean; message: string }>;
   expandScope?(path: string, reason: string): Promise<{ ok: boolean; message: string }>;
   discover?(input: DiscoverInput): Promise<{ ok: boolean; message: string }>;
+  /** Поиск по индексу прошлых запусков своего проекта; только читает. */
+  search?(query: string, limit?: number): Promise<{ ok: boolean; message: string }>;
 }
 
 /**
