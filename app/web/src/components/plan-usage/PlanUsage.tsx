@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRightIcon, GaugeIcon, RefreshCwIcon } from "lucide-react";
+import { DEFAULT_ACCOUNT_ID } from "@sheberhana/shared";
 import type { PlanProvider, PlanUsage, PlanWindow } from "@sheberhana/shared";
 import { getPlanUsage, qk, refreshPlanUsage } from "../../api.ts";
 import { cn } from "@/lib/utils";
@@ -78,6 +79,26 @@ export function useRefreshPlanUsage() {
 const ENGINE_LABEL: Record<string, string> = { claude: "Claude", codex: "Codex", qwen: "Qwen", antigravity: "Antigravity" };
 export const planEngineLabel = (e: string): string => ENGINE_LABEL[e] ?? e;
 
+/** Аккаунт строки: нет account_id в старом ответе — default. */
+export const planAccountId = (p: PlanProvider): string => p.account_id ?? DEFAULT_ACCOUNT_ID;
+
+/** Ключ строки: движок/аккаунт — несколько аккаунтов одного движка не сталкиваются. */
+export const planRowKey = (p: PlanProvider): string => `${p.engine}/${planAccountId(p)}`;
+
+/** Метку аккаунта показываем у не-default аккаунта и у всех строк движка, если их несколько. */
+function accountTag(p: PlanProvider, providers: readonly PlanProvider[]): string | null {
+  const id = planAccountId(p);
+  if (id === DEFAULT_ACCOUNT_ID && providers.filter((x) => x.engine === p.engine).length < 2) return null;
+  return p.account_label ?? id;
+}
+
+/** Полное имя для подписей и доступности: «Claude · work». */
+function fullName(p: PlanProvider, providers: readonly PlanProvider[]): string {
+  const tag = accountTag(p, providers);
+  const name = planEngineLabel(p.engine);
+  return tag ? t("{name} · {account}", { name, account: tag }) : name;
+}
+
 /** Подпись окна: «5 часов», «Неделя», «Неделя · Fable». */
 export function windowLabel(w: PlanWindow): string {
   // движок отказал запуску по лимиту (qwen процента не отдаёт — так видно, что кредиты кончились)
@@ -148,20 +169,29 @@ export function PlanProviderRow({
   view,
   threshold,
   now,
+  providers = [p],
 }: {
   p: PlanProvider;
+  /** Все строки сводки: по ним решается, нужна ли метка аккаунта. */
+  providers?: readonly PlanProvider[];
   show: PlanShow;
   view: PlanView;
   threshold: number;
   now?: Date;
 }) {
-  const name = planEngineLabel(p.engine);
+  const name = fullName(p, providers);
+  const tag = accountTag(p, providers);
   const main = p.windows.reduce<PlanWindow | null>((a, w) => (a === null || w.used_pct > a.used_pct ? w : a), null);
   return (
-    <li data-engine={p.engine} data-status={p.status} className="flex flex-col gap-1 py-1.5">
+    <li data-engine={p.engine} data-account={planAccountId(p)} data-status={p.status} className="flex flex-col gap-1 py-1.5">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-medium">
-          {name}
+          {planEngineLabel(p.engine)}
+          {tag ? (
+            <span className="ml-1 text-xs font-normal text-muted-foreground" title={t("Аккаунт: {account}", { account: planAccountId(p) })}>
+              {tag}
+            </span>
+          ) : null}
           {p.plan ? <span className="ml-1 text-xs font-normal text-muted-foreground">{p.plan}</span> : null}
         </span>
         {main ? (
@@ -239,7 +269,7 @@ export function PlanUsageList({ data, now }: { data: PlanUsage; now?: Date }) {
       </div>
       <ul className="m-0 flex list-none flex-col divide-y divide-border p-0">
         {data.providers.map((p) => (
-          <PlanProviderRow key={p.engine} p={p} show={prefs.show} view={prefs.view} threshold={data.threshold_pct} {...(now ? { now } : {})} />
+          <PlanProviderRow key={planRowKey(p)} p={p} providers={data.providers} show={prefs.show} view={prefs.view} threshold={data.threshold_pct} {...(now ? { now } : {})} />
         ))}
       </ul>
     </div>
@@ -277,21 +307,24 @@ function MiniBars({ data }: { data: PlanUsage }) {
   if (data.providers.length === 0) return <span className="truncate text-muted-foreground">{t("нет данных")}</span>;
   return (
     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-      {data.providers.map((p) =>
-        p.max_pct === null ? (
+      {data.providers.map((p) => {
+        const full = fullName(p, data.providers);
+        const tag = accountTag(p, data.providers);
+        const short = tag ? `${planEngineLabel(p.engine).slice(0, 2)}·${tag.slice(0, 6)}` : planEngineLabel(p.engine).slice(0, 2);
+        return p.max_pct === null ? (
           <span
-            key={p.engine}
+            key={planRowKey(p)}
             className={cn("flex min-w-0 items-center gap-1", p.status === "error" ? "text-destructive" : "text-sidebar-foreground/40")}
             data-engine={p.engine}
             data-status={p.status}
-            title={`${planEngineLabel(p.engine)}: ${p.reason ?? t("нет данных")}`}
+            title={`${full}: ${p.reason ?? t("нет данных")}`}
           >
-            <span className="text-[11px]">{planEngineLabel(p.engine).slice(0, 2)}</span>
+            <span className="text-[11px]">{short}</span>
             <span className="text-[11px]">{p.status === "error" ? "!" : "—"}</span>
           </span>
         ) : (
-          <span key={p.engine} className="flex min-w-0 items-center gap-1" data-engine={p.engine}>
-            <span className="text-[11px] text-sidebar-foreground/70">{planEngineLabel(p.engine).slice(0, 2)}</span>
+          <span key={planRowKey(p)} className="flex min-w-0 items-center gap-1" data-engine={p.engine} data-account={planAccountId(p)} title={full}>
+            <span className="text-[11px] text-sidebar-foreground/70">{short}</span>
             <span className="h-1.5 w-8 overflow-hidden rounded-full bg-sidebar-accent">
               <span
                 className={cn("block h-full rounded-full", barTone(p.max_pct, data.threshold_pct))}
@@ -300,8 +333,8 @@ function MiniBars({ data }: { data: PlanUsage }) {
             </span>
             <span className="text-[11px] tabular-nums text-sidebar-foreground/70">{Math.round(p.max_pct)}%</span>
           </span>
-        ),
-      )}
+        );
+      })}
     </span>
   );
 }
@@ -313,7 +346,7 @@ export function PlanUsageButton() {
   const data = q.data;
   const summary = data
     ? data.providers
-        .map((p) => `${planEngineLabel(p.engine)} ${p.max_pct !== null ? `${Math.round(p.max_pct)}%` : p.status === "error" ? t("ошибка") : t("нет данных")}`)
+        .map((p) => `${fullName(p, data.providers)} ${p.max_pct !== null ? `${Math.round(p.max_pct)}%` : p.status === "error" ? t("ошибка") : t("нет данных")}`)
         .join(", ") || t("нет данных")
     : t("загрузка…");
   return (

@@ -22,6 +22,8 @@ export default {
   "{n}% использовано": "{n}% used",
   "{n}% осталось": "{n}% left",
   "{name}: {what}": "{name}: {what}",
+  "{name} · {account}": "{name} · {account}",
+  "Аккаунт: {account}": "Account: {account}",
   "5 часов": "5 hours",
   Окно: "Window",
   "сброс {when}": "resets {when}",
