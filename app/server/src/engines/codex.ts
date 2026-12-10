@@ -1,4 +1,4 @@
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -17,6 +17,9 @@ import { unwrapShell } from "./tool-text.ts";
 export { CodexStream, parseCodexUsage, unwrapShell };
 import type { EngineAdapter, EngineJob } from "./types.ts";
 import { codexResumeArgs, codexResumeOf } from "./codex-resume.ts";
+import { CODEX_HOOK_ENV_EXCLUDE, codexHookArgs, codexHooksSupported } from "./agent-hooks/codex.ts";
+import { agentHookEnv } from "./agent-hooks/launcher.ts";
+import { startAgentHooks, type AgentHooksChannel } from "./agent-hooks/transport.ts";
 
 /**
  * Codex CLI (`codex exec --json`, проверено на 0.172.0, 26.11.2026). Формат — по одному JSON-объекту на строку:
@@ -197,7 +200,7 @@ export function gitWriteDirs(cwd: string): string[] {
  * не правятся; `--sandbox` заменил бы профиль, поэтому его нет. Список обязателен: без значения по умолчанию
  * новый вызов не соберёт молча профиль без запретов.
  */
-export function codexArgs(job: EngineJob, denied: string[]): string[] {
+export function codexArgs(job: EngineJob, denied: string[], hooks = false): string[] {
   const sheber = boardScript(job);
   const args = ["exec", "--json", "--skip-git-repo-check", "-C", job.cwd];
   if (job.model) args.push("-m", job.model);
@@ -213,7 +216,10 @@ export function codexArgs(job: EngineJob, denied: string[]): string[] {
   // значение `-c` — литерал TOML; голое `all` codex принял бы строкой лишь как запасной разбор
   args.push("-c", 'shell_environment_policy.inherit="all"');
   args.push("-c", "shell_environment_policy.ignore_default_excludes=true");
-  args.push("-c", 'shell_environment_policy.exclude=["*KEY*","*SECRET*","*PASSWORD*"]');
+  const exclude = ["*KEY*", "*SECRET*", "*PASSWORD*", ...(hooks ? [CODEX_HOOK_ENV_EXCLUDE] : [])];
+  args.push("-c", `shell_environment_policy.exclude=${JSON.stringify(exclude)}`);
+  // hooks состояния (agent-hooks/codex.ts): только аргументами этого запуска, файлы настроек не меняются
+  if (hooks) args.push(...codexHookArgs());
   // продолжение той же сессии (живая сессия задачи, ответ владельца) — codex-resume.ts
   args.push(...codexResumeArgs(job), "-");
   return args;
@@ -271,6 +277,31 @@ export function codexProcessEnv(base: NodeJS.ProcessEnv, extra: Record<string, s
   return { ...env, ...extra };
 }
 
+/** Вывод `codex --version`; не запустился или пусто — "" (hooks не включаем). */
+function codexVersionOut(bin: string, env: NodeJS.ProcessEnv): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(bin, ["--version"], { env: codexProcessEnv(env, {}), timeout: 10_000 }, (err, stdout) => {
+      resolve(err ? "" : String(stdout).trim().split("\n")[0] ?? "");
+    });
+  });
+}
+
+/**
+ * Канал состояния для запуска: только если задача слушает состояние и версия CLI проверена. Любой сбой —
+ * запуск без hooks (состояние остаётся неизвестным), не отказ запуска.
+ */
+async function openCodexHooks(job: EngineJob, bin: string, env: NodeJS.ProcessEnv): Promise<AgentHooksChannel | null> {
+  const onState = job.onAgentState;
+  if (!onState) return null;
+  if (!codexHooksSupported(await codexVersionOut(bin, env))) return null;
+  try {
+    return await startAgentHooks({ onState, signal: job.signal });
+  } catch (e) {
+    console.error(`hooks codex: канал не открыт, запуск без них: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
 export function createCodexAdapter({ bin = "codex", env = process.env, home = os.homedir() }: CodexAdapterOptions = {}): EngineAdapter {
   return {
     name: "codex",
@@ -319,12 +350,26 @@ export function createCodexAdapter({ bin = "codex", env = process.env, home = os
       };
       const ref: EngineAccountRef = { engine: "codex", account_id: job.accountId ?? DEFAULT_ACCOUNT_ID };
       const denied = codexDeniedPaths(sheberhanaHome(env), home, codexHome, ref);
-      const child = spawn(bin, codexArgs(job, denied), {
+      const hooks = await openCodexHooks(job, bin, env);
+      let child: ChildProcessWithoutNullStreams;
+      try {
+        child = spawn(bin, codexArgs(job, denied, hooks !== null), {
         cwd: job.cwd,
-        env: codexProcessEnv(env, { SHEBER_BOARD_URL: board.url, SHEBER_BOARD_TOKEN: token, CODEX_HOME: codexHome }),
+        env: codexProcessEnv(env, {
+          SHEBER_BOARD_URL: board.url,
+          SHEBER_BOARD_TOKEN: token,
+          CODEX_HOME: codexHome,
+          ...(hooks ? agentHookEnv(hooks) : {}),
+        }),
         detached: true,
         stdio: ["pipe", "pipe", "pipe"],
-      });
+        });
+      } catch (e) {
+        hooks?.close();
+        board.close();
+        yield { type: "end", exit_code: 127, error: `codex не запустился: ${e instanceof Error ? e.message : String(e)}` };
+        return;
+      }
       if (child.pid !== undefined) job.onStart?.(child.pid);
       // запрос — через stdin, после него поток закрыт: CLI не ждёт ввода
       child.stdin.on("error", () => {
@@ -356,10 +401,12 @@ export function createCodexAdapter({ bin = "codex", env = process.env, home = os
       const linesDone = new Promise<void>((r) => rl.once("close", () => r()));
 
       child.once("error", (e) => {
+        hooks?.close();
         send({ type: "end", exit_code: 127, error: `codex не запустился: ${e.message}` });
       });
       child.once("close", (code, sig) => {
         clearTimeout(killTimer);
+        hooks?.close();
         void linesDone.then(() => {
           if (ch.closed) return;
           const failed = stream.failure !== "" || code !== 0 || sig !== null;
@@ -389,6 +436,7 @@ export function createCodexAdapter({ bin = "codex", env = process.env, home = os
         // потребитель ушёл раньше времени: процесс не оставляем (при отмене SIGKILL уже запланирован)
         if (!killTimer && child.exitCode === null && child.signalCode === null) killGroup(child.pid, "SIGTERM");
         board.close();
+        hooks?.close();
       }
     },
   };
