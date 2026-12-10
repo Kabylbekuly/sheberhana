@@ -16,6 +16,7 @@ import { moveOnLimit } from "./fallback.ts";
 import { agentBudgetOver, agentTakes, byRule, choose, engineOf, engineWait, nextTask, noTasks, othersBusy, peerWorking, pickFor, pickedChoice, takeOnlyReview, waitForNew } from "./worker-claim.ts";
 import type { Claim } from "./worker-claim.ts";
 import { holdEngine } from "./capacity.ts";
+import type { MemoryPauseOptions } from "./memory-pause.ts";
 import { fuseGate } from "./fuse.ts";
 import { notBusy } from "./task-abort.ts";
 import { STOPPED, Stop, createCtx, prepareWorktree, sleep } from "./worker-context.ts";
@@ -29,7 +30,6 @@ import { verifyOrphan } from "./worker-verify.ts";
 // (проверить чужую) → взять (worker-claim) → рабочая копия и задание (worker-context) →
 // движок и расход (worker-execute) → разбор итога (worker-post) → следующая.
 // Слияние и соседи — снаружи: onDone(id) и peers() даёт пул.
-
 export { AGENT_ENGINE_WINS, AGENT_MODEL_WINS, agentBudgetOver, agentEngine, agentTakes, pickedChoice, taskEngine } from "./worker-claim.ts";
 export { agentCommands, agentInstruction, checkRunnable, isAssembleTask, reviewPrompt, workerPrompt } from "./worker-context.ts";
 export { logLine, roundCost, runLogPath } from "./worker-execute.ts";
@@ -43,7 +43,7 @@ export interface Peer {
   task?: string | null;
 }
 
-export interface WorkerOptions extends WorkerJev {
+export interface WorkerOptions extends WorkerJev, MemoryPauseOptions {
   db: DatabaseSync;
   board: Board;
   bus: EventBus;

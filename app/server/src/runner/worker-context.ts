@@ -126,6 +126,7 @@ export function createCtx(opts: WorkerOptions): WorkerCtx {
       }
       const snap = agentStates(bus).get(pid, name);
       if (snap) e.agent_state = snap;
+      Object.assign(e, opts.memoryPause?.fields());
       bus.emit(e);
     },
     setIdle(v) {
