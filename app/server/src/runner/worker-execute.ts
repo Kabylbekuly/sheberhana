@@ -28,7 +28,6 @@ import type { Launch } from "./worker-limit.ts";
 import { resolveAccount } from "./account-retry.ts";
 import { agentStates } from "./agent-state.ts";
 import type { AgentStateChannel } from "./agent-state.ts";
-
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 
 /** Файл лога запуска. */
@@ -349,7 +348,6 @@ export async function launch(
     await writeLog("text", `[sheberhana] запуск прерван: ${stuckSignal.reason}`);
   }
   const seconds = Math.max(0, Math.round((Date.now() - t0) / 1000));
-
   let saved = null;
   if (usage) {
     // движок цену не сообщил (Codex, Antigravity) — считаем по каталогу моделей

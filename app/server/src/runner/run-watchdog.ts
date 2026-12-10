@@ -52,6 +52,11 @@ export interface RunWatchdog {
    * тишины; live wait и пауза проверки не затрагиваются. Повтор состояния ничего не меняет.
    */
   setAgentState(state: AgentState | null): void;
+  /**
+   * Ресурсная пауза (SIGSTOP по памяти): время паузы любой длины не идёт ни в max, ни в тишину, без OVERLOAD_STRETCH.
+   * Идемпотентно; пересечение с другими ожиданиями вычитается один раз; после снятия тишина отсчитывается заново.
+   */
+  setMemoryPaused(paused: boolean): void;
   /** Проверка по часам; срабатывает не больше одного раза. */
   check(): WatchdogSignal | null;
   stop(): void;
@@ -91,6 +96,8 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
   let waited = 0;
   // агент ждёт владельца по hook: флаг, а не счётчик — повтор события не копится
   let hookWait = false;
+  // ресурсная пауза: тоже флаг; общий счёт ожидания waited — пересечения с другими поводами вычитаются один раз
+  let memoryPaused = false;
   let tripped = false;
   // сколько из запуска и из нынешней тишины машина была перегружена; последняя причина перегрузки
   let excusedRun = 0;
@@ -109,7 +116,7 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
     const now = watchdogEnv.now();
     const dt = Math.max(0, now - lastCheck);
     lastCheck = now;
-    if (waiting > 0 || hookWait) {
+    if (waiting > 0 || hookWait || memoryPaused) {
       waited += dt;
       return null;
     }
@@ -155,6 +162,25 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
       if (paused > 0) paused--;
       restartSilence();
     },
+    setMemoryPaused: (next) => {
+      if (next === memoryPaused) return;
+      if (tripped) {
+        memoryPaused = next;
+        return;
+      }
+      if (next) {
+        // прошедшее до паузы время — рабочее (или уже ожидание): учесть по текущему состоянию, затем начать паузу
+        check();
+        memoryPaused = true;
+      } else {
+        // прошедшее время паузы — ожидание
+        const now = watchdogEnv.now();
+        waited += Math.max(0, now - lastCheck);
+        lastCheck = now;
+        memoryPaused = false;
+        restartSilence();
+      }
+    },
     wait: () => {
       waiting++;
     },
@@ -169,11 +195,11 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
       }
       if (next) {
         // прошедшее до вопроса время — рабочее: засчитать его до начала ожидания
-        if (waiting === 0) check();
+        if (waiting === 0 && !memoryPaused) check();
         hookWait = true;
       } else {
         // прошедшее время вопроса — ожидание
-        if (waiting === 0) {
+        if (waiting === 0 && !memoryPaused) {
           const now = watchdogEnv.now();
           waited += Math.max(0, now - lastCheck);
           lastCheck = now;
