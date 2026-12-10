@@ -50,7 +50,7 @@ claude mcp add --scope user --transport http sheberhana http://127.0.0.1:4310/mc
 
 | Группа | Инструменты |
 |---|---|
-| Проекты | `list_projects`, `get_project`, `create_project`, `update_project` |
+| Проекты | `list_projects`, `get_project`, `create_project`, `update_project`, `set_autoplay` |
 | Задачи | `list_tasks`, `get_task`, `create_task`, `update_task`, `mark_ready`, `add_note`, `hold_task`, `resume_task`, `answer_task`, `archive_task`, `start_task`, `return_task` |
 | Планы | `quick_task` (пара строк → техлид пишет задачу с подзадачами), `create_plan`, `list_plans`, `get_plan`, `approve_plan`, `discard_plan` |
 | Исполнители | `start_runners`, `list_runners`, `stop_runners`, `attention` |
@@ -66,6 +66,14 @@ claude mcp add --scope user --transport http sheberhana http://127.0.0.1:4310/mc
 `blocks`. Сбой исполнителя («завершился, не закрыв задачу» и т. п.) приходит отдельным видом `stalled` с `engine`,
 `model` и `changed_files` (изменённых файлов в рабочей копии) и стоит в конце списка. `answer_task` с `option`
 (номер с 1) и/или `text` пишет в журнал «владелец: …» и снимает задачу с паузы.
+
+Автоплей со сроком: `set_autoplay {project_id, enabled, until?}` (уровень manage; при режиме ключа `ask` — запрос владельцу,
+срок проверяется заново при исполнении). `until` — либо ISO 8601 **с Z или смещением** пояса
+(`2026-12-10T22:00:00+05:00`; голое время `22:00` и дата без пояса не принимаются, срок должен быть в будущем), либо
+литерал `evening` («до вечера», как в «Осмотре»: 21:00, а уже вечером — ещё два часа). Без `until` включение бессрочное;
+`enabled: false` вместе с `until` нельзя. Повторное включение заменяет срок. Автоплей выключается сам не позднее минуты
+после срока (идущая задача не обрывается). Тот же контракт у REST: `GET/PUT /api/projects/:pid/autoplay` →
+`{"enabled": true, "until": "2026-12-10T17:00:00Z"}` (`until` — ISO UTC или `null`); PUT — только владелец и MCP.
 
 Пример разговора: «В проекте sheberhana заведи задачу: на странице проекта показать число открытых вопросов» →
 ИИ вызывает `list_projects`, затем `quick_task`, показывает план (`get_plan`) и по вашему слову — `approve_plan`.
