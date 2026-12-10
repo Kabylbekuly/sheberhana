@@ -220,7 +220,7 @@ test("deniedPaths: секреты SHEBERHANA_HOME и вход codex", (t) => {
   const root = tmp(t);
   const home = path.join(root, "qh");
   const user = path.join(root, "u");
-  assert.deepEqual(deniedPaths(home, user), [...secretPaths(home), path.join(user, ".codex", "auth.json")]);
+  assert.deepEqual(deniedPaths(home, user), [...secretPaths(home), path.join(home, "accounts.json"), path.join(user, ".codex", "auth.json")]);
   // по умолчанию — домашняя папка процесса
   assert.ok(deniedPaths(home).includes(path.join(os.homedir(), ".codex", "auth.json")));
 });
