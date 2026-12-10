@@ -113,7 +113,8 @@ test("незавершённый запуск с живым процессом: 
   const run = runOf(db, pid, "dev-1", 4242);
   const os = fakeOs(new Set([4242]));
   const rep = await recoverAfterRestart({ db, board, ...os, waitMs: 0 });
-  assert.deepEqual(os.sent, [{ pid: 4242, sig: "SIGTERM" }]);
+  // SIGCONT первым: группа могла быть остановлена по памяти (SIGSTOP), и SIGTERM до неё иначе не дойдёт
+  assert.deepEqual(os.sent, [{ pid: 4242, sig: "SIGCONT" }, { pid: 4242, sig: "SIGTERM" }]);
   const done = getRun(db, run.id)!;
   assert.equal(done.status, "interrupted");
   assert.equal(done.exit_code, null);
@@ -129,6 +130,7 @@ test("процесс, пережививший SIGTERM, получает SIGKILL
   const os = fakeOs(new Set([555]), { dieAfterTerm: false });
   await recoverAfterRestart({ db, board, ...os, waitMs: 0 });
   assert.deepEqual(os.sent, [
+    { pid: 555, sig: "SIGCONT" },
     { pid: 555, sig: "SIGTERM" },
     { pid: 555, sig: "SIGKILL" },
   ]);
@@ -209,4 +211,39 @@ test("исполнитель пишет pid движка в запуск: pool �
   assert.equal(pidOf(), 4321);
   await pool.stop(p.id);
   assert.equal(runningRuns(db, p.id).length, 0);
+});
+
+test("остановленная по памяти группа (SIGSTOP) после падения сервиса: SIGCONT, затем SIGTERM снимает её", async () => {
+  const { db, pid, board } = setup();
+  const run = runOf(db, pid, "dev-1", 777);
+  const alive = new Set([777]);
+  const stopped = new Set([777]);
+  const sent: NodeJS.Signals[] = [];
+  const rep = await recoverAfterRestart({
+    db,
+    board,
+    kill(p: number, sig: NodeJS.Signals) {
+      sent.push(sig);
+      if (sig === "SIGCONT") stopped.delete(p);
+      // остановленный процесс держит SIGTERM в ожидании, пока его не разморозят
+      if (sig === "SIGTERM" && !stopped.has(p)) alive.delete(p);
+      if (sig === "SIGKILL") alive.delete(p);
+    },
+    isAlive: (p: number) => alive.has(p),
+    ownedByEngine: () => true,
+    waitMs: 0,
+  });
+  assert.deepEqual(sent, ["SIGCONT", "SIGTERM"]);
+  assert.equal(alive.size, 0);
+  assert.deepEqual(rep.killed, [777]);
+  assert.equal(getRun(db, run.id)!.status, "interrupted");
+});
+
+test("остановленная группа чужого процесса (не движок) не получает ни SIGCONT, ни SIGTERM", async () => {
+  const { db, pid, board } = setup();
+  runOf(db, pid, "dev-1", 778);
+  const os = fakeOs(new Set([778]), { engineOwned: false });
+  const rep = await recoverAfterRestart({ db, board, ...os, waitMs: 0 });
+  assert.deepEqual(os.sent, []);
+  assert.deepEqual(rep.killed, []);
 });
