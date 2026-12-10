@@ -35,6 +35,9 @@ import type { EngineAdapter, EngineJob } from "./types.ts";
  * - проверяющий и lead: режим по умолчанию, только чтение, `git log/diff/show/status` и доска; lead ещё пишет в папку
  *   плана и файл задачи. `--mode plan` нельзя: в нём CLI сам отдаёт план «модели исполнения», которая правит файлы.
  *
+ * Hooks: agy запускается без них (matrix и причина — agent-hooks/antigravity.ts): канал состояния не открывается,
+ * `job.onAgentState` не вызывается, в `--settings` только permissions, в рабочую копию и глобальный конфиг ничего не пишется.
+ *
  * Доска — общая, board-server.ts: скрипт `sheber` рядом с файлом задачи, адрес и токен только в окружении agy.
  */
 

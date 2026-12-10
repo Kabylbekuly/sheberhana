@@ -114,7 +114,8 @@ test("sliceScope: настоящий scope сервиса — экспорты �
   const scope = ["app/server/src/runner/worker-context.ts", "app/server/src/runner/stuck-detector.ts"];
   // под нагрузкой параллельных тестов бюджет по умолчанию может обрезать поиск — здесь проверяем содержание
   const map = scopeMap(root, scope, { now: () => 0 });
-  assert.match(map, /function workerPrompt/);
+  // workerPrompt живёт в worker-prompt.ts и реэкспортируется из worker-context.ts
+  assert.match(map, /workerPrompt/);
   assert.match(map, /function createStuckDetector/);
   assert.match(map, /runner-stuck-detector\.test\.ts/);
   // упоминание пути строкой (как в этом тесте) — не импорт
