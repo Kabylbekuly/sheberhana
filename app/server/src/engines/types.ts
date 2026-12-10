@@ -1,4 +1,4 @@
-import type { EngineEvent, LimitWindow } from "@sheberhana/shared";
+import type { AgentStateUpdate, EngineEvent, LimitWindow } from "@sheberhana/shared";
 
 export type EngineRole = "worker" | "reviewer" | "lead";
 
@@ -148,6 +148,11 @@ export interface EngineJob {
    * Движки, которые ответов не сообщают, не вызывают.
    */
   onToolResult?: (answer: ToolAnswer) => void;
+  /**
+   * Точное состояние агента (working/permission/question/finished) по сигналу хука движка. Движки без такого
+   * сигнала не вызывают; время и run_id назначает служба.
+   */
+  onAgentState?: (update: AgentStateUpdate) => void;
   /**
    * Продолжить прежнюю сессию CLI (`claude --resume <id>`) коротким сообщением `resumePrompt` вместо полного
    * `prompt`. Только для движков с `resume: true`; остальные поле игнорируют.

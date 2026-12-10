@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { STARS_MEANING, SWARM_ASSEMBLE_SUFFIX } from "@sheberhana/shared";
+import { SWARM_ASSEMBLE_SUFFIX } from "@sheberhana/shared";
 import type { Agent, Project, Task } from "@sheberhana/shared";
 import type { Board } from "../core/board.ts";
 import type { EventBus } from "../core/bus.ts";
@@ -28,9 +28,13 @@ import { scopeMap } from "./context-slicer.ts";
 import type { EngineRun } from "./worker-claim.ts";
 import { createSession } from "./session.ts";
 import { beforeRun, taskWorkflow } from "./worker-workflow.ts";
-import { applyTrust, commandLines, trustedDoneLine } from "./trust-mode.ts";
+import { applyTrust } from "./trust-mode.ts";
+import { reviewPrompt, workerPrompt } from "./worker-prompt.ts";
+// задания исполнителя и проверяющего — в worker-prompt.ts (потолок строк этого файла); прежние импорты отсюда работают
+export { reviewPrompt, workerPrompt } from "./worker-prompt.ts";
 import { handoffBlock } from "./handoff.ts";
 import type { WorkerOptions } from "./worker.ts";
+import { agentStates } from "./agent-state.ts";
 
 // Общий контекст исполнителя (состояние цикла) и подготовка запуска: рабочая копия, база знаний,
 // вложения, файл задачи и задание движку.
@@ -119,6 +123,8 @@ export function createCtx(opts: WorkerOptions): WorkerCtx {
         e.agent_id = agent.id;
         e.role = agent.role;
       }
+      const snap = agentStates(bus).get(pid, name);
+      if (snap) e.agent_state = snap;
       bus.emit(e);
     },
     setIdle(v) {
@@ -127,6 +133,7 @@ export function createCtx(opts: WorkerOptions): WorkerCtx {
     },
     setTask(id) {
       ctx.current = id;
+      agentStates(bus).clear(pid, name); // новая задача — прежнее состояние агента не переносится
       ctx.state();
     },
     fresh: () => getProject(db, pid) ?? project,
@@ -166,8 +173,6 @@ function withInstruction(db: DatabaseSync, prompt: string, agent?: Agent): strin
   return `${prompt}\n\nИнструкция агента «${agent.name}»:\n${text}`;
 }
 
-const STARS_LINE = ([5, 4, 3, 2, 1] as const).map((n) => `${n} — ${STARS_MEANING[n]}`).join("; ");
-
 function defaultWorkerHelp(job: EngineJob): string {
   const id = job.taskId ?? "";
   return [
@@ -187,60 +192,6 @@ function defaultReviewHelp(job: EngineJob): string {
     `   вернуть автору: sheber reject ${id} ${job.agent} "что и где исправить" — конкретно: файл, место, что не так.`,
     ...starsHelp("sheber", id, job.agent),
   ].join("\n");
-}
-
-/**
- * Задание исполнителя; profile — блок «О проекте», kb — блок базы знаний, map — «Карта scope»
- * (пустые не добавляются).
- */
-export function workerPrompt(job: EngineJob, help: string, check: string, kb = "", profile = "", warn = "", map = ""): string {
-  const id = job.taskId ?? "";
-  const lines = [
-    `Ты исполнитель «${job.agent}» в системе SHEBERHANA. Твоя задача: ${id}.`,
-    `Файл задачи: ${job.taskFile}`,
-    `Ты уже в своём worktree ${job.cwd} (ветка task/${id}). Работай только здесь и меняй только пути из поля scope.`,
-    help,
-    `Как вызывать команды (иначе движок откажет во всей команде целиком):`,
-    `- каждую команду доски вызывай отдельным вызовом Bash, полным путём, без переменных и без склейки через && или ; с другими командами;`,
-    `- git add и git commit — тоже отдельными вызовами Bash, не вместе с проверкой и не с командами доски;`,
-  ];
-  lines.push(...commandLines(job, check));
-  lines.push(`- если движок отказал в команде — не сдавайся: вызови нужное отдельным простым вызовом. Команда hold доступна всегда.`);
-  lines.push(
-    trustedDoneLine(job) ??
-      `Когда готово: в файле задачи отметь [x] выполненные критерии готовности и заполни раздел «Итог» (правь файл своим инструментом правки файлов, не скриптом), сделай git commit в этой ветке и закрой задачу (done). done сам запустит ту же проверку и не закроет задачу, если она не проходит, есть незакоммиченные изменения, пуст «Итог» или остались неотмеченные критерии.`,
-    `Если не можешь закончить — поставь задачу на паузу (hold) с конкретной причиной. Не гадай и не обходи.`,
-    `Нужен ответ владельца — sheber ask: одна строка вопроса и варианты; что сделано — заметкой sheber note до вопроса. ` +
-      `Вид: sheber ask ${id} "вопрос одной строкой" "вариант 1" "вариант 2" (до 4 вариантов, первым ставь рекомендуемый; можно без них).`,
-    `Другие задачи не бери — после этой просто заверши работу.`,
-  );
-  if (warn) lines.push(warn);
-  if (map) lines.push(map);
-  if (profile) lines.push(profile);
-  if (kb) lines.push(kb);
-  return lines.join("\n");
-}
-
-/** Задание проверяющего; profile — блок «О проекте», kb — блок базы знаний (пустые не добавляются). */
-export function reviewPrompt(job: EngineJob, help: string, owner: string, kb = "", profile = ""): string {
-  const id = job.taskId ?? "";
-  const br = `task/${id}`;
-  const base = job.mainBranch;
-  const lines = [
-    `Ты проверяющий «${job.agent}» в системе SHEBERHANA. Проверяешь чужую закрытую задачу ${id}, её автор — ${owner || "неизвестен"}.`,
-    `Файл задачи: ${job.taskFile}`,
-    `Ты в рабочей копии задачи ${job.cwd} (ветка ${br}). Код ты НЕ меняешь и НЕ коммитишь — только читаешь и выносишь решение.`,
-    `Что сделать:`,
-    `1. Прочитай в файле задачи разделы «Цель», «Критерии готовности», «Итог», «Известные пределы» (если есть) и «Журнал» (в журнале могут быть прошлые замечания проверки).`,
-    `2. Посмотри изменения: git diff ${base}...${br} и git log ${base}..${br}.`,
-    `3. Проверь по коду, что каждый критерий готовности действительно выполнен, а не только отмечен, и что изменения не выходят за поле scope задачи.`,
-    `4. ${help}`,
-    `5. Одобряя, поставь звёзды 1–5 последним аргументом approve: ${STARS_LINE}. Без звёзд одобрение тоже проходит.`,
-    `После решения просто заверши работу. Другие задачи не бери.`,
-  ];
-  if (profile) lines.push(profile);
-  if (kb) lines.push(kb);
-  return lines.join("\n");
 }
 
 /**

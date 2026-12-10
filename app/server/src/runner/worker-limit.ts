@@ -1,16 +1,16 @@
-import type { EngineRole } from "../engines/types.ts";
-import { usageLine } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
+import { usageLine } from "../core/budget.ts";
 import { engineLimit, setLimitHit } from "../db/quota.ts";
 import { getUsage } from "../db/runs.ts";
 import { getTask, updateTask } from "../db/tasks.ts";
 import { detectEngineLimit } from "../engines/limit.ts";
+import type { EngineEvent } from "@sheberhana/shared";
+import type { EngineDenial, EngineRole } from "../engines/types.ts";
 import { authHit } from "./auth-hit.ts";
 import type { WorkerCtx } from "./worker-context.ts";
 import { roundCost } from "./worker-execute.ts";
-import type { Launch } from "./worker-execute.ts";
 
-// Итоги запуска движка: отказ по лимиту или входу (запоминается для выбора движка) и расход в поля задачи.
+// Лимиты движка и расход запуска (вынесено из worker-execute.ts).
 
 /**
  * Отказ движка по лимиту или из-за слетевшего входа (runner/auth-hit.ts): запомнить и вернуть строку причины;
@@ -64,4 +64,29 @@ export function charge(ctx: WorkerCtx, id: string, role: EngineRole, engine: str
   } else {
     board.note(pid, id, name, `расход ${what}: расход неизвестен: движок ${engine} его не сообщил`, "usage");
   }
+}
+
+/** Итог одного запуска движка. */
+export interface Launch {
+  exitCode: number | null;
+  usage: Extract<EngineEvent, { type: "usage" }> | null;
+  seconds: number;
+  endError: string;
+  runId: number;
+  /** Запуск прерван StuckDetector: причина зацикливания (задача уже на паузе). */
+  stuck?: string;
+  /** Отказы движка в правах за запуск (EngineJob.onDenials); не было — поля нет. */
+  denials?: EngineDenial[];
+  /** Аккаунт движка этого запуска; default — поля нет. Отказы и снимки лимита относятся к нему. */
+  accountId?: string;
+  /** Итог limitHit для этого запуска (считается один раз): строка причины или null; не считали — поля нет. */
+  limit?: string | null;
+  /** Запуска не было: все аккаунты движка уже испробованы или заняты отказом (обход аккаунтов, account-retry.ts). */
+  noAccount?: true;
+}
+
+/** Причина возврата задачи при ошибке старта: код и текст ошибки движка (stderr), чтобы он был виден в журнале задачи. */
+export function startFailure(engine: string, res: Launch): string {
+  const text = res.endError.trim().slice(0, 500);
+  return `движок ${engine} не запустился (код ${res.exitCode})${text ? `: ${text}` : ""}`;
 }

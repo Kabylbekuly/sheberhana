@@ -22,7 +22,10 @@ import { createStuckDetector } from "./stuck-detector.ts";
 import type { StuckSignal } from "./stuck-detector.ts";
 import { STOPPED, prepareJob } from "./worker-context.ts";
 import type { WorkerCtx } from "./worker-context.ts";
+import type { Launch } from "./worker-limit.ts";
 import { resolveAccount } from "./account-retry.ts";
+import { agentStates } from "./agent-state.ts";
+import type { AgentStateChannel } from "./agent-state.ts";
 
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 
@@ -43,31 +46,6 @@ export function roundCost(usd: number): number {
 
 /** Ошибка продолжения сессии CLI («No conversation found with session ID …», codex «thread/resume failed: no rollout»). */
 const SESSION_ERROR = /session|conversation|сесси|thread\/resume|rollout/i;
-
-/** Итог одного запуска движка. */
-export interface Launch {
-  exitCode: number | null;
-  usage: Extract<EngineEvent, { type: "usage" }> | null;
-  seconds: number;
-  endError: string;
-  runId: number;
-  /** Запуск прерван StuckDetector: причина зацикливания (задача уже на паузе). */
-  stuck?: string;
-  /** Отказы движка в правах за запуск (EngineJob.onDenials); не было — поля нет. */
-  denials?: EngineDenial[];
-  /** Аккаунт движка этого запуска; default — поля нет. Отказы и снимки лимита относятся к нему. */
-  accountId?: string;
-  /** Итог limitHit для этого запуска (считается один раз): строка причины или null; не считали — поля нет. */
-  limit?: string | null;
-  /** Запуска не было: все аккаунты движка уже испробованы или заняты отказом (обход аккаунтов, account-retry.ts). */
-  noAccount?: true;
-}
-
-/** Причина возврата задачи при ошибке старта: код и текст ошибки движка (stderr), чтобы он был виден в журнале задачи. */
-export function startFailure(engine: string, res: Launch): string {
-  const text = res.endError.trim().slice(0, 500);
-  return `движок ${engine} не запустился (код ${res.exitCode})${text ? `: ${text}` : ""}`;
-}
 
 export async function launch(
   ctx: WorkerCtx,
@@ -211,6 +189,29 @@ export async function launch(
   job.onDenials = (d) => denials.push(...d);
   board.noteRun(pid, id, "sheber", choiceLine(choice), run.id);
   bus.emit({ type: "run.started", run });
+  // состояние агента по хуку движка: канал на попытку; сигнал прежней попытки или запуска игнорируется
+  const states = agentStates(bus);
+  let channel: AgentStateChannel | null = null;
+  const beginAttempt = () => {
+    if (channel?.close()) ctx.state();
+    detector?.setAgentState(null);
+    watchdog?.setAgentState(null);
+    const mine = states.open(pid, name, run.id);
+    channel = mine;
+    job.onAgentState = (u) => {
+      if (!mine.update(u)) return;
+      detector?.setAgentState(u.state);
+      watchdog?.setAgentState(u.state);
+      ctx.state();
+    };
+  };
+  const endAttempts = () => {
+    if (channel?.close()) ctx.state();
+    channel = null;
+    detector?.setAgentState(null);
+    watchdog?.setAgentState(null);
+  };
+  beginAttempt();
 
   let exitCode: number | null = null;
   // присваивается в замыкании handle: без приведения TS считает значение всегда null
@@ -279,6 +280,7 @@ export async function launch(
     // продолжение сессии: отказ по сессии до всякой работы — не итог запуска, а повод повторить полным запуском
     for (let attempt = 0; attempt < 2 && !ended; attempt++) {
       const resuming = job.resumeSessionId !== undefined;
+      if (attempt > 0) beginAttempt();
       let progress = false;
       let held: EngineEvent | null = null;
       let retry = false;
@@ -320,6 +322,7 @@ export async function launch(
   }
   watchdog?.stop();
   live?.close();
+  endAttempts();
   if (!ended) {
     // поток кончился без end — как упавший движок
     exitCode = signal.aborted || stuck ? null : 1;
@@ -374,6 +377,5 @@ export async function launch(
   if (stuckSignal && !signal.aborted) return { exitCode, usage, seconds, endError, runId: run.id, stuck: stuckSignal.reason, ...denied, ...acc };
   return { exitCode, usage, seconds, endError, runId: run.id, ...denied, ...acc };
 }
-
-// отказ по лимиту и расход — в worker-charge.ts (потолок строк этого файла); прежние импорты отсюда работают
-export { charge, limitHit } from "./worker-charge.ts";
+export { limitHit, charge, startFailure } from "./worker-limit.ts";
+export type { Launch } from "./worker-limit.ts";
