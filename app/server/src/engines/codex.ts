@@ -8,7 +8,10 @@ import type { EngineEvent } from "@sheberhana/shared";
 import { boardScript, Channel, installBoardScript, killGroup, startBoard } from "./board-server.ts";
 import { sheberhanaHome } from "../home.ts";
 import { starsHelp } from "../ratings/stars.ts";
-import { linkTargets, secretPaths } from "./sandbox.ts";
+import { DEFAULT_ACCOUNT_ID } from "@sheberhana/shared";
+import type { EngineAccountRef } from "@sheberhana/shared";
+import { AccountConfigError, resolveAccountPaths } from "./accounts.ts";
+import { accountSecretPaths, linkTargets, secretPaths, toolSecretPaths } from "./sandbox.ts";
 import { unwrapShell } from "./tool-text.ts";
 import type { EngineAdapter, EngineJob } from "./types.ts";
 import { codexResumeArgs, codexResumeOf } from "./codex-resume.ts";
@@ -110,7 +113,9 @@ export function codexAuthPaths(codexHome: string): string[] {
  * Готовит папку настроек исполнителя: auth.json — символьная ссылка на вход владельца (`~/.codex/auth.json`):
  * копия разошлась бы при обновлении токена. Обычный файл на месте ссылки не трогаем (могут быть свежие токены).
  */
-export async function prepareCodexHome(home: string): Promise<string> {
+export async function prepareCodexHome(home: string, account?: { sheberHome: string; accountId?: string | undefined }): Promise<string> {
+  const id = account?.accountId ?? DEFAULT_ACCOUNT_ID;
+  if (account && id !== DEFAULT_ACCOUNT_ID) return prepareAccountHome(account.sheberHome, home, id);
   const src = path.join(home, ".codex", "auth.json");
   if (!(await fs.stat(src).catch(() => null))) throw new Error("войдите в Codex: codex login");
   const dir = codexHomeDir(home);
@@ -126,6 +131,45 @@ export async function prepareCodexHome(home: string): Promise<string> {
   }
   await fs.symlink(src, link);
   return dir;
+}
+
+/**
+ * Дополнительный аккаунт: CODEX_HOME — его state, вход выполнил владелец вручную. Ссылок и копий входа не создаём,
+ * login не запускаем; ссылка на вход основного аккаунта отказывается. Ошибки без путей и содержимого входа.
+ */
+async function prepareAccountHome(sheberHome: string, userHome: string, id: string): Promise<string> {
+  const paths = resolveAccountPaths(sheberHome, { engine: "codex", account_id: id }, userHome);
+  const auth = paths.authFile ?? path.join(paths.state, "auth.json");
+  const label = `codex/${id}`;
+  if (!(await fs.stat(paths.state).catch(() => null))?.isDirectory()) {
+    throw new AccountConfigError(`аккаунт ${label}: нет папки состояния; выполните вход вручную (docs/ENGINE_ACCOUNTS.md)`);
+  }
+  if (!(await fs.stat(auth).catch(() => null))?.isFile()) {
+    throw new AccountConfigError(`аккаунт ${label}: нет входа; выполните вход вручную (docs/ENGINE_ACCOUNTS.md)`);
+  }
+  if ((await lstatOrNull(auth))?.isSymbolicLink()) {
+    const real = await fs.realpath(auth);
+    const main = [path.join(userHome, ".codex", "auth.json"), path.join(codexHomeDir(userHome), "auth.json")];
+    for (const m of main) {
+      if (real === (await fs.realpath(m).catch(() => m))) {
+        throw new AccountConfigError(`аккаунт ${label}: вход — ссылка на вход основного аккаунта; выполните отдельный вход`);
+      }
+    }
+  }
+  return paths.state;
+}
+
+/** Запреты командам агента: секреты сервиса, вход выбранного и всех остальных аккаунтов (с целями ссылок), вход владельца. */
+export function codexDeniedPaths(sheberHome: string, userHome: string, codexHome: string, ref: EngineAccountRef): string[] {
+  return [
+    ...new Set([
+      ...secretPaths(sheberHome),
+      ...accountSecretPaths(sheberHome, ref),
+      ...codexAuthPaths(codexHome),
+      ...codexAuthPaths(path.join(codexHomeDir(userHome))),
+      ...toolSecretPaths(userHome),
+    ]),
+  ];
 }
 
 /**
@@ -402,7 +446,7 @@ export function createCodexAdapter({ bin = "codex", env = process.env, home = os
       }
       let codexHome: string;
       try {
-        codexHome = await prepareCodexHome(home);
+        codexHome = await prepareCodexHome(home, { sheberHome: sheberhanaHome(env), accountId: job.accountId });
       } catch (e) {
         yield { type: "end", exit_code: 1, error: e instanceof Error ? e.message : String(e) };
         return;
@@ -423,7 +467,8 @@ export function createCodexAdapter({ bin = "codex", env = process.env, home = os
         if (e.type === "text" || e.type === "step") e.text = scrub(e.text);
         ch.push(e);
       };
-      const denied = [...secretPaths(sheberhanaHome(env)), ...codexAuthPaths(codexHome)];
+      const ref: EngineAccountRef = { engine: "codex", account_id: job.accountId ?? DEFAULT_ACCOUNT_ID };
+      const denied = codexDeniedPaths(sheberhanaHome(env), home, codexHome, ref);
       const child = spawn(bin, codexArgs(job, denied), {
         cwd: job.cwd,
         env: codexProcessEnv(env, { SHEBER_BOARD_URL: board.url, SHEBER_BOARD_TOKEN: token, CODEX_HOME: codexHome }),
