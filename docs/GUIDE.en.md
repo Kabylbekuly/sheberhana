@@ -220,6 +220,16 @@ A task that is no longer needed can be removed: the item's menu → "Close as un
    since the previous round, or for an earlier finding the agent did not fix. If the agent deliberately doesn't fix a
    finding, it explains it in the "Known limits" section of the task file (`- path:line — why`). A repeat of such a finding
    also becomes minor, except for critical ones. Everything downgraded is visible in the task's journal.
+
+   Boundaries apply on every round. A major finding whose path and line are named as `path:line` in "Known limits" or in
+   the "Out of scope" section does not send the task back: it becomes minor, and the reason is in the journal. Merely
+   mentioning a file without a line excludes nothing, and a critical finding is never excluded. A repeated round reviews
+   the diff since the commit that lens saw last time, plus its earlier findings; each lens has its own memory. If that
+   commit is gone, the journal says so and the lens reads the whole diff as in the first round.
+
+   Major and critical findings are blocking. When none are left, the task does not go on hold but proceeds to merging;
+   the remaining minor findings are appended to the "Summary" section (a "Lens findings accepted without a return" block,
+   never duplicated). A big task works the same way: subtasks are returned only for blocking findings.
 3. If **second-model review** is on, a different runner looks at the task, not the one that did it.
 
    If the lenses and the review have returned the task twice, it goes on hold: from there you decide.

@@ -7,6 +7,7 @@ import { BoardError } from "../core/errors.ts";
 import { isFreeScope, takeBlocker } from "../core/rules.ts";
 import { budgetOver } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
+import { autoplayLapsed, expireProject } from "../autoplay/service.ts";
 import { getFuse } from "../db/fuse.ts";
 import { getProject, listProjects } from "../db/projects.ts";
 import { activeLimitHits } from "../db/quota.ts";
@@ -44,6 +45,8 @@ export interface AutoStartDeps {
   pool: Pick<Pool, "startOnly" | "list" | "onKick"> & Partial<Pick<Pool, "admit" | "installed" | "probeEngine">>;
   /** Через сколько повторить запуск, если допуск по памяти/процессору отказал, мс; по умолчанию минута. */
   retryMs?: number;
+  /** Часы; по умолчанию текущее время (тесты подменяют, чтобы проверять срок автоплея). */
+  now?: () => Date;
 }
 
 /** Повтор автозапуска после отказа в допуске. */
@@ -88,6 +91,7 @@ export function autoEngineSource(
 
 export function createAutoStart(deps: AutoStartDeps) {
   const { db, bus, board, pool } = deps;
+  const now = deps.now ?? (() => new Date());
 
   function liveOf(projectId: number) {
     return pool.list(projectId).filter((r) => r.alive);
@@ -120,6 +124,16 @@ export function createAutoStart(deps: AutoStartDeps) {
   function kick(projectId: number, exiting?: string): number {
     const project = getProject(db, projectId);
     if (!project || !project.auto_start || project.archived) return 0;
+    // срок автоплея вышел (в том числе пока служба стояла): исполнителя не запускаем, автоплей выключаем
+    if (autoplayLapsed(db, projectId, now())) {
+      try {
+        expireProject(db, projectId, now());
+      } catch (err) {
+        // срок остаётся в базе: следующий проход таймера или kick повторит выключение
+        console.error(`автоплей: не удалось выключить проект ${projectId} по сроку: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return 0;
+    }
     // предохранитель: очередь стоит до решения владельца
     if (getFuse(db, projectId)) return 0;
     const all = listTasks(db, projectId);

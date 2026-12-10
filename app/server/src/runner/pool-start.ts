@@ -6,6 +6,7 @@ import { nowSecond } from "../core/time.ts";
 import { getAgent, getModelByKey } from "../db/agents.ts";
 import { getProject } from "../db/projects.ts";
 import type { EngineAdapter } from "../engines/types.ts";
+import type { PauseBook } from "./memory-pause.ts";
 
 // Запуск исполнителей пула (runner/pool.ts): обычные, созданный агент и исполнитель дня/роя.
 
@@ -13,7 +14,7 @@ const REVIEW_WARNING =
   "Внимание: проверка включена, а исполнитель один — свою работу он не проверяет, проверять будет некому: задачи останутся на проверке. Запустите хотя бы двух";
 
 /** Запись исполнителя пула в памяти. */
-export interface Entry {
+export interface Entry extends PauseBook {
   projectId: number;
   name: string;
   taskId: string | null;

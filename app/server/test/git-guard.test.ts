@@ -8,7 +8,7 @@ import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { getSetting, setSetting } from "../src/db/settings.ts";
 import { git, gitOk, setGitPreflight } from "../src/git/exec.ts";
-import { createGitGuard, dangerousConfig, guardKey, isDangerousKey, maskKey, maskValue, parseScopedConfig } from "../src/git/guard.ts";
+import { createGitGuard, dangerousConfig, guardKey, isDangerousKey, maskKey, maskValue, parseScopedConfig, resetGitTrust } from "../src/git/guard.ts";
 import { mergeTaskBranch } from "../src/git/merge.ts";
 import { branchExists, ensureTaskWorktree, headSha, worktreeBase } from "../src/git/worktree.ts";
 
@@ -288,4 +288,64 @@ test("первая проверка из копии: набор берётся �
   assert.match((await s.guard.check(s.repo, wt)) ?? "", /filter\.z\.smudge/, "accept по проекту не доверяет настройке копии");
   await gitOk(wt, ["config", "--worktree", "--unset", "filter.z.smudge"]);
   assert.equal(await s.guard.check(s.repo, wt), null);
+});
+
+// SPR-84-SERVER-RESET_GIT_TRUST: смена path сбрасывает доверие до accept.
+
+test("resetGitTrust: check отказывает до accept даже при пустом наборе, accept проверяет новый набор; повторная смена снова ждёт", async (t) => {
+  const { repo, db, pid, guard } = await setup(t);
+  await gitOk(repo, ["config", "remote.origin.url", "https://old.example.com/r.git"]);
+  assert.equal(await guard.check(repo, repo), null, "первая проверка запоминает набор");
+  assert.equal(JSON.parse(getSetting(db, guardKey(pid))!).entries.length, 1);
+
+  resetGitTrust(db, pid, repo);
+  const stored = JSON.parse(getSetting(db, guardKey(pid))!);
+  assert.deepEqual(stored.entries, [], "хеши старого набора не доверенные");
+  assert.equal(stored.pending.path, repo);
+  assert.match((await guard.check(repo, repo)) ?? "", /подтвердить/);
+  assert.match((await guard.check(repo, repo)) ?? "", /подтвердить/, "повторная проверка не доверяет сама");
+  let v = await guard.view(pid, repo);
+  assert.equal(v.pending_accept, true);
+  assert.deepEqual(v.added.map((e) => e.key), ["remote.origin.url"]);
+
+  v = await guard.accept(pid, repo);
+  assert.equal(v.pending_accept, false);
+  assert.deepEqual(v.added, []);
+  assert.equal(await guard.check(repo, repo), null);
+  await gitOk(repo, ["config", "core.sshCommand", "evil"]);
+  assert.match((await guard.check(repo, repo)) ?? "", /core\.sshcommand/i, "после accept проверяется новый набор");
+
+  resetGitTrust(db, pid, repo);
+  assert.equal(JSON.parse(getSetting(db, guardKey(pid))!).pending.gen, 2);
+  assert.equal((await guard.view(pid, repo)).pending_accept, true);
+});
+
+test("resetGitTrust без записи и с порченой записью: пустой набор с ожиданием, а не автодоверие", async (t) => {
+  const { repo, db, pid, guard } = await setup(t);
+  resetGitTrust(db, pid, repo);
+  assert.match((await guard.check(repo, repo)) ?? "", /подтвердить/);
+  assert.deepEqual(JSON.parse(getSetting(db, guardKey(pid))!).entries, [], "пустой набор не запомнен как доверенный");
+  await gitOk(repo, ["config", "core.sshCommand", "evil"]);
+  setSetting(db, guardKey(pid), "{not json");
+  assert.notEqual(await guard.check(repo, repo), null);
+});
+
+test("accept: смена path во время чтения git не подтверждается; старые записи без pending читаются", async (t) => {
+  const { repo, root, db, pid, guard } = await setup(t);
+  setSetting(db, guardKey(pid), JSON.stringify({ entries: [], at: "2026-12-01 10:00:00" }));
+  assert.equal((await guard.view(pid, repo)).pending_accept, false, "старая запись совместима");
+  assert.equal(await guard.check(repo, repo), null);
+
+  resetGitTrust(db, pid, repo);
+  const other = path.join(root, "other");
+  fs.mkdirSync(other);
+  await gitOk(other, ["init", "-q", "-b", "main"]);
+  const racing = guard.accept(pid, repo);
+  // смена пути случается, пока accept ждёт git: синхронно, в том же тике
+  db.prepare("UPDATE projects SET path = ? WHERE id = ?").run(other, pid);
+  resetGitTrust(db, pid, other);
+  await assert.rejects(racing, /сменился/);
+  const after = JSON.parse(getSetting(db, guardKey(pid))!);
+  assert.equal(after.pending.path, other, "ожидание новой смены осталось");
+  assert.equal(after.pending.gen, 2);
 });

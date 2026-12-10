@@ -28,6 +28,8 @@ import { nowMinute } from "../core/time.ts";
 import { parseWorkflow, readWorkflowSource } from "../core/workflow.ts";
 import { getProject, getProjectByPath, insertProject, listProjects, updateProject } from "../db/projects.ts";
 import { listRoles } from "../db/roles.ts";
+import { withTx } from "../db/tx.ts";
+import { resetGitTrust } from "../git/guard.ts";
 import { ensureStarterPages } from "../kb/starter.ts";
 import { agentCount, countsByProject, kbPagesByProject } from "../overview/projects.ts";
 import { buildSummary } from "../overview/summary.ts";
@@ -228,8 +230,13 @@ export function registerProjects(app: FastifyInstance, opts: { db: DatabaseSync;
       const n = liveRunners(id);
       if (n > 0) throw new BoardError("conflict", `Сначала остановите исполнителей проекта (${n})`);
     }
-    const project = updateProject(db, id, patch);
-    if (!project) throw new BoardError("not_found", `Проект ${id} не найден`);
+    // новый path и сброс доверия git — одной транзакцией; тот же путь и другие поля доверие не трогают
+    const project = withTx(db, () => {
+      const updated = updateProject(db, id, patch);
+      if (!updated) throw new BoardError("not_found", `Проект ${id} не найден`);
+      if (patch.path !== undefined && patch.path !== before.path) resetGitTrust(db, id, updated.path);
+      return updated;
+    });
     // автоплей: включили (false → true) — сразу взять очередь в работу
     if (patch.auto_start === true && !before.auto_start) pool?.kickProject(id);
     setAuditMeta(req, { project_id: project.id, target: `project:${project.id}`, details: { fields: Object.keys(patch) } });

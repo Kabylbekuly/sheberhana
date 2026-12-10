@@ -33,6 +33,8 @@ export const CHAT_TOOL_RULE: Record<string, ChatRule> = {
   mark_ready: "ask",
   start_task: "ask",
   start_runners: "ask",
+  // срок автоплея из чата не ставим: меняет только владелец или ключ manage (набор прав — в levels.ts)
+  set_autoplay: "deny",
   stop_runners: "ask",
   approve_plan: "ask",
   discard_plan: "ask",

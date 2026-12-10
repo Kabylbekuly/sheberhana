@@ -7,7 +7,8 @@ import { nowSecond } from "../src/core/time.ts";
 import { finishRun, insertRun, insertUsage } from "../src/db/runs.ts";
 import { registerProjects } from "../src/api/projects.ts";
 import { openDb } from "../src/db/index.ts";
-import { insertProject, updateProject } from "../src/db/projects.ts";
+import { autoplayUntilKey, getProject, insertProject, updateProject } from "../src/db/projects.ts";
+import { getSetting, setSetting } from "../src/db/settings.ts";
 import { getTaskDetail } from "../src/db/tasks.ts";
 import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
@@ -66,11 +67,16 @@ function setup(
     /** Допуск по памяти и процессору (подмена pool.admit); нет — допуск всегда проходит. */
     admit?: () => string | null;
     retryMs?: number;
+    /** Часы автоплея (срок auto_start); нет — настоящие. */
+    now?: () => Date;
+    /** Срок автоплея ISO UTC, записанный до создания сервиса (как после рестарта). */
+    until?: string;
   } = {},
 ) {
   const db = openDb(":memory:");
   const p = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: "/sheber-auto-start-test" }), "2026-11-27 10:00");
   if (opts.autoStart) updateProject(db, p.id, { auto_start: true });
+  if (opts.until) setSetting(db, autoplayUntilKey(p.id), opts.until);
   if (opts.maxRunners !== undefined) updateProject(db, p.id, { max_runners: opts.maxRunners });
   const bus = new EventBus();
   const board = createBoard({ db, bus });
@@ -79,7 +85,7 @@ function setup(
     board.create(p.id, CreateTaskSchema.parse({ id, title: "Задача", scope, ...extra }));
   // задачи, созданные до запуска сервиса: автоплей подписывается позже (как при старте)
   opts.prepare?.(make);
-  const auto = createAutoStart({ db, bus, board, pool, ...(opts.retryMs !== undefined ? { retryMs: opts.retryMs } : {}) });
+  const auto = createAutoStart({ db, bus, board, pool, ...(opts.retryMs !== undefined ? { retryMs: opts.retryMs } : {}), ...(opts.now ? { now: opts.now } : {}) });
   live.add(auto);
   return { db, bus, board, pool, auto, pid: p.id, make };
 }
@@ -547,4 +553,67 @@ test("dispose снимает повтор: после него автоплей 
   why = null;
   await new Promise((r) => setTimeout(r, 80));
   assert.equal(s.pool.calls.length, 0);
+});
+
+// ── срок автоплея ──
+
+test("срок автоплея ещё не вышел: исполнитель запускается", () => {
+  const s = setup({ autoStart: true, until: "2026-12-10T14:00:00Z", now: () => new Date("2026-12-10T13:59:59Z"), prepare: (make) => make(A, ["src/a.ts"]) });
+  assert.equal(s.pool.calls.length, 1, "kickAll при старте службы");
+  assert.equal(getProject(s.db, s.pid)!.auto_start, true);
+});
+
+test("срок вышел до старта службы: исполнитель не запускается, автоплей выключен, срок очищен", () => {
+  const s = setup({ autoStart: true, until: "2026-12-10T14:00:00Z", now: () => new Date("2026-12-10T14:00:00Z"), prepare: (make) => make(A, ["src/a.ts"]) });
+  assert.equal(s.pool.calls.length, 0, "на границе срок уже истёк");
+  assert.equal(getProject(s.db, s.pid)!.auto_start, false);
+  assert.equal(getSetting(s.db, autoplayUntilKey(s.pid)), undefined);
+});
+
+test("срок вышел, пока служба работала: новая задача и выход исполнителя не запускают нового", () => {
+  let now = new Date("2026-12-10T13:00:00Z");
+  const s = setup({ autoStart: true, until: "2026-12-10T14:00:00Z", now: () => now });
+  s.make(A, ["src/a.ts"]);
+  assert.equal(s.pool.calls.length, 1);
+  now = new Date("2026-12-10T14:00:01Z");
+  s.make(B, ["src/b.ts"]);
+  assert.equal(s.pool.calls.length, 1, "после срока новый автозапуск не проходит");
+  assert.equal(getProject(s.db, s.pid)!.auto_start, false);
+  // идущий исполнитель не оборван: сервис его не трогает
+  assert.equal(s.pool.runners.filter((r) => r.alive).length, 1);
+});
+
+test("повтор после отказа в допуске проверяет срок заново", async () => {
+  let now = new Date("2026-12-10T13:00:00Z");
+  const s = setup({ autoStart: true, until: "2026-12-10T14:00:00Z", now: () => now, admit: () => "мало памяти", retryMs: 10 });
+  s.make(A, ["src/a.ts"]);
+  assert.equal(s.pool.calls.length, 0);
+  now = new Date("2026-12-10T14:00:00Z");
+  s.pool.admit = () => null;
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(s.pool.calls.length, 0, "срок вышел, пока ждали ресурсы");
+  assert.equal(getProject(s.db, s.pid)!.auto_start, false);
+});
+
+test("сбой выключения по сроку: исполнитель не запускается, срок остаётся для повтора", (t) => {
+  let now = new Date("2026-12-10T13:00:00Z");
+  const s = setup({ autoStart: true, until: "2026-12-10T14:00:00Z", now: () => now });
+  now = new Date("2026-12-10T15:00:00Z");
+  s.db.exec("CREATE TRIGGER fail_off BEFORE UPDATE ON projects BEGIN SELECT RAISE(ABORT, 'диск'); END");
+  const errors: string[] = [];
+  t.mock.method(console, "error", (m: string) => errors.push(String(m)));
+  s.make(A, ["src/a.ts"]);
+  assert.equal(s.pool.calls.length, 0);
+  assert.match(errors.join("\n"), /диск/);
+  assert.equal(getSetting(s.db, autoplayUntilKey(s.pid)), "2026-12-10T14:00:00Z");
+  s.db.exec("DROP TRIGGER fail_off");
+  assert.equal(s.auto.kick(s.pid), 0);
+  assert.equal(getProject(s.db, s.pid)!.auto_start, false, "следующий проход выключил");
+});
+
+test("автоплей без срока и ручной startTask срок не проверяют", () => {
+  const s = setup({ autoStart: true, now: () => new Date("2099-01-01T00:00:00Z") });
+  s.make(A, ["src/a.ts"]);
+  assert.equal(s.pool.calls.length, 1);
+  assert.equal(getProject(s.db, s.pid)!.auto_start, true);
 });

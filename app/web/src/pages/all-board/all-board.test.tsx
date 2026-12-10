@@ -217,16 +217,18 @@ const THREE = [project(), project({ id: 2, name: "beta", path: "/work/beta" }), 
 
 test("автоплей на общей доске: меню проектов без архивных, переключатель одного, «Включить везде, где есть задачи»", async () => {
   const state: Record<number, boolean> = { 1: false, 2: false, 3: false };
-  const patch = (id: number) => async (req: Request) => {
-    state[id] = ((await req.json()) as { auto_start: boolean }).auto_start;
-    return json({ ...THREE.find((p) => p.id === id)!, auto_start: state[id] });
+  const put = (id: number) => async (req: Request) => {
+    state[id] = ((await req.json()) as { enabled: boolean }).enabled;
+    return json({ enabled: state[id], until: null });
   };
   const { calls } = api({
     "GET /api/tasks": SCOPED,
     "GET /api/projects": () => json(THREE.map((p) => ({ ...p, auto_start: state[p.id] ?? false }))),
-    "PATCH /api/projects/1": patch(1),
-    "PATCH /api/projects/2": patch(2),
-    "PATCH /api/projects/3": patch(3),
+    "PUT /api/projects/1/autoplay": put(1),
+    "PUT /api/projects/2/autoplay": put(2),
+    "PUT /api/projects/3/autoplay": put(3),
+    "GET /api/projects/1/autoplay": { enabled: true, until: null },
+    "GET /api/projects/2/autoplay": { enabled: true, until: null },
   });
   const user = userEvent.setup();
   renderAt("/board");
@@ -238,34 +240,41 @@ test("автоплей на общей доске: меню проектов б�
   const items = within(menu).getAllByRole("menuitemcheckbox");
   expect(items.map((i) => i.textContent)).toEqual(["alpha1 в работе · осталось 1", "betaосталось 1", "gammaосталось 0"]);
   await user.click(items[1]!);
-  await waitFor(() => expect(calls.filter((c) => c.method === "PATCH").map((c) => [c.url, c.body])).toEqual([["/api/projects/2", { auto_start: true }]]));
-  await waitFor(() => expect(within(screen.getByRole("menu")).getAllByRole("menuitemcheckbox")[1]!.getAttribute("aria-checked")).toBe("true"));
-  menu = screen.getByRole("menu");
+  await user.click(await screen.findByRole("button", { name: "Без срока" }));
+  const puts = () => calls.filter((c) => c.method === "PUT").map((c) => [c.url, c.body]);
+  await waitFor(() => expect(puts()).toEqual([["/api/projects/2/autoplay", { enabled: true }]]));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await user.click(await screen.findByRole("button", { name: /^Автоплей/ }));
+  menu = await screen.findByRole("menu");
+  await waitFor(() => expect(within(menu).getAllByRole("menuitemcheckbox")[1]!.getAttribute("aria-checked")).toBe("true"));
   await user.click(within(menu).getByRole("menuitem", { name: "Включить везде, где есть задачи" }));
-  await waitFor(() => expect(calls.filter((c) => c.method === "PATCH").map((c) => [c.url, c.body])).toEqual([
-    ["/api/projects/2", { auto_start: true }],
-    ["/api/projects/1", { auto_start: true }],
+  await user.click(await screen.findByRole("button", { name: "Без срока" }));
+  await waitFor(() => expect(puts()).toEqual([
+    ["/api/projects/2/autoplay", { enabled: true }],
+    ["/api/projects/1/autoplay", { enabled: true }],
   ]));
   await screen.findByText("Автоплей включён в проектах: 1");
   await waitFor(() => expect(screen.getByRole("status").textContent).toBe("идёт: 1 в работе · осталось 2"));
 });
 
-test("автоплей на общей доске: выбран один проект — кнопка переключает его без меню", async () => {
+test("автоплей на общей доске: выбран один проект — кнопка включает его через форму без меню", async () => {
   let on = false;
   const { calls } = api({
     "GET /api/tasks": SCOPED,
     "GET /api/projects": () => json(THREE.map((p) => (p.id === 1 && on ? { ...p, auto_start: true } : p))),
-    "PATCH /api/projects/1": () => {
+    "PUT /api/projects/1/autoplay": () => {
       on = true;
-      return json(project({ auto_start: true }));
+      return json({ enabled: true, until: null });
     },
+    "GET /api/projects/1/autoplay": { enabled: true, until: null },
   });
   const user = userEvent.setup();
   renderAt("/board?project=1");
   await screen.findByText("Альфа 1");
   const fab = await screen.findByRole("button", { name: /^Автоплей/, pressed: false });
   await user.click(fab);
-  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")).toMatchObject({ url: "/api/projects/1", body: { auto_start: true } }));
+  await user.click(await screen.findByRole("button", { name: "Без срока" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toMatchObject({ url: "/api/projects/1/autoplay", body: { enabled: true } }));
   expect(screen.queryByRole("menu")).toBeNull();
   await waitFor(() => expect(fab.getAttribute("aria-pressed")).toBe("true"));
   expect(screen.getByRole("status").textContent).toBe("идёт: 1 в работе · осталось 1");
