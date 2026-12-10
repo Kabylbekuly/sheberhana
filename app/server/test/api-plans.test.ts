@@ -25,6 +25,7 @@ import { buildApp } from "../src/api/app.ts";
 import { registerErrorHandler } from "../src/api/errors.ts";
 import { registerPlans } from "../src/api/plans.ts";
 import Fastify from "fastify";
+import { depsState } from "../src/core/rules.ts";
 
 const TOKEN = "test-token";
 const AUTH = { authorization: `Bearer ${TOKEN}` };
@@ -280,4 +281,90 @@ test("buildApp: токен обязателен; без plansDir запуск и
   assert.equal(stop.statusCode, 404);
   // закрытие сервиса завершает идущее планирование до закрытия базы
   await on.app.close();
+});
+
+// автосвязи на SHARED-контракт при утверждении
+
+function addDrafts(s: Awaited<ReturnType<typeof setup>>, planId: number, extra: Record<string, { depends_on?: string[]; parent?: string }> = {}) {
+  const mk = (id: string, parent?: string, depends_on: string[] = []) =>
+    s.board.create(
+      s.pid,
+      { id, title: id, priority: "P2", draft: true, scope: [`x/${id}`], depends_on, ...(parent ? { parent_id: parent } : {}), body: "## Цель\nц\n\n## Критерии готовности\n- [ ] ок\n" },
+      { planId },
+    );
+  const E = "SPR-900-EPIC-ROOT";
+  mk(E);
+  mk("SPR-900-SHARED-CONTRACT", E);
+  mk("SPR-900-WEB-PAGE", E, extra["web"]?.depends_on);
+  mk("SPR-900-SERVER-API", E, extra["server"]?.depends_on);
+  mk("SPR-900-SHARED-OTHER", E);
+  return E;
+}
+
+test("approve: WEB/SERVER получают SHARED эпика, предпросмотр совпадает, depsState ждёт контракт", async (t) => {
+  const s = await setup(t);
+  const plan = await s.ready();
+  addDrafts(s, plan.id, { server: { depends_on: ["SPR-900-SHARED-OTHER"] } });
+  const want = ["SPR-900-SHARED-CONTRACT", "SPR-900-SHARED-OTHER"];
+
+  const preview = PlanDetailSchema.parse((await s.get(`/plans/${plan.id}`)).json());
+  assert.deepEqual(preview.tasks.find((x) => x.id === "SPR-900-WEB-PAGE")!.depends_on, want);
+  assert.deepEqual(preview.tasks.find((x) => x.id === "SPR-900-SERVER-API")!.depends_on, ["SPR-900-SHARED-OTHER", "SPR-900-SHARED-CONTRACT"]);
+  // GET ничего не записывает
+  assert.deepEqual(getTask(s.db, s.pid, "SPR-900-WEB-PAGE")!.depends_on, []);
+  const pre = preview.parallelism;
+
+  const res = PlanApproveResultSchema.parse((await s.post(`/plans/${plan.id}/approve`)).json());
+  assert.equal(res.plan.status, "approved");
+  assert.deepEqual(getTask(s.db, s.pid, "SPR-900-WEB-PAGE")!.depends_on, want);
+  assert.deepEqual(getTask(s.db, s.pid, "SPR-900-SERVER-API")!.depends_on, ["SPR-900-SHARED-OTHER", "SPR-900-SHARED-CONTRACT"]);
+  // корень и SHARED без связей; чужие задачи плана (FAKE) не тронуты
+  assert.deepEqual(getTask(s.db, s.pid, "SPR-900-SHARED-CONTRACT")!.depends_on, []);
+  assert.deepEqual(getTask(s.db, s.pid, "SPR-900-EPIC-ROOT")!.depends_on, []);
+  assert.deepEqual(getTask(s.db, s.pid, A)!.depends_on, []);
+  assert.ok(pre);
+
+  const all = listTasks(s.db, s.pid);
+  const web = all.find((x) => x.id === "SPR-900-WEB-PAGE")!;
+  assert.deepEqual(depsState(web, all).waiting, want);
+  assert.equal(web.status, "new");
+});
+
+test("approve: цикл от автосвязи — ошибка, затронутые не публикуются, явная обратная связь остаётся", async (t) => {
+  const s = await setup(t);
+  const plan = await s.ready();
+  addDrafts(s, plan.id);
+  // явная обратная связь: контракт ждёт сайт
+  s.board.update(s.pid, "SPR-900-SHARED-CONTRACT", UpdateTaskSchema.parse({ depends_on: ["SPR-900-WEB-PAGE"] }));
+
+  const detail = PlanDetailSchema.parse((await s.get(`/plans/${plan.id}`)).json());
+  assert.ok(detail.issues.some((i) => i.kind === "cycle" && i.task_ids.includes("SPR-900-WEB-PAGE")));
+
+  const res = PlanApproveResultSchema.parse((await s.post(`/plans/${plan.id}/approve`)).json());
+  assert.equal(res.plan.status, "ready");
+  for (const id of ["SPR-900-WEB-PAGE", "SPR-900-SHARED-CONTRACT"]) {
+    assert.ok(res.left.some((l) => l.id === id), id);
+    assert.equal(getTask(s.db, s.pid, id)!.status, "draft");
+  }
+  assert.deepEqual(getTask(s.db, s.pid, "SPR-900-SHARED-CONTRACT")!.depends_on, ["SPR-900-WEB-PAGE"]);
+  assert.deepEqual(getTask(s.db, s.pid, "SPR-900-WEB-PAGE")!.depends_on, []);
+  // не затронутая циклом задача уходит
+  assert.equal(getTask(s.db, s.pid, "SPR-900-SERVER-API")!.status, "new");
+  assert.ok(getTask(s.db, s.pid, "SPR-900-SERVER-API")!.depends_on.includes("SPR-900-SHARED-OTHER"));
+});
+
+test("approve: частичное и повторное — опубликованное не переписывается, связи без дублей", async (t) => {
+  const s = await setup(t);
+  const plan = await s.ready();
+  addDrafts(s, plan.id);
+  // SHARED-CONTRACT без критериев → остаётся черновиком, WEB уходит с ожиданием его
+  s.board.update(s.pid, "SPR-900-SHARED-CONTRACT", UpdateTaskSchema.parse({ scope: [] }));
+  const first = PlanApproveResultSchema.parse((await s.post(`/plans/${plan.id}/approve`)).json());
+  assert.deepEqual(first.left.map((l) => l.id), ["SPR-900-SHARED-CONTRACT"]);
+  const webDeps = getTask(s.db, s.pid, "SPR-900-WEB-PAGE")!.depends_on;
+  assert.deepEqual(webDeps, ["SPR-900-SHARED-CONTRACT", "SPR-900-SHARED-OTHER"]);
+  s.board.update(s.pid, "SPR-900-SHARED-CONTRACT", UpdateTaskSchema.parse({ scope: ["x/c"] }));
+  const second = PlanApproveResultSchema.parse((await s.post(`/plans/${plan.id}/approve`)).json());
+  assert.equal(second.plan.status, "approved");
+  assert.deepEqual(getTask(s.db, s.pid, "SPR-900-WEB-PAGE")!.depends_on, webDeps);
 });
