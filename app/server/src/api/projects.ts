@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ApiContext } from "./context.ts";
 import type { DatabaseSync } from "node:sqlite";
 import {
@@ -37,6 +37,7 @@ import { importKitTasks, readKitBoard } from "../projects/kit.ts";
 import { tryCheck } from "../projects/try-check.ts";
 import type { Pool } from "../runner/pool.ts";
 import { parseBody } from "./errors.ts";
+import { actorOf } from "./users.ts";
 import { createGithub, type Github } from "../git/github.ts";
 
 function bad(msg: string): BoardError {
@@ -148,8 +149,15 @@ export function registerProjects(app: FastifyInstance, opts: { db: DatabaseSync;
     });
   });
 
+  // команда подготовки рабочей копии исполняется на машине: задать, изменить и очистить её может только владелец
+  // с машины (actorOf по запросу, не по телу). Предложения inspect/kit сами setup не записывают. Телефон — закрыто намеренно.
+  function requireOwnerForSetup(req: FastifyRequest): void {
+    if (actorOf(req, db).kind !== "owner") throw new BoardError("forbidden", "команду подготовки проекта меняет только владелец с машины");
+  }
+
   app.post("/api/projects", async (req, reply) => {
     const data = parseBody(CreateProjectSchema, req.body);
+    if (data.setup.trim() !== "") requireOwnerForSetup(req);
     data.path = checkRepoRoot(data.path);
     checkFree(db, data.path);
     await checkPr(data.merge_mode, data.path);
@@ -202,6 +210,8 @@ export function registerProjects(app: FastifyInstance, opts: { db: DatabaseSync;
     const id = projectId(req.params.id);
     const before = mustGet(db, id);
     const patch = parseBody(UpdateProjectSchema, req.body);
+    // та же команда (в том числе повторно присланная целиком) — не изменение
+    if (patch.setup !== undefined && patch.setup !== before.setup) requireOwnerForSetup(req);
     if (patch.path !== undefined) {
       patch.path = checkRepoRoot(patch.path);
       checkFree(db, patch.path, id);
