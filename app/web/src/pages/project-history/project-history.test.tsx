@@ -7,6 +7,13 @@ import { pickOption } from "../../test/select.ts";
 
 vi.mock("../project-overview/Summary.tsx", () => ({ Summary: () => <h2>сводка</h2> }));
 
+// В приложении /p/:pid/overview ведёт на доску (SPR-85); страница сохранена, здесь подключаем её обратно.
+vi.mock("../project-overview/route.tsx", async () => {
+  const { ProjectOverviewPage } = await import("../project-overview/ProjectOverviewPage.tsx");
+  const { createElement } = await import("react");
+  return { route: { path: "p/:pid/overview", element: createElement(ProjectOverviewPage) }, routes: undefined };
+});
+
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 
 beforeEach(() => localStorage.clear());

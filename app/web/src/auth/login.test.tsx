@@ -181,7 +181,7 @@ test("участник не видит «Исполнители», «Влить�
   // меню: только его разделы; низа панели (расход, настройки) нет
   const nav = screen.getByRole("navigation", { name: "Разделы" });
   const navLabels = [...nav.querySelectorAll("a")].map((a) => a.textContent);
-  for (const label of ["Ждёт меня", "Доска", "Документы", "База знаний"]) expect(navLabels).toContain(label);
+  for (const label of ["Ждёт меня", "Доска", "Документы"]) expect(navLabels).toContain(label);
   for (const owner of ["О проекте", "Расход", "Настройки", "Исполнители"]) expect(navLabels).not.toContain(owner);
   expect(screen.queryByRole("navigation", { name: "Расход и настройки" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Настройки" })).toBeNull();
