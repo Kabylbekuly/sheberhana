@@ -139,6 +139,10 @@ export function createConflictResolver(deps: ResolverDeps): ConflictResolver {
     try {
       const r = await ensureTaskWorktree(repo, id, { setup: project.setup, clone_paths: project.clone_paths ?? [] });
       if (r.stopped) return { ok: false, reason: "подготовка рабочей копии остановлена" };
+      if (r.setupError) {
+        await git(repo, ["worktree", "remove", "--force", r.path]);
+        return { ok: false, reason: `не удалось подготовить рабочую копию: ${r.setupError.slice(0, 500)}. Исправь setup в настройках проекта` };
+      }
       wt = r.path;
       if (r.created) board.note(pid, id, "sheber", `рабочая копия задачи создана заново от ветки ${br}`);
     } catch (e) {
