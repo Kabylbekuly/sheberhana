@@ -30,6 +30,7 @@ import { passportKeys } from "./passport.ts";
 import { planUsageKeys } from "./plan-usage.ts";
 import { plansKeys } from "./plans.ts";
 import { previewKeys } from "./preview.ts";
+import { processMemoryKeys } from "./process-memory.ts";
 import { projectsKeys } from "./projects.ts";
 import { ratingsKeys } from "./ratings.ts";
 import { roadmapKeys } from "./roadmap.ts";
@@ -75,6 +76,7 @@ export * from "./owner-todos.ts";
 export * from "./passport.ts";
 export * from "./plans.ts";
 export * from "./preview.ts";
+export * from "./process-memory.ts";
 export * from "./projects.ts";
 export * from "./ratings.ts";
 export * from "./roadmap.ts";
@@ -124,6 +126,7 @@ export const qk = {
   ...planUsageKeys,
   ...plansKeys,
   ...previewKeys,
+  ...processMemoryKeys,
   ...projectsKeys,
   ...ratingsKeys,
   ...roadmapKeys,
