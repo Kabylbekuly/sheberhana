@@ -7,4 +7,7 @@ export default {
   "Задал вопрос": "Asked a question",
   "Закончил ход": "Finished its turn",
   "Состояние агента неизвестно": "Agent state unknown",
+  "Пауза: нехватка памяти": "Paused: low memory",
+  "Исполнитель продолжит сам, когда память освободится.": "The runner will resume on its own when memory frees up.",
+  "Время работы:": "Working time:",
 } satisfies Dict;

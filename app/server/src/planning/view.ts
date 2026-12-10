@@ -9,6 +9,7 @@ import { updatePlan } from "../db/plans.ts";
 import { getProject } from "../db/projects.ts";
 import { getRun, getUsage } from "../db/runs.ts";
 import { getTaskDetail, listPlanTasks, listTasks } from "../db/tasks.ts";
+import { withContractDeps } from "./contract-deps.ts";
 import { planEstimateSums } from "./estimates.ts";
 import { blockedTasks, orderByDeps, planIssues, planWidth, planWidthText, swarmIssues } from "./checks.ts";
 import { setPlanApproved, swarmInfo, withSwarmFields } from "./swarm-store.ts";
@@ -99,7 +100,7 @@ function quickView(db: DatabaseSync, plan: Plan, tasks: Task[]): NonNullable<Pla
 }
 
 export function planDetail(db: DatabaseSync, plan: Plan): PlanDetail {
-  const tasks = orderByDeps(listPlanTasks(db, plan.project_id, plan.id));
+  const tasks = orderByDeps(withContractDeps(listPlanTasks(db, plan.project_id, plan.id)));
   const detail: PlanDetail = { ...planListItem(db, plan), tasks, issues: draftIssues(db, plan, tasks) };
   if (plan.kind === "task") detail.quick = quickView(db, plan, tasks);
   const width = parallelism(db, plan, tasks);
@@ -111,7 +112,8 @@ export function approvePlan({ db, board, bus }: PlanOpsDeps, plan: Plan): PlanAp
   if (plan.status !== "ready") {
     throw new BoardError("conflict", `План №${plan.id} в состоянии «${plan.status}» — утверждать можно только план, который ждёт утверждения`);
   }
-  const tasks = listPlanTasks(db, plan.project_id, plan.id);
+  const stored = listPlanTasks(db, plan.project_id, plan.id);
+  const tasks = withContractDeps(stored);
   const issues = draftIssues(db, plan, tasks);
   // рой целиком или никак: часть подзадач без остальных одновременно не пойдёт
   if (isSwarmPlan(db, plan)) {
@@ -119,6 +121,12 @@ export function approvePlan({ db, board, bus }: PlanOpsDeps, plan: Plan): PlanAp
     if (errors.length > 0) throw new BoardError("conflict", `План роя №${plan.id} не утверждён: ${errors.join("; ")}`);
   }
   const blocked = blockedTasks(issues);
+  // автосвязи на контракт сохраняются до публикации; задачи с ошибками (в т.ч. цикл) не трогаем и не публикуем
+  for (const t of tasks) {
+    const before = stored.find((x) => x.id === t.id);
+    if (!before || blocked.has(t.id) || before.depends_on.length === t.depends_on.length) continue;
+    board.update(plan.project_id, t.id, { depends_on: t.depends_on });
+  }
   const { published, left } = board.publishPlanDrafts(plan.project_id, plan.id, blocked);
   const time = nowSecond();
   const approved = left.length === 0;

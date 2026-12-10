@@ -381,3 +381,109 @@ test("сторож: без hooks прежние пределы, перегруз
   c.at += 25 * MIN;
   assert.equal(w.check()?.kind, "silent", "двойной предел");
 });
+
+test("сторож: ресурсная пауза дольше двойного лимита не вызывает ни max, ни silent; после resume — новый отрезок", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 120, silentMin: 25 }, () => {});
+  t.after(() => w.stop());
+  c.at += 10 * MIN;
+  w.setMemoryPaused(true);
+  c.at += 1000 * MIN;
+  assert.equal(w.check(), null, "пауза сверх 2×max");
+  w.setMemoryPaused(false);
+  c.at += 24 * MIN;
+  assert.equal(w.check(), null, "тишина начата заново");
+  c.at += 1 * MIN;
+  assert.equal(w.check()?.kind, "silent");
+});
+
+test("сторож: max не считает паузу, но считает рабочее время до и после неё; границы между тиками", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 120, silentMin: 0 }, () => {});
+  t.after(() => w.stop());
+  c.at += 100 * MIN; // без проверки между: рабочее время до паузы
+  w.setMemoryPaused(true);
+  c.at += 500 * MIN;
+  w.setMemoryPaused(false); // без проверки между: время паузы — ожидание
+  c.at += 19 * MIN;
+  assert.equal(w.check(), null);
+  c.at += 1 * MIN;
+  assert.equal(w.check()?.reason, "шёл дольше 120 мин");
+});
+
+test("сторож: повторные переключения ресурсной паузы идемпотентны", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 120, silentMin: 0 }, () => {});
+  t.after(() => w.stop());
+  w.setMemoryPaused(false);
+  w.setMemoryPaused(true);
+  c.at += 200 * MIN;
+  w.setMemoryPaused(true);
+  c.at += 200 * MIN;
+  w.setMemoryPaused(false);
+  w.setMemoryPaused(false);
+  c.at += 119 * MIN;
+  assert.equal(w.check(), null, "400 мин паузы не в счёт, повторы ничего не добавили");
+  w.setMemoryPaused(true);
+  c.at += 50 * MIN;
+  w.setMemoryPaused(false);
+  c.at += 1 * MIN;
+  assert.equal(w.check()?.kind, "max", "120 мин работы набралось");
+});
+
+test("сторож: пересечение ресурсной паузы с hook, live wait и паузой проверки вычитается один раз", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 120, silentMin: 25 }, () => {});
+  t.after(() => w.stop());
+  c.at += 10 * MIN;
+  w.setAgentState("question");
+  c.at += 100 * MIN;
+  w.setMemoryPaused(true); // пересечение с hook
+  c.at += 100 * MIN;
+  w.setAgentState("working");
+  c.at += 100 * MIN;
+  assert.equal(w.check(), null, "память держит после снятия hook");
+  w.wait();
+  c.at += 100 * MIN;
+  w.setMemoryPaused(false);
+  c.at += 100 * MIN;
+  assert.equal(w.check(), null, "live wait держит после снятия памяти");
+  w.unwait();
+  // работа: 10 мин до вопроса; всё остальное — ожидание. Двойное вычитание дало бы отрицательное и отсрочило max
+  c.at += 109 * MIN;
+  assert.equal(w.check()?.kind, "silent", "после снятия всех ожиданий тишина отсчитана заново");
+});
+
+test("сторож: пересечение с паузой проверки — max не считает ресурсную паузу, тишина после resume заново", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 120, silentMin: 25 }, () => {});
+  t.after(() => w.stop());
+  w.pause();
+  w.setMemoryPaused(true);
+  c.at += 300 * MIN;
+  w.setMemoryPaused(false);
+  assert.equal(w.check(), null, "проверка ещё идёт");
+  c.at += 90 * MIN;
+  assert.equal(w.check(), null, "пауза проверки держит тишину, max без ресурсной паузы ещё не вышел");
+  w.resume();
+  c.at += 25 * MIN;
+  assert.equal(w.check()?.kind, "silent");
+});
+
+test("сторож: без ресурсной паузы прежняя перегрузка; ресурсная пауза при перегрузке не продлевает лимит", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 0, silentMin: 25 }, () => {}, { overloaded: () => "тесты" });
+  t.after(() => w.stop());
+  c.at += 30 * MIN;
+  assert.equal(w.check(), null, "перегрузка отсрочила предел");
+  w.setMemoryPaused(true);
+  c.at += 1000 * MIN;
+  assert.equal(w.check(), null);
+  w.setMemoryPaused(false);
+  c.at += 24 * MIN;
+  assert.equal(w.check(), null);
+  c.at += 1 * MIN;
+  assert.equal(w.check(), null, "перегрузка по-прежнему продлевает до двойного");
+  c.at += 25 * MIN;
+  assert.equal(w.check()?.kind, "silent");
+});
