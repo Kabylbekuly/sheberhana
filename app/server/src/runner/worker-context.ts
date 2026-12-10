@@ -31,6 +31,7 @@ import { beforeRun, taskWorkflow } from "./worker-workflow.ts";
 import { applyTrust, commandLines, trustedDoneLine } from "./trust-mode.ts";
 import { handoffBlock } from "./handoff.ts";
 import type { WorkerOptions } from "./worker.ts";
+import { agentStates } from "./agent-state.ts";
 
 // Общий контекст исполнителя (состояние цикла) и подготовка запуска: рабочая копия, база знаний,
 // вложения, файл задачи и задание движку.
@@ -119,6 +120,9 @@ export function createCtx(opts: WorkerOptions): WorkerCtx {
         e.agent_id = agent.id;
         e.role = agent.role;
       }
+      // исполнитель, отдавший сигнал хука, не теряет снимок на обычных runner.state
+      const snap = agentStates(bus).get(pid, name);
+      if (snap) e.agent_state = snap;
       bus.emit(e);
     },
     setIdle(v) {
@@ -127,6 +131,8 @@ export function createCtx(opts: WorkerOptions): WorkerCtx {
     },
     setTask(id) {
       ctx.current = id;
+      // новая задача (или её конец) — прежнее состояние агента не переносится
+      agentStates(bus).clear(pid, name);
       ctx.state();
     },
     fresh: () => getProject(db, pid) ?? project,
