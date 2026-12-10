@@ -86,6 +86,54 @@ test("вопрос агента: процесс жив и ждёт, ответ �
   assert.equal((await live(s, id)).live, false, "запуск кончился — сессии нет");
 });
 
+async function askItem(s: Scenario, id: string) {
+  const r = await s.api("GET", "/api/dashboard/attention");
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const items = (r.body as { items?: Array<{ kind: string; task_id?: string; question?: string | null; options?: string[] }> }).items ?? (r.body as never);
+  return (items as Array<{ kind: string; task_id?: string; question?: string | null; options?: string[] }>).find((i) => i.kind === "question" && i.task_id === id);
+}
+
+test("«Ждёт меня» во время живого ожидания: вопрос с вариантами виден, ответ вариантом доходит в ту же сессию (stdin)", async () => {
+  const s = await scenario();
+  const id = "SPR-1-H-ASK";
+  await s.mk(id, "h/**");
+  await s.api("POST", "runners", { count: 1, engine: "fakelive" });
+  await until(async () => (await live(s, id)).state === "waiting", "сессия ждёт ответа");
+  const item = await askItem(s, id);
+  assert.ok(item, "вопрос задачи есть в выдаче «Ждёт меня»");
+  assert.equal(item.question, "Какой цвет?");
+  assert.deepEqual(item.options, ["синий", "красный"]);
+  const ans = await s.api("POST", `tasks/${id}/answer`, { option: 2 });
+  assert.equal(ans.status, 200, JSON.stringify(ans.body));
+  assert.equal(ans.body.status, "work");
+  await s.waitIdle();
+  assert.match(answerFile(s, id), /«красный»/, "ответ дошёл в ту же сессию");
+  assert.equal((await runs(s, id)).length, 1, "запуск один");
+  assert.equal(await askItem(s, id), undefined, "после ответа вопроса в выдаче нет");
+});
+
+test("«Ждёт меня» у движка с resume: вопрос виден во время ожидания, ответ продолжает ту же сессию по id в том же запуске", async () => {
+  const s = await scenario();
+  const id = "SPR-1-I-ASK";
+  await s.mk(id, "i/**");
+  await s.api("POST", "runners", { count: 1, engine: "fakeresume" });
+  await until(async () => (await live(s, id)).state === "waiting", "сессия ждёт ответа");
+  assert.equal((await live(s, id)).mode, "resume");
+  const item = await askItem(s, id);
+  assert.ok(item, "вопрос задачи есть в выдаче «Ждёт меня»");
+  assert.equal(item.question, "Какой цвет?");
+  assert.deepEqual(item.options, ["синий", "красный"]);
+  const ans = await s.api("POST", `tasks/${id}/answer`, { option: 1 });
+  assert.equal(ans.status, 200, JSON.stringify(ans.body));
+  await s.waitIdle();
+  assert.match(answerFile(s, id), /«синий»/);
+  const list = await runs(s, id);
+  assert.equal(list.length, 1, "одна запись запуска");
+  assert.equal(list[0]!.run.engine_session_id, `fake-session-${id}`);
+  const log = await runLog(s, list[0]!.run.id);
+  assert.ok(log.some((l) => l.includes(`продолжаю сессию fake-session-${id}`)), "продолжена та же сессия по id");
+});
+
 test("таймаут ожидания: по истечении live_wait_min — пауза, как раньше; ответ потом идёт обычным путём", async () => {
   const s = await scenario();
   liveSessionEnv.minuteMs = 60;
