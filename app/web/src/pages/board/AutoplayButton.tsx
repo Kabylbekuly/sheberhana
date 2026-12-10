@@ -1,7 +1,7 @@
-import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { forwardRef, useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { PauseIcon, PlayIcon } from "lucide-react";
-import { isFreeScope, type Project, type Task } from "@sheberhana/shared";
+import { isFreeScope, type AutoplayState, type Project, type Task } from "@sheberhana/shared";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -15,7 +15,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { notifyError, notifyOk } from "@/components/app";
 import { t } from "@/i18n";
-import { updateProject, qk } from "../../api.ts";
+import { qk } from "../../api.ts";
+import { autoplayKeys, getAutoplay, setAutoplay } from "../../api/autoplay.ts";
+import { AutoplayUntilDialog, formatUntil } from "./AutoplayUntilDialog.tsx";
 
 export const AUTOPLAY_HINT = t("Проект сам делает задачи из очереди, пока они есть");
 
@@ -34,20 +36,68 @@ export function autoplayStats(tasks: Task[]): AutoplayStats {
 
 const statusText = (s: AutoplayStats) => t("идёт: {inWork} в работе · осталось {left}", { inWork: s.inWork, left: s.left });
 
-/** PATCH auto_start одного проекта; ответ кладётся и в карточку проекта, и в список проектов. */
+type ToggleVars = { pid: number; name: string; on: boolean; until?: string };
+
+/** PUT /autoplay одного проекта; ответ кладётся в состояние автоплея, в карточку проекта и в список проектов. */
 export function useAutoplayToggle({ quiet = false }: { quiet?: boolean } = {}) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ pid, on }: { pid: number; on: boolean }) => updateProject(pid, { auto_start: on }),
-    onSuccess: (p) => {
-      client.setQueryData(qk.project(p.id), p);
-      client.setQueryData<Project[]>(qk.projects(), (list) => list?.map((x) => (x.id === p.id ? p : x)));
+    mutationFn: ({ pid, on, until }: ToggleVars) => setAutoplay(pid, on ? (until === undefined ? { enabled: true } : { enabled: true, until }) : { enabled: false }),
+    onSuccess: (state, { pid, name }) => {
+      client.setQueryData(autoplayKeys.autoplay(pid), state);
+      client.setQueryData<Project>(qk.project(pid), (p) => (p ? { ...p, auto_start: state.enabled } : p));
+      client.setQueryData<Project[]>(qk.projects(), (list) => list?.map((x) => (x.id === pid ? { ...x, auto_start: state.enabled } : x)));
       void client.invalidateQueries({ queryKey: qk.projects(), exact: true });
-      if (!quiet) notifyOk(p.auto_start ? t("Автоплей включён · {name}", { name: p.name }) : t("Автоплей выключен · {name}", { name: p.name }));
+      void client.invalidateQueries({ queryKey: qk.project(pid), exact: true });
+      if (quiet) return;
+      if (!state.enabled) notifyOk(t("Автоплей выключен · {name}", { name }));
+      else if (state.until) notifyOk(t("Автоплей включён до {until} · {name}", { until: formatUntil(state.until), name }));
+      else notifyOk(t("Автоплей включён · {name}", { name }));
     },
     onError: (e) => notifyError(e, t("Не удалось изменить автоплей")),
   });
 }
+
+const MAX_TIMER = 2 ** 31 - 1;
+
+/** Серверное состояние автоплея включённых проектов (срок); по истечении срока обновляет проект и состояние. */
+function useAutoplayStates(pids: number[]): Map<number, AutoplayState | undefined> {
+  const client = useQueryClient();
+  const results = useQueries({
+    queries: pids.map((pid) => ({
+      queryKey: autoplayKeys.autoplay(pid),
+      queryFn: () => getAutoplay(pid),
+      refetchInterval: (q: { state: { data?: AutoplayState } }) => {
+        const u = q.state.data?.until;
+        return u && Date.parse(u) <= Date.now() ? 10_000 : false;
+      },
+    })),
+  });
+  const states = new Map(pids.map((pid, i) => [pid, results[i]?.data] as const));
+  const key = pids.map((pid) => `${pid}:${states.get(pid)?.until ?? ""}`).join("|");
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (const pid of pids) {
+      const until = states.get(pid)?.until;
+      if (!until) continue;
+      const delay = Date.parse(until) - Date.now() + 1000;
+      if (delay <= 0) continue;
+      timers.push(
+        setTimeout(() => {
+          void client.invalidateQueries({ queryKey: autoplayKeys.autoplay(pid), exact: true });
+          void client.invalidateQueries({ queryKey: qk.project(pid), exact: true });
+          void client.invalidateQueries({ queryKey: qk.projects(), exact: true });
+        }, Math.min(delay, MAX_TIMER)),
+      );
+    }
+    return () => timers.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, client]);
+  return states;
+}
+
+const withUntil = (status: string, state?: AutoplayState) =>
+  state?.enabled && state.until ? `${status} · ${t("до {until}", { until: formatUntil(state.until) })}` : status;
 
 type FabProps = ComponentPropsWithoutRef<"button"> & { on: boolean; pending?: boolean; status?: string };
 
@@ -95,11 +145,13 @@ function Dock({ children, status, error }: { children: ReactNode; status?: strin
   );
 }
 
-/** Доска одного проекта: нажатие переключает auto_start. */
+/** Доска одного проекта: включение открывает форму срока, выключение — сразу. */
 export function AutoplayButton({ project, tasks, loading = false, error = false }: { project?: Project; tasks: Task[]; loading?: boolean; error?: boolean }) {
   const toggle = useAutoplayToggle();
+  const [asking, setAsking] = useState(false);
   const on = project?.auto_start ?? false;
-  const status = on ? statusText(autoplayStats(tasks)) : undefined;
+  const states = useAutoplayStates(project && on ? [project.id] : []);
+  const status = on ? withUntil(statusText(autoplayStats(tasks)), project ? states.get(project.id) : undefined) : undefined;
   return (
     <Dock status={status} error={error ? t("Автоплей недоступен") : null}>
       <Fab
@@ -108,8 +160,22 @@ export function AutoplayButton({ project, tasks, loading = false, error = false 
         pending={toggle.isPending || loading}
         status={status}
         disabled={!project || toggle.isPending}
-        onClick={() => project && toggle.mutate({ pid: project.id, on: !on })}
+        onClick={() => {
+          if (!project) return;
+          if (on) toggle.mutate({ pid: project.id, name: project.name, on: false });
+          else setAsking(true);
+        }}
       />
+      {project ? (
+        <AutoplayUntilDialog
+          open={asking}
+          title={t("Включить автоплей · {name}", { name: project.name })}
+          onOpenChange={setAsking}
+          onSubmit={async (until) => {
+            await toggle.mutateAsync({ pid: project.id, name: project.name, on: true, until });
+          }}
+        />
+      ) : null}
     </Dock>
   );
 }
@@ -129,23 +195,33 @@ export function AutoplayMenu({ projects, tasks, loading = false, error = false }
   const status = anyOn ? statusText(sum) : undefined;
   const candidates = list.filter((p) => !p.auto_start && (stats.get(p.id)?.left ?? 0) > 0);
   const pending = toggle.isPending || bulk.isPending;
+  const states = useAutoplayStates(running.map((p) => p.id));
+  const [asking, setAsking] = useState<Project | "all" | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const ask = (target: Project | "all") => {
+    setMenuOpen(false); // форма срока открывается поверх закрытого меню
+    setAsking(target);
+  };
 
-  async function enableAll() {
+  /** Тот же срок каждому кандидату; сбой одного не останавливает остальных, но форма остаётся с перечнем неудач. */
+  async function enableAll(until: string | undefined) {
     let ok = 0;
+    const failed: string[] = [];
     for (const p of candidates) {
       try {
-        await bulk.mutateAsync({ pid: p.id, on: true });
+        await bulk.mutateAsync({ pid: p.id, name: p.name, on: true, until });
         ok++;
       } catch {
-        // ошибку покажет onError; остальные проекты всё равно включаем
+        failed.push(p.name); // ошибку покажет onError; остальные проекты всё равно включаем
       }
     }
     if (ok > 0) notifyOk(t("Автоплей включён в проектах: {n}", { n: ok }));
+    if (failed.length > 0) throw new Error(t("Не удалось включить в проектах: {names}", { names: failed.join(", ") }));
   }
 
   return (
     <Dock status={status} error={error ? t("Автоплей недоступен: не загрузились проекты") : null}>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild disabled={loading || error}>
           <Fab on={anyOn} pending={pending || loading} status={status} />
         </DropdownMenuTrigger>
@@ -163,23 +239,38 @@ export function AutoplayMenu({ projects, tasks, loading = false, error = false }
                   checked={p.auto_start ?? false}
                   disabled={pending}
                   onSelect={(e) => e.preventDefault()}
-                  onCheckedChange={(v) => toggle.mutate({ pid: p.id, on: v === true })}
+                  onCheckedChange={(v) => {
+                    if (v === true) ask(p);
+                    else toggle.mutate({ pid: p.id, name: p.name, on: false });
+                  }}
                 >
                   <span className="min-w-0 flex-1 truncate">{p.name}</span>
                   <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
                     {s.inWork > 0 ? `${t("{n} в работе", { n: s.inWork })} · ` : ""}
                     {t("осталось {n}", { n: s.left })}
+                    {p.auto_start && states.get(p.id)?.until ? ` · ${t("до {until}", { until: formatUntil(states.get(p.id)!.until!) })}` : ""}
                   </span>
                 </DropdownMenuCheckboxItem>
               );
             })
           )}
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={pending || candidates.length === 0} onSelect={() => void enableAll()}>
+          <DropdownMenuItem disabled={pending || candidates.length === 0} onSelect={() => ask("all")}>
             {t("Включить везде, где есть задачи")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <AutoplayUntilDialog
+        open={asking !== null}
+        title={asking === "all" || asking === null ? t("Включить автоплей везде, где есть задачи") : t("Включить автоплей · {name}", { name: asking.name })}
+        onOpenChange={(o) => {
+          if (!o) setAsking(null);
+        }}
+        onSubmit={async (until) => {
+          if (asking === "all") await enableAll(until);
+          else if (asking) await toggle.mutateAsync({ pid: asking.id, name: asking.name, on: true, until });
+        }}
+      />
     </Dock>
   );
 }

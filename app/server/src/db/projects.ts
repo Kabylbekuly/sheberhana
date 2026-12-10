@@ -6,7 +6,10 @@ import type { AreaRoles } from "../runner/pick-agent.ts";
 import { setAppendOnly, setChainMode } from "../core/rules.ts";
 
 const AreaRolesSchema = ProjectSchema.shape.area_roles.unwrap();
-import { rethrowConflict } from "./tx.ts";
+import { rethrowConflict, withTx } from "./tx.ts";
+
+/** Ключ settings со сроком автоплея проекта (ISO UTC); см. autoplay/service.ts. */
+export const autoplayUntilKey = (projectId: number): string => `autoplay_until:${projectId}`;
 
 type Row = Record<string, unknown>;
 
@@ -230,7 +233,11 @@ export function updateProject(db: DatabaseSync, id: number, patch: UpdateProject
   }
   if (sets.length > 0) {
     try {
-      db.prepare(`UPDATE projects SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
+      withTx(db, () => {
+        db.prepare(`UPDATE projects SET ${sets.join(", ")} WHERE id = ?`).run(...values, id);
+        // любое явное включение или выключение (в том числе старым PATCH) не оставляет прежний срок автоплея
+        if (patch.auto_start !== undefined) db.prepare("DELETE FROM settings WHERE key = ?").run(autoplayUntilKey(id));
+      });
     } catch (err) {
       rethrowConflict(err, `Проект с путём ${patch.path}`);
     }

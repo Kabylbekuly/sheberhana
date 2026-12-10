@@ -89,6 +89,8 @@ export async function recoverAfterRestart(deps: RestartDeps): Promise<RestartRep
 
   for (const run of unfinishedRunPids(db)) {
     if (run.pid !== null && isAlive(run.pid) && (await owned(run.pid, run.engine))) {
+      // остановленная по памяти группа (SIGSTOP) не получит SIGTERM, пока её не разморозить
+      kill(run.pid, "SIGCONT");
       kill(run.pid, "SIGTERM");
       const deadline = Date.now() + waitMs;
       while (isAlive(run.pid) && Date.now() < deadline) await sleep(POLL_MS);

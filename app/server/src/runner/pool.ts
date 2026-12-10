@@ -24,6 +24,8 @@ import { createStarters } from "./pool-start.ts";
 import type { Entry, Spawn } from "./pool-start.ts";
 import { agentStates } from "./agent-state.ts";
 import { createResume } from "./pool-resume.ts";
+import { createMemoryPause, pauseFields, runnerPause } from "./memory-pause.ts";
+import type { MemoryPauseController } from "./memory-pause.ts";
 
 // Пул исполнителей проекта внутри процесса сервиса — перенос cmd_run, cmd_ps, cmd_stop и cmd_reap из kit/sheber.
 // Вместо pid-файлов — записи в памяти и AbortController на каждого.
@@ -54,6 +56,8 @@ export interface PoolDeps {
   jev?: JevClient | undefined;
   /** Сколько снятие паузы ждёт ухода исполнителя с задачи, мс; по умолчанию 30 с (тесты — меньше). */
   taskFreeWaitMs?: number;
+  /** Пауза по памяти (memory-pause.ts); по умолчанию — по давлению памяти из machine, нет machine — паузы нет. */
+  memoryPause?: MemoryPauseController;
 }
 
 /** Сколько держится причина последнего отказа в допуске, если её никто не обновил, мс. */
@@ -68,6 +72,7 @@ export function createPool(deps: PoolDeps) {
   const awake = deps.keepAwake ?? sharedKeepAwake;
   const entries = new Map<string, Entry>();
   const states = agentStates(bus);
+  const memoryPause = deps.memoryPause ?? (deps.machine ? createMemoryPause({ probe: () => deps.machine?.pressure?.() }) : undefined);
   const key = (projectId: number, name: string) => `${projectId}\0${name}`;
   const ofProject = (projectId: number) => [...entries.values()].filter((e) => e.projectId === projectId);
   // подписчики «проекту пора проверить очередь» (автоплей): PATCH проекта и другие места зовут kickProject
@@ -274,6 +279,7 @@ export function createPool(deps: PoolDeps) {
       runStart: s.runStart,
       pollMs,
       signal: ac.signal,
+      ...(memoryPause ? { memoryPause: runnerPause(memoryPause, { projectId, name, since: entry.since }, entry) } : {}),
       peers: () => ofProject(projectId).map((e) => ({ name: e.name, alive: e.alive, idle: e.idle, task: e.taskId })),
       setIdle: (v) => {
         entry.idle = v;
@@ -341,6 +347,7 @@ export function createPool(deps: PoolDeps) {
     // живой исполнитель, ждущий свободную сессию движка, — причина ожидания (причины выхода у живого нет)
     const reason = e.reason ?? (e.alive ? e.waiting : undefined);
     if (reason !== undefined) r.reason = reason;
+    Object.assign(r, pauseFields(e));
     if (e.agentId !== undefined) r.agent_id = e.agentId;
     if (e.role !== undefined) r.role = e.role;
     // снимок хука — только у живого исполнителя
@@ -428,6 +435,7 @@ export function createPool(deps: PoolDeps) {
     async stopAll(): Promise<void> {
       await prLoop.stop();
       await stopLive();
+      memoryPause?.stop();
     },
   };
 }

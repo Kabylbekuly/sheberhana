@@ -16,7 +16,7 @@ const TOKEN = "k".repeat(64);
 const owner = { authorization: `Bearer ${TOKEN}` };
 
 test("операции владельца всегда требуют manage", () => {
-  for (const name of ["approve_plan", "discard_plan", "start_runners", "stop_runners", "start_task", "return_task", "archive_task", "mark_ready", "create_project", "update_project"]) {
+  for (const name of ["approve_plan", "discard_plan", "start_runners", "stop_runners", "start_task", "return_task", "archive_task", "mark_ready", "create_project", "update_project", "set_autoplay"]) {
     assert.equal(toolLevel(name), "manage", name);
   }
 });

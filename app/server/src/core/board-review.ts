@@ -1,6 +1,6 @@
 import { isTrusted } from "@sheberhana/shared";
 import type { Task } from "@sheberhana/shared";
-import { findingLines, isBlocking, lensReturnSection } from "./lenses.ts";
+import { findingLines, isBlocking, lensReturnSection, withLensSummary } from "./lenses.ts";
 import { getTaskDetail, listTasks, updateTask } from "../db/tasks.ts";
 import type { TaskPatch } from "../db/tasks.ts";
 import { BoardError } from "./errors.ts";
@@ -103,6 +103,11 @@ export function lensesDoneOp(core: BoardCore, projectId: number, id: string, out
     const minor = findings.filter((f) => !isBlocking(f));
     const moving = task.lenses_pending && (task.status === "review" || task.status === "done") && blocking.length > 0;
     if (!moving) {
+      const proceeding = task.lenses_pending && (task.status === "review" || task.status === "done");
+      // оставшиеся minor — в «Итог» тела задачи (авторский текст цел, повтор не дублирует); перемещённую задачу не трогаем
+      if (proceeding && minor.length > 0) {
+        base.body = withLensSummary(getTaskDetail(db, projectId, id)?.body ?? "", minor);
+      }
       const t = updateTask(db, projectId, id, base);
       let text: string;
       if (!task.lenses_pending || (task.status !== "review" && task.status !== "done")) {

@@ -184,3 +184,13 @@ test("leadPrompt: пустые check и conflict_zones", () => {
   assert.match(s, /по умолчанию: не задана\./);
   assert.match(s, /не заданы — определи сам: файлы блокировок пакетов/);
 });
+
+test("правило SHARED-контракта и явной WEB → SERVER есть в обычном и быстром промпте", () => {
+  const lead = leadPrompt({ goal: "g", project: project(), planDir: "/p", sprint: 1 });
+  const quick = quickTaskPrompt({ text: "t", project: project(), planDir: "/p", sprint: 1 });
+  for (const s of [lead, quick, wideBlock()]) {
+    assert.match(s, /WEB или SERVER зависит от SHARED-подзадач своего эпика/);
+    assert.match(s, /WEB зависит от SERVER явно/);
+    assert.match(s, /автоматически такую связь сервис не добавляет/);
+  }
+});
