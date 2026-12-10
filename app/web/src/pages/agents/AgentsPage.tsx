@@ -43,6 +43,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { plural, t } from "@/i18n";
+import { AgentStateBadge } from "./AgentStateBadge.tsx";
 
 const taskHref = (pid: number, id: string) => `/p/${pid}/tasks/${encodeURIComponent(id)}`;
 
@@ -123,6 +124,7 @@ function RunnerCard({
               </Link>
             ) : null}
             {!runner.alive ? <Badge variant="secondary">{t("остановлен")}</Badge> : null}
+            <AgentStateBadge runner={runner} />
           </div>
           <div className="min-w-0">
             {runner.task_id ? (
