@@ -8,6 +8,13 @@ import { optionLabels, pickOption } from "../../test/select.ts";
 
 configure({ asyncUtilTimeout: 5000 });
 
+// В приложении /p/:pid/overview ведёт на доску (SPR-85); страница сохранена, здесь подключаем её обратно.
+vi.mock("../project-overview/route.tsx", async () => {
+  const { ProjectOverviewPage } = await import("../project-overview/ProjectOverviewPage.tsx");
+  const { createElement } = await import("react");
+  return { route: { path: "p/:pid/overview", element: createElement(ProjectOverviewPage) }, routes: undefined };
+});
+
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 const URL_ = "/p/1/overview?tab=roadmap";
 const R = "/api/projects/1/roadmap";

@@ -9,6 +9,13 @@ import { fieldPatch, freshnessText } from "./text.ts";
 
 configure({ asyncUtilTimeout: 5000 });
 
+// В приложении /p/:pid/overview ведёт на доску (SPR-85); страница сохранена, здесь подключаем её обратно.
+vi.mock("../project-overview/route.tsx", async () => {
+  const { ProjectOverviewPage } = await import("../project-overview/ProjectOverviewPage.tsx");
+  const { createElement } = await import("react");
+  return { route: { path: "p/:pid/overview", element: createElement(ProjectOverviewPage) }, routes: undefined };
+});
+
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
