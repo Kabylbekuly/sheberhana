@@ -84,11 +84,9 @@ test("Ctrl+K открывает палитру со всеми группами,
     "Ждёт меня",
     "Доска",
     "Документы",
-    "База знаний",
     "Поиск по запускам",
     "Все проекты",
     "Общая доска",
-    "О проекте",
     "Исполнители",
     "Рейтинг",
     // низ меню: «Настройки» и каждая их вкладка
@@ -132,7 +130,7 @@ test("Cmd+K на macOS; кнопка в меню открывает, после 
   await user.keyboard("{Meta>}k{/Meta}");
   expect(await screen.findByRole("dialog", { name: "Поиск и команды" })).toBeTruthy();
   // без проекта: нет задач и проектных пунктов/действий
-  for (const projectOnly of ["Новая задача", "Новая страница базы знаний", "Документы", "База знаний"]) {
+  for (const projectOnly of ["Новая задача", "Новая страница базы знаний", "Документы"]) {
     expect(options()).not.toContain(projectOnly);
   }
   expect(screen.queryByText("Задачи")).toBeNull();
@@ -148,7 +146,7 @@ test("Cmd+K на macOS; кнопка в меню открывает, после 
   await waitFor(() => expect(document.activeElement).toBe(button));
 });
 
-test("палитра переходит в «Документы», «О проекте» и «Все проекты»", async () => {
+test("палитра переходит в «Документы» и «Все проекты»; «О проекте» и «Базы знаний» в ней нет", async () => {
   api();
   const user = userEvent.setup();
   const { router } = renderAt("/p/1");
@@ -156,10 +154,10 @@ test("палитра переходит в «Документы», «О прое
   await user.click(await screen.findByRole("option", { name: "Документы" }));
   expect(router.state.location.pathname).toBe("/p/1/docs");
   await user.keyboard("{Control>}k{/Control}");
-  await user.click(await screen.findByRole("option", { name: "О проекте" }));
-  expect(router.state.location.pathname).toBe("/p/1/overview");
-  await user.keyboard("{Control>}k{/Control}");
-  await user.click(await screen.findByRole("option", { name: "Все проекты" }));
+  const all = await screen.findByRole("option", { name: "Все проекты" });
+  expect(screen.queryByRole("option", { name: "О проекте" })).toBeNull();
+  expect(screen.queryByRole("option", { name: "База знаний" })).toBeNull();
+  await user.click(all);
   expect(router.state.location.pathname).toBe("/projects");
 });
 

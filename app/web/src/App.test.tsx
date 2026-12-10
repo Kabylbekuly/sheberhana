@@ -133,10 +133,7 @@ const BOTTOM_LINKS = [
 ];
 
 /** Прежние пункты главной части меню: из меню владельца ушли, остались в ⌘K. */
-const OLD_SECTIONS = ["Сегодня", "Идеи", "Чат", "База знаний", "Граф", "Проект"];
-
-/** Прежние разделы проекта `pid`, оставшиеся в ⌘K, и их адреса. */
-const paletteSections = (pid: number) => [["База знаний", `/p/${pid}/kb`]];
+const OLD_SECTIONS = ["Сегодня", "Идеи", "Чат", "База знаний", "Граф", "Проект", "О проекте"];
 
 const footerNav = () => screen.getByRole("navigation", { name: "Расход и настройки" });
 
@@ -192,16 +189,14 @@ test("меню владельца: дерево проектов с чатами
   api({ "GET /api/projects/2/chats": [chat], "GET /api/dashboard": DASH });
   renderAt("/p/2");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
-  // проект раскрыт: «О проекте», «Новый чат», его чаты, «Доска», «Документы», «Настройки»
+  // проект раскрыт: «Новый чат», его чаты, «Доска», «Документы»
   await waitFor(() =>
     expect(linksOf(nav)).toEqual([
       ["alpha", "/p/1"],
       ["beta", "/p/2"],
-      ["О проекте", "/p/2/overview"],
       ["Про релиз", "/p/2/c/5"],
       ["Доска", "/p/2"],
       ["Документы", "/p/2/docs"],
-      ["Настройки", "/projects/2/edit"],
       NEW_PROJECT,
     ]),
   );
@@ -216,16 +211,13 @@ test("меню владельца: дерево проектов с чатами
   for (const label of OLD_SECTIONS) expect(within(sidebar).queryByRole("link", { name: label })).toBeNull();
 });
 
-test("⌘K находит прежние разделы меню, и они открываются по своим адресам", async () => {
+test("⌘K не возвращает пять удалённых разделов как команды перехода", async () => {
   api();
   const user = userEvent.setup();
-  const { router } = renderAt("/p/1/kb/3/history");
-  for (const [label, path] of paletteSections(1)) {
-    expect(await paletteOptions(user)).toContain(label);
-    await user.click(screen.getByRole("option", { name: label! }));
-    expect(router.state.location.pathname).toBe(path);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  }
+  renderAt("/p/1/kb/3/history");
+  const options = await paletteOptions(user);
+  for (const label of OLD_SECTIONS) expect(options).not.toContain(label);
+  expect(options).toContain("Документы");
 });
 
 test.each([
@@ -250,7 +242,7 @@ test.each([
   ["/p/1/kb/new", "стр:kb-edit"],
   ["/p/1/kb/trash", "стр:kb-trash"],
   ["/p/1/kb/questions", "стр:kb-questions"],
-  ["/p/1/overview", "стр:overview"],
+  ["/p/1/overview", "стр:board"],
   ["/usage", "стр:usage"],
   ["/roles", "стр:roles"],
   ["/models", "стр:models"],
@@ -327,11 +319,11 @@ test.each([
   ["/p/1/tasks/quick", "Доска"],
   ["/p/1/tasks/SPR-1-WEB-ADD_X", "Доска"],
   ["/p/1/tasks/SPR-1-WEB-ADD_X/edit", "Доска"],
-  ["/p/1/kb", "База знаний"],
-  ["/p/1/kb/3", "База знаний"],
-  ["/p/1/kb/3/edit", "База знаний"],
-  ["/p/1/kb/trash", "База знаний"],
-  ["/p/1/kb/questions", "База знаний"],
+  ["/p/1/kb", "Документы"],
+  ["/p/1/kb/3", "Документы"],
+  ["/p/1/kb/3/edit", "Документы"],
+  ["/p/1/kb/trash", "Документы"],
+  ["/p/1/kb/questions", "Документы"],
   ["/p/1/docs", "Документы"],
   ["/p/1/docs/3", "Документы"],
   ["/board", "Доска"],
@@ -344,13 +336,14 @@ test.each([
     const { pathname } = router.state.location;
     const pid = /^\/p\/(\d+)/.exec(pathname)?.[1];
     const main = navGroups(pid ? Number(pid) : null)[0]!.items;
-    expect(main.filter((i) => i.active(pathname)).map((i) => i.label)).toEqual([tab]);
+    // страницы базы знаний — под «Документами» в дереве; своего пункта «База знаний» в меню нет
+    const want = url.includes("/kb") ? [] : [tab];
+    expect(main.filter((i) => i.active(pathname)).map((i) => i.label)).toEqual(want);
   });
   // в меню владельца подсвечен пункт дерева, если раздел в дереве есть; иначе — ничего
   // (страницы базы знаний в дереве — под «Документами»)
-  const inTree = (TREE_ITEMS.has(tab) || tab === "База знаний") && url.startsWith("/p/1");
-  const treeLabel = tab === "База знаний" ? "Документы" : tab;
-  await waitFor(() => expect(current(nav)).toEqual(inTree ? [treeLabel] : []));
+  const inTree = TREE_ITEMS.has(tab) && url.startsWith("/p/1");
+  await waitFor(() => expect(current(nav)).toEqual(inTree ? [tab] : []));
 });
 
 test("ни на одной странице проекта нет полосы вкладок", async () => {
@@ -364,15 +357,13 @@ test("ни на одной странице проекта нет полосы �
   }
 });
 
-test("разделы проекта: из любой страницы проекта одним нажатием в дереве — на «О проекте», «Доску» и «Документы»", async () => {
+test("разделы проекта: из любой страницы проекта одним нажатием в дереве — на «Доску» и «Документы»", async () => {
   api();
   const user = userEvent.setup();
   const { router } = renderAt("/p/1/kb/3/history");
   for (const [label, path] of [
-    ["О проекте", "/p/1/overview"],
     ["Доска", "/p/1"],
     ["Документы", "/p/1/docs"],
-    ["Настройки", "/projects/1/edit"],
   ]) {
     const nav = await screen.findByRole("navigation", { name: "Разделы" });
     await user.click(await within(nav).findByRole("link", { name: label! }));
@@ -383,7 +374,7 @@ test("разделы проекта: из любой страницы проек
 
 test("счётчики проекта (живые исполнители у «Проекта», в работе и на проверке у «Доски») — в главной группе, меню владельца показывает состояние точкой", async () => {
   api({ "GET /api/dashboard": DASH });
-  renderAt("/p/2/overview");
+  renderAt("/p/2");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
   const beta = await within(nav).findByRole("link", { name: "beta" });
   await waitFor(() => expect(beta.querySelector("[data-slot=state-dot]")?.getAttribute("data-state")).toBe("waiting"));
@@ -398,7 +389,7 @@ test("счётчики проекта (живые исполнители у «П
 test("при переходе к другому проекту дерево раскрывает новый проект", async () => {
   api();
   const user = userEvent.setup();
-  const { router } = renderAt("/p/1/overview");
+  const { router } = renderAt("/p/1");
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
   await waitFor(() => expect(linksOf(nav)).toContainEqual(["Документы", "/p/1/docs"]));
   expect(linksOf(nav)).not.toContainEqual(["Документы", "/p/2/docs"]);
