@@ -31,20 +31,9 @@ import type { AgentStateChannel } from "./agent-state.ts";
 
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 
-/** Файл лога запуска. */
-export function runLogPath(logsDir: string, runId: number): string {
-  return path.join(logsDir, `run-${runId}.log`);
-}
-
-/** Строка лога запуска: время, тип, текст в одну строку. */
-export function logLine(type: string, text: string): string {
-  return `${nowSecond()} ${type} ${text.replace(/\r?\n/g, "\\n")}\n`;
-}
-
-/** Стоимость с округлением до 4 знаков, как `%.4f` в kit: 0.06078220000000001 → 0.0608. */
-export function roundCost(usd: number): number {
-  return Math.round(usd * 10000) / 10000;
-}
+// файл и строка лога запуска, округление стоимости — в worker-log.ts (потолок строк); прежние импорты отсюда работают
+import { logLine, roundCost, runLogPath } from "./worker-log.ts";
+export { logLine, roundCost, runLogPath };
 
 /** Ошибка продолжения сессии CLI («No conversation found with session ID …», codex «thread/resume failed: no rollout»). */
 const SESSION_ERROR = /session|conversation|сесси|thread\/resume|rollout/i;
