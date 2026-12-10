@@ -30,7 +30,6 @@ import { agentStates } from "./agent-state.ts";
 import type { AgentStateChannel } from "./agent-state.ts";
 
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
-
 /** Файл лога запуска. */
 export function runLogPath(logsDir: string, runId: number): string {
   return path.join(logsDir, `run-${runId}.log`);
@@ -349,7 +348,6 @@ export async function launch(
     await writeLog("text", `[sheberhana] запуск прерван: ${stuckSignal.reason}`);
   }
   const seconds = Math.max(0, Math.round((Date.now() - t0) / 1000));
-
   let saved = null;
   if (usage) {
     // движок цену не сообщил (Codex, Antigravity) — считаем по каталогу моделей
@@ -367,7 +365,6 @@ export async function launch(
     `${status}, код ${exitCode ?? "—"}${endError ? `: ${endError}` : ""} · ` +
       (saved ? usageLine(te.engine, { ...saved, cost_usd: roundCost(saved.cost_usd) }, seconds) : `расход неизвестен · ${seconds} с`),
   );
-
   // модель правит «Итог» и отметки в файле: body забираем и без done; проверяющий файл не правит —
   // его копия устарела, если reject дописал замечания в тело (проверка другим агентом)
   const body = role === "reviewer" ? null : await readTaskBody(taskFile);
