@@ -91,6 +91,12 @@ function setTaskStep(client: QueryClient, pid: number, id: string, step: RunStep
 /** Префикс видов карточек всех чатов проекта (`qk.chatLinks(pid, id)`). */
 const chatLinksOf = (pid: number) => ["chats", pid, "links"] as const;
 
+/** Шапка чатов проекта (этап, «влито N из M») и списки: пересчитываются на сервере, браузер их не считает. */
+function invalidateChatHeaders(client: QueryClient, pid: number): void {
+  void client.invalidateQueries({ queryKey: ["chats", pid, "chat"] });
+  void client.invalidateQueries({ queryKey: ["chats", pid, "list"] });
+}
+
 /** Применить событие к кэшу запросов. Панель (`["dashboard"]`: обзор, лента, «ждёт меня») — по всем, кроме потока лога. */
 export function applyEvent(client: QueryClient, e: ServerEvent): void {
   switch (e.type) {
@@ -101,6 +107,7 @@ export function applyEvent(client: QueryClient, e: ServerEvent): void {
       void client.invalidateQueries({ queryKey: qk.dashboard() });
       // статус и вопрос задачи в карточках чатов проекта
       void client.invalidateQueries({ queryKey: chatLinksOf(e.project_id) });
+      invalidateChatHeaders(client, e.project_id);
       break;
     case "task.event":
       void client.invalidateQueries({ queryKey: qk.task(e.project_id, e.task_id) });
@@ -129,6 +136,7 @@ export function applyEvent(client: QueryClient, e: ServerEvent): void {
       void client.invalidateQueries({ queryKey: qk.allTasks() });
       void client.invalidateQueries({ queryKey: qk.dashboard() });
       void client.invalidateQueries({ queryKey: chatLinksOf(e.project_id) });
+      invalidateChatHeaders(client, e.project_id);
       break;
     case "kb.changed":
       void client.invalidateQueries({ queryKey: qk.kb(e.project_id) });

@@ -6,6 +6,7 @@
 import { agentsKeys } from "./agents.ts";
 import { auditKeys } from "./audit.ts";
 import { automationsKeys } from "./automations.ts";
+import { autoplayKeys } from "./autoplay.ts";
 import { autopilotKeys } from "./autopilot.ts";
 import { backupKeys } from "./backup.ts";
 import { chatsKeys } from "./chats.ts";
@@ -30,6 +31,7 @@ import { passportKeys } from "./passport.ts";
 import { planUsageKeys } from "./plan-usage.ts";
 import { plansKeys } from "./plans.ts";
 import { previewKeys } from "./preview.ts";
+import { processMemoryKeys } from "./process-memory.ts";
 import { projectsKeys } from "./projects.ts";
 import { ratingsKeys } from "./ratings.ts";
 import { roadmapKeys } from "./roadmap.ts";
@@ -51,6 +53,7 @@ export { ApiError, ME, request, requestText } from "./client.ts";
 export * from "./agents.ts";
 export * from "./audit.ts";
 export * from "./automations.ts";
+export * from "./autoplay.ts";
 export * from "./autopilot.ts";
 export * from "./backup.ts";
 export * from "./chats.ts";
@@ -75,6 +78,7 @@ export * from "./owner-todos.ts";
 export * from "./passport.ts";
 export * from "./plans.ts";
 export * from "./preview.ts";
+export * from "./process-memory.ts";
 export * from "./projects.ts";
 export * from "./ratings.ts";
 export * from "./roadmap.ts";
@@ -100,6 +104,7 @@ export const qk = {
   ...agentsKeys,
   ...auditKeys,
   ...automationsKeys,
+  ...autoplayKeys,
   ...autopilotKeys,
   ...backupKeys,
   ...chatsKeys,
@@ -124,6 +129,7 @@ export const qk = {
   ...planUsageKeys,
   ...plansKeys,
   ...previewKeys,
+  ...processMemoryKeys,
   ...projectsKeys,
   ...ratingsKeys,
   ...roadmapKeys,

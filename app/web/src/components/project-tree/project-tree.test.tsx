@@ -74,6 +74,31 @@ test("проекты по имени, отключённые скрыты; ра�
   expect(JSON.parse(window.localStorage.getItem("sheberhana.projectTree.open") ?? "{}")).toEqual({ "1": false });
 });
 
+test("раскрытое меню: точный набор ссылок — проект, чаты, доска, документы, подключение; «О проекте» и «Настройки» нет", async () => {
+  mockApi({ "GET /api/projects": PROJECTS, "GET /api/dashboard": DASH, "GET /api/projects/1/chats": [chat(5)] });
+  setup("/p/1");
+  await screen.findByRole("link", { name: "чат 5" });
+  const nav = document.querySelector<HTMLElement>("[data-slot=project-tree]")!;
+  const hrefs = within(nav).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")]);
+  expect(hrefs).toEqual([
+    ["Aalpha", "/p/2"],
+    ["Bbeta", "/p/1"],
+    ["чат 5", "/p/1/c/5"],
+    ["Доска", "/p/1"],
+    ["Документы", "/p/1/docs"],
+    ["Подключить новый проект", "/projects/new"],
+  ]);
+  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toContain("Новый чат");
+  // адреса бывших пунктов ничего не подсвечивают
+  cleanup();
+  for (const url of ["/p/1/overview", "/p/1/agents", "/projects/1/edit"]) {
+    setup(url);
+    await screen.findByRole("link", { name: "Документы" });
+    expect(document.querySelector("[aria-current=page]")).toBeNull();
+    cleanup();
+  }
+});
+
 test("раскрытие чужого проекта грузит его чаты, запомненное восстанавливается", async () => {
   window.localStorage.setItem("sheberhana.projectTree.open", JSON.stringify({ "2": true }));
   const { calls } = mockApi({
@@ -135,9 +160,6 @@ test("активный пункт выделен по адресу: чат, до
     ["/p/1/kb", "Документы"],
     ["/p/1/kb/7/edit", "Документы"],
     ["/p/1/kb/trash", "Документы"],
-    ["/p/1/overview", "О проекте"],
-    ["/p/1/agents", "О проекте"],
-    ["/projects/1/edit", "Настройки"],
   ];
   for (const [url, name] of cases) {
     setup(url);
