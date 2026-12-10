@@ -1,15 +1,14 @@
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import { DEFAULT_ACCOUNT_ID, type EngineAccountRef, type EngineEvent, type SandboxMode } from "@sheberhana/shared";
-import { AccountConfigError, resolveAccountPaths } from "./accounts.ts";
+import type { EngineAccountRef, EngineEvent, SandboxMode } from "@sheberhana/shared";
 import { sheberhanaHome } from "../home.ts";
 import { starsHelp } from "../ratings/stars.ts";
 import { boardScript, Channel, installBoardScript, killGroup, startBoard } from "./board-server.ts";
-import { type ClaudeLogin, claudeHomeDir, isTokenRejected, prepareClaudeHome, strictLoginEnv, TOKEN_REJECTED_ERROR } from "./claude-login.ts";
+import { type ClaudeAccount, type ClaudeLogin, claudeAccountOf, claudeHomeDir, isTokenRejected, prepareClaudeHome, strictLoginEnv, TOKEN_REJECTED_ERROR } from "./claude-login.ts";
+export { type ClaudeAccount, claudeAccountOf };
 import { allowUnsandboxed, CommandNotFound, sandboxed } from "./sandbox.ts";
 import { currentSandboxMode, type StrictRun } from "./sandbox-strict.ts";
 import { permissionRule } from "../core/permission-request.ts";
@@ -91,33 +90,6 @@ export async function claudeStrictLaunch(
     return { error: `папка состояния claude ${configDir} не создана: ${(e as NodeJS.ErrnoException).code ?? String(e)}` };
   }
   return { ...l, run: claudeStrictRun(job, "strict", configDir)! };
-}
-
-/** Аккаунт Claude не default: папка состояния и файл токена именно этого аккаунта (accounts.ts). */
-export interface ClaudeAccount {
-  ref: EngineAccountRef;
-  state: string;
-  tokenFile: string;
-  /** «claude/<id>» для текстов отказов. */
-  label: string;
-}
-
-/**
- * Аккаунт задания: нет account_id или default — null (прежние пути). Неизвестный аккаунт — отказ запуска, не default.
- * Только движок claude по подписке: claude-api и обёртки (qwen) аккаунтов не знают.
- */
-export function claudeAccountOf(job: EngineJob, home: string, applies: boolean): ClaudeAccount | null | { error: string } {
-  const id = job.accountId;
-  if (!applies || id === undefined || id === DEFAULT_ACCOUNT_ID) return null;
-  try {
-    const ref: EngineAccountRef = { engine: "claude", account_id: id };
-    const p = resolveAccountPaths(home, ref, os.homedir());
-    if (p.tokenFile === undefined) return { error: `аккаунт claude/${id}: нет файла токена` };
-    return { ref, state: p.state, tokenFile: p.tokenFile, label: `claude/${id}` };
-  } catch (e) {
-    if (e instanceof AccountConfigError) return { error: e.message };
-    throw e;
-  }
 }
 
 const STOPPED = "остановлен";

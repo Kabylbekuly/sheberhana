@@ -1,7 +1,10 @@
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import type { ClaudeTokenStatus } from "@sheberhana/shared";
+import { DEFAULT_ACCOUNT_ID, type ClaudeTokenStatus, type EngineAccountRef } from "@sheberhana/shared";
+import { AccountConfigError, resolveAccountPaths } from "./accounts.ts";
+import type { EngineJob } from "./types.ts";
 import { nowSecond } from "../core/time.ts";
 import { claudeProjectDirName } from "./sandbox-chat.ts";
 
@@ -154,4 +157,31 @@ export async function strictLoginEnv(
 /** Ответ CLI: долгий токен отклонён (`401` и `OAuth access token is invalid`). */
 export function isTokenRejected(text: string): boolean {
   return /\b401\b/.test(text) && text.includes("OAuth access token is invalid");
+}
+
+/** Аккаунт Claude не default: папка состояния и файл токена именно этого аккаунта (accounts.ts). */
+export interface ClaudeAccount {
+  ref: EngineAccountRef;
+  state: string;
+  tokenFile: string;
+  /** «claude/<id>» для текстов отказов. */
+  label: string;
+}
+
+/**
+ * Аккаунт задания: нет account_id или default — null (прежние пути). Неизвестный аккаунт — отказ запуска, не default.
+ * Только движок claude по подписке: claude-api и обёртки (qwen) аккаунтов не знают.
+ */
+export function claudeAccountOf(job: EngineJob, home: string, applies: boolean): ClaudeAccount | null | { error: string } {
+  const id = job.accountId;
+  if (!applies || id === undefined || id === DEFAULT_ACCOUNT_ID) return null;
+  try {
+    const ref: EngineAccountRef = { engine: "claude", account_id: id };
+    const p = resolveAccountPaths(home, ref, os.homedir());
+    if (p.tokenFile === undefined) return { error: `аккаунт claude/${id}: нет файла токена` };
+    return { ref, state: p.state, tokenFile: p.tokenFile, label: `claude/${id}` };
+  } catch (e) {
+    if (e instanceof AccountConfigError) return { error: e.message };
+    throw e;
+  }
 }
