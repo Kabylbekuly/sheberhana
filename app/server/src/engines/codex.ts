@@ -8,8 +8,13 @@ import type { EngineEvent } from "@sheberhana/shared";
 import { boardScript, Channel, installBoardScript, killGroup, startBoard } from "./board-server.ts";
 import { sheberhanaHome } from "../home.ts";
 import { starsHelp } from "../ratings/stars.ts";
-import { linkTargets, secretPaths } from "./sandbox.ts";
+import { DEFAULT_ACCOUNT_ID } from "@sheberhana/shared";
+import type { EngineAccountRef } from "@sheberhana/shared";
+import { AccountConfigError, resolveAccountPaths } from "./accounts.ts";
+import { accountSecretPaths, linkTargets, secretPaths, toolSecretPaths } from "./sandbox.ts";
+import { CodexStream, parseCodexUsage } from "./codex-stream.ts";
 import { unwrapShell } from "./tool-text.ts";
+export { CodexStream, parseCodexUsage, unwrapShell };
 import type { EngineAdapter, EngineJob } from "./types.ts";
 import { codexResumeArgs, codexResumeOf } from "./codex-resume.ts";
 
@@ -50,7 +55,6 @@ export interface CodexAdapterOptions {
   home?: string;
 }
 
-type Usage = Extract<EngineEvent, { type: "usage" }>;
 
 const STOPPED = "остановлен";
 const KILL_AFTER_MS = 3000;
@@ -110,7 +114,9 @@ export function codexAuthPaths(codexHome: string): string[] {
  * Готовит папку настроек исполнителя: auth.json — символьная ссылка на вход владельца (`~/.codex/auth.json`):
  * копия разошлась бы при обновлении токена. Обычный файл на месте ссылки не трогаем (могут быть свежие токены).
  */
-export async function prepareCodexHome(home: string): Promise<string> {
+export async function prepareCodexHome(home: string, account?: { sheberHome: string; accountId?: string | undefined }): Promise<string> {
+  const id = account?.accountId ?? DEFAULT_ACCOUNT_ID;
+  if (account && id !== DEFAULT_ACCOUNT_ID) return prepareAccountHome(account.sheberHome, home, id);
   const src = path.join(home, ".codex", "auth.json");
   if (!(await fs.stat(src).catch(() => null))) throw new Error("войдите в Codex: codex login");
   const dir = codexHomeDir(home);
@@ -126,6 +132,45 @@ export async function prepareCodexHome(home: string): Promise<string> {
   }
   await fs.symlink(src, link);
   return dir;
+}
+
+/**
+ * Дополнительный аккаунт: CODEX_HOME — его state, вход выполнил владелец вручную. Ссылок и копий входа не создаём,
+ * login не запускаем; ссылка на вход основного аккаунта отказывается. Ошибки без путей и содержимого входа.
+ */
+async function prepareAccountHome(sheberHome: string, userHome: string, id: string): Promise<string> {
+  const paths = resolveAccountPaths(sheberHome, { engine: "codex", account_id: id }, userHome);
+  const auth = paths.authFile ?? path.join(paths.state, "auth.json");
+  const label = `codex/${id}`;
+  if (!(await fs.stat(paths.state).catch(() => null))?.isDirectory()) {
+    throw new AccountConfigError(`аккаунт ${label}: нет папки состояния; выполните вход вручную (docs/ENGINE_ACCOUNTS.md)`);
+  }
+  if (!(await fs.stat(auth).catch(() => null))?.isFile()) {
+    throw new AccountConfigError(`аккаунт ${label}: нет входа; выполните вход вручную (docs/ENGINE_ACCOUNTS.md)`);
+  }
+  if ((await lstatOrNull(auth))?.isSymbolicLink()) {
+    const real = await fs.realpath(auth);
+    const main = [path.join(userHome, ".codex", "auth.json"), path.join(codexHomeDir(userHome), "auth.json")];
+    for (const m of main) {
+      if (real === (await fs.realpath(m).catch(() => m))) {
+        throw new AccountConfigError(`аккаунт ${label}: вход — ссылка на вход основного аккаунта; выполните отдельный вход`);
+      }
+    }
+  }
+  return paths.state;
+}
+
+/** Запреты командам агента: секреты сервиса, вход выбранного и всех остальных аккаунтов (с целями ссылок), вход владельца. */
+export function codexDeniedPaths(sheberHome: string, userHome: string, codexHome: string, ref: EngineAccountRef): string[] {
+  return [
+    ...new Set([
+      ...secretPaths(sheberHome),
+      ...accountSecretPaths(sheberHome, ref),
+      ...codexAuthPaths(codexHome),
+      ...codexAuthPaths(path.join(codexHomeDir(userHome))),
+      ...toolSecretPaths(userHome),
+    ]),
+  ];
 }
 
 /**
@@ -198,157 +243,6 @@ export function codexBoardHelp(job: EngineJob): string {
   ].join("\n");
 }
 
-// ---------- разбор потока ----------
-
-function num(x: unknown): number {
-  const n = Math.trunc(Number(x ?? 0));
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-
-type Json = Record<string, unknown>;
-const obj = (x: unknown): Json => (x && typeof x === "object" && !Array.isArray(x) ? (x as Json) : {});
-const str = (x: unknown): string => (typeof x === "string" ? x : "");
-
-/**
- * `usage` из turn.completed → расход. Цены нет — 0, сервис считает по каталогу.
- * Допущения (живой вывод не говорит, что во что входит, — как у API OpenAI):
- * - `input_tokens` — весь вход вместе с кэшем, поэтому вход = input_tokens − cached_input_tokens;
- * - `cache_write_input_tokens` тоже часть `input_tokens`: отдельно в cache_write не пишем (иначе посчитаем дважды);
- * - `reasoning_output_tokens` уже входит в `output_tokens`: выход = output_tokens.
- */
-export function parseCodexUsage(u: Json, extra: { status?: string; turns?: number; model?: string } = {}): Usage {
-  const cached = num(u.cached_input_tokens);
-  return {
-    type: "usage",
-    status: extra.status ?? "ok",
-    turns: extra.turns ?? 0,
-    input: Math.max(0, num(u.input_tokens) - cached),
-    output: num(u.output_tokens),
-    cache_read: cached,
-    cache_write: 0,
-    cost_usd: 0,
-    model: extra.model ?? "",
-  };
-}
-
-export { unwrapShell };
-
-const short = (s: string) => s.slice(0, 200);
-
-/** Описание инструмента для `step`; null — не шаг. */
-function itemStep(item: Json): { tool: string; text: string } | null {
-  switch (item.type) {
-    case "command_execution": {
-      const c = item.command;
-      const cmd = Array.isArray(c) ? c.map(String).join(" ") : str(c);
-      return { tool: "shell", text: short(unwrapShell(cmd)) };
-    }
-    case "file_change": {
-      const changes = Array.isArray(item.changes) ? item.changes.map(obj) : [];
-      const text = changes.map((ch) => `${str(ch.kind) || "edit"} ${str(ch.path)}`.trim()).join(", ");
-      return { tool: "file_change", text: short(text) };
-    }
-    case "mcp_tool_call":
-      return { tool: "mcp", text: short([str(item.server), str(item.tool)].filter(Boolean).join(".")) };
-    case "web_search":
-      return { tool: "web_search", text: short(str(item.query)) };
-    default:
-      return null;
-  }
-}
-
-/** Разбор потока построчно. Мусорная строка уходит как `text`, неизвестный тип пропускается. */
-export class CodexStream {
-  /** Был ли после ответа модели результат инструмента — тогда следующий ответ считается новым ходом. */
-  private fresh = true;
-  private started = new Set<string>();
-  turns = 0;
-  usage: Json | null = null;
-  /** Идентификатор сессии из thread.started. */
-  threadId = "";
-  /** Фатальная ошибка: turn.failed или error верхнего уровня. */
-  failure = "";
-  /** Последнее предупреждение (item error) — для сообщения при ненулевом коде. */
-  lastWarning = "";
-
-  private turn(): void {
-    if (this.fresh) this.turns++;
-    this.fresh = false;
-  }
-
-  line(line: string): EngineEvent[] {
-    const out: EngineEvent[] = [];
-    if (line.trim() === "") return out;
-    let d: unknown;
-    try {
-      d = JSON.parse(line);
-    } catch {
-      out.push({ type: "text", text: line });
-      return out;
-    }
-    const o = obj(d);
-    switch (o.type) {
-      case "item.started":
-      case "item.completed": {
-        const item = obj(o.item);
-        const id = str(item.id);
-        if (item.type === "agent_message") {
-          if (o.type !== "item.completed") break;
-          this.turn();
-          const text = str(item.text);
-          if (text.trim() !== "") out.push({ type: "text", text });
-          break;
-        }
-        if (item.type === "error") {
-          if (o.type !== "item.completed") break;
-          const msg = str(item.message);
-          if (msg) {
-            this.lastWarning = msg;
-            out.push({ type: "step", tool: "предупреждение", text: short(msg) });
-          }
-          break;
-        }
-        const step = itemStep(item);
-        if (!step) break;
-        if (o.type === "item.started") {
-          this.turn();
-          if (id) this.started.add(id);
-          out.push({ type: "step", ...step });
-        } else {
-          // шаг без item.started (например, file_change) показываем по завершении
-          if (!id || !this.started.has(id)) {
-            this.turn();
-            out.push({ type: "step", ...step });
-          }
-          this.fresh = true;
-        }
-        break;
-      }
-      case "thread.started":
-        this.threadId = str(o.thread_id);
-        break;
-      case "turn.completed":
-        this.usage = obj(o.usage);
-        break;
-      case "turn.failed": {
-        const msg = str(obj(o.error).message) || "turn.failed";
-        this.failure = msg;
-        out.push({ type: "text", text: `[codex] ошибка: ${msg}` });
-        break;
-      }
-      case "error": {
-        const msg = str(o.message) || "ошибка codex";
-        this.failure = msg;
-        out.push({ type: "text", text: `[codex] ошибка: ${msg}` });
-        break;
-      }
-      default:
-        break;
-    }
-    return out;
-  }
-}
-
 /** Строка внутреннего журнала codex: `2026-11-30T11:51:58.531404Z ERROR codex_core::session: …`. */
 const CODEX_LOG_LINE = /^\d{4}-\d\d-\d\dT[\d:.]+Z\s+(ERROR|WARN|INFO|DEBUG)\s+codex_/;
 
@@ -402,7 +296,7 @@ export function createCodexAdapter({ bin = "codex", env = process.env, home = os
       }
       let codexHome: string;
       try {
-        codexHome = await prepareCodexHome(home);
+        codexHome = await prepareCodexHome(home, { sheberHome: sheberhanaHome(env), accountId: job.accountId });
       } catch (e) {
         yield { type: "end", exit_code: 1, error: e instanceof Error ? e.message : String(e) };
         return;
@@ -423,7 +317,8 @@ export function createCodexAdapter({ bin = "codex", env = process.env, home = os
         if (e.type === "text" || e.type === "step") e.text = scrub(e.text);
         ch.push(e);
       };
-      const denied = [...secretPaths(sheberhanaHome(env)), ...codexAuthPaths(codexHome)];
+      const ref: EngineAccountRef = { engine: "codex", account_id: job.accountId ?? DEFAULT_ACCOUNT_ID };
+      const denied = codexDeniedPaths(sheberhanaHome(env), home, codexHome, ref);
       const child = spawn(bin, codexArgs(job, denied), {
         cwd: job.cwd,
         env: codexProcessEnv(env, { SHEBER_BOARD_URL: board.url, SHEBER_BOARD_TOKEN: token, CODEX_HOME: codexHome }),

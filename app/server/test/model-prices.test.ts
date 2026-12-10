@@ -70,7 +70,12 @@ test("миграция: цены в каталоге, старые записи 
 
   const p = insertProject(db, CreateProjectSchema.parse({ name: "d", path: "/tmp/x" }), "2026-11-28 10:00");
   const run = (engine: string, model: string) =>
-    insertRun(db, { project_id: p.id, task_id: null, agent: "a", role: "worker", engine, model, started: "2026-11-28 10:00:00" } as never).id;
+    // схема ещё до миграции аккаунтов: колонки account_id нет, поэтому insertRun не годится
+    Number(
+      db
+        .prepare("INSERT INTO runs (project_id, task_id, agent, role, engine, model, started, status) VALUES (?, NULL, 'a', 'worker', ?, ?, '2026-11-28 10:00:00', 'running')")
+        .run(p.id, engine, model).lastInsertRowid,
+    );
   const put = (id: number, model: string, cost: number, tokens: [number, number, number, number] = [1_000_000, 100_000, 0, 0]) =>
     db
       .prepare("INSERT INTO usage (run_id, status, turns, input, output, cache_read, cache_write, cost_usd, model) VALUES (?, 'ok', 1, ?, ?, ?, ?, ?, ?)")
