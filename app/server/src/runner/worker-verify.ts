@@ -11,7 +11,8 @@ import { STOPPED, Stop } from "./worker-context.ts";
 import type { WorkerCtx } from "./worker-context.ts";
 import { agentEngine, pickedChoice } from "./worker-engine.ts";
 import type { EngineRun } from "./worker-engine.ts";
-import { charge, launch, limitHit } from "./worker-execute.ts";
+import { launchRotating } from "./account-retry.ts";
+import { charge, limitHit } from "./worker-execute.ts";
 
 // Галочка «Проверка другим агентом» (core/verify-agent.ts): закрытую задачу один раз проверяет агент-проверяющий
 // на другом движке или модели, тем же путём, что и проверка проекта (launch с ролью reviewer, approve/reject).
@@ -84,7 +85,7 @@ export async function verifyClosed(ctx: WorkerCtx, id: string, exec: { engine: s
   const release = holdEngine(te.engine);
   let res;
   try {
-    res = await launch(vctx, "reviewer", getTask(db, pid, id) ?? task, wt, te, choice, adapter, ctx.fresh(), agent).finally(release);
+    res = await launchRotating(vctx, "reviewer", getTask(db, pid, id) ?? task, wt, te, choice, adapter, ctx.fresh(), agent).finally(release);
   } catch (e) {
     if (ctx.signal.aborted) return orphan(ctx, id, name);
     return skip(`проверяющий ${agent.name} упал: ${e instanceof Error ? e.message : String(e)}`);

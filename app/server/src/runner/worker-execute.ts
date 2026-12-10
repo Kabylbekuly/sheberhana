@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { engineProvider, isTrusted } from "@sheberhana/shared";
+import { DEFAULT_ACCOUNT_ID, engineProvider, isTrusted } from "@sheberhana/shared";
 import type { Agent, EngineEvent, Project, Task } from "@sheberhana/shared";
 import { priceUsage, usageLine } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
@@ -24,6 +24,7 @@ import type { StuckSignal } from "./stuck-detector.ts";
 import { STOPPED, prepareJob } from "./worker-context.ts";
 import type { WorkerCtx } from "./worker-context.ts";
 import { authHit } from "./auth-hit.ts";
+import { resolveAccount } from "./account-retry.ts";
 
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 
@@ -56,6 +57,12 @@ export interface Launch {
   stuck?: string;
   /** Отказы движка в правах за запуск (EngineJob.onDenials); не было — поля нет. */
   denials?: EngineDenial[];
+  /** Аккаунт движка этого запуска; default — поля нет. Отказы и снимки лимита относятся к нему. */
+  accountId?: string;
+  /** Итог limitHit для этого запуска (считается один раз): строка причины или null; не считали — поля нет. */
+  limit?: string | null;
+  /** Запуска не было: все аккаунты движка уже испробованы или заняты отказом (обход аккаунтов, account-retry.ts). */
+  noAccount?: true;
 }
 
 /** Причина возврата задачи при ошибке старта: код и текст ошибки движка (stderr), чтобы он был виден в журнале задачи. */
@@ -75,6 +82,7 @@ export async function launch(
   proj: Project,
   who: Agent | undefined,
   warn = "",
+  tried?: ReadonlySet<string>,
 ): Promise<Launch> {
   const { db, board, bus, pid, name, signal, opts } = ctx;
   const id = task.id;
@@ -84,7 +92,23 @@ export async function launch(
     te = rest;
     board.note(pid, id, "sheber", `модель ${fit.dropped} не для движка ${te.engine} — запуск на модели движка по умолчанию`);
   }
+  // аккаунт выбирается здесь, по состоянию на сейчас, и записывается в запуск и задание; общего активного аккаунта нет
+  const first = resolveAccount(db, te, tried);
+  if (!first) return { exitCode: null, usage: null, seconds: 0, endError: "", runId: 0, noAccount: true };
+  te = first;
   const { job, taskFile } = await prepareJob(ctx, role, task, wt, te, adapter, proj, who, warn);
+  // перепроверка перед стартом: пока готовили задание, другой исполнитель мог записать отказ этого аккаунта
+  const again = resolveAccount(db, te, tried);
+  if (!again) return { exitCode: null, usage: null, seconds: 0, endError: "", runId: 0, noAccount: true };
+  if ((again.accountId ?? DEFAULT_ACCOUNT_ID) !== (te.accountId ?? DEFAULT_ACCOUNT_ID)) {
+    te = again;
+    // продолжение сессии принадлежит аккаунту, на котором она шла: на другом — полное задание
+    delete job.resumeSessionId;
+    delete job.resumePrompt;
+    if (te.accountId) job.accountId = te.accountId;
+    else delete job.accountId;
+  }
+  const account = te.accountId ?? DEFAULT_ACCOUNT_ID;
   // StuckDetector — только у исполнителя: свой сигнал прерывает этот запуск, не весь цикл исполнителя
   const stuckAbort = new AbortController();
   const detector = role === "worker" ? createStuckDetector() : null;
@@ -165,6 +189,7 @@ export async function launch(
     ...(choice.level ? { complexity: choice.level } : {}),
     model_source: choice.source,
     model_reason: choice.reason,
+    account_id: account,
   });
   // pid процесса — в запись запуска: после падения сервиса по нему снимем сироту (runner/restart.ts)
   job.onStart = (procPid) => setRunPid(db, run.id, procPid);
@@ -178,7 +203,7 @@ export async function launch(
   };
   job.onLimit = (windows) => {
     try {
-      saveLimitSnapshots(db, te.engine, run.id, windows, nowSecond());
+      saveLimitSnapshots(db, te.engine, run.id, windows, nowSecond(), account);
     } catch (e) {
       opts.log(`${id}: не удалось сохранить снимок лимита: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -347,8 +372,9 @@ export async function launch(
   }
   // отказы не теряются и у прерванного запуска: зацикливание часто и вызвано повторными отказами
   const denied = denials.length > 0 ? { denials } : {};
-  if (stuckSignal && !signal.aborted) return { exitCode, usage, seconds, endError, runId: run.id, stuck: stuckSignal.reason, ...denied };
-  return { exitCode, usage, seconds, endError, runId: run.id, ...denied };
+  const acc = te.accountId ? { accountId: te.accountId } : {};
+  if (stuckSignal && !signal.aborted) return { exitCode, usage, seconds, endError, runId: run.id, stuck: stuckSignal.reason, ...denied, ...acc };
+  return { exitCode, usage, seconds, endError, runId: run.id, ...denied, ...acc };
 }
 
 /**
@@ -356,6 +382,12 @@ export async function launch(
  * не отказ — null.
  */
 export function limitHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: string): string | null {
+  if (res.limit !== undefined) return res.limit; // уже записан (обход аккаунтов): второй раз не пишем
+  res.limit = detectHit(ctx, engine, res, taskId);
+  return res.limit;
+}
+
+function detectHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: string): string | null {
   const { db } = ctx;
   const found = detectEngineLimit(engine, res.endError);
   if (!found) return authHit(ctx, engine, res, taskId);
@@ -365,6 +397,7 @@ export function limitHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: st
   const untilText = nowSecond(until);
   setLimitHit(db, {
     engine,
+    ...(res.accountId ? { account_id: res.accountId } : {}),
     text: found.text,
     time: nowSecond(now),
     until: untilText,
@@ -374,7 +407,8 @@ export function limitHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: st
     run_id: res.runId,
     agent: ctx.name,
   });
-  return `лимит движка ${engine} исчерпан до ${untilText.slice(0, 16)}${known ? "" : " (время сброса не распознано)"}`;
+  const who = res.accountId ? ` (аккаунт ${res.accountId})` : "";
+  return `лимит движка ${engine}${who} исчерпан до ${untilText.slice(0, 16)}${known ? "" : " (время сброса не распознано)"}`;
 }
 
 /** Расход в поля задачи и запись в журнал. */

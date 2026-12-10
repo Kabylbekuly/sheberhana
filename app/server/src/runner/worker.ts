@@ -20,7 +20,7 @@ import { fuseGate } from "./fuse.ts";
 import { notBusy } from "./task-abort.ts";
 import { STOPPED, Stop, createCtx, prepareWorktree, sleep } from "./worker-context.ts";
 import type { WorkerCtx } from "./worker-context.ts";
-import { launch } from "./worker-execute.ts";
+import { launchRotating } from "./account-retry.ts";
 import { type WorkerJev, afterReview, afterWork, unreview } from "./worker-post.ts";
 import { type ScreenshotDeps, screenshotsAfterWork, waitScreenshots } from "./screenshots.ts";
 import { verifyOrphan } from "./worker-verify.ts";
@@ -310,7 +310,7 @@ async function runTask(ctx: WorkerCtx, task: Task, claim: Claim): Promise<void> 
   const known = ctx.activeHit(te.engine);
   if (known) return void (await moveOnLimit(ctx, id, te, `${te.engine} — лимит до ${known.until.slice(0, 16)}, пропущен`));
   if (byRule(ruled) && esc.pending) board.note(pid, id, "sheber", raiseNote(esc.pending, choice.model));
-  const res = await launch(ctx, "worker", task, wt, te, choice, adapter, proj, who, warn);
+  const res = await launchRotating(ctx, "worker", task, wt, te, choice, adapter, proj, who, warn);
   if (!ctx.signal.aborted) await screenshotsAfterWork(ctx, id, wt); // до проверки и слияния
   await afterWork(ctx, id, te, wt, res);
 }
@@ -343,6 +343,6 @@ async function runReview(ctx: WorkerCtx, task: Task): Promise<void> {
   }
   const proj = ctx.fresh();
   const release = holdEngine(te.engine); // сессия на время запуска, без ожидания: задача уже за проверяющим
-  const res = await launch(ctx, "reviewer", task, wt, te, choice, adapter, proj, who).finally(release);
+  const res = await launchRotating(ctx, "reviewer", task, wt, te, choice, adapter, proj, who).finally(release);
   await afterReview(ctx, id, te, res);
 }
