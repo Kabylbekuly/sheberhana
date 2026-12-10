@@ -129,6 +129,25 @@ export function sameLocks(repo: string, wt: string, relative: string): boolean {
   }
 }
 
+/** Служебная отметка «подготовка идёт/сорвалась» лежит вне копии, в worktreeBase/.setup/. */
+function setupMarker(repo: string, id: string): string {
+  return path.join(worktreeBase(repo), ".setup", id);
+}
+
+/** Убирает свежую недоподготовленную копию (ветка остаётся); true — копии больше нет, отметка снята. */
+async function dropFreshWorktree(repo: string, wt: string, id: string): Promise<boolean> {
+  await git(repo, ["worktree", "remove", "--force", wt]);
+  if (fs.existsSync(wt)) {
+    try {
+      fs.rmSync(wt, { recursive: true, force: true });
+    } catch { /* остаток проверим ниже */ }
+    await git(repo, ["worktree", "prune"]);
+  }
+  if (fs.existsSync(wt)) return false;
+  fs.rmSync(setupMarker(repo, id), { force: true });
+  return true;
+}
+
 const shellQuote = (s: string): string => "'" + s.replaceAll("'", "'\\''") + "'";
 
 export async function ensureTaskWorktree(
@@ -138,7 +157,13 @@ export async function ensureTaskWorktree(
     clone_paths?: string[]; log?: (message: string) => void } = {},
 ): Promise<EnsureResult> {
   const wt = taskWorktree(repo, id);
-  if (fs.existsSync(wt)) return { path: wt, created: false };
+  if (fs.existsSync(wt)) {
+    // отметка вне копии: прошлая подготовка не дошла до конца, а убрать остаток не удалось
+    if (fs.existsSync(setupMarker(repo, id)) && !(await dropFreshWorktree(repo, wt, id))) {
+      return { path: wt, created: false, setupError: `прошлая подготовка копии не завершена, убрать её не удалось: удалите ${wt} вручную` };
+    }
+    if (fs.existsSync(wt)) return { path: wt, created: false };
+  }
   fs.mkdirSync(worktreeBase(repo), { recursive: true });
   const branch = "task/" + id;
   const existing = await branchExists(repo, branch);
@@ -213,19 +238,40 @@ export async function ensureTaskWorktree(
       opts.log?.(`клон ${relative}: ${e instanceof Error ? e.message : String(e)}; обычный setup`);
     }
   }
-  if (cloned) opts.log?.(`setup пропущен: клон ${(opts.clone_paths ?? []).join(", ")}`);
-  if (!cloned && opts.setup && opts.setup.trim() !== "") {
+  if (opts.setup && opts.setup.trim() !== "") {
     const limit = opts.setupTimeoutMs ?? SETUP_TIMEOUT_MS;
-    const s = await sh(wt, opts.setup, { timeoutMs: limit, ...(opts.signal ? { signal: opts.signal } : {}) });
+    const marker = setupMarker(repo, id);
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(marker, "setup не завершён\n");
+    opts.log?.(`setup: начало${cloned ? " (после клона " + (opts.clone_paths ?? []).join(", ") + ")" : ""}, предел ${minutes(limit)} мин`);
+    const started = Date.now();
+    const s = await sh(wt, opts.setup, {
+      timeoutMs: limit,
+      env: { SHEBERHANA_PROJECT_ROOT: path.resolve(repo) },
+      ...(opts.signal ? { signal: opts.signal } : {}),
+    });
+    const took = `${((Date.now() - started) / 1000).toFixed(1)} с`;
+    const tail = outputTail(s.stdout + "\n" + s.stderr);
     if (s.aborted) {
       // остановка: недонастроенную копию убираем (ветка остаётся), чтобы при следующем взятии setup прошёл заново
-      await git(repo, ["worktree", "remove", "--force", wt]);
+      opts.log?.(`setup: остановлен (${took})${tail ? ": " + tail : ""}`);
+      await dropFreshWorktree(repo, wt, id);
       out.stopped = true;
-    } else if (s.timedOut) {
-      const tail = outputTail(s.stdout + "\n" + s.stderr);
-      out.setupError = `настройка рабочей копии не уложилась в ${minutes(limit)} мин${tail ? ": " + tail : ""}`;
-    } else if (s.code !== 0) out.setupError = (s.stderr || s.stdout).trim() || "setup завершился с кодом " + s.code;
-  }
+    } else {
+      if (s.timedOut) {
+        out.setupError = `настройка рабочей копии не уложилась в ${minutes(limit)} мин${tail ? ": " + tail : ""}`;
+      } else if (s.code !== 0) {
+        out.setupError = outputTail(s.stderr || s.stdout) || "setup завершился с кодом " + s.code;
+      }
+      if (out.setupError) {
+        opts.log?.(`setup: ошибка (${took}): ${out.setupError}`);
+        await dropFreshWorktree(repo, wt, id);
+      } else {
+        opts.log?.(`setup: успех (${took})${tail ? ": " + tail : ""}`);
+        fs.rmSync(marker, { force: true });
+      }
+    }
+  } else if (cloned) opts.log?.(`клон ${(opts.clone_paths ?? []).join(", ")}: setup не задан`);
   return out;
 }
 

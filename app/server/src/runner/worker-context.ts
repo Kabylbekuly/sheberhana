@@ -16,6 +16,7 @@ import { getCheckSlots } from "../db/settings.ts";
 import { resumeAfterAnswer } from "../db/runs.ts";
 import { getTask, getTaskDetail, listTasks } from "../db/tasks.ts";
 import type { EngineAdapter, EngineJob, EngineRole } from "../engines/types.ts";
+import { git } from "../git/exec.ts";
 import { ensureTaskWorktree, taskFilePath, taskWorktree, worktreeHoldReason } from "../git/worktree.ts";
 import { exportKb, kbPromptBlock } from "../kb/export.ts";
 import { lessonsForScope } from "../kb/lessons.ts";
@@ -216,7 +217,13 @@ export async function prepareWorktree(ctx: WorkerCtx, id: string, proj: Project)
       board.note(pid, id, "sheber", `в ветке конфликт с ${main}: ${r.conflict}`);
       warn = `ВНИМАНИЕ: в ветке конфликт с ${main} (${r.conflict}). Сначала разреши: git merge ${main}, поправь конфликтующие файлы, закоммить слияние — и только потом берись за задачу.`;
     }
-    if (r.setupError) opts.log(`setup завершился с ошибкой: ${r.setupError}`);
+    if (r.setupError) {
+      // недонастроенную копию убираем: после снятия паузы setup (уже с исправленной командой) пройдёт заново
+      await git(repo, ["worktree", "remove", "--force", r.path]);
+      const reason = `не удалось подготовить рабочую копию: ${r.setupError.slice(0, 500)}. Исправь команду подготовки (setup) в настройках проекта и сними паузу`;
+      board.hold(pid, id, reason, "auto"); opts.log(`${id}: ${reason}`);
+      return null;
+    }
     wt = r.path;
   } catch (e) {
     if (e instanceof Stop) throw e;
