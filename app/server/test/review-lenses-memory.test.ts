@@ -11,7 +11,7 @@ import { getTaskDetail, listEvents, updateTask } from "../src/db/tasks.ts";
 import { insertLensRound, listLensRounds } from "../src/db/lens-rounds.ts";
 import { EventBus } from "../src/core/bus.ts";
 import { createBoard } from "../src/core/board.ts";
-import { createLensRunner, lensPrompt, lensReturnSection } from "../src/core/lenses.ts";
+import { createLensRunner, lensPrompt, lensReturnSection, withLensSummary } from "../src/core/lenses.ts";
 import {
   changedNear,
   deltaHunks,
@@ -19,6 +19,8 @@ import {
   knownLimits,
   limitRefs,
   mapLine,
+  outOfScope,
+  applyBoundaries,
   refMatches,
 } from "../src/core/lens-memory.ts";
 import type { DeltaHunks, EarlierFinding } from "../src/core/lens-memory.ts";
@@ -117,7 +119,7 @@ test("knownLimits: раздел до следующего заголовка, б
 test("guardFindings: правило повторного круга", () => {
   const delta = new Map<string, DeltaHunks>([["errors", deltaHunks(PATCH)]]) as Map<LensFinding["lens"], DeltaHunks>;
   const earlier: EarlierFinding[] = [
-    { finding: F("tests", "a.ts", 20, "major", "не исправлено"), line: 20, limit: false },
+    { finding: F("errors", "a.ts", 20, "major", "не исправлено"), line: 20, limit: false },
     { finding: F("errors", "a.ts", 30, "major", "объяснено"), line: 31, limit: true },
     { finding: F("errors", "a.ts", 40, "major", "строку меняли"), line: null, limit: false },
     { finding: F("errors", "a.ts", 50, "minor", "мелочь"), line: 50, limit: false },
@@ -151,7 +153,7 @@ test("guardFindings: правило повторного круга", () => {
   // одно и то же место: объяснено одно из двух прежних замечаний — не объяснено целиком, остаётся
   const both = guardFindings([F("errors", "a.ts", 31, "major")], {
     delta,
-    earlier: [...earlier, { finding: F("security", "a.ts", 30, "major"), line: 31, limit: false }],
+    earlier: [...earlier, { finding: F("errors", "a.ts", 30, "major"), line: 31, limit: false }],
   });
   assert.equal(both.findings[0]!.severity, "major");
 });
@@ -166,7 +168,7 @@ test("lensPrompt: первый круг — без памяти; повторн�
     memory: { round: 2, head, earlier: [F("errors", "a.ts", 5, "major", "нет проверки null")] },
     limits: "- a.ts:9 — вне цели",
   });
-  assert.match(p, /Это 2-й круг линз по задаче\. Прошлый круг смотрел коммит aaaaaaaaaaaa; что изменилось с тех пор: git diff a{40}\.\.task\/SPR-1-X\./);
+  assert.match(p, /Это 2-й круг линз по задаче\. Прошлый круг смотрел коммит aaaaaaaaaaaa\. Предмет проверки — только дифф от него: git diff a{40}\.\.task\/SPR-1-X/);
   assert.match(p, /новые находки пиши только на строках, изменённых с прошлого круга/);
   assert.ok(p.includes("- a.ts:5 — [errors, major] нет проверки null"));
   assert.match(p, /Не исправленное и не объяснённое — повтори той же строкой/);
@@ -244,7 +246,13 @@ function lensAdapter(answer: Answer) {
 const lines = (n: number, mark: Record<number, string> = {}) =>
   Array.from({ length: n }, (_, i) => mark[i + 1] ?? `строка ${i + 1}`).join("\n") + "\n";
 
-async function twoRounds(t: { after: (fn: () => void) => void }, answer: Answer, limits: string | null, jev?: JevClient) {
+async function twoRounds(
+  t: { after: (fn: () => void) => void },
+  answer: Answer,
+  limits: string | null,
+  jev?: JevClient,
+  pre: { outside?: string; staleRound?: boolean } = {},
+) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sheber-lens-memory-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "proj");
@@ -279,7 +287,11 @@ async function twoRounds(t: { after: (fn: () => void) => void }, answer: Answer,
 
   // круг 1: 20 строк; errors — major на строке 2, tests — major на строке 15
   const first = await commit(lines(20), "работа");
-  updateTask(db, pid, ID, { status: "done", lenses_pending: true });
+  const firstBody = pre.outside ? `${getTaskDetail(db, pid, ID)!.body}\n\n## Вне задачи\n${pre.outside}` : getTaskDetail(db, pid, ID)!.body;
+  updateTask(db, pid, ID, { status: "done", lenses_pending: true, body: firstBody });
+  if (pre.staleRound) {
+    insertLensRound(db, { project_id: pid, task_id: ID, head: "d".repeat(40), lenses: ["security"], findings: [], created: "2026-12-10 10:00:00" });
+  }
   await run();
   const afterFirst = getTaskDetail(db, pid, ID)!;
   // исполнитель правит строку 2, раздел пределов — в теле задачи
@@ -325,7 +337,10 @@ test("повторный круг: новое на старом коде и об
     ),
     notes.join("\n---\n"),
   );
-  assert.ok(notes.includes("повтор замечаний, объяснённых в «Известных пределах», понижен до minor — 1\n- a.ts:15 — [security, major] ветка без теста"));
+  assert.ok(
+    notes.some((n) => n.startsWith("замечания о границах задачи («Известные пределы», «Вне задачи») не возвращают её — понижены до minor: 1\nИзвестные пределы: - a.ts:15 — [security, major] ветка без теста")),
+    notes.join("\n---\n"),
+  );
   assert.ok(notes.some((n) => n.startsWith("линзы: только мелкие замечания (2)")));
 
   // круги записаны: коммит и ответившие линзы
@@ -385,4 +400,160 @@ test("Jev видит «Известные пределы» задачи", async 
   await twoRounds(t, (lens) => (lens === "security" ? [F("security", "a.ts", 2, "major", "снова")] : []), "- a.ts:15 — вне цели", jev2);
   assert.equal(asked2.length, 2);
   assert.equal((asked2[1] as { task: { known_limits?: string } }).task.known_limits, "- a.ts:15 — вне цели");
+});
+
+// ---------- границы задачи, итог и предел возвратов (SPR-84) ----------
+
+test("outOfScope и applyBoundaries: major по ссылке «путь:строка» в любом из двух разделов — minor; critical и голое упоминание файла — нет", () => {
+  const body = "## Цель\nx\n## Вне задачи\n<!-- шаблон -->\n- a.ts:10 — другая задача\nфайл b.ts трогать не надо\n## Итог\nготово";
+  const outside = outOfScope(body);
+  assert.equal(outside, "- a.ts:10 — другая задача\nфайл b.ts трогать не надо");
+  assert.equal(outOfScope("## Вне задачи\n<!-- пусто -->\n## Итог"), null);
+  assert.equal(outOfScope("## Цель\nx"), null);
+  const r = applyBoundaries(
+    [
+      F("errors", "a.ts", 12, "major", "в «Вне задачи» рядом со строкой"),
+      F("errors", "a.ts", 30, "major", "тот же файл, другое место"),
+      F("errors", "b.ts", 5, "major", "файл назван без строки"),
+      F("errors", "a.ts", 10, "critical", "critical держит слияние"),
+      F("errors", "c.ts", 3, "major", "в пределах"),
+      F("errors", "a.ts", 11, "minor", "уже minor"),
+    ],
+    { limits: "- c.ts:3 — сознательно", outside },
+  );
+  assert.deepEqual(
+    r.findings.map((f) => f.severity),
+    ["minor", "major", "major", "critical", "minor", "minor"],
+  );
+  assert.deepEqual(r.excluded.map((e) => [e.finding.text, e.source, e.finding.severity]), [
+    ["в «Вне задачи» рядом со строкой", "Вне задачи", "major"],
+    ["в пределах", "Известные пределы", "major"],
+  ]);
+  const none = applyBoundaries([F("errors", "a.ts", 10, "major")], { limits: null, outside: null });
+  assert.equal(none.findings[0]!.severity, "major");
+  assert.deepEqual(none.excluded, []);
+});
+
+test("guardFindings: прежнее замечание другой линзы не оправдывает повтор — память линз раздельная", () => {
+  const delta = new Map<string, DeltaHunks>([["errors", deltaHunks(PATCH)]]) as Map<LensFinding["lens"], DeltaHunks>;
+  const earlier: EarlierFinding[] = [{ finding: F("tests", "a.ts", 20, "major"), line: 20, limit: false }];
+  const g = guardFindings([F("errors", "a.ts", 20, "major", "новая у errors")], { delta, earlier });
+  assert.equal(g.findings[0]!.severity, "minor");
+  assert.equal(g.seen.length, 1);
+});
+
+test("lensPrompt: «Вне задачи» идёт в задание; повторный круг называет дифф от прошлого коммита предметом проверки", () => {
+  const base = { lens: "errors" as const, taskId: "SPR-1-X", taskFile: "/f.md", cwd: "/wt", mainBranch: "main" };
+  assert.doesNotMatch(lensPrompt(base), /Вне задачи/);
+  const p = lensPrompt({ ...base, outside: "- a.ts:10 — другая задача", memory: { round: 2, head: "b".repeat(40), earlier: [] } });
+  assert.match(p, /Раздел «Вне задачи»[^\n]*\n- a\.ts:10 — другая задача/);
+  assert.match(p, /Предмет проверки — только дифф от него: git diff b{40}\.\.task\/SPR-1-X/);
+});
+
+test("withLensSummary: блок в «Итог» после авторского текста; повтор заменяет блок, дублей нет; нет «Итога» — создаётся", () => {
+  const m = [F("security", "a.ts", 3, "minor", "мелочь"), F("security", "b.ts", 4, "minor", "ещё")];
+  const body = "## Цель\nx\n\n## Критерии готовности\n- [x] a\n\n## Итог\nавторский текст\n\n## Журнал\n- запись\n";
+  const once = withLensSummary(body, m);
+  assert.ok(once.includes("## Итог\nавторский текст\n\n### Замечания линз, принятые без возврата\n- a.ts:3 — [security, minor] мелочь\n- b.ts:4 — [security, minor] ещё\n\n## Журнал"), once);
+  assert.ok(once.includes("- [x] a"));
+  assert.equal(withLensSummary(once, m), once, "повторная доставка тот же результат");
+  const twice = withLensSummary(once, [m[0]!]);
+  assert.equal(twice.split("Замечания линз, принятые").length, 2);
+  assert.ok(!twice.includes("b.ts:4"), "блок заменён, а не дополнен");
+  assert.ok(twice.includes("авторский текст") && twice.includes("## Журнал\n- запись"));
+  assert.equal(withLensSummary(body, []), body);
+  const noSummary = withLensSummary("## Цель\nx", m);
+  assert.ok(noSummary.includes("## Итог\n\n### Замечания линз, принятые без возврата\n- a.ts:3"));
+});
+
+function boardWithTask(returns: number, status: "review" | "done" = "done") {
+  const db = openDb(":memory:");
+  const pid = insertProject(db, CreateProjectSchema.parse({ name: "demo", path: "/tmp/lens-limit-demo" }), "2026-12-10 10:00").id;
+  const board = createBoard({ db, bus: new EventBus() });
+  const ID = "SPR-9-X-LIMIT";
+  board.create(pid, CreateTaskSchema.parse({ id: ID, title: ID, scope: ["a.ts"], strict_security: true }));
+  updateTask(db, pid, ID, { status, lenses_pending: true, returns, body: "## Цель\nx\n\n## Итог\nавторский итог\n" });
+  return { db, pid, board, ID };
+}
+
+test("lensesDone: предел возвратов — minor проходят на любом счёте и пишутся в «Итог», major/critical держат (до порога, на нём, после resume)", () => {
+  const minor = [F("security", "a.ts", 3, "minor", "мелочь")];
+  // minor: возвратов 0, 1 (порог 2 ровно на нём), 5 — всегда дальше, без паузы
+  for (const n of [0, 1, 5]) {
+    const s = boardWithTask(n);
+    const t = s.board.lensesDone(s.pid, s.ID, { findings: minor, notes: [] });
+    assert.equal(t.status, "done", `returns=${n}`);
+    assert.equal(t.returns, n);
+    const ev = listEvents(s.db, s.pid, s.ID);
+    assert.ok(!ev.some((e) => e.kind === "hold_auto" || e.kind === "reject"), `returns=${n}`);
+    const body = getTaskDetail(s.db, s.pid, s.ID)!.body;
+    assert.ok(body.includes("авторский итог\n\n### Замечания линз, принятые без возврата\n- a.ts:3 — [security, minor] мелочь"), body);
+  }
+  // blocker: до порога — возврат в new, на пороге — hold
+  for (const sev of ["major", "critical"] as const) {
+    const below = boardWithTask(0);
+    const t0 = below.board.lensesDone(below.pid, below.ID, { findings: [F("security", "a.ts", 3, sev), ...minor], notes: [] });
+    assert.equal(t0.status, "new", sev);
+    assert.equal(t0.returns, 1);
+    const at = boardWithTask(1);
+    const t1 = at.board.lensesDone(at.pid, at.ID, { findings: [F("security", "a.ts", 3, sev)], notes: [] });
+    assert.equal(t1.status, "hold", sev);
+    assert.ok(listEvents(at.db, at.pid, at.ID).some((e) => e.kind === "hold_auto"));
+    assert.ok(!getTaskDetail(at.db, at.pid, at.ID)!.body.includes("принятые без возврата"), "blocker — отчёта о принятых нет");
+  }
+});
+
+test("lensesDone: повторная доставка не дублирует отчёт; перемещённая владельцем задача не перезаписывается", () => {
+  const minor = [F("security", "a.ts", 3, "minor", "мелочь")];
+  const s = boardWithTask(0);
+  s.board.lensesDone(s.pid, s.ID, { findings: minor, notes: [] });
+  const once = getTaskDetail(s.db, s.pid, s.ID)!.body;
+  updateTask(s.db, s.pid, s.ID, { lenses_pending: true });
+  s.board.lensesDone(s.pid, s.ID, { findings: minor, notes: [] });
+  assert.equal(getTaskDetail(s.db, s.pid, s.ID)!.body, once);
+  // владелец сдвинул задачу, пока шли линзы: тело и статус как есть
+  const moved = boardWithTask(0);
+  updateTask(moved.db, moved.pid, moved.ID, { status: "new", lenses_pending: true });
+  const before = getTaskDetail(moved.db, moved.pid, moved.ID)!.body;
+  const t = moved.board.lensesDone(moved.pid, moved.ID, { findings: minor, notes: [] });
+  assert.equal(t.status, "new");
+  assert.equal(getTaskDetail(moved.db, moved.pid, moved.ID)!.body, before);
+});
+
+test("первый круг: major из «Вне задачи» не возвращает задачу, другой дефект в том же файле — возвращает; critical держит", async (t) => {
+  const s = await twoRounds(
+    t,
+    (lens, round) =>
+      lens === "security" && round === 1
+        ? [F("security", "a.ts", 2, "major", "в границах"), F("security", "a.ts", 15, "major", "настоящий дефект рядом в файле")]
+        : [],
+    null,
+    undefined,
+    { outside: "- a.ts:2 — другая задача\n<!-- комментарий -->" },
+  );
+  assert.equal(s.afterFirst.status, "new");
+  assert.deepEqual(s.afterFirst.findings?.map((f) => `${f.line} ${f.severity}`), ["2 minor", "15 major"]);
+  const ev = s.events.filter((e) => e.who === "lenses").map((e) => e.text);
+  assert.ok(ev.some((n) => n.includes("Вне задачи: - a.ts:2 — [security, major] в границах (было major)")), ev.join("\n--\n"));
+  assert.ok(s.jobs[0]!.prompt.includes("Раздел «Вне задачи»"));
+});
+
+test("первый круг: critical в «Вне задачи» всё равно держит задачу (решение владельца: blocker = major и critical, critical не исключается)", async (t) => {
+  const s = await twoRounds(
+    t,
+    (lens, round) => (lens === "security" && round === 1 ? [F("security", "a.ts", 2, "critical", "утечка")] : []),
+    null,
+    undefined,
+    { outside: "- a.ts:2 — другая задача" },
+  );
+  assert.equal(s.afterFirst.status, "new");
+  assert.equal(s.afterFirst.findings?.[0]?.severity, "critical");
+});
+
+test("история прошлого круга недоступна: диагностика в журнале, линза смотрит как на первом круге", async (t) => {
+  const s = await twoRounds(t, (lens, round) => (lens === "security" && round === 1 ? [F("security", "a.ts", 2, "major", "нет проверки")] : []), null, undefined, { staleRound: true });
+  assert.equal(s.afterFirst.status, "new", "major на первом диффе не понижен");
+  const ev = s.events.filter((e) => e.who === "lenses").map((e) => e.text);
+  assert.ok(ev.includes("линза security: коммит прошлого круга недоступен — смотрит весь дифф как на первом круге"), ev.join("\n--\n"));
+  assert.doesNotMatch(s.jobs[0]!.prompt, /круг линз по задаче/);
 });
