@@ -14,41 +14,31 @@ import type { EngineAdapter, EngineJob } from "./types.ts";
 import { codexResumeArgs, codexResumeOf } from "./codex-resume.ts";
 
 /**
- * Codex CLI (`codex exec --json`), проверено живьём на codex-cli 0.172.0 (26.11.2026).
- *
- * Формат — по одному JSON-объекту на строку:
+ * Codex CLI (`codex exec --json`, проверено на 0.172.0, 26.11.2026). Формат — по одному JSON-объекту на строку:
  *   {"type":"thread.started","thread_id":"…"}
  *   {"type":"turn.started"}
  *   {"type":"item.started"|"item.updated"|"item.completed","item":{"id":"…","type":…}}
  *     agent_message / reasoning — `text`;
- *     command_execution — `command` ("/bin/zsh -lc <команда>"), `aggregated_output`, `exit_code`, `status`;
- *     file_change — `changes: [{path, kind}]`; mcp_tool_call — `server`, `tool`, `arguments`;
- *     web_search — `query`; todo_list — `items`;
+ *     command_execution — `command`, `aggregated_output`, `exit_code`, `status`; file_change — `changes`;
+ *     mcp_tool_call — `server`, `tool`, `arguments`; web_search — `query`; todo_list — `items`;
  *     error — `message`: НЕ фатальная (предупреждения из ~/.codex/config.toml приходят до turn.started).
- *   {"type":"turn.completed","usage":{"input_tokens","cached_input_tokens","cache_write_input_tokens",
- *                                     "output_tokens","reasoning_output_tokens"}}
+ *   {"type":"turn.completed","usage":{"input_tokens","cached_input_tokens","cache_write_input_tokens","output_tokens","reasoning_output_tokens"}}
  *   {"type":"turn.failed","error":{"message"}}
  *   {"type":"error","message":"…"}                — фатальная ошибка верхнего уровня
  * Конец с ошибкой — только turn.failed, `error` верхнего уровня или ненулевой код выхода.
  * Цену CLI не сообщает — сервис считает по каталогу.
  *
- * Без закрытого stdin CLI ждёт ввод («Reading additional input from stdin...»), поэтому запрос передаём
- * через stdin (последний аргумент `-`) и сразу закрываем поток: запрос не виден в списке процессов.
+ * Запрос передаём через stdin (последний аргумент `-`) и сразу закрываем поток: иначе CLI ждёт ввод.
  *
- * Права — именованные профили codex вместо `--sandbox`: `sheberhana_worker` (как workspace-write: пишет в рабочую
- * копию и в папку задачи и git-dir через `--add-dir`, сеть открыта ради доски на 127.0.0.1) и `sheberhana_reader`
- * (как read-only: проверяющий и lead). Профиль запрещает командам агента секреты сервиса (SECRET_FILES в
- * sandbox.ts: anthropic-key, token и др.) и вход codex (auth.json) — `"<путь>" = "none"`; сам процесс codex
- * auth.json читает. Песочницу sandbox.ts сюда не ставим: внутри неё собственный Seatbelt codex падает
- * (`sandbox_apply: Operation not permitted`), а отключать его нельзя (решение владельца 02.12.2026). Профиль
- * описывается и выбирается только аргументами `-c` (`permissions.<профиль>={…}`, `default_permissions`):
- * config.toml сервис не трогает — нечего портить, а параллельные запуски не делят файл.
+ * Права — именованные профили codex вместо `--sandbox`: `sheberhana_worker` (как workspace-write: рабочая копия, папка
+ * задачи и git-dir через `--add-dir`, сеть ради доски) и `sheberhana_reader` (как read-only: проверяющий и lead).
+ * Профиль закрывает командам агента секреты сервиса (SECRET_FILES в sandbox.ts) и auth.json codex — `"<путь>" = "none"`.
+ * Песочницу sandbox.ts не ставим: внутри неё Seatbelt codex падает, а отключать его нельзя (решение владельца 02.12.2026).
+ * Профиль задаётся только аргументами `-c`: config.toml сервис не трогает, параллельные запуски не делят файл.
  *
- * Доска для модели — общая, в board-server.ts: скрипт `sheber` рядом с файлом задачи и одноразовый
- * адрес 127.0.0.1; адрес и токен — только в окружении процесса codex. Codex по умолчанию вычищает из окружения
- * команд всё, где в имени KEY/SECRET/TOKEN, — и SHEBER_BOARD_TOKEN тоже. Поэтому умолчание выключено, вместо него
- * исключаются имена с KEY, SECRET и PASSWORD, а прочие *TOKEN* убираются из окружения самого процесса codex
- * (кроме SHEBER_BOARD_TOKEN) — ключи и токены владельца в команды модели не попадают.
+ * Доска — общая, в board-server.ts: скрипт `sheber` рядом с файлом задачи и одноразовый адрес 127.0.0.1; адрес и токен —
+ * только в окружении процесса codex. Умолчание codex (вычищать KEY/SECRET/TOKEN) выключено: исключаются имена с KEY,
+ * SECRET и PASSWORD, прочие *TOKEN* убираются из окружения процесса (кроме SHEBER_BOARD_TOKEN).
  */
 
 export interface CodexAdapterOptions {
@@ -83,10 +73,9 @@ export const CODEX_READER_PROFILE = "sheberhana_reader";
 const tomlString = (s: string) => JSON.stringify(s);
 
 /**
- * Значение `-c permissions.<профиль>=…`: встроенная таблица TOML (codex разбирает значение `-c` как TOML).
- * Исполнитель — `:workspace` с сетью (доска на 127.0.0.1), проверяющий — `:read-only` без сети, lead —
- * `:read-only` с записью только в `writable` (папка плана и папка файлов задач) и сетью ради доски: код проекта
- * ему менять нельзя. Без записи codex-lead не мог положить ни одного файла плана (10.12.2026, планы №41–42).
+ * Значение `-c permissions.<профиль>=…`: встроенная таблица TOML.
+ * Исполнитель — `:workspace` с сетью (доска), проверяющий — `:read-only` без сети, lead — `:read-only` с сетью и записью
+ * только в `writable` (папка плана и файлов задач): без неё lead не клал файлы плана (10.12.2026).
  * Пути `denied` — `"none"`: ни чтения, ни записи для команд, которые запускает codex.
  */
 export function codexPermissionsValue(role: EngineJob["role"], denied: string[], writable: string[] = []): string {
@@ -109,9 +98,8 @@ export function codexLeadWritable(job: EngineJob): string[] {
 }
 
 /**
- * Вход codex в CODEX_HOME (ссылка из prepareCodexHome) и его настоящий путь: командам агента недоступны.
- * Ссылка висит (вход владельца удалён) — запрещена и её цель: файл, созданный там позже, тоже закрыт.
- * Ссылки ещё нет — хватит пути в CODEX_HOME.
+ * Вход codex в CODEX_HOME и его настоящий путь: командам агента недоступны. Ссылка висит — закрыта и её цель;
+ * ссылки ещё нет — хватит пути в CODEX_HOME.
  */
 export function codexAuthPaths(codexHome: string): string[] {
   const link = path.join(codexHome, "auth.json");
@@ -119,10 +107,8 @@ export function codexAuthPaths(codexHome: string): string[] {
 }
 
 /**
- * Готовит папку настроек исполнителя: auth.json — символьная ссылка на вход владельца (`~/.codex/auth.json`).
- * Копия файла разошлась бы при обновлении токена и могла разлогинить основной codex, поэтому именно ссылка.
- * Обычный файл на месте ссылки не трогаем — это могут быть свежие токены. config.toml сервис не пишет:
- * профиль прав приходит аргументами `-c` (codexArgs).
+ * Готовит папку настроек исполнителя: auth.json — символьная ссылка на вход владельца (`~/.codex/auth.json`):
+ * копия разошлась бы при обновлении токена. Обычный файл на месте ссылки не трогаем (могут быть свежие токены).
  */
 export async function prepareCodexHome(home: string): Promise<string> {
   const src = path.join(home, ".codex", "auth.json");
@@ -143,9 +129,8 @@ export async function prepareCodexHome(home: string): Promise<string> {
 }
 
 /**
- * Служебные папки git рабочей копии: свой git-dir и общий (`objects`, `refs`). У worktree задачи они лежат
- * в главном репозитории (`<repo>/.git/worktrees/<ID>`, `<repo>/.git`), вне `-C`, и без них под workspace-write
- * не создаются `index.lock` и `ORIG_HEAD.lock` — commit и merge падают. Не git-репозиторий — пустой список.
+ * Служебные папки git рабочей копии: свой git-dir и общий (у worktree лежат в главном репозитории, вне `-C`).
+ * Без них под workspace-write commit и merge падают на `index.lock`. Не git-репозиторий — пустой список.
  */
 export function gitWriteDirs(cwd: string): string[] {
   try {
