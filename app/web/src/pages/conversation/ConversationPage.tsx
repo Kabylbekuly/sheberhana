@@ -285,6 +285,8 @@ function ConversationView({
   ) : null;
 
   const readOnly = chat.read_only === true;
+  const sourceMatch = readOnly ? /^idea:([1-9]\d{0,14})$/.exec(chat.source ?? "") : null;
+  const sourceId = sourceMatch ? Number(sourceMatch[1]) : null;
   const hasTotal = typeof chat.spent_total_usd === "number";
   const stageIndex = chat.stage !== undefined ? STAGES.findIndex((s) => s.key === chat.stage) : -1;
 
@@ -306,9 +308,9 @@ function ConversationView({
           ))}
         </ol>
       ) : null}
-      {chat.total !== undefined && chat.total > 0 ? (
+      {stageIndex >= 0 || chat.total !== undefined ? (
         <span data-part="chat-merged">
-          {t("влито {merged} из {total}", { merged: chat.merged ?? 0, total: chat.total })}
+          {t("влито {merged} из {total}", { merged: chat.merged ?? 0, total: chat.total ?? 0 })}
         </span>
       ) : null}
       {hasTotal ? (
@@ -417,6 +419,14 @@ function ConversationView({
         {readOnly ? (
           <p data-part="chat-read-only" className="border-t border-border px-4 py-3 text-center text-sm text-muted-foreground">
             {t("Перенесено из «Идей» — только для чтения")}
+            {sourceId !== null ? (
+              <>
+                {" · "}
+                <Link data-part="idea-source-link" className="underline" to={`/p/${pid}/idea-source/${sourceId}`}>
+                  {t("Исходная идея")}
+                </Link>
+              </>
+            ) : null}
           </p>
         ) : (
         <ChatComposer

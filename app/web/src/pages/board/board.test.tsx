@@ -127,6 +127,7 @@ test("черновик в работу: ready перед start; отказ за�
 
 test("плавающая кнопка «Автоплей» сохраняет auto_start, показывает счётчики; ошибка сохраняет прежний выбор", async () => {
   let fail = false;
+  let on = false;
   const { calls } = api({
     "GET /api/projects/1/tasks": [
       ...TASKS,
@@ -134,8 +135,13 @@ test("плавающая кнопка «Автоплей» сохраняет au
       task({ id: "SPR-1-WEB-S2", title: "С файлами 2", status: "new", scope: ["app/b.ts"] }),
       task({ id: "SPR-1-WEB-S3", title: "Без файлов", status: "new", scope: ["-"] }),
     ],
-    "GET /api/projects/1": project({ auto_start: false }),
-    "PATCH /api/projects/1": () => fail ? json({ error: "conflict", message: "не сохранено" }, 409) : json(project({ auto_start: true })),
+    "GET /api/projects/1": () => json(project({ auto_start: on })),
+    "PUT /api/projects/1/autoplay": async (req: Request) => {
+      if (fail) return json({ error: "conflict", message: "не сохранено" }, 409);
+      on = ((await req.json()) as { enabled: boolean }).enabled;
+      return json({ enabled: on, until: null });
+    },
+    "GET /api/projects/1/autoplay": { enabled: true, until: null },
   });
   renderAt("/p/1");
   await screen.findByText("Новая 1");
@@ -148,13 +154,15 @@ test("плавающая кнопка «Автоплей» сохраняет au
   expect(screen.getByRole("status").textContent).toBe("");
   fab.focus();
   await userEvent.keyboard("{Enter}");
+  await userEvent.click(await screen.findByRole("button", { name: "Без срока" }));
   await screen.findByText("Автоплей включён · alpha");
-  expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ auto_start: true });
+  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true });
   expect(fab.getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByRole("status").textContent).toBe("идёт: 1 в работе · осталось 2");
   fail = true;
   await userEvent.click(fab);
   await screen.findByText("Не удалось изменить автоплей");
+  expect(calls.filter((c) => c.method === "PUT").at(-1)?.body).toEqual({ enabled: false });
   expect(fab.getAttribute("aria-pressed")).toBe("true");
 });
 

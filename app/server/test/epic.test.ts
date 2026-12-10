@@ -234,6 +234,47 @@ test("линзы и слияние один раз: на подзадачах л
   assert.equal(fs.existsSync(taskWorktree(s.repo, P)), false);
 });
 
+test("большая задача: на линзах только minor — подзадачи не возвращаются, родитель вливается, minor — в его «Итоге» один раз", async (t) => {
+  const s = await setup(t, { chain_mode: true, auto_merge: true });
+  s.epic({ [P]: { check: `test -f ${A}.txt && test -f ${B}.txt && test -f ${C}.txt` }, [A]: { complexity: "hard", strict_security: true } });
+  const eng = lensEngine((lens) => (lens === "security" ? [{ lens: "security", path: `${A}.txt`, line: 1, severity: "minor", text: "мелочь принята" }] : []));
+  const lenses = createLensRunner({ db: s.db, board: s.board, bus: s.bus, engines: { fake: eng.adapter } });
+  for (const id of [A, C, B]) {
+    await s.work(id);
+    assert.equal(s.task(id).lenses_pending, undefined, id);
+    if (id !== B) assert.equal((await s.queue.mergeOne(s.pid, id)).result, "merged");
+  }
+  assert.equal(eng.jobs.length, 0, "у подзадач линзы не запускались");
+  // исполнитель последней подзадачи: onDone вливает её, затем сам ведёт линзы родителя и его слияние
+  const merges: string[] = [];
+  const ctx = {
+    db: s.db, pid: s.pid, signal: new AbortController().signal,
+    opts: {
+      lenses,
+      onDone: async (id: string) => {
+        merges.push(id);
+        await s.queue.mergeOne(s.pid, id, true);
+      },
+    },
+  } as unknown as WorkerCtx;
+  await ctx.opts.onDone!(B);
+  assert.equal(s.task(P).lenses_pending, true);
+  await epicAfterDone(ctx, B, "fake");
+  assert.deepEqual(merges, [B, P]);
+
+  const p = s.task(P);
+  assert.equal(p.status, "done");
+  assert.ok(isMerged(p), p.merged);
+  for (const id of [A, B, C]) {
+    assert.equal(s.task(id).status, "done", `${id} не возвращена`);
+    assert.equal(s.task(id).merged, p.merged, id);
+  }
+  assert.equal(await s.show("main", `${A}.txt`), A + "\n");
+  const body = getTaskDetail(s.db, s.pid, P)!.body;
+  assert.equal(body.split("### Замечания линз, принятые без возврата").length, 2, body);
+  assert.ok(body.includes(`- ${A}.txt:1 — [security, minor] мелочь принята`), body);
+});
+
 test("замечание линзы возвращается подзадаче по scope; после исправления родитель проверяется снова и вливается", async (t) => {
   const s = await setup(t);
   s.epic({ [B]: { complexity: "hard", strict_security: true, scope: ["app/b/**"] }, [C]: { scope: ["app/c/**"] } });

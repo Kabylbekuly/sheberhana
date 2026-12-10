@@ -17,10 +17,12 @@ import { nowSecond } from "../src/core/time.ts";
 import { openDb } from "../src/db/index.ts";
 import { insertPairSession } from "../src/db/pair.ts";
 import { insertProject } from "../src/db/projects.ts";
-import { getSetting } from "../src/db/settings.ts";
+import { getSetting, setSetting } from "../src/db/settings.ts";
 import { createUser } from "../src/db/users.ts";
 import { git, gitOk, gitPreflight } from "../src/git/exec.ts";
-import { guardKey } from "../src/git/guard.ts";
+import { guardKey, resetGitTrust } from "../src/git/guard.ts";
+import { ensureTaskWorktree } from "../src/git/worktree.ts";
+import { listAttention } from "../src/overview/attention.ts";
 import { SESSION_COOKIE } from "../src/token.ts";
 
 // GET /api/projects/:pid/git-guard и POST …/accept (SPR-62-SERVER-GIT_HARDEN): только владелец с машины;
@@ -155,4 +157,97 @@ test("ключ MCP (запрос через mcpApp) — 403; владелец т
   assert.equal(getSetting(db, guardKey(pid)), undefined);
   const r = await send(app, { method: "POST", url: `/api/projects/${pid}/git-guard/accept` });
   assert.equal(r.statusCode, 200, r.body);
+});
+
+// SPR-84-SERVER-RESET_GIT_TRUST: PATCH path → пункт внимания без запуска → accept → проверка и копия проходят.
+
+test("смена path: PATCH сразу даёт пункт git_guard, до accept копия отказана, accept снимает пункт; чужой не принимает", async (t) => {
+  const repo = await repoIn(t);
+  const root = path.dirname(repo);
+  const next = path.join(root, "next");
+  fs.mkdirSync(next);
+  await gitOk(next, ["init", "-q", "-b", "main"]);
+  await gitOk(next, ["config", "user.email", "t@example.com"]);
+  await gitOk(next, ["config", "user.name", "Test"]);
+  fs.writeFileSync(path.join(next, "a.txt"), "a\n");
+  await gitOk(next, ["add", "."]);
+  await gitOk(next, ["commit", "-q", "-m", "first"]);
+  await gitOk(next, ["config", "core.sshCommand", "ssh -i /home/me/key"]);
+
+  const db = openDb(":memory:");
+  const app = buildApp({ db, token: TOKEN, version: "test", bus: new EventBus(), afterClose: () => db.close() });
+  t.after(() => app.close());
+  await app.ready();
+  const pid = insertProject(db, CreateProjectSchema.parse({ name: "p", path: repo, check: "true" }), "2026-12-03 10:00").id;
+  const auth = { authorization: `Bearer ${TOKEN}` };
+  const owner = (method: "GET" | "POST" | "PATCH", url: string, payload?: object) => app.inject({ method, url, headers: auth, ...(payload ? { payload } : {}) });
+  const gg = () => listAttention(db, { runners: [] }).items.filter((i) => i.kind === "git_guard");
+
+  assert.equal((await gitPreflight(repo, repo)), null, "первая проверка запомнила набор старой папки");
+  assert.equal(gg().length, 0);
+
+  // тот же путь и другие поля доверие не сбрасывают
+  assert.equal((await owner("PATCH", `/api/projects/${pid}`, { path: repo })).statusCode, 200);
+  assert.equal((await owner("PATCH", `/api/projects/${pid}`, { name: "q" })).statusCode, 200);
+  assert.equal(gg().length, 0);
+  // невалидный путь отказан, состояние прежнее
+  assert.equal((await owner("PATCH", `/api/projects/${pid}`, { path: path.join(root, "nope") })).statusCode, 400);
+  assert.equal(gg().length, 0);
+  assert.equal(JSON.parse(getSetting(db, guardKey(pid))!).pending, undefined);
+
+  const r = await owner("PATCH", `/api/projects/${pid}`, { path: next });
+  assert.equal(r.statusCode, 200, r.body);
+  const items = gg();
+  assert.equal(items.length, 1, "пункт сразу, без исполнителя и паузы задачи");
+  assert.equal(items[0]!.project_id, pid);
+  assert.equal(items[0]!.task_id, null);
+  assert.doesNotMatch(JSON.stringify(items), /ssh|\/home\/me/, "значений конфигурации в списке нет");
+  assert.equal(listAttention(db, { runners: [], project: pid + 1 }).items.filter((i) => i.kind === "git_guard").length, 0, "фильтр проекта");
+  assert.equal(listAttention(db, { runners: [], project: pid }).items.filter((i) => i.kind === "git_guard").length, 1);
+
+  // повтор того же path не плодит пункты
+  assert.equal((await owner("PATCH", `/api/projects/${pid}`, { path: next })).statusCode, 200);
+  assert.equal(gg().length, 1);
+
+  // до accept проверка и создание копии отказывают
+  assert.match((await gitPreflight(next, next)) ?? "", /подтвердить/);
+  await assert.rejects(ensureTaskWorktree(next, "SPR-1-T"), /подтвердить/);
+
+  const v = (await owner("GET", `/api/projects/${pid}/git-guard`)).json();
+  assert.equal(v.pending_accept, true);
+  assert.deepEqual(v.added.map((e: { key: string }) => e.key), ["core.sshcommand"]);
+  assert.deepEqual(v.trusted, []);
+
+  // посторонний (телефон) принять не может
+  const secret = "phone-secret-token";
+  insertPairSession(db, secret, nowSecond(new Date()), "PhoneTest");
+  const phone = await app.inject({ method: "POST", url: `/api/projects/${pid}/git-guard/accept`, headers: { host: HOST, origin: SITE, cookie: `${SESSION_COOKIE}=${secret}` } });
+  assert.equal(phone.statusCode, 403);
+  assert.equal(gg().length, 1);
+
+  const acc = await owner("POST", `/api/projects/${pid}/git-guard/accept`);
+  assert.equal(acc.statusCode, 200, acc.body);
+  assert.equal(acc.json().pending_accept, false);
+  assert.equal(gg().length, 0, "подтверждение убирает пункт из следующего ответа");
+  assert.equal(await gitPreflight(next, next), null);
+  await ensureTaskWorktree(next, "SPR-1-T");
+
+  // повторная смена снова ждёт
+  assert.equal((await owner("PATCH", `/api/projects/${pid}`, { path: repo })).statusCode, 200);
+  assert.equal(gg().length, 1);
+});
+
+test("пункт git_guard: архивный проект и порченая запись не дают пункта; запрос не запускает git", async (t) => {
+  const repo = await repoIn(t);
+  const db = openDb(":memory:");
+  t.after(() => db.close());
+  const pid = insertProject(db, CreateProjectSchema.parse({ name: "p", path: repo, check: "true" }), "2026-12-03 10:00").id;
+  setSetting(db, "git_guard:999", "{not json");
+  setSetting(db, guardKey(pid), "{not json");
+  assert.equal(listAttention(db, { runners: [] }).items.filter((i) => i.kind === "git_guard").length, 0);
+  resetGitTrust(db, pid, repo);
+  fs.rmSync(repo, { recursive: true, force: true }); // папки нет: пункт строится без git
+  assert.equal(listAttention(db, { runners: [] }).items.filter((i) => i.kind === "git_guard").length, 1);
+  db.prepare("UPDATE projects SET archived = 1 WHERE id = ?").run(pid);
+  assert.equal(listAttention(db, { runners: [] }).items.filter((i) => i.kind === "git_guard").length, 0);
 });

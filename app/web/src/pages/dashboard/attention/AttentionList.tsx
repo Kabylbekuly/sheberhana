@@ -34,6 +34,7 @@ import { ArchiveDialog, splitNumbered } from "./dialogs.tsx";
 import { MergeDialog, mergeAndRate, type MergeRating } from "../../task/TaskRating.tsx";
 import { useTaskPanelState } from "../../task/panel-navigation.tsx";
 import { ReturnDialog } from "./ReturnDialog.tsx";
+import { GitGuardCard } from "./GitGuardCard.tsx";
 import { clearDrafts } from "../../task/diff/drafts.ts";
 import { returnTask } from "../../task/diff/api.ts";
 import { chatUrl } from "../../chats/labels.ts";
@@ -55,6 +56,7 @@ const BLOCK_OF: Record<AttentionKind, AttentionBlock> = {
   mcp_request: "decide",
   room_waiting: "decide",
   fuse: "decide",
+  git_guard: "accept",
   unmerged: "accept",
   review_waiting: "accept",
   stalled: "fails",
@@ -841,6 +843,7 @@ function ItemView({ item, first, children }: { item: AttentionItem; first: boole
       </StalledCard>
     );
   }
+  if (item.kind === "git_guard") return <GitGuardCard item={item} />;
   if (item.kind === "mcp_request" && item.mcp_request_id !== undefined) return <McpRequestCard item={item} first={first} />;
   return (
     <AttentionRow item={item} first={first}>

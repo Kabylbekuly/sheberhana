@@ -6,7 +6,7 @@ import type { ZodType } from "zod";
 
 /** Вызов REST API сервиса, в который превращается инструмент MCP. */
 export interface ApiCall {
-  method: "GET" | "POST" | "PATCH" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   url: string;
   body?: unknown;
 }

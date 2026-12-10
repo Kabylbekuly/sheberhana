@@ -6,8 +6,9 @@ import type { ServiceStall } from "../api/slow-log.ts";
 import type { Board } from "../core/board.ts";
 import { BoardError } from "../core/errors.ts";
 import { nowSecond } from "../core/time.ts";
+import { getAutoplay, migrateLookUntils, setAutoplay } from "../autoplay/service.ts";
 import { getAutopilot, setAutopilot } from "../db/autopilot.ts";
-import { getProject, updateProject } from "../db/projects.ts";
+import { getProject } from "../db/projects.ts";
 import { getSetting, setSetting } from "../db/settings.ts";
 import { getTask } from "../db/tasks.ts";
 import { collectConflicts, collectFacts, gitConflictProbe } from "./facts.ts";
@@ -25,7 +26,11 @@ export const LLM_KEY = "look_around_llm";
 const RUNS_KEEP = 20;
 const MINUTE_MS = 60_000;
 
-/** «До вечера»: что включил осмотр и когда выключить обратно. */
+/**
+ * «До вечера» автопилота: что включил осмотр и когда выключить обратно. Сроки автоплея живут в
+ * settings.autoplay_until:<pid> (autoplay/service.ts); записи kind "autoplay" остались только в старых базах
+ * и переносятся при старте и на каждом тике.
+ */
 interface Until {
   kind: "autoplay" | "autopilot";
   project_id: number;
@@ -70,6 +75,15 @@ export function createLookAround(deps: LookDeps) {
   const { db } = deps;
   const now = deps.now ?? (() => new Date());
   let running: Promise<LookAround> | null = null;
+
+  const migrate = (): void => {
+    try {
+      migrateLookUntils(db);
+    } catch (e) {
+      console.error(`осмотр: перенос сроков автоплея не удался: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  migrate();
 
   function load(): State {
     try {
@@ -128,6 +142,7 @@ export function createLookAround(deps: LookDeps) {
   async function doRun(by: LookRun["by"]): Promise<LookAround> {
     const started = Date.now();
     const s = load();
+    const had = new Set(Object.keys(s.dismissals));
     let found = 0;
     let error = "";
     try {
@@ -158,10 +173,17 @@ export function createLookAround(deps: LookDeps) {
       error = e instanceof Error ? e.message : String(e);
     }
     const run: LookRun = { at: nowSecond(now()), ms: Date.now() - started, found, error, by };
-    s.runs = [run, ...s.runs].slice(0, RUNS_KEEP);
-    save(s);
+    // проход шёл долго: сроки, перезапуск и отказы, записанные за это время, не затираем — пишем только свои поля
+    const fresh = load();
+    fresh.runs = [run, ...s.runs].slice(0, RUNS_KEEP);
+    fresh.suggestions = s.suggestions;
+    fresh.hidden = s.hidden;
+    // отказы, записанные во время прохода (кнопка «сделано»), сохраняем; убранные проходом (prune) не возвращаем
+    for (const [k, v] of Object.entries(fresh.dismissals)) if (!had.has(k) && !(k in s.dismissals)) s.dismissals[k] = v;
+    fresh.dismissals = s.dismissals;
+    save(fresh);
     // проход закончен — ответ уже не «идёт» (running сбрасывается в finally чуть позже)
-    return { ...view(s), running: false };
+    return { ...view(fresh), running: false };
   }
 
   /** Осмотреть сейчас; идущий проход не дублируется — ответ общий. */
@@ -198,7 +220,7 @@ export function createLookAround(deps: LookDeps) {
     return t;
   }
 
-  async function perform(s: State, sug: LookSuggestion): Promise<string> {
+  async function perform(sug: LookSuggestion): Promise<string> {
     const a = sug.action;
     const pid = a.project_id;
     switch (a.kind) {
@@ -232,10 +254,8 @@ export function createLookAround(deps: LookDeps) {
         const p = getProject(db, pid);
         if (!p) throw new BoardError("not_found", `Проект ${pid} не найден`);
         const until = eveningUntil(now());
-        if (!p.auto_start) {
-          updateProject(db, pid, { auto_start: true });
-          s.untils = [...s.untils.filter((u) => !(u.kind === "autoplay" && u.project_id === pid)), { kind: "autoplay", project_id: pid, until: nowSecond(until) }];
-        }
+        // срок пишется только при включении (false → true); уже включённый автоплей, в том числе бессрочный, не трогаем
+        if (!getAutoplay(db, pid).enabled) setAutoplay(db, pid, { enabled: true, until: "evening" }, now());
         deps.kickProject?.(pid);
         return `автоплей «${p.name}» включён до ${hhmm(until)}`;
       }
@@ -244,7 +264,10 @@ export function createLookAround(deps: LookDeps) {
         const was = getAutopilot(db, pid);
         setAutopilot(db, pid, { enabled: true });
         if (!was.enabled) {
-          s.untils = [...s.untils.filter((u) => !(u.kind === "autopilot" && u.project_id === pid)), { kind: "autopilot", project_id: pid, until: nowSecond(until) }];
+          // сразу в свежее состояние: проход или другая кнопка за время ожидания не должны его затереть
+          const cur = load();
+          cur.untils = [...cur.untils.filter((u) => !(u.kind === "autopilot" && u.project_id === pid)), { kind: "autopilot", project_id: pid, until: nowSecond(until) }];
+          save(cur);
         }
         return `автопилот включён до ${hhmm(until)}`;
       }
@@ -278,7 +301,9 @@ export function createLookAround(deps: LookDeps) {
         if (!deps.restart) {
           throw new BoardError("conflict", "служба запущена не через launchd — перезапустите её сами: sheberhana restart (без --force)");
         }
-        s.restart_pending = true;
+        const cur = load();
+        cur.restart_pending = true;
+        save(cur);
         const why = deps.busy?.() ?? [];
         return why.length === 0 ? "очередь свободна — служба перезапустится сейчас" : `служба перезапустится, когда освободится очередь (сейчас: ${why.length})`;
       }
@@ -294,14 +319,12 @@ export function createLookAround(deps: LookDeps) {
     let ok = true;
     let text: string;
     try {
-      text = await perform(s, sug);
+      text = await perform(sug);
     } catch (e) {
       ok = false;
       text = e instanceof Error ? e.message : String(e);
     }
     const fresh = load();
-    fresh.untils = s.untils;
-    fresh.restart_pending = s.restart_pending || fresh.restart_pending;
     fresh.suggestions = fresh.suggestions.map((x) => (x.id === id ? { ...x, status: ok ? "done" : "failed", result: text } : x));
     // сделанное не предлагать снова, пока факты те же (например, исполнитель ещё не стартовал)
     if (ok && sug.action.kind !== "open") fresh.dismissals[id] = { fp: sug.fingerprint, at: nowSecond(now()), why: "done" };
@@ -312,19 +335,24 @@ export function createLookAround(deps: LookDeps) {
 
   /** «До вечера» истекло — выключить обратно; перезапуск ждёт свободной очереди. Раз в минуту. */
   function tick(): void {
+    migrate();
     const s = load();
     const t = now().getTime();
     let changed = false;
     const keep: Until[] = [];
     for (const u of s.untils) {
+      if (u.kind === "autoplay") {
+        keep.push(u); // старая запись: перенос не удался — ждёт следующего тика, молча не теряем
+        continue;
+      }
       if (new Date(u.until.replace(" ", "T")).getTime() > t) {
         keep.push(u);
         continue;
       }
       changed = true;
       try {
-        if (u.kind === "autoplay") updateProject(db, u.project_id, { auto_start: false });
-        else setAutopilot(db, u.project_id, { enabled: false });
+        // автоплей выключает таймер autoplay/service.ts; запись kind "autoplay" сюда не доходит (перенос выше)
+        if (u.kind === "autopilot") setAutopilot(db, u.project_id, { enabled: false });
       } catch (e) {
         console.error(`осмотр: не удалось выключить ${u.kind} проекта ${u.project_id}: ${e instanceof Error ? e.message : String(e)}`);
       }

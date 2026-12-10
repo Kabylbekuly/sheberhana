@@ -6,6 +6,7 @@
 import { agentsKeys } from "./agents.ts";
 import { auditKeys } from "./audit.ts";
 import { automationsKeys } from "./automations.ts";
+import { autoplayKeys } from "./autoplay.ts";
 import { autopilotKeys } from "./autopilot.ts";
 import { backupKeys } from "./backup.ts";
 import { chatsKeys } from "./chats.ts";
@@ -52,6 +53,7 @@ export { ApiError, ME, request, requestText } from "./client.ts";
 export * from "./agents.ts";
 export * from "./audit.ts";
 export * from "./automations.ts";
+export * from "./autoplay.ts";
 export * from "./autopilot.ts";
 export * from "./backup.ts";
 export * from "./chats.ts";
@@ -102,6 +104,7 @@ export const qk = {
   ...agentsKeys,
   ...auditKeys,
   ...automationsKeys,
+  ...autoplayKeys,
   ...autopilotKeys,
   ...backupKeys,
   ...chatsKeys,

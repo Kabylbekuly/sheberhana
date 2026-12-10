@@ -7,6 +7,7 @@ import {
 } from "@sheberhana/shared";
 import type { LensFinding, LensKey, Project, ReturnComment, Task } from "@sheberhana/shared";
 import { chainComplexity, chainMiddle, chainStrictSecurity } from "./rules.ts";
+import { taskSection } from "./taskfile.ts";
 
 /** Сколько текста раздела «Известные пределы» идёт в задание линзы. */
 const LIMITS_PROMPT_MAX = 3000;
@@ -66,11 +67,17 @@ export interface LensPromptMemory {
 }
 
 /** Строки задания о прошлых кругах и «Известных пределах»; первого круга без пределов — ничего. */
-function memoryLines(br: string, memory: LensPromptMemory | null | undefined, limits: string | null | undefined): string[] {
+function memoryLines(
+  br: string,
+  memory: LensPromptMemory | null | undefined,
+  limits: string | null | undefined,
+  outside?: string | null,
+): string[] {
   const out: string[] = [];
   if (memory) {
     out.push(
-      `Это ${memory.round}-й круг линз по задаче. Прошлый круг смотрел коммит ${memory.head.slice(0, 12)}; что изменилось с тех пор: git diff ${memory.head}..${br}.`,
+      `Это ${memory.round}-й круг линз по задаче. Прошлый круг смотрел коммит ${memory.head.slice(0, 12)}. Предмет проверки — только ` +
+        `дифф от него: git diff ${memory.head}..${br} (общий дифф main...${br} — для контекста, не для новых претензий), и прежние замечания ниже.`,
       `Код, который прошлый круг уже видел, заново не разбирай: новые находки пиши только на строках, изменённых с прошлого круга. ` +
         `Находки строже minor на нетронутых строках понижаются до minor, если не повторяют прежнее неисправленное замечание.`,
     );
@@ -88,6 +95,14 @@ function memoryLines(br: string, memory: LensPromptMemory | null | undefined, li
     const text = limits.length > LIMITS_PROMPT_MAX ? `${limits.slice(0, LIMITS_PROMPT_MAX)}…` : limits;
     out.push("Раздел «Известные пределы» файла задачи — пределы, которые исполнитель оставил сознательно; названное там не пиши:", text);
   }
+  if (outside) {
+    const text = outside.length > LIMITS_PROMPT_MAX ? `${outside.slice(0, LIMITS_PROMPT_MAX)}…` : outside;
+    out.push(
+      "Раздел «Вне задачи» файла задачи — границы: что сознательно не входит в работу. Замечания о названном там не пиши; " +
+        "упоминание файла не отменяет проверку других дефектов в нём:",
+      text,
+    );
+  }
   return out;
 }
 
@@ -100,6 +115,7 @@ export function lensPrompt(o: {
   mainBranch: string;
   memory?: LensPromptMemory | null;
   limits?: string | null;
+  outside?: string | null;
 }): string {
   const br = `task/${o.taskId}`;
   return [
@@ -108,7 +124,7 @@ export function lensPrompt(o: {
     `Ты в рабочей копии задачи ${o.cwd}. Ничего не меняй, не коммить, команд доски не вызывай — только читай.`,
     `Изменения задачи: git diff ${o.mainBranch}...${br} (можно git show и git log).`,
     LENS_INSTRUCTIONS[o.lens],
-    ...memoryLines(br, o.memory, o.limits),
+    ...memoryLines(br, o.memory, o.limits, o.outside),
     `Смотри только в свою линзу. Пиши только то, что можешь доказать конкретной строкой диффа: ` +
       `path — путь файла от корня репозитория, line — номер строки в НОВОЙ версии файла, и эта строка входит в изменённый кусок диффа. ` +
       `Догадки, общие советы, стиль и всё, что не привязано к строке диффа, не пиши — такие находки отбрасываются.`,
@@ -228,4 +244,31 @@ export function lensReturnSection(n: number, findings: LensFinding[]): string {
 export function fileDiff(patch: string, file: string): string {
   const parts = patch.split(/^(?=diff --git )/m);
   return parts.find((p) => p.split("\n", 1)[0]!.endsWith(` b/${file}`)) ?? "";
+}
+
+/** Заголовок блока оставшихся minor внутри раздела «Итог». */
+export const LENS_SUMMARY_HEADING = "### Замечания линз, принятые без возврата";
+
+/**
+ * Тело задачи с оставшимися minor в разделе «Итог»: авторский текст и критерии не трогаются, блок с тем же заголовком
+ * заменяется (повторная доставка не даёт дублей). Раздела «Итог» нет — он создаётся в конце. Замечаний нет — тело как есть.
+ */
+export function withLensSummary(body: string, minor: LensFinding[]): string {
+  if (minor.length === 0) return body;
+  const block = [LENS_SUMMARY_HEADING, ...findingLines(minor)];
+  const lines = body.replace(/\s+$/, "").split("\n");
+  const own = lines.indexOf(LENS_SUMMARY_HEADING);
+  if (own >= 0) {
+    let end = own + 1;
+    while (end < lines.length && !lines[end]!.startsWith("#")) end++;
+    lines.splice(own, end - own, ...block, ...(end < lines.length ? [""] : []));
+    return lines.join("\n") + "\n";
+  }
+  const start = lines.findIndex((l) => taskSection(l)?.kind === "summary");
+  if (start < 0) return `${lines.join("\n")}\n\n## Итог\n\n${block.join("\n")}\n`;
+  let end = lines.findIndex((l, k) => k > start && l.startsWith("## "));
+  if (end < 0) end = lines.length;
+  while (end > start + 1 && lines[end - 1]!.trim() === "") end--;
+  lines.splice(end, 0, "", ...block);
+  return lines.join("\n") + "\n";
 }

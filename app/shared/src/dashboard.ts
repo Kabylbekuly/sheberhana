@@ -168,6 +168,8 @@ export const AttentionKindSchema = z.enum([
   "room_waiting",
   /** Предохранитель очереди проекта: две задачи подряд упали на одном техническом сбое — новые не берутся (who = fuse). */
   "fuse",
+  /** Сторож git: настройка git проекта изменилась и ждёт подтверждения (task_id null, значений конфигурации в пункте нет). */
+  "git_guard",
   "bounced",
   "check_failed",
   "plan_failed",

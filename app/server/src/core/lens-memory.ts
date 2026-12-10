@@ -16,6 +16,8 @@ export type DeltaHunks = Map<string, Hunk[]>;
 export const NEAR_LINES = 3;
 /** Заголовок раздела файла задачи, где исполнитель объясняет непринятые замечания. */
 export const LIMITS_HEADING = "## Известные пределы";
+/** Заголовки раздела границ задачи: что сознательно не входит в работу. */
+export const OUTSIDE_HEADINGS = ["## Вне задачи", "## Out of scope"] as const;
 
 const cleanPath = (p: string): string => p.replace(/^(?:[ab]\/|\.\/)+/, "");
 
@@ -61,10 +63,11 @@ export function mapLine(hunks: Hunk[] | undefined, line: number): number | null 
   return line + shift;
 }
 
-/** Текст раздела «## Известные пределы» тела задачи без комментариев-шаблонов; раздела нет или он пуст — null. */
-export function knownLimits(body: string): string | null {
+/** Текст раздела тела задачи по одному из заголовков, без комментариев-шаблонов; раздела нет или он пуст — null. */
+function sectionText(body: string, headings: readonly string[]): string | null {
+  const want = headings.map((h) => h.toLowerCase());
   const lines = body.split("\n");
-  const start = lines.findIndex((l) => l.trim().toLowerCase() === LIMITS_HEADING.toLowerCase());
+  const start = lines.findIndex((l) => want.includes(l.trim().toLowerCase()));
   if (start < 0) return null;
   const next = lines.findIndex((l, k) => k > start && l.startsWith("## "));
   const text = lines
@@ -73,6 +76,16 @@ export function knownLimits(body: string): string | null {
     .replace(/<!--[\s\S]*?-->/g, "")
     .trim();
   return text === "" ? null : text;
+}
+
+/** Текст раздела «## Известные пределы» тела задачи без комментариев-шаблонов; раздела нет или он пуст — null. */
+export function knownLimits(body: string): string | null {
+  return sectionText(body, [LIMITS_HEADING]);
+}
+
+/** Текст раздела «## Вне задачи» (границы задачи); раздела нет или он пуст — null. */
+export function outOfScope(body: string): string | null {
+  return sectionText(body, OUTSIDE_HEADINGS);
 }
 
 /** Ссылки «путь:строка» в разделе пределов (у диапазона «путь:12–15» берётся начало). */
@@ -122,11 +135,39 @@ export function guardFindings(
     const delta = o.delta.get(f.lens);
     if (!delta || changedNear(delta, f.path, f.line)) return f;
     const same = o.earlier.filter(
-      (e) => isBlocking(e.finding) && e.finding.path === f.path && e.line !== null && Math.abs(e.line - f.line) <= NEAR_LINES,
+      (e) => isBlocking(e.finding) && e.finding.lens === f.lens && e.finding.path === f.path && e.line !== null && Math.abs(e.line - f.line) <= NEAR_LINES,
     );
     if (same.length > 0 && !same.every((e) => e.limit)) return f;
     (same.length > 0 ? limited : seen).push(f);
     return { ...f, severity: "minor" as const };
   });
   return { findings: out, seen, limited };
+}
+
+export interface BoundaryResult {
+  /** Все находки; исключённые — уже minor. */
+  findings: LensFinding[];
+  /** Исключены из причин возврата: названы «путь:строка» в границах задачи (как были, с названием раздела). */
+  excluded: { finding: LensFinding; source: string }[];
+}
+
+/**
+ * Границы задачи («Известные пределы» и «Вне задачи»). Находка major, чей путь и строка названы ссылкой «путь:строка»
+ * в одном из разделов, не причина возврата: понижается до minor и остаётся в отчёте. Одно упоминание файла без строки
+ * ничего не исключает. Critical не исключается никогда (решение владельца: blocker держит слияние и в границах).
+ */
+export function applyBoundaries(findings: LensFinding[], o: { limits: string | null; outside: string | null }): BoundaryResult {
+  const sources = [
+    { name: "Известные пределы", refs: o.limits ? limitRefs(o.limits) : [] },
+    { name: "Вне задачи", refs: o.outside ? limitRefs(o.outside) : [] },
+  ];
+  const excluded: BoundaryResult["excluded"] = [];
+  const out = findings.map((f) => {
+    if (f.severity !== "major") return f;
+    const hit = sources.find((s) => s.refs.some((r) => refMatches(r, f)));
+    if (!hit) return f;
+    excluded.push({ finding: f, source: hit.name });
+    return { ...f, severity: "minor" as const };
+  });
+  return { findings: out, excluded };
 }
