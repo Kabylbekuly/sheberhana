@@ -5,10 +5,9 @@ import type { Agent, EngineEvent, Project, Task } from "@sheberhana/shared";
 import { priceUsage, usageLine } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
 import { getModelByKey, listModels } from "../db/agents.ts";
-import { engineLimit, saveLimitSnapshots, setLimitHit } from "../db/quota.ts";
-import { finishRun, getUsage, insertRun, insertUsage, setRunPid, setRunSession } from "../db/runs.ts";
-import { getTask, getTaskDetail, updateTask } from "../db/tasks.ts";
-import { detectEngineLimit } from "../engines/limit.ts";
+import { saveLimitSnapshots } from "../db/quota.ts";
+import { finishRun, insertRun, insertUsage, setRunPid, setRunSession } from "../db/runs.ts";
+import { getTask, getTaskDetail } from "../db/tasks.ts";
 import type { EngineAdapter, EngineDenial, EngineRole } from "../engines/types.ts";
 import { choiceLine } from "../routing/choose.ts";
 import type { ModelChoice } from "../routing/choose.ts";
@@ -23,8 +22,10 @@ import { createStuckDetector } from "./stuck-detector.ts";
 import type { StuckSignal } from "./stuck-detector.ts";
 import { STOPPED, prepareJob } from "./worker-context.ts";
 import type { WorkerCtx } from "./worker-context.ts";
-import { authHit } from "./auth-hit.ts";
+import type { Launch } from "./worker-limit.ts";
 import { resolveAccount } from "./account-retry.ts";
+import { agentStates } from "./agent-state.ts";
+import type { AgentStateChannel } from "./agent-state.ts";
 
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 
@@ -45,31 +46,6 @@ export function roundCost(usd: number): number {
 
 /** Ошибка продолжения сессии CLI («No conversation found with session ID …», codex «thread/resume failed: no rollout»). */
 const SESSION_ERROR = /session|conversation|сесси|thread\/resume|rollout/i;
-
-/** Итог одного запуска движка. */
-export interface Launch {
-  exitCode: number | null;
-  usage: Extract<EngineEvent, { type: "usage" }> | null;
-  seconds: number;
-  endError: string;
-  runId: number;
-  /** Запуск прерван StuckDetector: причина зацикливания (задача уже на паузе). */
-  stuck?: string;
-  /** Отказы движка в правах за запуск (EngineJob.onDenials); не было — поля нет. */
-  denials?: EngineDenial[];
-  /** Аккаунт движка этого запуска; default — поля нет. Отказы и снимки лимита относятся к нему. */
-  accountId?: string;
-  /** Итог limitHit для этого запуска (считается один раз): строка причины или null; не считали — поля нет. */
-  limit?: string | null;
-  /** Запуска не было: все аккаунты движка уже испробованы или заняты отказом (обход аккаунтов, account-retry.ts). */
-  noAccount?: true;
-}
-
-/** Причина возврата задачи при ошибке старта: код и текст ошибки движка (stderr), чтобы он был виден в журнале задачи. */
-export function startFailure(engine: string, res: Launch): string {
-  const text = res.endError.trim().slice(0, 500);
-  return `движок ${engine} не запустился (код ${res.exitCode})${text ? `: ${text}` : ""}`;
-}
 
 export async function launch(
   ctx: WorkerCtx,
@@ -213,6 +189,29 @@ export async function launch(
   job.onDenials = (d) => denials.push(...d);
   board.noteRun(pid, id, "sheber", choiceLine(choice), run.id);
   bus.emit({ type: "run.started", run });
+  // состояние агента по хуку движка: канал на попытку; сигнал прежней попытки или запуска игнорируется
+  const states = agentStates(bus);
+  let channel: AgentStateChannel | null = null;
+  const beginAttempt = () => {
+    if (channel?.close()) ctx.state();
+    detector?.setAgentState(null);
+    watchdog?.setAgentState(null);
+    const mine = states.open(pid, name, run.id);
+    channel = mine;
+    job.onAgentState = (u) => {
+      if (!mine.update(u)) return;
+      detector?.setAgentState(u.state);
+      watchdog?.setAgentState(u.state);
+      ctx.state();
+    };
+  };
+  const endAttempts = () => {
+    if (channel?.close()) ctx.state();
+    channel = null;
+    detector?.setAgentState(null);
+    watchdog?.setAgentState(null);
+  };
+  beginAttempt();
 
   let exitCode: number | null = null;
   // присваивается в замыкании handle: без приведения TS считает значение всегда null
@@ -281,6 +280,7 @@ export async function launch(
     // продолжение сессии: отказ по сессии до всякой работы — не итог запуска, а повод повторить полным запуском
     for (let attempt = 0; attempt < 2 && !ended; attempt++) {
       const resuming = job.resumeSessionId !== undefined;
+      if (attempt > 0) beginAttempt();
       let progress = false;
       let held: EngineEvent | null = null;
       let retry = false;
@@ -322,6 +322,7 @@ export async function launch(
   }
   watchdog?.stop();
   live?.close();
+  endAttempts();
   if (!ended) {
     // поток кончился без end — как упавший движок
     exitCode = signal.aborted || stuck ? null : 1;
@@ -376,57 +377,5 @@ export async function launch(
   if (stuckSignal && !signal.aborted) return { exitCode, usage, seconds, endError, runId: run.id, stuck: stuckSignal.reason, ...denied, ...acc };
   return { exitCode, usage, seconds, endError, runId: run.id, ...denied, ...acc };
 }
-
-/**
- * Отказ движка по лимиту или из-за слетевшего входа (runner/auth-hit.ts): запомнить и вернуть строку причины;
- * не отказ — null.
- */
-export function limitHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: string): string | null {
-  if (res.limit !== undefined) return res.limit; // уже записан (обход аккаунтов): второй раз не пишем
-  res.limit = detectHit(ctx, engine, res, taskId);
-  return res.limit;
-}
-
-function detectHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: string): string | null {
-  const { db } = ctx;
-  const found = detectEngineLimit(engine, res.endError);
-  if (!found) return authHit(ctx, engine, res, taskId);
-  const now = new Date();
-  const known = found.until !== null;
-  const until = found.until ?? new Date(now.getTime() + engineLimit(db, engine).window_hours * 3600_000);
-  const untilText = nowSecond(until);
-  setLimitHit(db, {
-    engine,
-    ...(res.accountId ? { account_id: res.accountId } : {}),
-    text: found.text,
-    time: nowSecond(now),
-    until: untilText,
-    until_known: known,
-    project_id: ctx.pid,
-    task_id: taskId,
-    run_id: res.runId,
-    agent: ctx.name,
-  });
-  const who = res.accountId ? ` (аккаунт ${res.accountId})` : "";
-  return `лимит движка ${engine}${who} исчерпан до ${untilText.slice(0, 16)}${known ? "" : " (время сброса не распознано)"}`;
-}
-
-/** Расход в поля задачи и запись в журнал. */
-export function charge(ctx: WorkerCtx, id: string, role: EngineRole, engine: string, res: Launch): void {
-  const { db, board, bus, pid, name } = ctx;
-  const what = role === "reviewer" ? "проверки" : "запуска";
-  const t = getTask(db, pid, id);
-  if (!t) return;
-  if (res.usage) {
-    const u = res.usage;
-    const cost = Math.round((t.cost + u.cost_usd) * 100) / 100;
-    const tokens = t.tokens + u.input + u.output + u.cache_read + u.cache_write;
-    const nt = updateTask(db, pid, id, { cost, tokens });
-    bus.emit({ type: "task.changed", project_id: pid, task: nt });
-    const { type: _t, ...rest } = u;
-    const line = usageLine(engine, { run_id: 0, ...rest, cost_usd: roundCost(u.cost_usd), cost_source: getUsage(db, res.runId)?.cost_source }, res.seconds);
-    board.note(pid, id, name, `расход ${what}: ${line}`, "usage");
-  } else {
-    board.note(pid, id, name, `расход ${what}: расход неизвестен: движок ${engine} его не сообщил`, "usage");
-  }
-}
+export { limitHit, charge, startFailure } from "./worker-limit.ts";
+export type { Launch } from "./worker-limit.ts";
