@@ -22,6 +22,7 @@ import { lessonsForScope } from "../kb/lessons.ts";
 import { kbOutDir } from "../kb/upkeep.ts";
 import { projectProfileBlock } from "../projects/profile.ts";
 import { starsHelp, withStars } from "../ratings/stars.ts";
+import { engineHit } from "./account-select.ts";
 import { ChainBranchMissing, chainStartBranch } from "./chain.ts";
 import { scopeMap } from "./context-slicer.ts";
 import type { EngineRun } from "./worker-claim.ts";
@@ -87,7 +88,8 @@ export interface WorkerCtx {
   /** Настройки проекта, свежие из базы; проект удалён — последняя известная копия. */
   fresh(): Project;
   count(status: Task["status"]): number;
-  activeHit(engine: string): ReturnType<typeof activeLimitHits>[number] | undefined;
+  /** Отказ движка целиком: другой свободный аккаунт (account-select.ts) отказ не считает; model — окна модели. */
+  activeHit(engine: string, model?: string): ReturnType<typeof activeLimitHits>[number] | undefined;
 }
 
 export function createCtx(opts: WorkerOptions): WorkerCtx {
@@ -129,7 +131,7 @@ export function createCtx(opts: WorkerOptions): WorkerCtx {
     },
     fresh: () => getProject(db, pid) ?? project,
     count: (status) => listTasks(db, pid, { status: [status] }).length,
-    activeHit: (engine) => activeLimitHits(db).find((h) => h.engine === engine),
+    activeHit: (engine, model) => engineHit(db, engine, model),
   };
   return ctx;
 }
