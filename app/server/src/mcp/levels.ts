@@ -40,6 +40,7 @@ export const MCP_TOOL_LEVEL: Record<string, McpLevel> = {
   mark_ready: "manage",
   create_project: "manage",
   update_project: "manage",
+  set_autoplay: "manage",
   // автоматизации: список — чтение; новое правило само запускает роли и заводит задачи — управление
   list_automations: "read",
   create_automation: "manage",

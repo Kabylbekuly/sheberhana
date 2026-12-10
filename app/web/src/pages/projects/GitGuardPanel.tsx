@@ -32,14 +32,23 @@ export function GitGuardPanel({ pid }: { pid: number }) {
     mutationFn: () => acceptGitGuard(pid),
     onSuccess: (next) => {
       client.setQueryData(qk.gitGuard(pid), next);
-      notifyOk(t("Настройка git подтверждена"), t("Снимите задачи с паузы — исполнители снова смогут создавать рабочие копии."));
+      // «Ждёт меня» строится из ответа сервиса: пункт уходит после перечитывания
+      void client.invalidateQueries({ queryKey: qk.attention() });
+      // паузы бывают только у набора, который уже блокировал создание копий; принятие после смены пути их не ставило
+      const before = q.data;
+      const blocked = before !== undefined && (before.added.length > 0 || before.removed.length > 0);
+      notifyOk(
+        t("Настройка git подтверждена"),
+        blocked ? t("Снимите задачи с паузы — исполнители снова смогут создавать рабочие копии.") : undefined,
+      );
     },
   });
   if (q.isPending) return <LoadingState />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const v = q.data;
   const changed = v.added.length > 0 || v.removed.length > 0;
-  const needsLook = changed || v.trusted_auto;
+  // pending_accept — смена path: ждёт подтверждения, даже если набор пуст и ничего не добавилось
+  const needsLook = changed || v.trusted_auto || v.pending_accept;
   return (
     <div className="flex flex-col gap-3">
       <p className="m-0 text-sm text-muted-foreground">
@@ -73,7 +82,13 @@ export function GitGuardPanel({ pid }: { pid: number }) {
       {!changed && v.trusted_auto ? (
         <p className="m-0 text-sm">{t("Набор запомнен сам при первой проверке. Посмотрите его и подтвердите, если всё ваше.")}</p>
       ) : null}
+      {!changed && v.pending_accept && !v.trusted_auto ? (
+        <p className="m-0 text-sm">{t("Путь проекта изменён. Подтвердите настройку git новой папки, прежде чем исполнители начнут в ней работу.")}</p>
+      ) : null}
       {!needsLook ? <p className="m-0 text-sm">{t("Настройка git не менялась с подтверждения.")}</p> : null}
+      {v.current.length === 0 && needsLook && !changed ? (
+        <p className="m-0 text-sm text-muted-foreground">{t("В новой папке нет опасных ключей настройки git.")}</p>
+      ) : null}
       {v.current.length > 0 && !changed ? (
         <details className="text-sm">
           <summary className="cursor-pointer text-muted-foreground">{t("Сейчас в настройке: {n}", { n: v.current.length })}</summary>
