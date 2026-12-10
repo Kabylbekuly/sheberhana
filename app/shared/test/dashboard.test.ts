@@ -131,6 +131,7 @@ test("AttentionListSchema и StopAllResultSchema", () => {
     "idea_waiting",
     "room_waiting",
     "fuse",
+    "git_guard",
     "bounced",
     "check_failed",
     "plan_failed",

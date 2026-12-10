@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import Fastify from "fastify";
 import { CreateProjectSchema, CreateTaskSchema, LookAroundSchema } from "@sheberhana/shared";
 import type { AttentionItem, PlanProvider, Runner } from "@sheberhana/shared";
+import { expireDue } from "../src/autoplay/service.ts";
 import { openDb } from "../src/db/index.ts";
 import { getProject, insertProject, updateProject } from "../src/db/projects.ts";
 import { getAutopilot } from "../src/db/autopilot.ts";
@@ -375,6 +376,9 @@ test("действия: ответ на вопрос, автоплей до ве
   assert.equal(getProject(s.db, s.pid)!.auto_start, true, "до вечера ещё включён");
   now = new Date(2026, 11, 9, 21, 1);
   look.tick();
+  // срок автоплея снимает таймер autoplay/service.ts (не тик Осмотра): тик его не трогает
+  assert.equal(getProject(s.db, s.pid)!.auto_start, true);
+  assert.deepEqual(expireDue(s.db, now), [s.pid]);
   assert.equal(getProject(s.db, s.pid)!.auto_start, false, "вечером выключен обратно");
 });
 

@@ -256,6 +256,14 @@ export {
   GitGuardEntrySchema,
   GitGuardViewSchema,
 } from "./project.ts";
+export {
+  AUTOPLAY_EVENING,
+  isValidIsoWithZone,
+  AutoplayUntilSchema,
+  AutoplayUpdateSchema,
+  AutoplayStateSchema,
+} from "./autoplay.ts";
+export type { AutoplayUpdate, AutoplayState } from "./autoplay.ts";
 export type {
   Project,
   CreateProject,

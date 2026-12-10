@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { listProjects } from "../db/projects.ts";
+import { getProject, listProjects } from "../db/projects.ts";
 import { getSetting, setSetting } from "../db/settings.ts";
 import { nowSecond } from "../core/time.ts";
 import { git, type GitPreflight } from "./exec.ts";
@@ -51,6 +51,8 @@ export interface GuardView {
   trusted_at: string | null;
   /** доверенный набор запомнен сам при первой проверке и владельцем ещё не подтверждён — стоит посмотреть */
   trusted_auto: boolean;
+  /** смена path ждёт accept владельца: пока ожидание есть, check отказывает */
+  pending_accept: boolean;
 }
 
 /** Слова и префиксы, по которым значение считается секретным целиком (пароль в alias, токен в sshCommand…). */
@@ -126,6 +128,10 @@ interface Stored {
   at: string;
   /** запомнен сам при первой проверке, без accept */
   auto?: boolean;
+  /** счётчик смен path: accept подтверждает только ту смену, которую владелец видел */
+  gen?: number;
+  /** смена path ждёт accept: путь и поколение смены */
+  pending?: { path: string; gen: number; at: string };
 }
 
 function readTrusted(db: DatabaseSync, pid: number): Stored | null {
@@ -141,9 +147,21 @@ function readTrusted(db: DatabaseSync, pid: number): Stored | null {
 }
 
 function writeTrusted(db: DatabaseSync, pid: number, entries: GuardEntry[], auto: boolean): Stored {
-  const v: Stored = auto ? { entries, at: nowSecond(), auto } : { entries, at: nowSecond() };
+  const gen = readTrusted(db, pid)?.gen;
+  const v: Stored = { entries, at: nowSecond(), ...(auto ? { auto } : {}), ...(gen === undefined ? {} : { gen }) };
   setSetting(db, guardKey(pid), JSON.stringify(v));
   return v;
+}
+
+/**
+ * Сброс доверия при смене path проекта: прежний набор не доверенный, пока владелец не сделает accept.
+ * Синхронно, без git — вызывать в одной транзакции с сохранением path. Записи нет — создаётся с пустым набором
+ * и ожиданием (иначе первая проверка запомнила бы набор новой папки сама).
+ */
+export function resetGitTrust(db: DatabaseSync, pid: number, newPath: string): void {
+  const gen = (readTrusted(db, pid)?.gen ?? 0) + 1;
+  const v: Stored = { entries: [], at: "", gen, pending: { path: newPath, gen, at: nowSecond() } };
+  setSetting(db, guardKey(pid), JSON.stringify(v));
 }
 
 function diff(trusted: GuardEntry[], current: GuardEntry[]): { added: GuardEntry[]; removed: GuardEntry[] } {
@@ -193,6 +211,9 @@ export function createGitGuard(db: DatabaseSync) {
         writeTrusted(db, pid, await dangerousConfig(repo, salt), true);
       }
       const trusted = readTrusted(db, pid) ?? { entries: [], at: "" };
+      if (trusted.pending) {
+        return `путь проекта сменился — настройку git новой папки нужно подтвердить: в настройках проекта («Репозиторий» → «Сторож git») или \`POST /api/projects/${pid}/git-guard/accept\``;
+      }
       const { added } = diff(trusted.entries, await dangerousConfig(dir, salt));
       return added.length > 0 ? refusalText(pid, added) : null;
     } catch (e) {
@@ -211,11 +232,20 @@ export function createGitGuard(db: DatabaseSync) {
       removed: trusted ? d.removed : [],
       trusted_at: trusted?.at || null,
       trusted_auto: trusted?.auto === true,
+      pending_accept: trusted?.pending !== undefined,
     };
   }
 
   async function accept(pid: number, repo: string): Promise<GuardView> {
-    writeTrusted(db, pid, await dangerousConfig(repo, salt), false);
+    const gen = readTrusted(db, pid)?.gen;
+    const entries = await dangerousConfig(repo, salt);
+    // после чтения git путь или поколение могли смениться: старый accept не подтверждает более новую смену
+    const now = getProject(db, pid);
+    const after = readTrusted(db, pid);
+    if (!now || now.path !== repo || after?.gen !== gen) {
+      throw new Error("путь проекта сменился во время подтверждения — откройте настройку заново и подтвердите ещё раз");
+    }
+    writeTrusted(db, pid, entries, false);
     return view(pid, repo);
   }
 
