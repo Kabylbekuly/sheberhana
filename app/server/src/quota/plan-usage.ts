@@ -124,6 +124,22 @@ function qwenProvider(raw: Raw | null): PlanProvider {
   return provider("qwen", [], { as_of: asOf, reason: "qwen не сообщает процент лимита; вход в подписку в порядке" });
 }
 
+/** Проверка входа (plan-auth.ts): слёт или нет CLI — окно auth_lost; null и «вход есть» ничего не добавляют. */
+function withAuthProbe(p: PlanProvider, raw: Raw | null, account: string): PlanProvider {
+  const a = account === DEFAULT_ACCOUNT_ID ? raw?.auth?.[p.engine as keyof NonNullable<Raw["auth"]>] : undefined;
+  if (!a || (a.installed && a.signedIn !== false)) return p;
+  if (p.windows.some((w) => w.id === AUTH_LOST_WINDOW.id)) return p;
+  const why = a.installed
+    ? `вход в подписку ${p.engine} слетел: исполнители на ${p.engine} не запустятся — войдите заново в терминале`
+    : `CLI ${p.engine} не установлен: исполнители на ${p.engine} не запустятся`;
+  return provider(p.engine, [...p.windows, AUTH_LOST_WINDOW], {
+    status: "error",
+    as_of: raw ? nowSecond(new Date(raw.at)) : p.as_of,
+    reason: p.reason ? `${why}; ${p.reason}` : why,
+    ...(p.plan ? { plan: p.plan } : {}),
+  });
+}
+
 const NO_SOURCE: Record<string, string> = {};
 
 /**
@@ -187,7 +203,7 @@ function slots(): Slot[] {
 
 function providerFor(db: DatabaseSync, slot: Slot, now: Date): PlanProvider {
   const nowS = nowSecond(now);
-  const p = withLimitHit(db, baseProvider(db, slot.engine, now, slot.account), nowS, slot.account);
+  const p = withLimitHit(db, withAuthProbe(baseProvider(db, slot.engine, now, slot.account), planCache(), slot.account), nowS, slot.account);
   return slot.account === DEFAULT_ACCOUNT_ID ? p : { ...p, account_id: slot.account, ...(slot.label ? { account_label: slot.label } : {}) };
 }
 
