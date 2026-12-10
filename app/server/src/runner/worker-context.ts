@@ -335,6 +335,7 @@ export async function prepareJob(
     signal,
   };
   applyTrust(job, task, role);
+  if (te.accountId) job.accountId = te.accountId;
   if (te.model) job.model = te.model;
   let kbBlock = "";
   try {
@@ -379,7 +380,7 @@ export async function prepareJob(
       : workerPrompt(job, adapter.boardHelp?.(job) ?? defaultWorkerHelp(job), detail.check, kbBlock, profile, warnAll, map);
   job.prompt = withInstruction(db, prompt, who);
   if (role === "worker" && adapter.resume) {
-    const r = resumeAfterAnswer(db, pid, id, te.engine);
+    const r = resumeAfterAnswer(db, pid, id, te.engine, te.accountId ?? "default");
     if (r) {
       job.resumeSessionId = r.sessionId;
       job.resumePrompt =
