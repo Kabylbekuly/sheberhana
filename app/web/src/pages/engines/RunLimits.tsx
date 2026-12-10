@@ -5,6 +5,7 @@ import { getRunLimits, updateRunLimits } from "../../api/engines.ts";
 import { qk } from "../../api.ts";
 import { t } from "@/i18n";
 import { ErrorState, InlineError, LoadingState, TextField, notifyOk } from "@/components/app";
+import { MachineMemory } from "@/components/app/ProcessMemory.tsx";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -178,6 +179,7 @@ export function RunLimits() {
             </Alert>
           ) : null}
           <Machine m={v.machine} />
+          <MachineMemory />
           <p className="m-0 text-sm text-muted-foreground">{t("Сейчас: тишина — {silent}, запуск — {max}.", { silent: minutes(v.run_silent_min), max: minutes(v.run_max_min) })}</p>
           <LimitsForm key={`${v.run_silent_min}/${v.run_max_min}/${v.custom_silent}/${v.custom_max}`} view={v} />
         </>
