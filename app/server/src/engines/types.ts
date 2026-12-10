@@ -97,6 +97,8 @@ export interface EngineJob {
    * `EngineAdapter.mcp === true`, остальные поле игнорируют. Ход с руками по-прежнему без записи файлов и без Bash.
    */
   mcpConfig?: string;
+  /** Аккаунт движка; нет поля — default. */
+  accountId?: string;
   agent: string;
   taskId: string | null;
   taskFile: string | null;
