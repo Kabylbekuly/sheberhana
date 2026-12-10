@@ -32,9 +32,9 @@ const EXPECTED: Record<string, { url: string; crumbs: Link[]; title: string; red
   "projects/new": { url: "/projects/new", crumbs: [["Проекты", "/projects"]], title: "Подключить проект" },
   "projects/:pid/edit": { url: "/projects/7/edit", crumbs: [["Проекты", "/projects"], PROJECT], title: "Настройки" },
   "p/:pid": { url: "/p/7", crumbs: [PROJECT], title: "Доска" },
-  // ссылка проекта ведёт на «О проекте» — на самом «О проекте» проект в пути текстом
-  "p/:pid/overview": { url: "/p/7/overview", crumbs: [["sheberhana"]], title: "О проекте" },
-  "p/:pid/history": { url: "/p/7/history", crumbs: [PROJECT], title: "История", redirect: "/p/7/overview?tab=history" },
+  // «О проекте» и «История» (через него) больше не страницы: оба адреса ведут на доску проекта
+  "p/:pid/overview": { url: "/p/7/overview", crumbs: [["sheberhana"]], title: "О проекте", redirect: "/p/7" },
+  "p/:pid/history": { url: "/p/7/history", crumbs: [PROJECT], title: "История", redirect: "/p/7" },
   "p/:pid/tasks/new": { url: "/p/7/tasks/new", crumbs: [PROJECT, BOARD], title: "Новая задача" },
   "p/:pid/tasks/quick": { url: "/p/7/tasks/quick", crumbs: [PROJECT, BOARD], title: "Новая задача" },
   "p/:pid/tasks/:id/edit": {
@@ -83,6 +83,7 @@ const EXPECTED: Record<string, { url: string; crumbs: Link[]; title: string; red
   "p/:pid/chat": { url: "/p/7/chat", crumbs: [PROJECT], title: "Чат", redirect: "/p/7" },
   "p/:pid/chat/report": { url: "/p/7/chat/report", crumbs: [PROJECT, ["Чат", "/p/7/chat"]], title: "Отчёт", redirect: "/p/7" },
   "p/:pid/room/:num": { url: "/p/7/room/3", crumbs: [PROJECT, ["Чат", "/p/7/chat"]], title: "Объект", redirect: "/p/7" },
+  "p/:pid/idea-source/:id": { url: "/p/7/idea-source/3", crumbs: [PROJECT], title: "Исходная идея" },
   "p/:pid/docs": { url: "/p/7/docs", crumbs: [PROJECT], title: "Документы" },
   "p/:pid/docs/:doc": { url: "/p/7/docs/3", crumbs: [PROJECT, ["Документы", "/p/7/docs"]], title: "Объект" },
   "p/:pid/c/:id": { url: "/p/7/c/3", crumbs: [PROJECT], title: "Объект" },
