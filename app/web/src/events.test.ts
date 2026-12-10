@@ -45,7 +45,8 @@ test("task.changed — заменяет задачу в списке, добав
   s.emit({ type: "task.changed", project_id: 1, task: b });
   expect(client.getQueryData(qk.tasks(1))).toEqual([{ ...a, title: "новое" }, b]);
   const links = ["chats", 1, "links"];
-  expect(keys()).toEqual([qk.task(1, "SPR-1-WEB-A"), qk.dashboard(), links, qk.task(1, "SPR-1-WEB-B"), qk.dashboard(), links]);
+  const head = [["chats", 1, "chat"], ["chats", 1, "list"]];
+  expect(keys()).toEqual([qk.task(1, "SPR-1-WEB-A"), qk.dashboard(), links, ...head, qk.task(1, "SPR-1-WEB-B"), qk.dashboard(), links, ...head]);
 });
 
 test("task.changed без загруженного списка — список не создаётся", () => {
@@ -179,7 +180,7 @@ test("plan.changed — сбрасывает планы, карточку, спи
   client.setQueryData(qk.plan(2, 5), {});
   client.setQueryData(qk.tasks(2), []);
   FakeSocket.last().emit({ type: "plan.changed", project_id: 1, plan: plan() });
-  expect(keys()).toEqual([qk.plans(1), qk.tasks(1), qk.allTasks(), qk.dashboard(), ["chats", 1, "links"]]);
+  expect(keys()).toEqual([qk.plans(1), qk.tasks(1), qk.allTasks(), qk.dashboard(), ["chats", 1, "links"], ["chats", 1, "chat"], ["chats", 1, "list"]]);
   for (const k of [qk.plans(1), qk.plan(1, 5), qk.tasks(1), qk.allTasks(), qk.dashboard()]) {
     expect(client.getQueryState(k)?.isInvalidated).toBe(true);
   }
@@ -432,4 +433,19 @@ test("task.changed и plan.changed — сбрасывают виды карто�
     for (const k of [qk.chatLinks(p, 5), qk.chatLinks(p, 6)]) expect(client.getQueryState(k)?.isInvalidated).toBe(true);
     for (const k of [qk.chatLinks(2, 5), qk.chatMessages(p, 5)]) expect(client.getQueryState(k)?.isInvalidated).toBe(false);
   }
+});
+
+test("task.changed и plan.changed обновляют шапки и списки чатов только своего проекта", () => {
+  client.setQueryData(qk.chat(1, 5), {});
+  client.setQueryData(["chats", 1, "list"], []);
+  client.setQueryData(qk.chat(2, 5), {});
+  client.setQueryData(["chats", 2, "list"], []);
+  FakeSocket.last().emit({ type: "task.changed", project_id: 1, task: task() });
+  FakeSocket.last().emit({ type: "plan.changed", project_id: 1, plan: plan() });
+  expect(keys()).toContainEqual(["chats", 1, "chat"]);
+  expect(keys()).toContainEqual(["chats", 1, "list"]);
+  expect(client.getQueryState(qk.chat(1, 5))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(["chats", 1, "list"])?.isInvalidated).toBe(true);
+  expect(client.getQueryState(qk.chat(2, 5))?.isInvalidated).toBe(false);
+  expect(client.getQueryState(["chats", 2, "list"])?.isInvalidated).toBe(false);
 });

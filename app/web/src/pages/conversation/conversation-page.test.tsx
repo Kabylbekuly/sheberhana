@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ChatLink, ChatLinkTask, ChatLinkView, ChatMessage, ChatRole, ChatTurnState, ChatView, Role } from "@sheberhana/shared";
 import { connectEvents } from "../../events.ts";
 import { FakeSocket, json, mockApi, renderAt, sent } from "../../test/helpers.tsx";
-import { agent, model, project } from "../../test/fixtures.ts";
+import { agent, model, project, task } from "../../test/fixtures.ts";
 import { pickOption } from "../../test/select.ts";
 
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
@@ -117,12 +117,44 @@ test("шапка: этап, «влито N из M» и полный расход
   expect(spent.getAttribute("title")).toBe("чат $1.25 + задачи $1.50");
   cleanup();
   await open({}, chatView({ stage: "discussion", merged: 0, total: 0, spent_total_usd: 1.25 }));
-  expect(document.querySelector("[data-part='chat-merged']")).toBeNull();
+  expect(document.querySelector("[data-part='chat-merged']")?.textContent).toBe("влито 0 из 0");
+});
+
+test("шапка: tasks, done без merged и частичное слияние берутся из ответа API", async () => {
+  await open({}, chatView({ stage: "tasks", merged: 0, total: 2 }));
+  expect(document.querySelector("[data-part='chat-merged']")?.textContent).toBe("влито 0 из 2");
+  expect(document.querySelector("[data-stage='tasks'][aria-current='step']")).toBeTruthy();
+  cleanup();
+  await open({}, chatView({ stage: "done", total: 3 }));
+  expect(document.querySelector("[data-part='chat-merged']")?.textContent).toBe("влито 0 из 3");
+  expect(document.querySelector("[data-stage='done'][aria-current='step']")).toBeTruthy();
+});
+
+test("шапка обновляется по task.changed без перезагрузки", async () => {
+  let view = chatView({ stage: "work", merged: 0, total: 2 });
+  const { client } = await open({ [`GET ${C}/5`]: () => json(view) }, view);
+  const emit = live(client);
+  view = chatView({ stage: "work", merged: 1, total: 2 });
+  emit({ type: "task.changed", project_id: 1, task: task({ project_id: 1 }) });
+  await waitFor(() => expect(document.querySelector("[data-part='chat-merged']")?.textContent).toBe("влито 1 из 2"));
+});
+
+test("плашка: ссылка «Исходная идея» только при корректном source; у обычного чата и мусора её нет", async () => {
+  await open({}, chatView({ read_only: true, source: "idea:7" }));
+  expect(screen.getByRole("link", { name: "Исходная идея" }).getAttribute("href")).toBe("/p/1/idea-source/7");
+  cleanup();
+  for (const source of ["idea:0", "idea:-3", "idea:abc", "idea:7/../x", "idea:1e3", undefined]) {
+    await open({}, chatView({ read_only: true, ...(source ? { source } : {}) }));
+    expect(screen.queryByRole("link", { name: "Исходная идея" })).toBeNull();
+    cleanup();
+  }
+  await open({}, chatView({ source: "idea:7" }));
+  expect(screen.queryByRole("link", { name: "Исходная идея" })).toBeNull();
 });
 
 test("перенесённый чат: без поля ввода и кнопок задач, с пояснением", async () => {
   await open({}, chatView({ read_only: true, source: "idea:7" }));
-  expect(screen.getByText("Перенесено из «Идей» — только для чтения")).toBeTruthy();
+  expect(document.querySelector("[data-part='chat-read-only']")?.textContent).toContain("Перенесено из «Идей» — только для чтения");
   expect(screen.queryByRole("textbox", { name: "Сообщение" })).toBeNull();
   expect(screen.queryByRole("button", { name: /Выделить/ })).toBeNull();
 });
