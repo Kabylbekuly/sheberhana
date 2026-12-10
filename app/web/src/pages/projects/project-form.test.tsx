@@ -72,7 +72,7 @@ test("мастер: папка → осмотр → поля из suggest с «�
   expect(name.value).toBe("alpha");
   expect((screen.getByLabelText(/^Папка/) as HTMLInputElement).value).toBe("/work/alpha");
   expect((screen.getByLabelText(/^Проверка \(check\)/) as HTMLTextAreaElement).value).toBe("npm test");
-  expect((screen.getByLabelText(/^Подготовка/) as HTMLTextAreaElement).value).toBe("npm ci");
+  expect((screen.getByLabelText(/^Команда подготовки worktree/) as HTMLTextAreaElement).value).toBe("npm ci");
   expect((screen.getByLabelText(/^Зоны конфликтов/) as HTMLTextAreaElement).value).toBe("package-lock.json");
   expect((screen.getByLabelText(/^Команды для модели/) as HTMLTextAreaElement).value).toBe("npm run build");
   expect(screen.getByText("Предложено: имя папки")).toBeTruthy();
@@ -528,6 +528,52 @@ test("клонирование в рабочую копию: показывае�
   await user.type(field, "node_modules{Enter}.venv");
   await user.click(screen.getByRole("button", { name: "Сохранить" }));
   await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ clone_paths: ["node_modules", ".venv"] }));
+});
+
+test("команда подготовки: значение видно, неизменённая не уходит в PATCH, подсказка с примерами", async () => {
+  const { user, calls } = await openEdit({ setup: "npm ci", check: "a" });
+  await section(user, /^Проверка и команды/);
+  const field = screen.getByLabelText("Команда подготовки worktree") as HTMLTextAreaElement;
+  expect(field.value).toBe("npm ci");
+  expect(screen.getByText(/предел 10 минут/)).toBeTruthy();
+  expect(screen.getByText(/composer install/)).toBeTruthy();
+  expect(screen.getByText(/\.env/)).toBeTruthy();
+  await user.type(screen.getByLabelText(/^Проверка \(check\)/), "b");
+  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ check: "ab" }));
+});
+
+test("команда подготовки: правка и многострочный ввод уходят в PATCH целиком", async () => {
+  const { user, calls } = await openEdit({ setup: "npm ci" });
+  await section(user, /^Проверка и команды/);
+  const field = screen.getByLabelText("Команда подготовки worktree");
+  await user.clear(field);
+  await user.type(field, "npm ci{Enter}composer install");
+  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ setup: "npm ci\ncomposer install" }));
+});
+
+test("команда подготовки: очистка уже заданного значения отправляет пустую строку", async () => {
+  const { user, calls } = await openEdit({ setup: "npm ci" });
+  await section(user, /^Проверка и команды/);
+  await user.clear(screen.getByLabelText("Команда подготовки worktree"));
+  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ setup: "" }));
+});
+
+test("команда подготовки: отказ прав при сохранении виден, форма остаётся", async () => {
+  const { user, calls } = await openEdit(
+    { setup: "npm ci" },
+    { "PATCH /api/projects/1": () => json({ error: "forbidden", message: "Нет прав менять команду подготовки" }, 403) },
+  );
+  await section(user, /^Проверка и команды/);
+  const field = screen.getByLabelText("Команда подготовки worktree");
+  await user.clear(field);
+  await user.type(field, "make deps");
+  await user.click(screen.getByRole("button", { name: "Сохранить" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ setup: "make deps" }));
+  expect(await screen.findByText(/Нет прав менять команду подготовки/)).toBeTruthy();
+  expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
 });
 
 test("предпросмотр: поля из проекта, подсказка про {port}, PATCH с preview; пустая команда снимает предпросмотр", async () => {
