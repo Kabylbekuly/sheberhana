@@ -26,6 +26,16 @@ export const RunnerSchema = z.object({
   role: AgentRoleSchema.optional(),
   /** Когда исполнитель запущен. */
   since: DateTimeSecSchema.optional(),
+  /**
+   * Начало текущей паузы по памяти. Есть только пока пауза идёт; после resume поля нет.
+   * Текущий интервал в memory_paused_ms не входит до resume.
+   */
+  memory_paused_since: DateTimeSecSchema.optional(),
+  /**
+   * Сумма завершённых пауз по памяти за жизнь исполнителя, мс. Новый исполнитель начинает с нуля;
+   * нет поля — пауз не было.
+   */
+  memory_paused_ms: z.number().int().nonnegative().optional(),
   /** Точное состояние агента от движка; нет сигнала — поля нет. */
   agent_state: AgentStateSnapshotSchema.nullable().optional(),
 });

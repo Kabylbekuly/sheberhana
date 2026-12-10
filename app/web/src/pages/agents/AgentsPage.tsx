@@ -55,11 +55,16 @@ const FILTER_FROM = 6; // фильтр по роли и уровню — ког�
 const engineLabel = (name: string) => (name ? name[0]!.toUpperCase() + name.slice(1) : name);
 
 /** «2026-11-26 04:06:00» (локальное время сервиса) → «12 мин» / «1 ч 5 мин». */
-function elapsed(since: string | undefined, now: number): string {
+function elapsed(since: string | undefined, now: number, pausedMs?: number, pausedSince?: string): string {
   if (!since) return "";
   const at = new Date(since.replace(" ", "T")).getTime();
   if (Number.isNaN(at)) return "";
-  const min = Math.max(0, Math.floor((now - at) / 60000));
+  // пауза по памяти не входит во время работы: завершённые вычитаем, текущую — от её начала до «сейчас»
+  const done = typeof pausedMs === "number" && Number.isFinite(pausedMs) && pausedMs > 0 ? pausedMs : 0;
+  const pausedAt = pausedSince ? new Date(pausedSince.replace(" ", "T")).getTime() : Number.NaN;
+  const current = Number.isNaN(pausedAt) ? 0 : Math.max(0, now - pausedAt);
+  const ms = now - at - done - current;
+  const min = Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 60000)) : 0;
   if (min < 1) return t("меньше минуты");
   if (min < 60) return t("{n} мин", { n: min });
   return t("{h} ч {m} мин", { h: Math.floor(min / 60), m: min % 60 });
@@ -110,7 +115,8 @@ function RunnerCard({
     .sort((a, b) => b.run.id - a.run.id)[0];
   const model = current?.run.model;
   const cost = current?.usage?.cost_usd;
-  const time = runner.alive ? elapsed(runner.since, now) : "";
+  const memoryPaused = runner.alive && Boolean(runner.memory_paused_since);
+  const time = runner.alive ? elapsed(runner.since, now, runner.memory_paused_ms, runner.memory_paused_since) : "";
 
   return (
     <li>
@@ -125,8 +131,20 @@ function RunnerCard({
               </Link>
             ) : null}
             {!runner.alive ? <Badge variant="secondary">{t("остановлен")}</Badge> : null}
-            <AgentStateBadge runner={runner} />
+            {memoryPaused ? (
+              <Badge variant="outline" className="border-warning/60 text-warning" data-slot="memory-pause">
+                <span aria-hidden="true">⏸</span>
+                {t("Пауза: нехватка памяти")}
+              </Badge>
+            ) : (
+              <AgentStateBadge runner={runner} />
+            )}
           </div>
+          {memoryPaused ? (
+            <p className="m-0 text-xs text-muted-foreground" data-slot="memory-pause-hint">
+              {t("Исполнитель продолжит сам, когда память освободится.")}
+            </p>
+          ) : null}
           <div className="min-w-0">
             {runner.task_id ? (
               <Link to={taskHref(pid, runner.task_id)} className="underline-offset-4 hover:underline">
@@ -145,7 +163,7 @@ function RunnerCard({
             ) : null}
             {time ? (
               <div className="flex gap-1">
-                <dt>{t("Работает:")}</dt>
+                <dt>{memoryPaused ? t("Время работы:") : t("Работает:")}</dt>
                 <dd className="m-0">{time}</dd>
               </div>
             ) : null}

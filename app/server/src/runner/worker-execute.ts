@@ -14,6 +14,7 @@ import type { EngineAdapter, EngineDenial, EngineRole } from "../engines/types.t
 import { choiceLine } from "../routing/choose.ts";
 import type { ModelChoice } from "../routing/choose.ts";
 import { createSleepWatch } from "./keep-awake.ts";
+import { launchPause } from "./memory-pause.ts";
 import { fitModel } from "./model-fit.ts";
 import { eventRunStep, readTaskBody, setRunStep } from "./session.ts";
 import type { EngineRun } from "./worker-claim.ts";
@@ -28,7 +29,6 @@ import type { Launch } from "./worker-limit.ts";
 import { resolveAccount } from "./account-retry.ts";
 import { agentStates } from "./agent-state.ts";
 import type { AgentStateChannel } from "./agent-state.ts";
-
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 
 // файл и строка лога запуска, округление стоимости — в worker-log.ts (потолок строк); прежние импорты отсюда работают
@@ -83,6 +83,14 @@ export async function launch(
   // задача на доверии (без галочек строгости): зацикливание только записывается в журнал, запуск идёт дальше, паузы нет;
   // сторож запуска (предел времени и тишины) прерывает всегда
   const trusted = isTrusted(task);
+  // запись в журнал задачи — справка: запуск из-за неё не роняем (задачу могли убрать)
+  const note = (m: string) => {
+    try {
+      board.note(pid, id, "sheber", m);
+    } catch {
+      /* справка */
+    }
+  };
   let stuckNoted = false;
   const onStuck = (s: StuckSignal | null) => {
     if (!s || stuck) return;
@@ -90,11 +98,7 @@ export async function launch(
       if (stuckNoted) return;
       stuckNoted = true;
       opts.log(`${id}: ${s.reason} (задача на доверии — без паузы)`);
-      try {
-        board.note(pid, id, "sheber", `${s.reason} — задача на доверии: запуск не прерван, паузы нет`);
-      } catch {
-        /* журнал — справка: запуск из-за записи не роняем */
-      }
+      note(`${s.reason} — задача на доверии: запуск не прерван, паузы нет`);
       return;
     }
     stuck = s;
@@ -111,11 +115,7 @@ export async function launch(
           ...(opts.overload ? { overloaded: opts.overload } : {}),
           onDefer: (s) => {
             opts.log(`${id}: ${s.reason}`);
-            try {
-              board.note(pid, id, "sheber", s.reason);
-            } catch {
-              /* журнал — справка: запуск из-за записи не роняем */
-            }
+            note(s.reason);
           },
         },
       )
@@ -142,7 +142,6 @@ export async function launch(
       },
     };
   }
-
   const t0 = Date.now();
   const run = insertRun(db, {
     project_id: pid,
@@ -161,7 +160,10 @@ export async function launch(
   // pid процесса — в запись запуска: после падения сервиса по нему снимем сироту (runner/restart.ts)
   // и в реестр памяти (memory/runtime.ts): новая попытка заменяет регистрацию, finally освобождает
   let releaseOwner = () => {};
+  // пауза по памяти (memory-pause.ts): живая группа запуска; интервалы паузы не идут в seconds и сторож
+  const mp = launchPause(opts.memoryPause, { runId: run.id, signal, log: opts.log, changed: (p) => { watchdog?.setMemoryPaused(p); ctx.state(); } });
   job.onStart = (procPid) => {
+    mp.start(procPid);
     setRunPid(db, run.id, procPid);
     releaseOwner();
     try {
@@ -213,7 +215,6 @@ export async function launch(
     watchdog?.setAgentState(null);
   };
   beginAttempt();
-
   let exitCode: number | null = null;
   // присваивается в замыкании handle: без приведения TS считает значение всегда null
   let usage = null as Launch["usage"];
@@ -251,11 +252,7 @@ export async function launch(
     const min = sleepWatch.tick();
     if (min === null) return;
     opts.log(`${id}: компьютер спал ${min} мин`);
-    try {
-      board.note(pid, id, "sheber", `компьютер спал ${min} мин`);
-    } catch {
-      /* задачу могли убрать — запуск из-за записи не роняем */
-    }
+    note(`компьютер спал ${min} мин`);
   };
   // живая сессия (окно «Терминал», live-session.ts): вопрос владельцу не завершает процесс, ответ — в ту же сессию
   const live = openLive(adapter, job, {
@@ -322,6 +319,7 @@ export async function launch(
     }
   } finally {
     releaseOwner();
+    mp.end();
   }
   watchdog?.stop();
   live?.close();
@@ -337,8 +335,7 @@ export async function launch(
     endError = stuckSignal.reason;
     await writeLog("text", `[sheberhana] запуск прерван: ${stuckSignal.reason}`);
   }
-  const seconds = Math.max(0, Math.round((Date.now() - t0) / 1000));
-
+  const seconds = Math.max(0, Math.round((Date.now() - t0 - mp.ms()) / 1000));
   let saved = null;
   if (usage) {
     // движок цену не сообщил (Codex, Antigravity) — считаем по каталогу моделей
