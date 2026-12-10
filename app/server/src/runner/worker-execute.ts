@@ -25,6 +25,8 @@ import { STOPPED, prepareJob } from "./worker-context.ts";
 import type { WorkerCtx } from "./worker-context.ts";
 import { authHit } from "./auth-hit.ts";
 import { resolveAccount } from "./account-retry.ts";
+import { agentStates } from "./agent-state.ts";
+import type { AgentStateChannel } from "./agent-state.ts";
 
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 
@@ -213,6 +215,29 @@ export async function launch(
   job.onDenials = (d) => denials.push(...d);
   board.noteRun(pid, id, "sheber", choiceLine(choice), run.id);
   bus.emit({ type: "run.started", run });
+  // состояние агента по хуку движка: канал на попытку; сигнал прежней попытки или запуска игнорируется
+  const states = agentStates(bus);
+  let channel: AgentStateChannel | null = null;
+  const beginAttempt = () => {
+    if (channel?.close()) ctx.state();
+    detector?.setAgentState(null);
+    watchdog?.setAgentState(null);
+    const mine = states.open(pid, name, run.id);
+    channel = mine;
+    job.onAgentState = (u) => {
+      if (!mine.update(u)) return;
+      detector?.setAgentState(u.state);
+      watchdog?.setAgentState(u.state);
+      ctx.state();
+    };
+  };
+  const endAttempts = () => {
+    if (channel?.close()) ctx.state();
+    channel = null;
+    detector?.setAgentState(null);
+    watchdog?.setAgentState(null);
+  };
+  beginAttempt();
 
   let exitCode: number | null = null;
   // присваивается в замыкании handle: без приведения TS считает значение всегда null
@@ -281,6 +306,7 @@ export async function launch(
     // продолжение сессии: отказ по сессии до всякой работы — не итог запуска, а повод повторить полным запуском
     for (let attempt = 0; attempt < 2 && !ended; attempt++) {
       const resuming = job.resumeSessionId !== undefined;
+      if (attempt > 0) beginAttempt();
       let progress = false;
       let held: EngineEvent | null = null;
       let retry = false;
@@ -322,6 +348,7 @@ export async function launch(
   }
   watchdog?.stop();
   live?.close();
+  endAttempts();
   if (!ended) {
     // поток кончился без end — как упавший движок
     exitCode = signal.aborted || stuck ? null : 1;
