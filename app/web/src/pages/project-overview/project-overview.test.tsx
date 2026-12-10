@@ -19,6 +19,13 @@ import { roomMetrics, roomMetricsNoCost, roomTopic } from "../chat/report/fixtur
 
 configure({ asyncUtilTimeout: 5000 });
 
+// В приложении /p/:pid/overview ведёт на доску (SPR-85); страница сохранена, здесь подключаем её обратно.
+vi.mock("./route.tsx", async () => {
+  const { ProjectOverviewPage } = await import("./ProjectOverviewPage.tsx");
+  const { createElement } = await import("react");
+  return { route: { path: "p/:pid/overview", element: createElement(ProjectOverviewPage) }, routes: undefined };
+});
+
 const HEALTH = { ok: true, service: "sheberhana", version: "0.1.0", uptimeSec: 3, db: { schemaVersion: 7 } };
 
 beforeEach(() => localStorage.clear());
@@ -227,7 +234,7 @@ test("сводка: ошибка загрузки — сообщение с по
   expect(await screen.findByRole("button", { name: /Повторить/ })).toBeTruthy();
 });
 
-test("«О проекте»: заголовок, описание одной строкой в шапке; в меню — пункт в дереве проекта и в ⌘K", async () => {
+test("«О проекте»: заголовок, описание одной строкой в шапке; в меню и ⌘K пункта нет", async () => {
   api();
   const user = userEvent.setup();
   renderAt("/p/1/overview");
@@ -238,12 +245,10 @@ test("«О проекте»: заголовок, описание одной с�
 
   const nav = await screen.findByRole("navigation", { name: "Разделы" });
   expect(await within(nav).findByRole("link", { name: "sheberhana" })).toBeTruthy();
-  const item = await within(nav).findByRole("link", { name: "О проекте" });
-  expect(item.getAttribute("aria-current")).toBe("page");
-  for (const name of ["Проект", "Обзор", "История"]) expect(within(nav).queryByRole("link", { name })).toBeNull();
+  for (const name of ["О проекте", "Проект", "Обзор", "История"]) expect(within(nav).queryByRole("link", { name })).toBeNull();
   await user.keyboard("{Control>}k{/Control}");
   await screen.findByRole("dialog");
-  expect(await screen.findByRole("option", { name: "О проекте" })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: "О проекте" })).toBeNull();
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
