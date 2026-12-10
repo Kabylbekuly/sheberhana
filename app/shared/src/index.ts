@@ -387,6 +387,7 @@ export {
   QuickTaskSchema,
   SWARM_MAX_PARALLEL,
   SWARM_ASSEMBLE_SUFFIX,
+  MAX_RUNNING_PLANS,
 } from "./plan.ts";
 export type {
   PlanStatus,
@@ -1503,6 +1504,7 @@ export {
   AUTOPILOT_HOURLY_MAX_MAX,
   AUTOPILOT_WHO,
   AUTOPILOT_NEVER,
+  AUTOPILOT_HOLD_KINDS,
   AUTOPILOT_JUDGE_KINDS,
   AUTOPILOT_JUDGE_MIN_CONFIDENCE,
   AUTOPILOT_NOTIFY_ONLY,
@@ -1600,6 +1602,9 @@ export * from "./docs-list.ts";
 // ── ./sandbox-mode.ts
 export { SandboxModeSchema, DEFAULT_SANDBOX_MODE, SandboxModeViewSchema, ClaudeTokenStatusSchema, SandboxModeStateSchema } from "./sandbox-mode.ts";
 export type { SandboxMode, SandboxModeView, ClaudeTokenStatus, SandboxModeState } from "./sandbox-mode.ts";
+// ── ./usage-overview.ts
+export { UsageDaySchema, UsageOverviewSchema } from "./usage-overview.ts";
+export type { UsageDay, UsageOverview } from "./usage-overview.ts";
 // ── ./live.ts
 export {
   DEFAULT_LIVE_WAIT_MIN,
@@ -1640,3 +1645,6 @@ export type {
   TaskTree,
   TaskFileView,
 } from "./task-panel.ts";
+// ── ./owner-todos.ts
+export { OwnerTodoSchema, OwnerTodoListSchema } from "./owner-todos.ts";
+export type { OwnerTodo, OwnerTodoList } from "./owner-todos.ts";

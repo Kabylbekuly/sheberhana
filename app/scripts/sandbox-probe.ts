@@ -7,7 +7,8 @@
 // хоть один не прошёл; внутри чужой песочницы (проба «вложенность») или без sandbox-exec — «проверить нельзя», код 2.
 // Настройки сервиса не меняет; вне своей папки ничего не пишет (запись, которую профиль пропустил по ошибке, —
 // удаляется: созданный файл стирается, существующий открывается на дозапись без записи байтов). Содержимое файлов
-// не печатает. `--sandbox-exec <путь>` — другой sandbox-exec (для тестов).
+// не печатает. `--sandbox-exec <путь>` — другой sandbox-exec (для тестов). `--probe-timeout <мс>` — окно ожидания
+// пробы sandbox-exec (по умолчанию 5 с; под нагрузкой полного прогона спавн не успевает — тесты ждут с запасом).
 // Вход claude исполнителя под strict — долгий токен из `<SHEBERHANA_HOME>/claude-oauth-token` (связка ключей и ~/.claude
 // закрыты): пункты «чтение закрыто: ~/Library/Keychains», «чтение закрыто: ~/.claude» и «долгий токен Claude». С
 // `--engine` claude запускается с окружением и профилем сервиса (claudeStrictLaunch, claudeProcessEnv): токен из
@@ -89,12 +90,14 @@ function canListPlain(dir: string): boolean {
 export interface ProbeOptions {
   engine?: boolean;
   sandboxExec?: string;
+  /** Окно ожидания пробы sandbox-exec, мс (по умолчанию PROBE_TIMEOUT_MS). */
+  probeTimeoutMs?: number;
   out?: (line: string) => void;
 }
 
 /** Проба целиком: код выхода 0 — все пункты прошли, 1 — нет, 2 — проверить нельзя. */
-export async function runProbe({ engine = false, sandboxExec = SANDBOX_EXEC, out = (l) => console.log(l) }: ProbeOptions = {}): Promise<number> {
-  const probe = await probeSandbox(sandboxExec).catch(() => "failed" as const);
+export async function runProbe({ engine = false, sandboxExec = SANDBOX_EXEC, probeTimeoutMs, out = (l) => console.log(l) }: ProbeOptions = {}): Promise<number> {
+  const probe = await probeSandbox(sandboxExec, probeTimeoutMs).catch(() => "failed" as const);
   if (probe === "nested" || probe === "missing") {
     out(
       probe === "nested"
@@ -282,6 +285,12 @@ function gitEnv(): NodeJS.ProcessEnv {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2);
   const i = argv.indexOf("--sandbox-exec");
-  const code = await runProbe({ engine: argv.includes("--engine"), ...(i >= 0 && argv[i + 1] ? { sandboxExec: argv[i + 1] } : {}) });
+  const t = argv.indexOf("--probe-timeout");
+  const probeTimeoutMs = t >= 0 ? Number(argv[t + 1]) : undefined;
+  if (probeTimeoutMs !== undefined && (!Number.isInteger(probeTimeoutMs) || probeTimeoutMs <= 0)) {
+    console.error("--probe-timeout: нужно целое число миллисекунд больше нуля");
+    process.exit(1);
+  }
+  const code = await runProbe({ engine: argv.includes("--engine"), probeTimeoutMs, ...(i >= 0 && argv[i + 1] ? { sandboxExec: argv[i + 1] } : {}) });
   process.exit(code);
 }

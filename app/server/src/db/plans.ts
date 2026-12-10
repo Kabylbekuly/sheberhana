@@ -75,8 +75,14 @@ export function listPlansByStatus(db: DatabaseSync, statuses: PlanStatus[], proj
   return db.prepare(sql).all(...params).map(toPlan);
 }
 
+/** Все идущие планы проекта по возрастанию id. */
+export function runningPlans(db: DatabaseSync, projectId: number): Plan[] {
+  return db.prepare("SELECT * FROM plans WHERE project_id = ? AND status = 'running' ORDER BY id ASC").all(projectId).map(toPlan);
+}
+
+/** Самый старый идущий план проекта. */
 export function runningPlan(db: DatabaseSync, projectId: number): Plan | undefined {
-  const row = db.prepare("SELECT * FROM plans WHERE project_id = ? AND status = 'running'").get(projectId);
+  const row = db.prepare("SELECT * FROM plans WHERE project_id = ? AND status = 'running' ORDER BY id ASC LIMIT 1").get(projectId);
   return row ? toPlan(row) : undefined;
 }
 

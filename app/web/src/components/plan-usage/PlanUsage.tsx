@@ -82,6 +82,8 @@ export const planEngineLabel = (e: string): string => ENGINE_LABEL[e] ?? e;
 export function windowLabel(w: PlanWindow): string {
   // движок отказал запуску по лимиту (qwen процента не отдаёт — так видно, что кредиты кончились)
   if (w.id === "limit_hit") return t("Лимит исчерпан");
+  // запуск отказал или сводка видит, что вход в подписку слетел: до входа владельца движок не берёт задачи
+  if (w.id === "auth_lost") return t("Вход слетел");
   const base =
     w.minutes === 300
       ? t("5 часов")

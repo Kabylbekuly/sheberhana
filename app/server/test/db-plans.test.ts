@@ -7,7 +7,7 @@ import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
 import { addEvent, deletePlanDrafts, getTask, insertTask, listEvents, listPlanTasks } from "../src/db/tasks.ts";
 import { insertRun } from "../src/db/runs.ts";
-import { getPlan, insertPlan, listPlans, listPlansByStatus, runningPlan, updatePlan } from "../src/db/plans.ts";
+import { getPlan, insertPlan, listPlans, listPlansByStatus, runningPlan, runningPlans, updatePlan } from "../src/db/plans.ts";
 
 const T0 = "2026-11-25 10:00";
 const S0 = "2026-11-25 10:00:00";
@@ -111,14 +111,24 @@ test("insertPlan / getPlan / listPlans / listPlansByStatus / runningPlan / updat
   db.close();
 });
 
-test("второй running в проекте — ошибка UNIQUE, в другом проекте — можно", () => {
+test("несколько running в одном проекте допустимы, runningPlans — по возрастанию id", () => {
   const { db, pid, pid2 } = setup();
   const p = insertPlan(db, { ...base, project_id: pid });
-  assert.throws(() => insertPlan(db, { ...base, project_id: pid }), /UNIQUE/);
-  assert.equal(insertPlan(db, { ...base, project_id: pid2 }).status, "running");
+  const p2 = insertPlan(db, { ...base, project_id: pid });
+  assert.equal(p2.status, "running");
+  const other = insertPlan(db, { ...base, project_id: pid2 });
+  assert.deepEqual(runningPlans(db, pid).map((x) => x.id), [p.id, p2.id]);
+  assert.deepEqual(runningPlans(db, pid2).map((x) => x.id), [other.id]);
+  assert.equal(runningPlan(db, pid)!.id, p.id);
   updatePlan(db, p.id, { status: "failed", updated: S1 });
-  assert.equal(insertPlan(db, { ...base, project_id: pid }).status, "running");
-  assert.throws(() => updatePlan(db, p.id, { status: "running", updated: S1 }), /UNIQUE/);
+  assert.deepEqual(runningPlans(db, pid).map((x) => x.id), [p2.id]);
+  assert.equal(runningPlan(db, pid)!.id, p2.id);
+  updatePlan(db, p2.id, { status: "failed", updated: S1 });
+  assert.deepEqual(runningPlans(db, pid), []);
+  assert.equal(runningPlan(db, pid), undefined);
+  assert.equal(updatePlan(db, p.id, { status: "running", updated: S1 }).status, "running");
+  assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'plans_one_running'").get(), undefined);
+  assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'plans_running'").get());
   db.close();
 });
 

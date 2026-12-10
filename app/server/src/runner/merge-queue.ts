@@ -15,7 +15,7 @@ import { nowMinute } from "../core/time.ts";
 import { git, sh } from "../git/exec.ts";
 import { mergeTaskBranch } from "../git/merge.ts";
 import { removeTaskWorktree, worktreeBase } from "../git/worktree.ts";
-import { epicComplete, epicKids, epicParentOf, isEpicParent, isLanded, isMerged } from "../core/rules.ts";
+import { epicComplete, epicKids, epicParentOf, isEpicParent, isLanded, isMerged, unmergedAncestors } from "../core/rules.ts";
 import { branchInMain, chainMergePlan, type ChainStack } from "./chain.ts";
 import { bounceEpic, finishEpic, landInParent, parentBranch, startEpicCheck } from "./epic.ts";
 import { runCheck, type CheckResult } from "./check.ts";
@@ -338,8 +338,7 @@ export function createMergeQueue(deps: {
     }
   }
 
-  // Режим цепочки: звено ждёт конца цепочки; конец цепочки — вливается вершина стопки, звенья под ней с веткой
-  // внутри основной помечаются влитыми, остальные (исправленные после паузы) вливаются обычным слиянием.
+  // Режим цепочки: звено ждёт конца цепочки; конец — вливается вершина стопки, звенья с веткой внутри основной помечаются влитыми, остальные (исправленные после паузы) — обычным слиянием.
   async function mergeChained(projectId: number, task: Task, automatic = false, signal?: AbortSignal): Promise<MergeResult> {
     const all = listTasks(db, projectId);
     // большая задача: подзадача вливается в ветку родителя, родитель — в основную (runner/epic.ts)
@@ -394,6 +393,10 @@ export function createMergeQueue(deps: {
   // Подзадача большой задачи — в ветку родителя; последняя запускает проверку родителя, без линз — сразу слияние.
   async function landKid(projectId: number, task: Task, parent: Task, automatic: boolean, signal?: AbortSignal): Promise<MergeResult> {
     const project = getProject(db, projectId)!;
+    // зависимость не в ветке родителя (сестра на паузе и т.п.) — рано: в ветку родителя уехали бы её недоделанные коммиты
+    const what = unmergedAncestors(task, listTasks(db, projectId)).filter((a) => !(a.parent_id === parent.id && isLanded(a)));
+    const list = what.map((a) => `${a.id} (${a.status})`).join(", ");
+    if (list) return { id: task.id, result: "skipped", message: `${task.id} — ждёт звено ${list} — стартовала от его ветки` };
     const r = await landInParent({ db, board, project, task, parent });
     if (r.result !== "merged") return r;
     const step = startEpicCheck({ db, board, project, parentId: parent.id });

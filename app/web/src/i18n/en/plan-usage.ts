@@ -8,6 +8,7 @@ export default {
   "Лимиты подписок: {summary}": "Plan limits: {summary}",
   Использование: "Usage",
   "Лимит исчерпан": "Limit reached",
+  "Вход слетел": "Signed out",
   "все агенты": "all agents",
   "Обновить лимиты": "Refresh limits",
   "Не удалось загрузить лимиты: {error}": "Could not load limits: {error}",

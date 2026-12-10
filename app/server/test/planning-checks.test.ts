@@ -6,8 +6,8 @@ import type { PlanCheckTask } from "../src/planning/checks.ts";
 
 const OK_BODY = "## Цель\nx\n\n## Критерии готовности\n- [ ] работает\n\n## Итог\n";
 
-function t(id: string, scope: string[], depends_on: string[] = [], body = OK_BODY): PlanCheckTask {
-  return { id, scope, depends_on, body };
+function t(id: string, scope: string[], depends_on: string[] = [], body = OK_BODY, estimate_min?: number): PlanCheckTask {
+  return { id, scope, depends_on, body, ...(estimate_min !== undefined ? { estimate_min } : {}) };
 }
 
 function kinds(tasks: PlanCheckTask[], known: string[] = []): string[] {
@@ -129,33 +129,73 @@ test("scope_overlap: в тексте пути пересечения; перес
 
 test("planWidth: 4 независимых — ширина 4; цепочка из 3 — ширина 1, уровней 3", () => {
   const four = ["A", "B", "C", "D"].map((x) => t(`SPR-1-A-${x}`, [`app/${x}.ts`]));
-  assert.deepEqual(planWidth(four), { width: 4, levels: 1 });
+  assert.deepEqual(planWidth(four), { width: 4, levels: 1, critical_path: 1, critical_minutes: 0 });
   const chain = [
     t("SPR-1-A-C", ["app/c.ts"], ["SPR-1-A-B"]),
     t("SPR-1-A-A", ["app/a.ts"]),
     t("SPR-1-A-B", ["app/b.ts"], ["SPR-1-A-A"]),
   ];
-  assert.deepEqual(planWidth(chain), { width: 1, levels: 3 });
-  assert.equal(planWidthText(planWidth(four)), "параллельно: до 4 задач, уровней: 1");
-  assert.equal(planWidthText(planWidth(chain)), "параллельно: до 1 задачи, уровней: 3");
+  assert.deepEqual(planWidth(chain), { width: 1, levels: 3, critical_path: 3, critical_minutes: 0 });
+  assert.equal(planWidthText(planWidth(four)), "параллельно: до 4 задач, критический путь: 1 задача, уровней: 1");
+  assert.equal(planWidthText(planWidth(chain)), "параллельно: до 1 задачи, критический путь: 3 задачи, уровней: 3");
+});
+
+test("planWidth: контракт → 3 части — critical_path 2; минуты — по самой длинной по минутам цепочке", () => {
+  const wide = [
+    t("SPR-1-A-CONTRACT", ["app/shared/src/x.ts"], [], OK_BODY, 5),
+    t("SPR-1-A-SERVER", ["app/server/x.ts"], ["SPR-1-A-CONTRACT"], OK_BODY, 10),
+    t("SPR-1-A-WEB", ["app/web/x.tsx"], ["SPR-1-A-CONTRACT"], OK_BODY, 20),
+    t("SPR-1-A-DOCS", ["docs/x.md"], ["SPR-1-A-CONTRACT"]),
+  ];
+  assert.deepEqual(planWidth(wide), { width: 3, levels: 2, critical_path: 2, critical_minutes: 25 });
+  assert.equal(planWidthText(planWidth(wide)), "параллельно: до 3 задач, критический путь: 2 задачи (~25 мин), уровней: 2");
+  // длиннее по задачам и длиннее по минутам — разные цепочки: A→B→C (3 задачи, 3 мин) и D→E (2 задачи, 40 мин)
+  const split = [
+    t("SPR-1-A-A", ["a.ts"], [], OK_BODY, 1),
+    t("SPR-1-A-B", ["b.ts"], ["SPR-1-A-A"], OK_BODY, 1),
+    t("SPR-1-A-C", ["c.ts"], ["SPR-1-A-B"], OK_BODY, 1),
+    t("SPR-1-A-D", ["d.ts"], [], OK_BODY, 20),
+    t("SPR-1-A-E", ["e.ts"], ["SPR-1-A-D"], OK_BODY, 20),
+  ];
+  const w = planWidth(split);
+  assert.equal(w.critical_path, 3);
+  assert.equal(w.critical_minutes, 40);
+});
+
+test("planWidth: задачи в цикле не считаются в критическом пути; текст без минут при нуле, склонение задач", () => {
+  const cyc = [
+    t("SPR-1-A-A", ["a.ts"], ["SPR-1-A-B"], OK_BODY, 100),
+    t("SPR-1-A-B", ["b.ts"], ["SPR-1-A-A"], OK_BODY, 100),
+    t("SPR-1-A-C", ["c.ts"], ["SPR-1-A-A"], OK_BODY, 100),
+    t("SPR-1-A-D", ["d.ts"], [], OK_BODY, 7),
+  ];
+  assert.deepEqual(planWidth(cyc), { width: 1, levels: 1, critical_path: 1, critical_minutes: 7 });
+  assert.equal(planWidthText(planWidth([])), "параллельно: до 0 задач, критический путь: 0 задач, уровней: 0");
+  const word = (n: number) => planWidthText({ width: n, levels: 1, critical_path: n, critical_minutes: 0 });
+  assert.ok(word(1).includes("критический путь: 1 задача,"));
+  assert.ok(word(2).includes("критический путь: 2 задачи,"));
+  assert.ok(word(5).includes("критический путь: 5 задач,"));
+  assert.ok(word(11).includes("критический путь: 11 задач,"));
+  assert.ok(word(21).includes("критический путь: 21 задача,"));
+  assert.ok(!word(5).includes("мин"));
 });
 
 test("planWidth: пересечение scope делит уровень на волны; append_only не уменьшает ширину", () => {
   const ao = ["app/shared/src/index.ts"];
   const tasks = ["A", "B", "C", "D"].map((x) => t(`SPR-1-A-${x}`, [`app/${x}.ts`, "app/shared/src/index.ts"]));
-  assert.deepEqual(planWidth(tasks), { width: 1, levels: 4 });
-  assert.deepEqual(planWidth(tasks, ao), { width: 4, levels: 1 });
+  assert.deepEqual(planWidth(tasks), { width: 1, levels: 4, critical_path: 1, critical_minutes: 0 });
+  assert.deepEqual(planWidth(tasks, ao), { width: 4, levels: 1, critical_path: 1, critical_minutes: 0 });
   // A и B делят файл: волны {A, C}, {B}
   const split = [t("SPR-1-A-A", ["app/x.ts"]), t("SPR-1-A-B", ["app/x.ts"]), t("SPR-1-A-C", ["app/c.ts"])];
-  assert.deepEqual(planWidth(split), { width: 2, levels: 2 });
+  assert.deepEqual(planWidth(split), { width: 2, levels: 2, critical_path: 1, critical_minutes: 0 });
 });
 
 test("planWidth: границы — пусто, свободный scope, зависимость вне плана, цикл, повтор ID", () => {
-  assert.deepEqual(planWidth([]), { width: 0, levels: 0 });
-  assert.deepEqual(planWidth([t("SPR-1-A-A", ["-"]), t("SPR-1-A-B", []), t("SPR-1-A-C", ["app/c.ts"], ["SPR-0-X-OLD"])]), { width: 3, levels: 1 });
+  assert.deepEqual(planWidth([]), { width: 0, levels: 0, critical_path: 0, critical_minutes: 0 });
+  assert.deepEqual(planWidth([t("SPR-1-A-A", ["-"]), t("SPR-1-A-B", []), t("SPR-1-A-C", ["app/c.ts"], ["SPR-0-X-OLD"])]), { width: 3, levels: 1, critical_path: 1, critical_minutes: 0 });
   const cyc = [t("SPR-1-A-A", ["a"], ["SPR-1-A-B"]), t("SPR-1-A-B", ["b"], ["SPR-1-A-A"]), t("SPR-1-A-C", ["c"], ["SPR-1-A-A"]), t("SPR-1-A-D", ["d"])];
-  assert.deepEqual(planWidth(cyc), { width: 1, levels: 1 });
-  assert.deepEqual(planWidth([t("SPR-1-A-A", ["a"]), t("SPR-1-A-A", ["b"])]), { width: 1, levels: 1 });
+  assert.deepEqual(planWidth(cyc), { width: 1, levels: 1, critical_path: 1, critical_minutes: 0 });
+  assert.deepEqual(planWidth([t("SPR-1-A-A", ["a"]), t("SPR-1-A-A", ["b"])]), { width: 1, levels: 1, critical_path: 1, critical_minutes: 0 });
   // ромб: A → B, C → D
   const diamond = [
     t("SPR-1-A-A", ["a"]),
@@ -163,7 +203,7 @@ test("planWidth: границы — пусто, свободный scope, зав
     t("SPR-1-A-C", ["c"], ["SPR-1-A-A"]),
     t("SPR-1-A-D", ["d"], ["SPR-1-A-B", "SPR-1-A-C"]),
   ];
-  assert.deepEqual(planWidth(diamond), { width: 2, levels: 3 });
+  assert.deepEqual(planWidth(diamond), { width: 2, levels: 3, critical_path: 3, critical_minutes: 0 });
 });
 
 test("порядок: по виду, затем по ID; все записи проходят схему", () => {

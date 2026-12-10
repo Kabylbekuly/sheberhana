@@ -54,6 +54,8 @@ export const EngineLimitHitSchema = z.object({
   task_id: z.string().nullable(),
   run_id: z.number().int().nullable(),
   agent: z.string(),
+  /** auth — запуск отказал, потому что слетел вход в подписку; нет поля — отказ по лимиту. */
+  kind: z.enum(["limit", "auth"]).optional(),
 });
 export type EngineLimitHit = z.infer<typeof EngineLimitHitSchema>;
 

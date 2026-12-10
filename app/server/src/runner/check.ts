@@ -81,6 +81,38 @@ export function failedTests(raw: string): string[] {
   return out;
 }
 
+/** Отказ вложенной песочницы в выводе проверки: sandboxed() (engines/sandbox.ts) печатает его и выходит кодом 71. */
+export const NESTED_SANDBOX_MARK = "sandbox-exec не применяется — процесс уже в песочнице";
+
+const testName = (line: string): string | null => {
+  const m = /^\s*(?:✖|×|FAIL\s|not ok \d+ - )\s*(.+?)\s*$/.exec(line);
+  if (!m) return null;
+  return (m[1] as string).replace(/\s*\(\d+(?:\.\d+)?m?s\)$/, "").slice(0, 200);
+};
+
+/**
+ * Класс «вложенная песочница»: каждый упавший тест упал из-за отказа вложенного sandbox-exec — в блоке его
+ * падения (строки до следующего результата теста) есть маркер отказа. Возвращает упавшие тесты класса;
+ * null — не класс: имён упавших тестов нет, маркера в выводе нет или хотя бы одно падение без маркера.
+ */
+export function nestedSandboxFailures(output: string, failed: string[]): string[] | null {
+  if (failed.length === 0 || !output.includes(NESTED_SANDBOX_MARK)) return null;
+  const lines = output.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/\r/g, "\n").split("\n");
+  const isResult = (line: string): boolean => testName(line) !== null || /^\s*(?:✔|✓|ok \d+\b|PASS\b)/.test(line);
+  const nested = new Set<string>();
+  for (let i = 0; i < lines.length; i++) {
+    const name = testName(lines[i]!);
+    if (name === null || !failed.includes(name)) continue;
+    for (let j = i + 1; j < lines.length && !isResult(lines[j]!); j++) {
+      if (lines[j]!.includes(NESTED_SANDBOX_MARK)) {
+        nested.add(name);
+        break;
+      }
+    }
+  }
+  return failed.every((f) => nested.has(f)) ? failed : null;
+}
+
 function cleanEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) {

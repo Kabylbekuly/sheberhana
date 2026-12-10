@@ -17,7 +17,7 @@ import {
   TaskSchema,
 } from "../src/index.ts";
 import type { Plan, PlanStatus, Task } from "../src/index.ts";
-import { QuickTaskSchema, QuickTaskViewSchema } from "../src/plan.ts";
+import { MAX_RUNNING_PLANS, PlanParallelismSchema, QuickTaskSchema, QuickTaskViewSchema } from "../src/plan.ts";
 
 const S0 = "2026-11-25 10:00:00";
 
@@ -210,6 +210,16 @@ test("событие plan.changed проходит ServerEventSchema", () => {
   if (ev.type === "plan.changed") assert.deepEqual(ev.plan, plan);
   assert.equal(ServerEventSchema.safeParse({ type: "plan.changed", plan }).success, false);
   assert.equal(ServerEventSchema.safeParse({ type: "plan.changed", project_id: 2, plan: { ...plan, status: "x" } }).success, false);
+});
+
+test("PlanParallelismSchema: critical_path/critical_minutes необязательны; MAX_RUNNING_PLANS = 3", () => {
+  const old = { width: 3, levels: 2, text: "параллельно: до 3 задач, уровней: 2" };
+  assert.deepEqual(PlanParallelismSchema.parse(old), old);
+  const full = { ...old, critical_path: 4, critical_minutes: 35 };
+  assert.deepEqual(PlanParallelismSchema.parse(full), full);
+  assert.equal(PlanParallelismSchema.safeParse({ ...old, critical_path: -1 }).success, false);
+  assert.equal(PlanParallelismSchema.safeParse({ ...old, critical_minutes: 1.5 }).success, false);
+  assert.equal(MAX_RUNNING_PLANS, 3);
 });
 
 test("TaskSchema: plan_id необязателен и целый", () => {

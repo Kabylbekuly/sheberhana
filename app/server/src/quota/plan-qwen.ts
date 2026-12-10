@@ -23,7 +23,7 @@ export function parseQwenModels(text: string): QwenState {
   const models = text
     .split("\n")
     .map((l) => l.trim())
-    .filter((l) => l !== "" && !/^(warning|available models|models?:)/i.test(l)).length;
+    .filter((l) => l !== "" && !/^(warning|available models|models?:?$|models?\s{2,})/i.test(l)).length;
   return { signedIn: models > 0, models };
 }
 
