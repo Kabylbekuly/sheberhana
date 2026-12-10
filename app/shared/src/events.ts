@@ -10,6 +10,7 @@ import { RoomMessageViewSchema, RoomTopicSchema } from "./room.ts";
 import { ChatMessageSchema, ChatSchema, ChatTurnStateSchema } from "./chat.ts";
 import { ChatCritiqueStateSchema } from "./chat-role.ts";
 import { LiveSessionSchema } from "./live.ts";
+import { AgentStateSnapshotSchema } from "./agent-state.ts";
 
 /** Наибольший кусок текста модели в событии chat.step. */
 const CHAT_STEP_TEXT_MAX = 4000;
@@ -25,6 +26,8 @@ export const RunnerSchema = z.object({
   role: AgentRoleSchema.optional(),
   /** Когда исполнитель запущен. */
   since: DateTimeSecSchema.optional(),
+  /** Точное состояние агента от движка; нет сигнала — поля нет. */
+  agent_state: AgentStateSnapshotSchema.nullable().optional(),
 });
 export type Runner = z.infer<typeof RunnerSchema>;
 
