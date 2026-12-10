@@ -182,6 +182,8 @@ function projectPath(pid: number, rest: string[], names: PathNames): PagePath | 
     return null;
   }
 
+  if (section === "search") return a === undefined ? page([], t("Поиск по запускам")) : null;
+
   if (section === "kb") {
     const kb: PathCrumb = { label: t("База знаний"), to: `${base}/kb` };
     if (a === undefined) return page([], t("База знаний"));

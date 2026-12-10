@@ -8,6 +8,7 @@ import { BoardError } from "../core/errors.ts";
 import { scopesOverlap } from "../core/rules.ts";
 import { parseTaskFile } from "../core/taskfile.ts";
 import { getProject } from "../db/projects.ts";
+import { indexStats, searchRunDocs } from "../db/run-search.ts";
 import { getTask, listTasks } from "../db/tasks.ts";
 import type { DiscoverInput, EngineSession } from "../engines/types.ts";
 import { isClean } from "../git/worktree.ts";
@@ -351,6 +352,27 @@ export function discoverTask(
   };
 }
 
+/** Предел строк ответа sheber search. */
+export const SEARCH_MAX_LINES = 10;
+
+/** Текст для модели: «ID · статус · заголовок · файлы · итог», не больше 10 строк; пустой индекс и «ничего» — прямо так. */
+export function searchRuns(db: DatabaseSync, projectId: number, query: string, limit?: number): { ok: boolean; message: string } {
+  const q = query.trim();
+  if (q === "") return { ok: false, message: 'search: нужен запрос, например: sheber search "слова из задачи"' };
+  if (indexStats(db, projectId).indexed === 0) return { ok: true, message: "индекс прошлых запусков пока пуст — искать нечего" };
+  const n = Math.min(Math.max(limit ?? SEARCH_MAX_LINES, 1), SEARCH_MAX_LINES);
+  const { hits } = searchRunDocs(db, projectId, { q, limit: n });
+  if (hits.length === 0) return { ok: true, message: `по запросу «${q}» ничего не найдено` };
+  const one = (s: string) => s.replace(/\s+/g, " ").trim();
+  const lines = hits.map((h) => {
+    const id = h.taskId ?? (h.runId !== null ? `запуск ${h.runId}` : "—");
+    const files = h.files.length > 0 ? h.files.slice(0, 5).join(", ") : "—";
+    const outcome = one(h.outcome || h.snippet).slice(0, 200) || "—";
+    return [id, h.status, one(h.title), files, outcome].join(" · ");
+  });
+  return { ok: true, message: lines.join("\n") };
+}
+
 export function createSession(opts: SessionOptions): EngineSession {
   const { db, board, projectId, taskId, agent, taskFile, worktree } = opts;
 
@@ -438,6 +460,12 @@ export function createSession(opts: SessionOptions): EngineSession {
         if (!db) return { ok: false, message: "discover: база данных недоступна в этой сессии" };
         const res = discoverTask({ db, board, projectId, taskId, who: agent }, input);
         return { ok: true, message: res.message };
+      }),
+
+    search: (query, limit) =>
+      answer(() => {
+        if (!db) return { ok: false, message: "search: база данных недоступна в этой сессии" };
+        return searchRuns(db, projectId, query, limit);
       }),
   };
 }

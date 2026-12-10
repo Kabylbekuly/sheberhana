@@ -8,6 +8,7 @@
 #   sheber ask <ID> "вопрос" ["вариант 1" … до 4]
 #   sheber expand-scope <путь> --reason "причина"
 #   sheber discover "<заголовок>" --scope <пути> --body "описание"
+#   sheber search "запрос" [--limit N]
 #   sheber approve <ID> <имя> ["текст"] [звёзды 1–5]   sheber reject <ID> <имя> "замечания"
 #
 # ask уходит на доску командой hold со служебным текстом: строка-метка \x1esheber-ask, строка вопроса,
@@ -15,13 +16,13 @@
 set -u
 
 usage() {
-  echo "команды: note <ID> <имя> \"текст\" | hold <ID> \"причина\" | ask <ID> \"вопрос\" [\"вариант\" … до 4] | expand-scope <путь> --reason \"причина\" | discover \"<заголовок>\" --scope <пути> --body \"…\" | done <ID> | approve <ID> <имя> [\"текст\"] [звёзды 1-5] | reject <ID> <имя> \"замечания\"" >&2
+  echo "команды: note <ID> <имя> \"текст\" | hold <ID> \"причина\" | ask <ID> \"вопрос\" [\"вариант\" … до 4] | expand-scope <путь> --reason \"причина\" | discover \"<заголовок>\" --scope <пути> --body \"…\" | search \"запрос\" [--limit N] | done <ID> | approve <ID> <имя> [\"текст\"] [звёзды 1-5] | reject <ID> <имя> \"замечания\"" >&2
   exit 2
 }
 
 [ -n "${SHEBER_BOARD_URL:-}" ] && [ -n "${SHEBER_BOARD_TOKEN:-}" ] || { echo "sheber: доска недоступна (нет SHEBER_BOARD_URL/SHEBER_BOARD_TOKEN)" >&2; exit 2; }
 
-cmd="${1:-}"; id="${2:-}"; agent=""; text=""; stars=""; scope_path=""; scope=""; body=""; priority=""; area=""; send="$cmd"
+cmd="${1:-}"; id="${2:-}"; agent=""; text=""; stars=""; scope_path=""; scope=""; body=""; priority=""; limit=""; area=""; send="$cmd"
 case "$cmd" in
   note|reject) [ $# -ge 4 ] || usage; agent="$3"; text="$4" ;;
   approve)     [ $# -ge 3 ] || usage; agent="$3"; text="${4:-}"; stars="${5:-}"
@@ -110,6 +111,26 @@ case "$cmd" in
                  usage
                fi
                [ -n "${text//[[:space:]]/}" ] || { echo 'sheber discover: нужен заголовок задачи' >&2; exit 2; } ;;
+  search)
+               shift
+               id=""; pn=0
+               while [ $# -gt 0 ]; do
+                 case "$1" in
+                   --limit)
+                     [ $# -ge 2 ] || { echo 'sheber search: после --limit нужно число' >&2; exit 2; }
+                     limit="$2"; shift 2 ;;
+                   --limit=*)
+                     limit="${1#--limit=}"; shift ;;
+                   -*)
+                     echo "sheber search: неизвестный флаг $1" >&2; exit 2 ;;
+                   *)
+                     pn=$((pn + 1))
+                     if [ "$pn" -eq 1 ]; then text="$1"; else usage; fi
+                     shift ;;
+                 esac
+               done
+               [ -n "${text//[[:space:]]/}" ] || { echo 'sheber search: нужен запрос, например: sheber search "слова из задачи"' >&2; exit 2; }
+               if [ -n "$limit" ] && ! [[ "$limit" =~ ^[0-9]+$ ]]; then echo 'sheber search: --limit — целое число' >&2; exit 2; fi ;;
   done)        [ $# -ge 2 ] || usage ;;
   *) usage ;;
 esac
@@ -117,7 +138,7 @@ esac
 out="$(printf 'Authorization: Bearer %s\n' "$SHEBER_BOARD_TOKEN" | curl -sS -H @- -w '\n%{http_code}' \
   --data-urlencode "cmd=$send" --data-urlencode "id=$id" --data-urlencode "agent=$agent" --data-urlencode "text=$text" \
   --data-urlencode "stars=$stars" --data-urlencode "path=$scope_path" --data-urlencode "scope=$scope" \
-  --data-urlencode "body=$body" --data-urlencode "priority=$priority" --data-urlencode "area=$area" \
+  --data-urlencode "body=$body" --data-urlencode "priority=$priority" --data-urlencode "limit=$limit" --data-urlencode "area=$area" \
   "$SHEBER_BOARD_URL")" || { echo "sheber: доска не ответила" >&2; exit 1; }
 code="${out##*$'\n'}"
 if [ "$cmd" = ask ] && [ "$code" = 200 ]; then

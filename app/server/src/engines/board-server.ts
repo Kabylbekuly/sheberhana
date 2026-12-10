@@ -37,8 +37,8 @@ export function boardScript(job: EngineJob): string {
 }
 
 const ALLOWED: Record<string, string[]> = {
-  worker: ["note", "hold", "done", "expand-scope", "discover"],
-  reviewer: ["note", "approve", "reject"],
+  worker: ["note", "hold", "done", "expand-scope", "discover", "search"],
+  reviewer: ["note", "approve", "reject", "search"],
   lead: ["note", "hold"],
 };
 
@@ -52,7 +52,7 @@ export async function boardCommand(job: EngineJob, f: URLSearchParams): Promise<
   const cmd = f.get("cmd") ?? "";
   const id = f.get("id") ?? "";
   const text = f.get("text") ?? "";
-  const selfScoped = cmd === "expand-scope" || cmd === "discover";
+  const selfScoped = cmd === "expand-scope" || cmd === "discover" || cmd === "search";
   if (!job.taskId || (selfScoped ? id !== "" && id !== job.taskId : id !== job.taskId)) {
     return { ok: false, message: `можно только свою задачу ${job.taskId ?? "(нет)"}` };
   }
@@ -94,6 +94,13 @@ export async function boardCommand(job: EngineJob, f: URLSearchParams): Promise<
         ...(priority !== "" ? { priority } : {}),
         ...(area !== "" ? { area } : {}),
       });
+    }
+    case "search": {
+      if (!s.search) return { ok: false, message: "search: команда недоступна в этой сессии" };
+      if (!text.trim()) return { ok: false, message: 'search: нужен запрос, например: sheber search "слова из задачи"' };
+      const raw = (f.get("limit") ?? "").trim();
+      if (raw !== "" && !/^\d+$/.test(raw)) return { ok: false, message: "search: --limit — целое число" };
+      return raw !== "" ? s.search(text, Number(raw)) : s.search(text);
     }
     case "approve":
       return boardApprove(s, text, f.get("stars"));
