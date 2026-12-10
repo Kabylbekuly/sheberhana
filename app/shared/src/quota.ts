@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DateTimeSecSchema } from "./run.ts";
+import { AccountIdSchema } from "./engine-account.ts";
 
 /** Движки, плитки которых показываются всегда. */
 export const QUOTA_ENGINES = ["claude", "codex", "antigravity"] as const;
@@ -46,6 +47,8 @@ export const EMPTY_ENGINE_LIMITS: EngineLimits = { engines: {} };
 /** Отказ движка по лимиту. until_known=false — время сброса не распознано, взято окно. */
 export const EngineLimitHitSchema = z.object({
   engine: EngineNameSchema,
+  /** Аккаунт движка; нет поля — default. */
+  account_id: AccountIdSchema.optional(),
   text: z.string().max(500),
   time: DateTimeSecSchema,
   until: DateTimeSecSchema,

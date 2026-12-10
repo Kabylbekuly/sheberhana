@@ -7,6 +7,8 @@ import type { ModelChoice } from "../routing/choose.ts";
 /** Движок, модель и потолок ходов одного запуска. */
 export interface EngineRun {
   engine: string;
+  /** Аккаунт движка; нет поля — default. */
+  accountId?: string;
   model?: string;
   maxTurns: number;
 }
