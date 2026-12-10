@@ -9,6 +9,10 @@ import { codexWindows, latestCodexLimits } from "./plan-codex.ts";
 import { parseQwenModels } from "./plan-qwen.ts";
 import type { QwenState, RunQwenModels } from "./plan-qwen.ts";
 import type { CodexLimits } from "./plan-codex.ts";
+import type { AuthEngine, EngineAuth } from "./plan-auth.ts";
+
+/** Движки, у которых проверяется вход и наличие CLI. */
+export const AUTH_ENGINES: readonly AuthEngine[] = ["claude", "codex", "qwen", "antigravity"];
 
 /**
  * Кэш ответов провайдеров о лимитах подписки — без базы: им пользуются и сводка (plan-usage.ts), и запас движков
@@ -27,6 +31,8 @@ export interface PlanUsageSources {
   agy?: RunAgyUsage;
   /** Запуск `qwen --list-models` — жив ли вход в подписку (процента qwen не отдаёт). */
   qwen?: RunQwenModels;
+  /** Проверка «CLI установлен? вход выполнен?» одного движка (plan-auth.ts); нет — вход не проверяется. */
+  auth?: (engine: AuthEngine) => Promise<EngineAuth>;
   /**
    * Аккаунты Claude/Codex, кроме default (его держат поля claude и codexHomes выше: прежние две папки Codex — только
    * в группе default). Функция, а не список: конфиг accounts.json читается при каждом обновлении и в сводке.
@@ -59,6 +65,8 @@ export interface Raw {
   codex: { limits: CodexLimits | null; error?: string } | null;
   agy?: { windows: PlanWindow[]; reason?: string; error?: string } | null;
   qwen?: { state: QwenState | null; error?: string } | null;
+  /** Проверка входа по движкам (аккаунт default); сбой проверки — signedIn null. */
+  auth?: Partial<Record<AuthEngine, EngineAuth>>;
   /** Аккаунты кроме default по accountKey(engine, id). */
   accounts?: Record<string, AccountRaw>;
 }
@@ -66,6 +74,13 @@ export interface Raw {
 let sources: PlanUsageSources = {};
 let cache: Raw | null = null;
 let inFlight: Promise<Raw> | null = null;
+const refreshListeners = new Set<(raw: Raw) => void>();
+
+/** Подписка на каждое обновление кэша (применить проверку входа к базе); не сбрасывается configurePlanUsage. */
+export function onPlanRefreshed(fn: (raw: Raw) => void): () => void {
+  refreshListeners.add(fn);
+  return () => refreshListeners.delete(fn);
+}
 
 /** Источники сервиса (main.ts) или подмена в тестах; сбрасывает кэш. Без вызова — ничего не запускается. */
 export function configurePlanUsage(s: PlanUsageSources): void {
@@ -111,9 +126,21 @@ async function fetchAccount(a: PlanAccountSource): Promise<AccountRaw> {
   return { at: Date.now(), claude, codex };
 }
 
+async function fetchAuth(): Promise<Raw["auth"]> {
+  const probe = sources.auth;
+  if (!probe) return undefined;
+  const out: Partial<Record<AuthEngine, EngineAuth>> = {};
+  await Promise.all(
+    AUTH_ENGINES.map(async (e) => {
+      out[e] = await probe(e).catch((): EngineAuth => ({ installed: true, signedIn: null, detail: "проверка входа не удалась" }));
+    }),
+  );
+  return out;
+}
+
 async function fetchRaw(): Promise<Raw> {
   const accounts = configuredAccounts();
-  const [claude, codex, agy, qwen, accountRaws] = await Promise.all([
+  const [claude, codex, agy, qwen, accountRaws, auth] = await Promise.all([
     sources.claude
       ? sources.claude().then(
           (text) => parseClaudeUsage(text),
@@ -139,12 +166,13 @@ async function fetchRaw(): Promise<Raw> {
         )
       : Promise.resolve(null),
     Promise.all(accounts.map((a) => fetchAccount(a))),
+    fetchAuth(),
   ]);
   const byAccount: Record<string, AccountRaw> = {};
   accounts.forEach((a, i) => {
     byAccount[accountKey(a.engine, a.account_id)] = accountRaws[i]!;
   });
-  return { at: Date.now(), claude, codex, agy, qwen, accounts: byAccount };
+  return { at: Date.now(), claude, codex, agy, qwen, accounts: byAccount, ...(auth ? { auth } : {}) };
 }
 
 /** Обновить сейчас (одно обновление на всех: второй вызов ждёт идущее). */
@@ -154,7 +182,15 @@ export function refreshPlanUsage(): Promise<void> {
     inFlight = mine;
     mine
       .then((r) => {
-        if (inFlight === mine) cache = r;
+        if (inFlight !== mine) return;
+        cache = r;
+        for (const fn of [...refreshListeners]) {
+          try {
+            fn(r);
+          } catch {
+            // слушатель не должен ломать кэш
+          }
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -166,7 +202,7 @@ export function refreshPlanUsage(): Promise<void> {
 
 /** Кэш старше `maxAgeMs` (или его нет) — обновить в фоне; ошибки не выходят наружу. */
 export function ensurePlanUsage(maxAgeMs: number = PLAN_TTL_MS): void {
-  if (!sources.claude && !sources.agy && !sources.qwen && !(sources.codexHomes && sources.codexHomes.length > 0) && configuredAccounts().length === 0) return;
+  if (!sources.claude && !sources.auth && !sources.agy && !sources.qwen && !(sources.codexHomes && sources.codexHomes.length > 0) && configuredAccounts().length === 0) return;
   if (inFlight || (cache && Date.now() - cache.at < maxAgeMs)) return;
   refreshPlanUsage().catch(() => {});
 }

@@ -25,7 +25,9 @@ import { recoverAfterRestart } from "./runner/restart.ts";
 import type { RestartReport } from "./runner/restart.ts";
 import { loadOrCreateToken } from "./token.ts";
 import { execClaudeUsage, execClaudeUsageFor } from "./quota/plan-claude.ts";
-import { configurePlanUsage } from "./quota/plan-cache.ts";
+import { configurePlanUsage, onPlanRefreshed } from "./quota/plan-cache.ts";
+import { applyAuthProbe } from "./quota/auth-gate.ts";
+import { probeEngineAuth } from "./quota/plan-auth.ts";
 import type { PlanAccountSource } from "./quota/plan-cache.ts";
 import { engineAccountOrder, loadAccountsConfig, resolveAccountPaths } from "./engines/accounts.ts";
 import { DEFAULT_ACCOUNT_ID } from "@sheberhana/shared";
@@ -112,6 +114,10 @@ export async function start(
   // до приёма запросов и до исполнителей: задачи прошлого процесса возвращаются, его движки снимаются
   const bus = new EventBus();
   const recovered = await recoverAfterRestart({ db, board: createBoard({ db, bus }) });
+  // проверка входа (кэш лимитов) → отказ движка kind auth в базе; без источника auth кэш ничего не присылает
+  const stopAuthGate = onPlanRefreshed((raw) => {
+    for (const [engine, res] of Object.entries(raw.auth ?? {})) applyAuthProbe(db, engine, DEFAULT_ACCOUNT_ID, res, new Date(raw.at));
+  });
   const webDist = webDistDir();
   const app = buildApp({
     db,
@@ -144,6 +150,7 @@ export async function start(
     // код входа с телефона в адресе /pair/<код> — секрет, в лог идёт без него
     logger: logger ? { serializers: { req: (r) => ({ method: r.method, url: redactPairUrl(r.url) }) } } : false,
     afterClose: () => {
+      stopAuthGate();
       for (const job of running.splice(0)) job.stop();
       db.close();
     },
@@ -174,6 +181,7 @@ if (import.meta.main) {
     accounts: () => accountPlanSources(home, os.homedir()),
     agy: execAgyUsage(),
     qwen: execQwenModels(),
+    auth: (engine) => probeEngineAuth(engine),
   });
   const { app, url, recovered } = await start({ port: Number(process.env.SHEBERHANA_PORT ?? 4310), home, logger: true, jobs: true });
   if (recovered.killed.length + recovered.interrupted.length + recovered.released.length > 0) {
