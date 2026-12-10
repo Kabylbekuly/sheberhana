@@ -22,6 +22,7 @@ import { createPrLoop } from "./pr-loop.ts";
 import { TASK_FREE_WAIT_MS, busyPeer, ownerHoldNote, waitFree } from "./task-abort.ts";
 import { createStarters } from "./pool-start.ts";
 import type { Entry, Spawn } from "./pool-start.ts";
+import { agentStates } from "./agent-state.ts";
 import { createResume } from "./pool-resume.ts";
 
 // Пул исполнителей проекта внутри процесса сервиса — перенос cmd_run, cmd_ps, cmd_stop и cmd_reap из kit/sheber.
@@ -66,6 +67,7 @@ export function createPool(deps: PoolDeps) {
   const pollMs = deps.pollMs ?? 20000;
   const awake = deps.keepAwake ?? sharedKeepAwake;
   const entries = new Map<string, Entry>();
+  const states = agentStates(bus);
   const key = (projectId: number, name: string) => `${projectId}\0${name}`;
   const ofProject = (projectId: number) => [...entries.values()].filter((e) => e.projectId === projectId);
   // подписчики «проекту пора проверить очередь» (автоплей): PATCH проекта и другие места зовут kickProject
@@ -301,6 +303,7 @@ export function createPool(deps: PoolDeps) {
       jev: deps.jev,
     }).then(
       (r) => {
+        states.clear(projectId, name);
         entry.alive = false;
         entry.idle = false;
         entry.taskId = null;
@@ -311,6 +314,7 @@ export function createPool(deps: PoolDeps) {
       (e) => {
         const reason = e instanceof Error ? e.message : String(e);
         log(`${name}: ошибка: ${reason}`);
+        states.clear(projectId, name);
         entry.alive = false;
         entry.idle = false;
         entry.taskId = null;
@@ -339,6 +343,9 @@ export function createPool(deps: PoolDeps) {
     if (reason !== undefined) r.reason = reason;
     if (e.agentId !== undefined) r.agent_id = e.agentId;
     if (e.role !== undefined) r.role = e.role;
+    // снимок хука — только у живого исполнителя
+    const snap = e.alive ? states.get(e.projectId, e.name) : undefined;
+    if (snap) r.agent_state = snap;
     return r;
   }
 
