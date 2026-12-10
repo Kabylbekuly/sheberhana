@@ -298,6 +298,7 @@ export async function prepareJob(
   const body = role === "worker" && workflow ? withDod(detail.body, workflow.done) : detail.body;
   await fs.writeFile(taskFile, renderTaskFile(detail, body, detail.events, { lessons }));
 
+  const assemble = isAssembleTask(task);
   const base = createSession({
     db,
     board,
@@ -307,8 +308,9 @@ export async function prepareJob(
     taskFile,
     worktree: wt,
     check: detail.check,
-    // сборочная подзадача роя проверяет всё целиком: полная проверка вместо быстрой
-    checkFast: isAssembleTask(task) ? "" : (proj.check_fast ?? ""),
+    // сборочная подзадача роя проверяет всё целиком: полная проверка вместо быстрой и без потолка времени
+    checkFast: assemble ? "" : (proj.check_fast ?? ""),
+    ...(assemble ? { doneTimeoutMs: null } : {}),
     mainBranch: proj.main_branch,
     review: opts.review,
     checkLimit: (kind) => getCheckSlots(db, kind),

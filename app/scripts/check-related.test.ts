@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { showStep } from "./check-affected.ts";
-import { diskTree, expandTestGlob, EXTRA_TEST_RULES, HUB_CAP, HUB_TESTS, planRelated, type Tree } from "./check-related.ts";
+import { diskTree, expandTestGlob, EXTRA_TEST_RULES, HUB_CAP, HUB_TESTS, planRelated, testCacheKey, type Tree } from "./check-related.ts";
+import type { TimingsStore } from "./test-timings.ts";
 
 // Дерево app/ в памяти: путь от app/ → текст.
 function fakeTree(files: Record<string, string>): Tree {
@@ -229,4 +230,135 @@ test("правила EXTRA_TEST_RULES: маски тестов разворач�
   for (const rel of realScenarios) {
     assert.ok(serverStep.includes(rel.slice("server/".length)), `в подбор не попал ${rel}`);
   }
+});
+
+const timingsOf = (ms: Record<string, number>): TimingsStore => ({
+  version: 1,
+  files: Object.fromEntries(Object.entries(ms).map(([f, m]) => [f, { ms: m, at: "2026-12-09T00:00:00.000Z" }])),
+});
+
+const BUDGET_SERVER: Record<string, string> = {
+  "server/src/core/board.ts": "export const x = 1;",
+  "server/src/core/mid.ts": imp("./board.ts"),
+  "server/test/changed.test.ts": "// изменённый тест",
+  "server/test/board.test.ts": imp("../src/core/board.ts"),
+  "server/test/mid.test.ts": imp("../src/core/mid.ts"),
+  "server/test/source-scan.test.ts": `const SRC_DIR = path.resolve(import.meta.dirname, "..", "src");`,
+};
+const BUDGET_CHANGED = ["app/server/src/core/board.ts", "app/server/test/changed.test.ts"];
+const BUDGET_TIMINGS = timingsOf({
+  "server/test/changed.test.ts": 1000,
+  "server/test/board.test.ts": 1000,
+  "server/test/mid.test.ts": 5000,
+  "server/test/source-scan.test.ts": 5000,
+});
+
+test("бюджет: тесты по приоритету (изменённый → прямой → через один → сканер), отложенные в CI", () => {
+  const plan = planRelated(BUDGET_CHANGED, fakeTree(BUDGET_SERVER), 1, "app/", EXTRA_TEST_RULES, { timings: BUDGET_TIMINGS, budgetMs: 2500 });
+  assert.deepEqual(testsIn(showStep(serverStep(plan.steps))), ["test/board.test.ts", "test/changed.test.ts"]);
+  assert.ok(plan.reasons.includes("отложено бюджетом: 2 тестов (~10 с) — полный прогон / CI"));
+});
+
+test("бюджет: хотя бы один тест области остаётся даже при бюджете меньше его времени", () => {
+  for (const budgetMs of [1000, 1]) {
+    const plan = planRelated(BUDGET_CHANGED, fakeTree(BUDGET_SERVER), 1, "app/", EXTRA_TEST_RULES, { timings: BUDGET_TIMINGS, budgetMs });
+    assert.deepEqual(testsIn(showStep(serverStep(plan.steps))), ["test/changed.test.ts"], `бюджет ${budgetMs}`);
+  }
+});
+
+test("бюджет: без opts и с бюджетом больше оценки — прежний план", () => {
+  const plain = planRelated(BUDGET_CHANGED, fakeTree(BUDGET_SERVER));
+  assert.equal(testsIn(showStep(serverStep(plain.steps))).length, 4);
+  assert.ok(!plain.reasons.some((r) => r.startsWith("отложено")));
+  const wide = planRelated(BUDGET_CHANGED, fakeTree(BUDGET_SERVER), 2, "app/", EXTRA_TEST_RULES, { timings: BUDGET_TIMINGS, budgetMs: 10 ** 9 });
+  assert.deepEqual(wide.steps, plain.steps);
+  assert.deepEqual(wide.reasons, plain.reasons);
+  const off = planRelated(BUDGET_CHANGED, fakeTree(BUDGET_SERVER), 2, "app/", EXTRA_TEST_RULES, { timings: BUDGET_TIMINGS, budgetMs: 0 });
+  assert.deepEqual(off.steps, plain.steps);
+});
+
+const ROOT_AREAS: Record<string, string> = {
+  "shared/test/a1.test.ts": "",
+  "shared/test/a2.test.ts": "",
+  "server/test/b1.test.ts": "",
+  "server/test/b2.test.ts": "",
+  "scripts/c1.test.ts": "",
+  "scripts/c2.test.ts": "",
+  "web/src/x1.test.tsx": "",
+  "web/src/x2.test.tsx": "",
+};
+
+test("корневой package.json с бюджетом: все тесты кандидатами, по одному на область, остальное — CI", () => {
+  const plan = planRelated(["app/package.json"], fakeTree(ROOT_AREAS), 1, "app/", EXTRA_TEST_RULES, { budgetMs: 3000 });
+  assert.deepEqual(plan.steps.map(showStep), [
+    "$ npm run typecheck",
+    "$ node scripts/check-rules.ts",
+    "$ (cd shared && node --test --test-concurrency=1 test/a1.test.ts)",
+    "$ (cd server && node --test --test-concurrency=1 test/b1.test.ts)",
+    "$ node --test --test-concurrency=1 scripts/c1.test.ts",
+    "$ (cd web && npx vitest run --maxWorkers=1 src/x1.test.tsx)",
+  ]);
+  assert.ok(plan.reasons.some((r) => r.includes("остальное — CI")));
+  assert.ok(plan.reasons.includes("отложено бюджетом: 4 тестов (~12 с) — полный прогон / CI"));
+});
+
+test("корневой package.json с бюджетом 0 — прежний npm test", () => {
+  const plan = planRelated(["app/package.json"], fakeTree(ROOT_AREAS), 2, "app/", EXTRA_TEST_RULES, { budgetMs: 0 });
+  assert.deepEqual(plan.steps.map(showStep), ["$ npm run typecheck", "$ npm test"]);
+});
+
+test("кэш: тест с тем же ключом пропускается, в выводе «из кэша»", () => {
+  const plan = planRelated(["app/server/src/runner/pick-agent.ts"], fakeTree(SERVER), 2, "app/", EXTRA_TEST_RULES, {
+    cached: (t) => t === "server/test/pick-agent.test.ts",
+  });
+  const picked = testsIn(showStep(serverStep(plan.steps)));
+  assert.ok(!picked.includes("test/pick-agent.test.ts"));
+  assert.deepEqual(picked, ["test/runner-pick-agent-load.test.ts", "test/source-scan.test.ts", "test/worker-claim.test.ts"]);
+  assert.ok(plan.reasons.includes("из кэша: 1 тестов"));
+});
+
+test("кэш: сканеры и тесты сайта не пропускаются никогда", () => {
+  const plan = planRelated(
+    ["app/server/src/runner/pick-agent.ts", "app/web/src/pages/plans/PlansPage.tsx"],
+    fakeTree({ ...SERVER, ...WEB }),
+    2,
+    "app/",
+    EXTRA_TEST_RULES,
+    { cached: () => true },
+  );
+  assert.deepEqual(testsIn(showStep(serverStep(plan.steps))), ["test/source-scan.test.ts"]);
+  const webStep = plan.steps.find((s) => s.cwd === "web")!;
+  assert.ok(webStep, "тесты сайта остаются в плане");
+  assert.ok(showStep(webStep).includes("src/pages/plans/plans.test.tsx"));
+  assert.ok(plan.reasons.includes("из кэша: 3 тестов"));
+});
+
+test("ключ кэша: правка транзитивного импорта меняет ключ, чужого файла и lock — нет", () => {
+  const files: Record<string, string> = {
+    "server/test/key.test.ts": imp("../src/a.ts"),
+    "server/src/a.ts": imp("./b.ts"),
+    "server/src/b.ts": "export const b = 1;",
+    "server/src/other.ts": "export const o = 1;",
+  };
+  const key = (lock = "lock") => testCacheKey(fakeTree(files), "server/test/key.test.ts", lock);
+  const base = key();
+  files["server/src/other.ts"] = "export const o = 2;";
+  assert.equal(key(), base, "чужой файл ключ не меняет");
+  files["server/src/b.ts"] = "export const b = 2;";
+  const changed = key();
+  assert.notEqual(changed, base, "транзитивный импорт меняет ключ");
+  assert.equal(key(), changed);
+  assert.notEqual(key("lock2"), changed, "другой lock-хэш меняет ключ");
+});
+
+test("ключ кэша: @sheberhana/shared тянет все shared/src/**", () => {
+  const files: Record<string, string> = {
+    "server/test/sh.test.ts": `import { x } from "@sheberhana/shared";`,
+    "shared/src/index.ts": "export const x = 1;",
+    "shared/src/deep/other.ts": "export const y = 1;",
+  };
+  const key = () => testCacheKey(fakeTree(files), "server/test/sh.test.ts", "lock");
+  const base = key();
+  files["shared/src/deep/other.ts"] = "export const y = 2;";
+  assert.notEqual(key(), base);
 });
