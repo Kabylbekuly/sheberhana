@@ -120,7 +120,6 @@ export function createCtx(opts: WorkerOptions): WorkerCtx {
         e.agent_id = agent.id;
         e.role = agent.role;
       }
-      // исполнитель, отдавший сигнал хука, не теряет снимок на обычных runner.state
       const snap = agentStates(bus).get(pid, name);
       if (snap) e.agent_state = snap;
       bus.emit(e);
@@ -131,8 +130,7 @@ export function createCtx(opts: WorkerOptions): WorkerCtx {
     },
     setTask(id) {
       ctx.current = id;
-      // новая задача (или её конец) — прежнее состояние агента не переносится
-      agentStates(bus).clear(pid, name);
+      agentStates(bus).clear(pid, name); // новая задача — прежнее состояние агента не переносится
       ctx.state();
     },
     fresh: () => getProject(db, pid) ?? project,
