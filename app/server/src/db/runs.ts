@@ -41,6 +41,7 @@ function toRun(row: Row): Run {
   for (const key of ["complexity", "model_source", "model_reason"]) {
     if (row[key] !== null && row[key] !== undefined) obj[key] = row[key];
   }
+  if (typeof row.account_id === "string" && row.account_id !== "default") obj.account_id = row.account_id;
   if (row.engine_session_id !== null && row.engine_session_id !== undefined) obj.engine_session_id = row.engine_session_id;
   return RunSchema.parse(obj);
 }
@@ -68,9 +69,10 @@ export function resumeAfterAnswer(
   projectId: number,
   taskId: string,
   engine: string,
+  account: string = "default",
 ): { sessionId: string; answer: string } | null {
   const run = lastWorkerRun(db, projectId, taskId);
-  if (!run || run.engine !== engine || !run.engine_session_id || !run.finished) return null;
+  if (!run || run.engine !== engine || (run.account_id ?? "default") !== account || !run.engine_session_id || !run.finished) return null;
   const events = listEvents(db, projectId, taskId);
   const at = events.findLastIndex((e) => e.who === "owner" && e.text.startsWith("владелец: "));
   if (at < 0) return null;
@@ -91,8 +93,8 @@ export function insertRun(db: DatabaseSync, run: Omit<Run, "id" | "finished" | "
   const res = db
     .prepare(
       `INSERT INTO runs (project_id, task_id, agent, agent_id, role, engine, model, started, status,
-         complexity, model_source, model_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
+         complexity, model_source, model_reason, account_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)`,
     )
     .run(
       run.project_id,
@@ -106,6 +108,7 @@ export function insertRun(db: DatabaseSync, run: Omit<Run, "id" | "finished" | "
       run.complexity ?? null,
       run.model_source ?? null,
       run.model_reason ?? null,
+      run.account_id ?? "default",
     );
   return getRun(db, Number(res.lastInsertRowid))!;
 }
