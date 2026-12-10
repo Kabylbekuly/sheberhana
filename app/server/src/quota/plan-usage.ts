@@ -1,11 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import { DEFAULT_PLAN_THRESHOLD_PCT, PLAN_ENGINES, PlanUsageSchema } from "@sheberhana/shared";
+import { DEFAULT_ACCOUNT_ID, DEFAULT_PLAN_THRESHOLD_PCT, PLAN_ENGINES, PlanUsageSchema } from "@sheberhana/shared";
 import type { EngineLimitHit, PlanProvider, PlanStats, PlanUsage, PlanWindow } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 import { clearLimitHit, getLimitHit, latestWindowSnapshot } from "../db/quota.ts";
 import { getSetting, setSetting } from "../db/settings.ts";
 import { codexWindows } from "./plan-codex.ts";
-import { ensurePlanUsage, planCache, planUsageRefreshing } from "./plan-cache.ts";
+import { accountKey, configuredAccounts, ensurePlanUsage, planCache, planUsageRefreshing } from "./plan-cache.ts";
 import type { Raw } from "./plan-cache.ts";
 
 /**
@@ -40,32 +40,35 @@ function provider(engine: string, windows: PlanWindow[], extra: Partial<PlanProv
 }
 
 /** Окна Claude из потока наших запусков (rate_limit_event), ещё не сброшенные. */
-function claudeStreamWindows(db: DatabaseSync, nowS: string): { windows: PlanWindow[]; as_of: string | null } {
+function claudeStreamWindows(db: DatabaseSync, nowS: string, account: string = DEFAULT_ACCOUNT_ID): { windows: PlanWindow[]; as_of: string | null } {
   const windows: PlanWindow[] = [];
   let asOf: string | null = null;
   for (const [id, minutes] of [["five_hour", 300], ["seven_day", 10080]] as const) {
-    const s = latestWindowSnapshot(db, "claude", id, nowS);
+    const s = latestWindowSnapshot(db, "claude", id, nowS, account);
     if (!s) continue;
     windows.push({ id, minutes, used_pct: s.utilization * 100, resets_at: s.resets_at, source: "stream" });
     const row = db
-      .prepare("SELECT MAX(time) AS t FROM limit_snapshots WHERE engine = 'claude' AND window = ? AND resets_at = ?")
-      .get(id, s.resets_at) as { t: string | null } | undefined;
+      .prepare("SELECT MAX(time) AS t FROM limit_snapshots WHERE engine = 'claude' AND account_id = ? AND window = ? AND resets_at = ?")
+      .get(account, id, s.resets_at) as { t: string | null } | undefined;
     if (row?.t && (asOf === null || row.t > asOf)) asOf = row.t;
   }
   return { windows, as_of: asOf };
 }
 
-function claudeProvider(db: DatabaseSync, raw: Raw | null, nowS: string): PlanProvider {
-  const stream = claudeStreamWindows(db, nowS);
-  const cli = raw?.claude ?? null;
-  const fetched = raw ? nowSecond(new Date(raw.at)) : null;
+function claudeProvider(db: DatabaseSync, raw: Raw | null, nowS: string, account: string = DEFAULT_ACCOUNT_ID): PlanProvider {
+  const stream = claudeStreamWindows(db, nowS, account);
+  // свой ответ аккаунта и своё время: чужой сбой или чужие цифры сюда не попадают
+  const acc = account === DEFAULT_ACCOUNT_ID ? null : (raw?.accounts?.[accountKey("claude", account)] ?? null);
+  const cli = account === DEFAULT_ACCOUNT_ID ? (raw?.claude ?? null) : (acc?.claude ?? null);
+  const known = account === DEFAULT_ACCOUNT_ID ? raw !== null : acc !== null;
+  const fetched = account === DEFAULT_ACCOUNT_ID ? (raw ? nowSecond(new Date(raw.at)) : null) : acc ? nowSecond(new Date(acc.at)) : null;
   if (cli && cli.windows.length > 0) {
     const windows = live(cli.windows, nowS);
     // /usage не печатает окно 5 часов, пока в нём нет расхода: берём его из потока, если есть
     for (const w of stream.windows) if (!windows.some((x) => x.id === w.id)) windows.push(w);
     return provider("claude", windows, { as_of: fetched });
   }
-  const why = cli?.error ?? cli?.reason ?? (raw ? undefined : "сводка ещё не собиралась — нажмите «Обновить»");
+  const why = cli?.error ?? cli?.reason ?? (known ? undefined : "сводка ещё не собиралась — нажмите «Обновить»");
   if (stream.windows.length > 0) {
     return provider("claude", stream.windows, { as_of: stream.as_of, ...(why ? { reason: `${why}; цифры — из последнего запуска` } : {}) });
   }
@@ -75,9 +78,11 @@ function claudeProvider(db: DatabaseSync, raw: Raw | null, nowS: string): PlanPr
   });
 }
 
-function codexProvider(raw: Raw | null, now: Date): PlanProvider {
-  const c = raw?.codex ?? null;
-  if (!c) return provider("codex", [], { reason: raw ? "журналы codex не настроены" : "сводка ещё не собиралась — нажмите «Обновить»" });
+function codexProvider(raw: Raw | null, now: Date, account: string = DEFAULT_ACCOUNT_ID): PlanProvider {
+  const acc = account === DEFAULT_ACCOUNT_ID ? null : (raw?.accounts?.[accountKey("codex", account)] ?? null);
+  const c = account === DEFAULT_ACCOUNT_ID ? (raw?.codex ?? null) : (acc?.codex ?? null);
+  const known = account === DEFAULT_ACCOUNT_ID ? raw !== null : acc !== null;
+  if (!c) return provider("codex", [], { reason: known ? "журналы codex не настроены" : "сводка ещё не собиралась — нажмите «Обновить»" });
   if (c.error) return provider("codex", [], { status: "error", reason: `журналы codex не читаются: ${c.error}` });
   if (!c.limits) return provider("codex", [], { reason: "в журналах codex нет сведений о лимите — запустите codex хотя бы раз" });
   const windows = codexWindows(c.limits, now);
@@ -125,13 +130,13 @@ const NO_SOURCE: Record<string, string> = {};
  * Движок отказал запуску по лимиту подписки (engines/limit.ts → setLimitHit), и время сброса ещё не наступило:
  * окно «limit_hit» на 100% до сброса. Так видно и qwen, который процента не отдаёт, а выбор агента пропускает движок.
  */
-function withLimitHit(db: DatabaseSync, p: PlanProvider, nowS: string): PlanProvider {
-  const hit = getLimitHit(db, p.engine);
+function withLimitHit(db: DatabaseSync, p: PlanProvider, nowS: string, account: string = DEFAULT_ACCOUNT_ID): PlanProvider {
+  const hit = getLimitHit(db, p.engine, account);
   if (!hit || hit.until <= nowS) return p;
   if (hit.kind === "auth") {
     if (!authRestored(p, hit)) return withAuthLost(p, hit);
     // сводка увидела вход позже отказа: снять отказ, чтобы исполнители снова брали движок (worker activeHit)
-    clearLimitHit(db, p.engine);
+    clearLimitHit(db, p.engine, account);
     return p;
   }
   if (p.windows.some((w) => w.used_pct >= 100)) return p;
@@ -163,16 +168,38 @@ function withAuthLost(p: PlanProvider, hit: EngineLimitHit): PlanProvider {
   });
 }
 
-/** Провайдеры сводки по текущему кэшу (без запуска команд). */
-export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanProvider[] {
-  const nowS = nowSecond(now);
-  return PLAN_ENGINES.map((e) => withLimitHit(db, baseProvider(db, e, now), nowS));
+/** Аккаунт — строка сводки: default без account_id (прежний ответ), остальные с техническим именем. */
+interface Slot {
+  engine: string;
+  account: string;
+  label?: string;
 }
 
-function baseProvider(db: DatabaseSync, e: string, now: Date): PlanProvider {
+function slots(): Slot[] {
+  const extra = configuredAccounts();
+  const out: Slot[] = [];
+  for (const e of PLAN_ENGINES) {
+    out.push({ engine: e, account: DEFAULT_ACCOUNT_ID });
+    for (const a of extra) if (a.engine === e) out.push({ engine: e, account: a.account_id, label: a.label });
+  }
+  return out;
+}
+
+function providerFor(db: DatabaseSync, slot: Slot, now: Date): PlanProvider {
   const nowS = nowSecond(now);
-  if (e === "claude") return claudeProvider(db, planCache(), nowS);
-  if (e === "codex") return codexProvider(planCache(), now);
+  const p = withLimitHit(db, baseProvider(db, slot.engine, now, slot.account), nowS, slot.account);
+  return slot.account === DEFAULT_ACCOUNT_ID ? p : { ...p, account_id: slot.account, ...(slot.label ? { account_label: slot.label } : {}) };
+}
+
+/** Провайдеры сводки по текущему кэшу (без запуска команд): по строке на аккаунт. */
+export function planProviders(db: DatabaseSync, now: Date = new Date()): PlanProvider[] {
+  return slots().map((s) => providerFor(db, s, now));
+}
+
+function baseProvider(db: DatabaseSync, e: string, now: Date, account: string = DEFAULT_ACCOUNT_ID): PlanProvider {
+  const nowS = nowSecond(now);
+  if (e === "claude") return claudeProvider(db, planCache(), nowS, account);
+  if (e === "codex") return codexProvider(planCache(), now, account);
   if (e === "antigravity") return agyProvider(planCache(), nowS);
   if (e === "qwen") return qwenProvider(planCache());
   return provider(e, [], { reason: NO_SOURCE[e] ?? "нет источника" });
@@ -196,11 +223,13 @@ export function windowsForModel(windows: PlanWindow[], model?: string): PlanWind
  * Загрузка подписки для выбора агента на движке `engine` и модели `model`, 0..100; нет данных — undefined
  * (выбор работает как раньше). Кэш старше PLAN_PICK_STALE_MS — обновляется в фоне.
  */
-export function planPctFor(db: DatabaseSync, engine: string, model?: string, now: Date = new Date()): number | undefined {
+export function planPctFor(db: DatabaseSync, engine: string, model?: string, now: Date = new Date(), account: string = DEFAULT_ACCOUNT_ID): number | undefined {
   if (!(PLAN_ENGINES as readonly string[]).includes(engine)) return undefined;
   ensurePlanUsage(PLAN_PICK_STALE_MS);
-  const p = planProviders(db, now).find((x) => x.engine === engine);
-  if (!p) return undefined;
+  // проценты разных аккаунтов не усредняются: только строка запрошенного
+  const slot = slots().find((x) => x.engine === engine && x.account === account);
+  if (!slot) return undefined;
+  const p = providerFor(db, slot, now);
   const ws = windowsForModel(p.windows, model);
   return ws.length > 0 ? Math.max(...ws.map((w) => w.used_pct)) : undefined;
 }

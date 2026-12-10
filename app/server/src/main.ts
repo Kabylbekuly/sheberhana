@@ -24,8 +24,11 @@ import { keepAwake } from "./runner/keep-awake.ts";
 import { recoverAfterRestart } from "./runner/restart.ts";
 import type { RestartReport } from "./runner/restart.ts";
 import { loadOrCreateToken } from "./token.ts";
-import { execClaudeUsage } from "./quota/plan-claude.ts";
+import { execClaudeUsage, execClaudeUsageFor } from "./quota/plan-claude.ts";
 import { configurePlanUsage } from "./quota/plan-cache.ts";
+import type { PlanAccountSource } from "./quota/plan-cache.ts";
+import { engineAccountOrder, loadAccountsConfig, resolveAccountPaths } from "./engines/accounts.ts";
+import { DEFAULT_ACCOUNT_ID } from "@sheberhana/shared";
 import { execAgyUsage } from "./quota/plan-agy.ts";
 import { execQwenModels } from "./quota/plan-qwen.ts";
 import { hasSite, webDistDir } from "./api/site.ts";
@@ -72,6 +75,19 @@ export function createEngines(home: string, { env = process.env, sandboxExec, us
     antigravity: createAntigravityAdapter({ env: e, sandboxExec }),
     qwen: createQwenAdapter({ env: e, sandboxExec }),
   }, e);
+}
+
+/** Источники лимитов аккаунтов из accounts.json (кроме default): Claude — свой /usage с токеном аккаунта, Codex — своя папка журналов. */
+export function accountPlanSources(home: string, userHome: string): PlanAccountSource[] {
+  const labels = new Map(loadAccountsConfig(home).map((a) => [`${a.engine}\0${a.id}`, a.label]));
+  const out: PlanAccountSource[] = [];
+  for (const ref of [...engineAccountOrder(home, "claude"), ...engineAccountOrder(home, "codex")]) {
+    if (ref.account_id === DEFAULT_ACCOUNT_ID) continue;
+    const label = labels.get(`${ref.engine}\0${ref.account_id}`) ?? ref.account_id;
+    if (ref.engine === "claude") out.push({ engine: "claude", account_id: ref.account_id, label, claude: execClaudeUsageFor(home, ref, userHome) });
+    else out.push({ engine: "codex", account_id: ref.account_id, label, codexHomes: [resolveAccountPaths(home, ref, userHome).state] });
+  }
+  return out;
 }
 
 export interface StartOptions {
@@ -153,7 +169,9 @@ if (import.meta.main) {
   // только у рабочего сервиса (не в тестах start()): лимиты подписок провайдеров: claude /usage в своей папке, журналы codex (владельца и исполнителя), agy /usage, вход qwen
   configurePlanUsage({
     claude: execClaudeUsage(home),
+    // прежние две папки Codex — только группа default; остальные аккаунты читаются каждый из своей папки
     codexHomes: [path.join(os.homedir(), ".codex"), codexHomeDir(os.homedir())],
+    accounts: () => accountPlanSources(home, os.homedir()),
     agy: execAgyUsage(),
     qwen: execQwenModels(),
   });

@@ -1,3 +1,4 @@
+import { DEFAULT_ACCOUNT_ID } from "@sheberhana/shared";
 import type { PlanWindow } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 import { parseClaudeUsage } from "./plan-claude.ts";
@@ -26,7 +27,31 @@ export interface PlanUsageSources {
   agy?: RunAgyUsage;
   /** Запуск `qwen --list-models` — жив ли вход в подписку (процента qwen не отдаёт). */
   qwen?: RunQwenModels;
+  /**
+   * Аккаунты Claude/Codex, кроме default (его держат поля claude и codexHomes выше: прежние две папки Codex — только
+   * в группе default). Функция, а не список: конфиг accounts.json читается при каждом обновлении и в сводке.
+   */
+  accounts?: () => PlanAccountSource[];
 }
+
+/** Источник лимитов одного аккаунта: свой запуск /usage (claude) или свои папки журналов (codex). */
+export interface PlanAccountSource {
+  engine: "claude" | "codex";
+  account_id: string;
+  /** Техническая подпись из конфига (без email и путей). */
+  label: string;
+  claude?: RunClaudeUsage;
+  codexHomes?: string[];
+}
+
+/** Ответ источников одного аккаунта: у каждого своё время, своя ошибка. */
+export interface AccountRaw {
+  at: number;
+  claude: { windows: PlanWindow[]; reason?: string; error?: string } | null;
+  codex: { limits: CodexLimits | null; error?: string } | null;
+}
+
+export const accountKey = (engine: string, account: string): string => `${engine}\0${account}`;
 
 export interface Raw {
   at: number;
@@ -34,6 +59,8 @@ export interface Raw {
   codex: { limits: CodexLimits | null; error?: string } | null;
   agy?: { windows: PlanWindow[]; reason?: string; error?: string } | null;
   qwen?: { state: QwenState | null; error?: string } | null;
+  /** Аккаунты кроме default по accountKey(engine, id). */
+  accounts?: Record<string, AccountRaw>;
 }
 
 let sources: PlanUsageSources = {};
@@ -55,8 +82,38 @@ function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Аккаунты из конфигурации источников; битый конфиг аккаунтов не роняет сводку default. */
+export function configuredAccounts(): PlanAccountSource[] {
+  if (!sources.accounts) return [];
+  try {
+    return sources.accounts().filter((a) => a.account_id !== DEFAULT_ACCOUNT_ID);
+  } catch {
+    return [];
+  }
+}
+
+/** Ответ источников одного аккаунта; сбой не выходит за него. */
+async function fetchAccount(a: PlanAccountSource): Promise<AccountRaw> {
+  const claude: AccountRaw["claude"] =
+    a.engine === "claude" && a.claude
+      ? await a.claude().then(
+          (text) => parseClaudeUsage(text),
+          (e: unknown) => ({ windows: [] as PlanWindow[], error: errText(e) }),
+        )
+      : null;
+  const codex: AccountRaw["codex"] =
+    a.engine === "codex" && a.codexHomes && a.codexHomes.length > 0
+      ? await latestCodexLimits(a.codexHomes).then(
+          (limits) => ({ limits }),
+          (e: unknown) => ({ limits: null, error: errText(e) }),
+        )
+      : null;
+  return { at: Date.now(), claude, codex };
+}
+
 async function fetchRaw(): Promise<Raw> {
-  const [claude, codex, agy, qwen] = await Promise.all([
+  const accounts = configuredAccounts();
+  const [claude, codex, agy, qwen, accountRaws] = await Promise.all([
     sources.claude
       ? sources.claude().then(
           (text) => parseClaudeUsage(text),
@@ -81,8 +138,13 @@ async function fetchRaw(): Promise<Raw> {
           (e: unknown) => ({ state: null, error: errText(e) }),
         )
       : Promise.resolve(null),
+    Promise.all(accounts.map((a) => fetchAccount(a))),
   ]);
-  return { at: Date.now(), claude, codex, agy, qwen };
+  const byAccount: Record<string, AccountRaw> = {};
+  accounts.forEach((a, i) => {
+    byAccount[accountKey(a.engine, a.account_id)] = accountRaws[i]!;
+  });
+  return { at: Date.now(), claude, codex, agy, qwen, accounts: byAccount };
 }
 
 /** Обновить сейчас (одно обновление на всех: второй вызов ждёт идущее). */
@@ -104,7 +166,7 @@ export function refreshPlanUsage(): Promise<void> {
 
 /** Кэш старше `maxAgeMs` (или его нет) — обновить в фоне; ошибки не выходят наружу. */
 export function ensurePlanUsage(maxAgeMs: number = PLAN_TTL_MS): void {
-  if (!sources.claude && !sources.agy && !sources.qwen && !(sources.codexHomes && sources.codexHomes.length > 0)) return;
+  if (!sources.claude && !sources.agy && !sources.qwen && !(sources.codexHomes && sources.codexHomes.length > 0) && configuredAccounts().length === 0) return;
   if (inFlight || (cache && Date.now() - cache.at < maxAgeMs)) return;
   refreshPlanUsage().catch(() => {});
 }
@@ -117,12 +179,23 @@ export function planUsageRefreshing(): boolean {
  * Окно подписки движка по кэшу провайдера (команда или журнал, не поток): доля 0..1 и сброс. Только окна с известным
  * и ещё не прошедшим сбросом и без привязки к одной модели. Нет — null.
  */
-export function cachedPlanWindow(engine: string, id: "five_hour" | "seven_day", now: Date = new Date()): { utilization: number; resets_at: string } | null {
+export function cachedPlanWindow(
+  engine: string,
+  id: "five_hour" | "seven_day",
+  now: Date = new Date(),
+  account: string = DEFAULT_ACCOUNT_ID,
+): { utilization: number; resets_at: string } | null {
   if (!cache) return null;
   const nowS = nowSecond(now);
   let windows: PlanWindow[] = [];
-  if (engine === "claude") windows = cache.claude?.windows ?? [];
-  else if (engine === "codex" && cache.codex?.limits) windows = codexWindows(cache.codex.limits, now);
+  if (account === DEFAULT_ACCOUNT_ID) {
+    if (engine === "claude") windows = cache.claude?.windows ?? [];
+    else if (engine === "codex" && cache.codex?.limits) windows = codexWindows(cache.codex.limits, now);
+  } else {
+    const a = cache.accounts?.[accountKey(engine, account)];
+    if (engine === "claude") windows = a?.claude?.windows ?? [];
+    else if (engine === "codex" && a?.codex?.limits) windows = codexWindows(a.codex.limits, now);
+  }
   const w = windows.find((x) => x.id === id && !x.model && x.resets_at !== null && x.resets_at > nowS);
   return w ? { utilization: w.used_pct / 100, resets_at: w.resets_at! } : null;
 }
