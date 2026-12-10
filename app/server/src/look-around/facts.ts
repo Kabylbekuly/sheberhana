@@ -146,7 +146,10 @@ export function collectFacts(deps: CollectDeps): Omit<LookFacts, "conflicts"> {
 
   const threshold = getPlanThreshold(db);
   const plans = planProviders(db, now);
-  const busyPlan = new Set(plans.filter((pl) => (pl.max_pct ?? 0) >= threshold).map((pl) => pl.engine));
+  // движок занят, только когда заняты все его аккаунты: свободный соседний аккаунт ещё берёт работу
+  const busyPlan = new Set(
+    [...new Set(plans.map((pl) => pl.engine))].filter((e) => plans.filter((pl) => pl.engine === e).every((pl) => (pl.max_pct ?? 0) >= threshold)),
+  );
   const global = getFallback(db);
   const altLink = (projectId: number, engine: string): AltLink | null => {
     const { chain } = effectiveFallback(global, getProjectFallback(db, projectId));
