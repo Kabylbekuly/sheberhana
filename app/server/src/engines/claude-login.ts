@@ -102,8 +102,8 @@ export function claudeHomeDir(home: string): string {
 }
 
 /** Долгий токен из `<home>/claude-oauth-token` — с теми же требованиями к файлу, что у ключа claude-api. */
-export async function readClaudeToken(home: string): Promise<{ token: string } | { error: string }> {
-  const r = await readSecretFile(claudeTokenFile(home), TOKEN_WORDS);
+export async function readClaudeToken(home: string, tokenFile: string = claudeTokenFile(home)): Promise<{ token: string } | { error: string }> {
+  const r = await readSecretFile(tokenFile, TOKEN_WORDS);
   return "error" in r ? r : { token: r.value };
 }
 
@@ -132,16 +132,22 @@ export async function prepareClaudeHome(configDir: string, cwd: string): Promise
 /**
  * Окружение строгого запуска claude сверх окружения сервиса: CLAUDE_CONFIG_DIR — своя папка состояния; по подписке —
  * ещё CLAUDE_CODE_OAUTH_TOKEN из файла (`secret` — что вычищать из событий). Токена нет или файл не годен — отказ с
- * причиной: к входу из связки ключей не возвращаемся. По ключу API файл токена не нужен и токен не передаётся.
+ * причиной: к входу из связки ключей не возвращаемся. `tokenFile` и `accountLabel` — токен аккаунта не default (accounts.ts). По ключу API файл токена не нужен и токен не передаётся.
  */
 export async function strictLoginEnv(
   home: string,
   login: ClaudeLogin,
   configDir: string = claudeHomeDir(home),
+  tokenFile: string = claudeTokenFile(home),
+  accountLabel?: string,
 ): Promise<{ env: Record<string, string>; secret?: string } | { error: string }> {
   if (login === "api") return { env: { CLAUDE_CONFIG_DIR: configDir } };
-  const r = await readClaudeToken(home);
-  if ("error" in r) return { error: `${NO_TOKEN_ERROR}: ${r.error}` };
+  const r = await readClaudeToken(home, tokenFile);
+  if ("error" in r) {
+    // аккаунт не default: чужой токен и вход default не подставляются, вход сервис сам не выполняет
+    if (accountLabel !== undefined) return { error: `нет входа аккаунта Claude ${accountLabel}: вход выполняет владелец вручную (docs/ENGINE_ACCOUNTS.md): ${r.error}` };
+    return { error: `${NO_TOKEN_ERROR}: ${r.error}` };
+  }
   return { env: { CLAUDE_CODE_OAUTH_TOKEN: r.token, CLAUDE_CONFIG_DIR: configDir }, secret: r.token };
 }
 
