@@ -17,11 +17,13 @@ import type { Escalation } from "../routing/escalate.ts";
 import { engineBusy, engineHold, waitEngineFree } from "./capacity.ts";
 import { fallbackConfigured } from "./fallback.ts";
 import type { EngineHold } from "./capacity.ts";
-import { getPlanThreshold, planPctFor } from "../quota/plan-usage.ts";
+import { getPlanThreshold } from "../quota/plan-usage.ts";
+import { enginePlanPct, runAccountId } from "./account-select.ts";
 import { engineInstalled, engineLoadShare, pickAgent, pickCandidates, pickHistory, pickLine, rememberPick } from "./pick-agent.ts";
 import type { PickInput } from "./pick-agent.ts";
 import type { WorkerCtx } from "./worker-context.ts";
 import { agentEngine, choiceInput } from "./worker-engine.ts";
+import type { EngineRun } from "./worker-engine.ts";
 
 export { AGENT_ENGINE_WINS, AGENT_MODEL_WINS, agentEngine, byRule, engineOf, pickedChoice, taskEngine } from "./worker-engine.ts";
 export type { EngineRun } from "./worker-engine.ts";
@@ -44,7 +46,8 @@ export function agentTakes(agent: Agent): { review: boolean; work: boolean } {
 
 /** Закреплённый движок с лимитом (без запасной цепочки) или задача, отложенная из-за лимита своего движка. */
 function limitedTask(ctx: WorkerCtx, t: Task): boolean {
-  if (t.engine && ctx.activeHit(t.engine) && !fallbackConfigured(ctx.db, ctx.pid)) return true;
+  // один исчерпанный аккаунт не блокирует движок: activeHit видит отказ, только когда свободных аккаунтов нет
+  if (t.engine && ctx.activeHit(t.engine, t.model) && !fallbackConfigured(ctx.db, ctx.pid)) return true;
   const e = ctx.deferred.get(t.id);
   return e !== undefined && ctx.activeHit(e) !== undefined;
 }
@@ -91,6 +94,15 @@ export function noTasks(ctx: WorkerCtx): string {
   return `лимит движка: ${ctx.lastLimit || "задачи ждут сброса лимита"}. Задач на других движках нет, останавливаюсь.`;
 }
 
+/**
+ * Запуск с выбранным свободным аккаунтом (не default): движок и модель те же. Свободного нет или выбран default —
+ * запуск как был. Интеграция перепроверит выбор прямо перед стартом.
+ */
+export function withAccount(db: DatabaseSync, run: EngineRun, tried?: ReadonlySet<string>): EngineRun {
+  const accountId = runAccountId(db, run.engine, run.model, tried);
+  return accountId ? { ...run, accountId } : run;
+}
+
 /** Взятая задача и занятая под неё сессия движка (предел engine_concurrency). */
 export interface Claim extends EngineHold {
   task: Task;
@@ -106,7 +118,7 @@ export interface EngineSource {
   /** Установлен ли движок — для агента другого движка; неизвестно — считается установленным. */
   installed?(engine: string): boolean;
   /** Действующий лимит движка до этого момента. */
-  limitUntil?(engine: string): string | undefined;
+  limitUntil?(engine: string, model?: string): string | undefined;
 }
 
 /** Пробы движков агентов — тем же engineInstalled, что у pickFor: выбор задачи и запуск видят одно «установлен». */
@@ -121,7 +133,7 @@ function sourceOf(ctx: WorkerCtx): EngineSource {
     runnerEngine: ctx.opts.engine,
     ...(ctx.agent ? { agent: ctx.agent } : {}),
     installed: (e) => ctx.probes.get(e) ?? Object.hasOwn(ctx.opts.engines, e),
-    limitUntil: (e) => ctx.activeHit(e)?.until,
+    limitUntil: (e, m) => ctx.activeHit(e, m)?.until,
   };
 }
 
@@ -155,9 +167,10 @@ export function startableEngine(s: EngineSource, task: Task): string | null {
   const agents = pickCandidates(
     db,
     (e) => s.installed?.(e) ?? true,
-    (e) => s.limitUntil?.(e),
+    (e, m) => s.limitUntil?.(e, m),
     (e) => engineLoadShare(db, e),
-    (e, m) => planPctFor(db, e, m),
+    (e, m) => enginePlanPct(db, e, m),
+    (e, m) => runAccountId(db, e, m),
   ).filter(
     (c) => !engineBusy(db, c.agent.engine),
   );
@@ -332,7 +345,7 @@ export async function pickFor(
   // загрузка движка — без сессии, уже занятой под эту задачу
   const load = (e: string) => engineLoadShare(db, e, e === held ? 1 : 0);
   // лимит подписки по данным провайдера (claude /usage, журнал codex): выше порога — агент пропускается
-  const all = pickCandidates(db, (e) => ctx.probes.get(e) ?? false, (e) => ctx.activeHit(e)?.until, load, (e, m) => planPctFor(db, e, m));
+  const all = pickCandidates(db, (e) => ctx.probes.get(e) ?? false, (e, m) => ctx.activeHit(e, m)?.until, load, (e, m) => enginePlanPct(db, e, m), (e, m) => runAccountId(db, e, m));
   const busy = held === undefined ? [] : [...new Set(all.map((c) => c.agent.engine))].filter((e) => e !== held && engineBusy(db, e));
   const r = pickAgent({
     kind,
