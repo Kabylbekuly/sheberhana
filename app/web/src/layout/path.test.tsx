@@ -83,6 +83,7 @@ const EXPECTED: Record<string, { url: string; crumbs: Link[]; title: string; red
   "p/:pid/chat": { url: "/p/7/chat", crumbs: [PROJECT], title: "Чат", redirect: "/p/7" },
   "p/:pid/chat/report": { url: "/p/7/chat/report", crumbs: [PROJECT, ["Чат", "/p/7/chat"]], title: "Отчёт", redirect: "/p/7" },
   "p/:pid/room/:num": { url: "/p/7/room/3", crumbs: [PROJECT, ["Чат", "/p/7/chat"]], title: "Объект", redirect: "/p/7" },
+  "p/:pid/idea-source/:id": { url: "/p/7/idea-source/3", crumbs: [PROJECT], title: "Исходная идея" },
   "p/:pid/docs": { url: "/p/7/docs", crumbs: [PROJECT], title: "Документы" },
   "p/:pid/docs/:doc": { url: "/p/7/docs/3", crumbs: [PROJECT, ["Документы", "/p/7/docs"]], title: "Объект" },
   "p/:pid/c/:id": { url: "/p/7/c/3", crumbs: [PROJECT], title: "Объект" },
