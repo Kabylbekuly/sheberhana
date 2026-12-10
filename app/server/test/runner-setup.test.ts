@@ -58,7 +58,7 @@ async function setup(t: { after: (fn: () => void) => void }, projectSetup: strin
     log: () => {},
     ...extra,
   });
-  return { root, repo, db, pid, mk, opts };
+  return { root, repo, db, pid, board, mk, opts };
 }
 
 function gone(pid: number): boolean {
@@ -121,4 +121,47 @@ test("правка setup проекта между задачами доходи
   assert.deepEqual(order, ["SPR-1-A-ONE", "SPR-1-B-ONE"]);
   assert.equal(logs.filter((line) => /^подготовка рабочей копии: \d+\.\d{2} с$/.test(line)).length, 2);
   assert.equal(fs.readFileSync(log, "utf8"), "v1 SPR-1-A-ONE\nv2 SPR-1-B-ONE\n");
+});
+
+test("сбой setup: задача на паузе с причиной, движок не запущен; после правки команды и снятия паузы setup проходит заново", async (t) => {
+  const s = await setup(t, "echo 'composer: boom' >&2; exit 3");
+  s.mk("SPR-1-A-ONE");
+  const logs: string[] = [];
+  const r1 = await runWorker(s.opts({ log: (l) => logs.push(l) }));
+  assert.equal(r1.reason, "задач больше нет, выхожу");
+  const held = getTask(s.db, s.pid, "SPR-1-A-ONE")!;
+  assert.equal(held.status, "hold");
+  assert.match(held.hold_reason ?? "", /не удалось подготовить рабочую копию: composer: boom/);
+  assert.match(held.hold_reason ?? "", /настройках проекта и сними паузу/);
+  assert.equal(listRuns(s.db, { projectId: s.pid }).length, 0, "движок не запускался");
+  assert.equal(fs.existsSync(taskWorktree(s.repo, "SPR-1-A-ONE")), false, "недонастроенная копия убрана");
+  assert.ok(logs.some((l) => l.includes("не удалось подготовить рабочую копию")));
+
+  // владелец поправил setup и снял паузу: подготовка создаёт имитацию vendor/bin/phpunit до движка
+  updateProject(s.db, s.pid, { setup: "mkdir -p vendor/bin && echo x > vendor/bin/phpunit" });
+  s.board.resume(s.pid, "SPR-1-A-ONE");
+  const seen: boolean[] = [];
+  const fake = createFakeAdapter({ delayMs: 10 });
+  const engine = {
+    ...fake,
+    run: (job: Parameters<typeof fake.run>[0]) => {
+      seen.push(fs.existsSync(path.join(job.cwd, "vendor/bin/phpunit")));
+      return fake.run(job);
+    },
+  };
+  await runWorker(s.opts({ engines: { fake: engine } }));
+  assert.deepEqual(seen, [true], "движок запущен один раз, когда подготовка уже прошла");
+});
+
+test("таймаут setup тоже ставит паузу без запуска движка", async (t) => {
+  const s = await setup(t, "true");
+  s.mk("SPR-1-A-ONE");
+  const { ensureTaskWorktree } = await import("../src/git/worktree.ts");
+  const r = await ensureTaskWorktree(s.repo, "SPR-1-A-ONE", { setup: "sleep 5", setupTimeoutMs: 100 });
+  assert.match(r.setupError ?? "", /не уложилась/);
+  await gitOk(s.repo, ["worktree", "remove", "--force", r.path]);
+  updateProject(s.db, s.pid, { setup: "exit 1" });
+  await runWorker(s.opts());
+  assert.equal(getTask(s.db, s.pid, "SPR-1-A-ONE")!.status, "hold");
+  assert.equal(listRuns(s.db, { projectId: s.pid }).length, 0);
 });

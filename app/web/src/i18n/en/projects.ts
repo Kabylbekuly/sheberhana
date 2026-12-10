@@ -146,9 +146,9 @@ export default {
   "Тесты при слиянии": "Tests on merge",
   "Команда идёт один раз на слитом дереве перед вливанием. Пусто — тесты при слиянии не идут. Пример: {example}":
     "The command runs once on the merged tree before merging. Empty — no tests on merge. Example: {example}",
-  "Подготовка (setup)": "Setup",
-  "Что выполнить в свежей рабочей копии перед работой. Пусто — копия берётся как есть.":
-    "What to run in a fresh working copy before work. Empty — the copy is used as is.",
+  "Команда подготовки worktree": "Worktree setup command",
+  "Служба запускает её в новой рабочей копии задачи (cwd — корень копии) перед исполнителем; предел 10 минут. Пусто — копия берётся как есть. Ошибка или превышение времени ставит задачу на паузу с хвостом вывода. Открытие и сохранение формы команду не запускают. Команда начинает действовать, когда вы сохранили её сами: проверьте предложение, найденное по проекту. Клонирование папок ниже её не отменяет: если клон не удался или lock-файлы различаются, команда всё равно идёт. Примеры: {examples}":
+    "The service runs it in the task's new working copy (cwd is the copy root) before the runner; limit 10 minutes. Empty — the copy is used as is. A failure or timeout pauses the task with the output tail. Opening and saving the form never run the command. It takes effect once you save it yourself: review the suggestion found for the project. Cloning the folders below does not cancel it: if a clone fails or lock files differ, the command still runs. Examples: {examples}",
   "Клонировать в рабочую копию": "Clone into the working copy",
   "Папки зависимостей, например node_modules; на macOS копия мгновенная. По одному пути в строке; пусто — ничего не клонировать.":
     "Dependency folders such as node_modules; on macOS the copy is instant. One path per line; empty — clone nothing.",

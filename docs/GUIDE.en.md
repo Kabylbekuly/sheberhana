@@ -91,7 +91,13 @@ Check the important parts:
   `npm run typecheck && npm test`, `flutter test`, `./gradlew test`. Press **Run the check command now**: it changes
   nothing in the project and shows right away whether the command passes. If the project's check already fails now, no task
   will close.
-- **Setup** — what to run in a new worktree before work starts, for example `npm ci`.
+- **Worktree setup command** (the `setup` field) — what the service runs in a task's new worktree before the runner.
+  It runs in the worktree root with a 10-minute limit; an empty field turns setup off. Examples: `npm ci` (Node),
+  `composer install` (PHP), `cp /path/to/project/.env .env` (carry over `.env`, which is not in git). Review the
+  suggestion found for the project: the command takes effect once you save it yourself. Cloning folders (`clone_paths`)
+  does not cancel it: if a clone fails or lock files differ, the command runs. Opening and saving the form never run the
+  command, and there is no separate run button. If the command fails or exceeds 10 minutes, the task is paused and the
+  task log shows the output tail. Fix the command in the project settings and resume the task — setup runs again.
 - **Runners at once** — how many tasks of the project may run in parallel. 2 by default. On a machine with 8 GB of memory,
   set 1.
 - **Merge without the owner** — if on, a finished task merges into the main branch by itself. If off, you accept each
