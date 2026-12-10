@@ -1674,3 +1674,5 @@ export { OwnerTodoSchema, OwnerTodoListSchema } from "./owner-todos.ts";
 export type { OwnerTodo, OwnerTodoList } from "./owner-todos.ts";
 // ── ./agent-state.ts
 export * from "./agent-state.ts";
+// ── ./process-memory.ts
+export * from "./process-memory.ts";
