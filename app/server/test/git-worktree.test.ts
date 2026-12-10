@@ -47,8 +47,8 @@ test("клон: одинаковый lock пропускает setup; разны
   const opts = { clone_paths: ["deps"], setup: "echo setup > setup.txt", log: (s: string) => logs.push(s) };
   const same = await ensureTaskWorktree(repo, "C-1", opts);
   assert.equal(fs.readFileSync(path.join(same.path, "deps/module"), "utf8"), "data");
-  assert.equal(fs.existsSync(path.join(same.path, "setup.txt")), false);
-  assert.ok(logs.some((s) => s.includes("setup пропущен: клон deps")));
+  assert.ok(fs.existsSync(path.join(same.path, "setup.txt")), "setup выполняется и после успешного клона");
+  assert.ok(logs.some((s) => s.includes("setup: начало (после клона deps)")));
   fs.writeFileSync(path.join(repo, "package-lock.json"), "lock-v2");
   const different = await ensureTaskWorktree(repo, "C-2", opts);
   assert.ok(fs.existsSync(path.join(different.path, "setup.txt")));
@@ -135,7 +135,8 @@ test("зависший setup гасится по пределу: setupError с �
   assert.equal(r.created, true);
   assert.equal(r.stopped, undefined);
   assert.match(r.setupError ?? "", /^настройка рабочей копии не уложилась в 0\.01 мин: ставлю пакеты$/);
-  assert.ok(fs.existsSync(r.path), "копия остаётся — исполнитель работает дальше");
+  assert.equal(fs.existsSync(r.path), false, "свежая недоподготовленная копия убрана");
+  assert.equal(await branchExists(repo, "task/T-H1"), true);
   assert.ok(await waitGone(Number(fs.readFileSync(pidFile, "utf8"))), "процесс внука погашен");
 });
 
@@ -215,4 +216,61 @@ test("removeTaskWorktree удаляет копию и влитую ветку, �
   assert.equal(fs.existsSync(r.path), false);
   assert.equal(await branchExists(repo, "task/T-7"), false);
   await removeTaskWorktree(repo, "T-7");
+});
+
+test("setup: env с путём основной копии (с пробелами), лог начала/вывода/успеха, без окружения", async (t) => {
+  const repo = await makeRepo(t);
+  const spaced = path.join(path.dirname(repo), "my proj");
+  fs.renameSync(repo, spaced);
+  await gitOk(spaced, ["worktree", "prune"]);
+  fs.writeFileSync(path.join(spaced, ".env"), "SECRET=hunter2\n");
+  const logs: string[] = [];
+  const r = await ensureTaskWorktree(spaced, "S-1", {
+    setup: 'cp "$SHEBERHANA_PROJECT_ROOT/.env" .env && echo готово', log: (m) => logs.push(m),
+  });
+  assert.equal(r.setupError, undefined);
+  assert.equal(fs.readFileSync(path.join(r.path, ".env"), "utf8"), "SECRET=hunter2\n");
+  assert.ok(logs[0]?.startsWith("setup: начало"));
+  assert.ok(logs.some((m) => /^setup: успех .*: готово$/.test(m)), logs.join("\n"));
+  assert.ok(!logs.join("\n").includes("hunter2"));
+  assert.ok(!fs.existsSync(path.join(path.dirname(r.path), ".setup", "S-1")), "отметка снята после успеха");
+});
+
+test("setup: пустая команда отключает шаг, лога setup нет", async (t) => {
+  const repo = await makeRepo(t);
+  const logs: string[] = [];
+  const r = await ensureTaskWorktree(repo, "S-2", { setup: "   ", log: (m) => logs.push(m) });
+  assert.equal(r.setupError, undefined);
+  assert.deepEqual(logs, []);
+});
+
+test("setup: сбой без вывода — код в причине; копия убрана, ветка цела; повтор с исправленной командой", async (t) => {
+  const repo = await makeRepo(t);
+  const logs: string[] = [];
+  const bad = await ensureTaskWorktree(repo, "S-3", { setup: "exit 7", log: (m) => logs.push(m) });
+  assert.equal(bad.setupError, "setup завершился с кодом 7");
+  assert.ok(logs.some((m) => m.startsWith("setup: ошибка") && m.includes("кодом 7")));
+  assert.equal(fs.existsSync(taskWorktree(repo, "S-3")), false);
+  assert.equal(await branchExists(repo, "task/S-3"), true);
+  const ok = await ensureTaskWorktree(repo, "S-3", { setup: "echo fixed > f.txt" });
+  assert.equal(ok.created, true);
+  assert.equal(ok.setupError, undefined);
+  assert.equal(fs.readFileSync(path.join(ok.path, "f.txt"), "utf8"), "fixed\n");
+  const again = await ensureTaskWorktree(repo, "S-3", { setup: "exit 9" });
+  assert.deepEqual(again, { path: ok.path, created: false });
+  assert.ok(fs.existsSync(path.join(ok.path, "f.txt")), "готовая копия не тронута");
+});
+
+test("setup: если убрать сорванную копию не удалось, повтор не считает её готовой", async (t) => {
+  const repo = await makeRepo(t);
+  const wt = taskWorktree(repo, "S-4");
+  // имитация остатка: копия есть, отметка сорванной подготовки есть
+  const first = await ensureTaskWorktree(repo, "S-4", { setup: "echo ok > ok.txt" });
+  assert.equal(first.setupError, undefined);
+  fs.mkdirSync(path.join(path.dirname(wt), ".setup"), { recursive: true });
+  fs.writeFileSync(path.join(path.dirname(wt), ".setup", "S-4"), "x\n");
+  const r = await ensureTaskWorktree(repo, "S-4", { setup: "echo again > again.txt" });
+  assert.equal(r.created, true, "остаток убран и копия собрана заново");
+  assert.ok(fs.existsSync(path.join(r.path, "again.txt")));
+  assert.equal(fs.existsSync(path.join(path.dirname(wt), ".setup", "S-4")), false);
 });
