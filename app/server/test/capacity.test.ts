@@ -230,13 +230,13 @@ test("admitNow и machineOverload: порог overload_load_per_core из нас
   const counts = { pendingAgents: 0, waitingFullChecks: 0 };
   assert.equal(admitNow(db, probe, counts), null);
   setSetting(db, "overload_load_per_core", "1.5");
-  assert.equal(admitNow(db, probe, counts), "ждёт разгрузки машины: нагрузка 20 на 12 ядер, порог 18");
+  assert.equal(admitNow(db, probe, counts), "ждёт разгрузки машины: нагрузка 20 на 12 ядер, порог 18; данных о потребителях памяти пока нет");
   assert.equal(machineOverload(db, probe)?.kind, "cpu");
   setSetting(db, "overload_load_per_core", "0");
   assert.equal(admitNow(db, probe, counts), null);
   setSetting(db, "overload_load_per_core", "abc");
   load = 24;
-  assert.equal(admitNow(db, probe, counts), "ждёт разгрузки машины: нагрузка 24 на 12 ядер, порог 24");
+  assert.equal(admitNow(db, probe, counts), "ждёт разгрузки машины: нагрузка 24 на 12 ядер, порог 24; данных о потребителях памяти пока нет");
   load = 1;
   pressure = "warn";
   assert.match(admitNow(db, probe, counts) ?? "", /^ждёт разгрузки машины: давление памяти высокое/);
