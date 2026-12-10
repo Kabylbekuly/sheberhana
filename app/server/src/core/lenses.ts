@@ -12,7 +12,7 @@ import { getProject } from "../db/projects.ts";
 import { chainComplexity, chainStrictSecurity, epicKids, findingOwner, isEpicParent, isLanded } from "./rules.ts";
 import { anchored, diffAnchors, fileDiff, findingLines, isBlocking, lensPrompt, lensesFor, parseFindings } from "./lenses-text.ts";
 import type { LensPromptMemory } from "./lenses-text.ts";
-import { deltaHunks, guardFindings, knownLimits, limitRefs, mapLine, refMatches } from "./lens-memory.ts";
+import { applyBoundaries, deltaHunks, guardFindings, knownLimits, limitRefs, mapLine, outOfScope, refMatches } from "./lens-memory.ts";
 import type { DeltaHunks, EarlierFinding } from "./lens-memory.ts";
 import { insertLensRound, listLensRounds } from "../db/lens-rounds.ts";
 import type { LensRound } from "../db/lens-rounds.ts";
@@ -30,7 +30,7 @@ import type { ModelChoice } from "../routing/choose.ts";
 
 // Задание линзы, разбор находок и якоря диффа — в lenses-text.ts; здесь раннер. Экспорты сохранены реэкспортом.
 export { LENS_INSTRUCTIONS, LENS_LABEL, isBlocking, lensesFor, chainLensesFor, lensPrompt, parseFindings } from "./lenses-text.ts";
-export { diffAnchors, anchored, findingComment, findingLines, lensReturnSection, fileDiff } from "./lenses-text.ts";
+export { diffAnchors, anchored, findingComment, findingLines, lensReturnSection, fileDiff, withLensSummary } from "./lenses-text.ts";
 export type { DiffAnchors } from "./lenses-text.ts";
 
 // ---------- раннер ----------
@@ -95,7 +95,7 @@ export function createLensRunner(deps: LensRunnerDeps) {
     project: Project,
     choice: ModelChoice,
     signal: AbortSignal,
-    seen: { memory: LensPromptMemory | null; limits: string | null },
+    seen: { memory: LensPromptMemory | null; limits: string | null; outside: string | null },
   ): Promise<{ lens: LensKey; findings: LensFinding[] | null; why?: string; stopped?: boolean }> {
     const adapter = engines[choice.engine];
     if (!adapter) return { lens, findings: null, why: `нет движка ${choice.engine}` };
@@ -108,7 +108,7 @@ export function createLensRunner(deps: LensRunnerDeps) {
       taskId: id,
       taskFile,
       cwd,
-      prompt: lensPrompt({ lens, taskId: id, taskFile, cwd, mainBranch: project.main_branch, memory: seen.memory, limits: seen.limits }),
+      prompt: lensPrompt({ lens, taskId: id, taskFile, cwd, mainBranch: project.main_branch, memory: seen.memory, limits: seen.limits, outside: seen.outside }),
       maxTurns: 30,
       mainBranch: project.main_branch,
       allowedCommands: [],
@@ -192,6 +192,7 @@ export function createLensRunner(deps: LensRunnerDeps) {
     let patch: string | null = null;
     let head: string | null = null;
     let limits: string | null = null;
+    let outside: string | null = null;
     let answered: LensKey[] = [];
     if (lenses.length > 0) {
       let cwd: string | null = null;
@@ -209,9 +210,16 @@ export function createLensRunner(deps: LensRunnerDeps) {
         const rounds = head ? listLensRounds(db, pid, id) : [];
         const deltas = deltaCache(project.path, head);
         const mem = await lensMemory(rounds, lenses, deltas);
-        limits = knownLimits(getTaskDetail(db, pid, id)?.body ?? "");
+        const taskBody = getTaskDetail(db, pid, id)?.body ?? "";
+        limits = knownLimits(taskBody);
+        outside = outOfScope(taskBody);
+        for (const l of lenses) {
+          if (rounds.some((r) => r.lenses.includes(l)) && !mem.memory.has(l)) {
+            notes.push(`линза ${l}: коммит прошлого круга недоступен — смотрит весь дифф как на первом круге`);
+          }
+        }
         const results = await Promise.all(
-          lenses.map((l) => one(pid, task, l, cwd!, project, choice, o.signal, { memory: mem.memory.get(l) ?? null, limits })),
+          lenses.map((l) => one(pid, task, l, cwd!, project, choice, o.signal, { memory: mem.memory.get(l) ?? null, limits, outside })),
         );
         if (o.signal.aborted || results.some((r) => r.stopped)) return { stopped: true, findings: [] };
         answered = results.filter((r) => r.findings !== null).map((r) => r.lens);
@@ -226,6 +234,13 @@ export function createLensRunner(deps: LensRunnerDeps) {
           const dropped = r.findings.length - kept.length;
           if (dropped > 0) notes.push(`линза ${r.lens}: отброшено находок без привязки к строке диффа — ${dropped}`);
           all = all.concat(kept);
+        }
+        // границы задачи работают на любом круге: major, названный «путь:строка» в пределах или «Вне задачи», не возвращает задачу
+        const b = applyBoundaries(all, { limits, outside });
+        all = b.findings;
+        if (b.excluded.length > 0) {
+          const title = `замечания о границах задачи («Известные пределы», «Вне задачи») не возвращают её — понижены до minor: ${b.excluded.length}`;
+          notes.push([title, ...b.excluded.map((e) => `${e.source}: ${findingLines([e.finding])[0] ?? ""} (было ${e.finding.severity})`)].join("\n"));
         }
         if (mem.delta.size > 0) {
           const g = guardFindings(all, { delta: mem.delta, earlier: await earlierFindings(rounds, limits, deltas) });
