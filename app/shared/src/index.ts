@@ -1504,6 +1504,7 @@ export {
   AUTOPILOT_HOURLY_MAX_MAX,
   AUTOPILOT_WHO,
   AUTOPILOT_NEVER,
+  AUTOPILOT_HOLD_KINDS,
   AUTOPILOT_JUDGE_KINDS,
   AUTOPILOT_JUDGE_MIN_CONFIDENCE,
   AUTOPILOT_NOTIFY_ONLY,
@@ -1644,8 +1645,6 @@ export type {
   TaskTree,
   TaskFileView,
 } from "./task-panel.ts";
-// ── ./autopilot.ts (SPR-72)
-export { AUTOPILOT_HOLD_KINDS } from "./autopilot.ts";
 // ── ./owner-todos.ts
 export { OwnerTodoSchema, OwnerTodoListSchema } from "./owner-todos.ts";
 export type { OwnerTodo, OwnerTodoList } from "./owner-todos.ts";

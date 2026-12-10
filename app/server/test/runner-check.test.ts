@@ -196,6 +196,8 @@ function passSandbox(): { exec: string; argv(): string[] | null; probes(): numbe
 test("проводка (поддельный sandbox-exec): bash проверки идёт через sandbox-exec с профилем секретов home и маркером", async () => {
   const home = homeWithSecrets();
   const sbx = passSandbox();
+  // прогреваем пробу с запасом: под нагрузкой дефолтный таймаут даёт failed и повтор — счётчик пробы был бы 2
+  await probeSandbox(sbx.exec, 30_000);
   const cmd = `echo "через-обёртку[$${SANDBOX_MARKER}]"`;
   const r = await runCheck(tmp(), cmd, { home, sandboxExec: sbx.exec, sandboxInside: false });
   assert.deepEqual(r, { ok: true, skipped: false, output: "через-обёртку[1]" });
@@ -233,6 +235,9 @@ test("маркер SHEBERHANA_SANDBOXED=1 у сервиса (по умолчан
   delete process.env.SHEBERHANA_ALLOW_UNSANDBOXED;
   const home = homeWithSecrets();
   const inside = nestedSandbox();
+  // прогреваем пробу с запасом на спавн под нагрузкой полного прогона: runCheck ждёт её с дефолтным таймаутом,
+  // который под нагрузкой даёт failed; проверяются отказ и снятие обёртки по разрешению, а не тайминг пробы
+  await probeSandbox(inside.exec, 30_000);
   process.env[SANDBOX_MARKER] = "1";
   const orig = console.warn;
   console.warn = () => {};
@@ -273,6 +278,8 @@ test("маркер SHEBERHANA_SANDBOXED=1 у сервиса, а песочниц
   });
   const home = homeWithSecrets();
   const sbx = passSandbox();
+  // прогреваем пробу с запасом: под нагрузкой дефолтный таймаут даёт failed и повтор — счётчик пробы был бы 2
+  await probeSandbox(sbx.exec, 30_000);
   // маркер унаследован сервисом от агента — сервис при этом не в песочнице
   process.env[SANDBOX_MARKER] = "1";
   const r = await runCheck(tmp(), `echo "[$${SANDBOX_MARKER}]"`, { home, sandboxExec: sbx.exec });
@@ -323,6 +330,9 @@ test("чужая песочница (без маркера, вложенный s
   const root = tmp();
   const exec = path.join(root, "nested-sandbox-exec");
   fs.writeFileSync(exec, `#!/bin/sh\necho "sandbox-exec: sandbox_apply: Operation not permitted" >&2\nexit 71\n`, { mode: 0o755 });
+  // прогреваем пробу с запасом на спавн под нагрузкой полного прогона: runCheck ждёт её с дефолтным таймаутом,
+  // который под нагрузкой даёт failed; проверяется отказ в чужой песочнице, а не тайминг пробы
+  await probeSandbox(exec, 30_000);
   const dir = tmp();
   const warnings: string[] = [];
   const orig = console.warn;

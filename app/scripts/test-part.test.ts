@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
 import { showStep } from "./check-affected.ts";
 import { MAX_PARTS, parsePart, planPart } from "./test-part.ts";
 
@@ -26,4 +27,38 @@ test("planPart: первая часть — typecheck, check-rules и доли �
   assert.ok(later.every((s) => !s.includes("typecheck") && !s.includes("check-rules")));
   assert.ok(later.every((s) => s.includes("7/10")));
   assert.ok(later.every((s) => s.includes("=3")));
+});
+
+test("planPart: без reportsDir репортёров нет — команды прежние", () => {
+  for (const s of planPart({ index: 1, count: 10 })) {
+    assert.ok(!s.cmd.some((a) => a.includes("--test-reporter") || a.includes("--reporter=") || a.includes("--outputFile")));
+  }
+});
+
+test("planPart: с reportsDir node-шаги получают репортёр времён, vitest — json-отчёт", () => {
+  const dir = path.join("/tmp", "sheberhana-reports");
+  const steps = planPart({ index: 1, count: 10 }, 2, dir);
+  const nodeSteps = steps.filter((s) => s.cmd.includes("--test"));
+  assert.equal(nodeSteps.length, 3);
+  const destPrefix = "--test-reporter-destination=";
+  for (const s of nodeSteps) {
+    assert.ok(s.cmd.includes("--test-reporter=spec"));
+    assert.ok(s.cmd.includes(`${destPrefix}stdout`));
+    assert.ok(s.cmd.some((a) => a.startsWith("--test-reporter=") && a.endsWith("test-timings-reporter.ts")));
+    const dests = s.cmd.filter((a) => a.startsWith(destPrefix) && a !== `${destPrefix}stdout`);
+    assert.equal(dests.length, 1);
+    assert.ok(dests[0]!.startsWith(`${destPrefix}${dir}${path.sep}`));
+  }
+  const web = steps.at(-1)!;
+  assert.ok(web.cmd.includes("--reporter=default"));
+  assert.ok(web.cmd.includes("--reporter=json"));
+  assert.ok(web.cmd.includes(`--outputFile.json=${path.join(dir, "web.json")}`));
+});
+
+test("planPart: число потоков идёт в --test-concurrency и --maxWorkers", () => {
+  const steps = planPart({ index: 2, count: 10 }, 5, path.join("/tmp", "sheberhana-reports"));
+  const nodeSteps = steps.filter((s) => s.cmd.includes("--test"));
+  assert.equal(nodeSteps.length, 3);
+  assert.ok(nodeSteps.every((s) => s.cmd.includes("--test-concurrency=5")));
+  assert.ok(steps.at(-1)!.cmd.includes("--maxWorkers=5"));
 });

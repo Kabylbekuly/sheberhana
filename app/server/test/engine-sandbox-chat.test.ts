@@ -467,7 +467,8 @@ test("ход чата без песочницы не запускается и �
   // вложенная песочница с нашим маркером: исполнителя запускаем без обёртки, ход чата — нет
   const nested = path.join(l.root, "nested-sandbox-exec");
   fs.writeFileSync(nested, "#!/bin/sh\necho 'sandbox_apply: Operation not permitted' >&2\nexit 71\n", { mode: 0o755 });
-  assert.equal(await probeSandbox(nested), "nested");
+  // запас на спавн под нагрузкой полного прогона: проверяется исход пробы, а не тайминг
+  assert.equal(await probeSandbox(nested, 30_000), "nested");
   assert.throws(
     () => sandboxed("/bin/sh", [], { ...base, sandboxExec: nested, inside: true, chat: l.iso }),
     /ход чата не запущен: вложенный .* не применяется/,

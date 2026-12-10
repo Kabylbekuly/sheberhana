@@ -22,6 +22,7 @@
     "check:affected": "node scripts/check-affected.ts",
     "check:related": "node scripts/check-related.ts",
     "test:part": "node scripts/test-part.ts",
+    "test:timings": "node scripts/test-timings.ts",
     "build": "npm run build -w @sheberhana/web",
     "dev": "node scripts/dev.ts",
     "sheberhana": "node scripts/sheberhana.ts",
