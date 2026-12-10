@@ -1,4 +1,7 @@
+import type { AgentState } from "@sheberhana/shared";
+
 // Сторож запуска исполнителя: предел всего запуска (run_max_min) и предел тишины (run_silent_min).
+// Ожидание владельца по hook движка (permission/question, setAgentState) в оба предела тоже не идёт.
 // Тишина — ни одного события движка; время ожидания слота проверки в sheber done тишиной не считается.
 // Время, пока машина перегружена (runner/capacity.ts, overload), в оба предела не идёт: под нагрузкой агент молчит
 // не потому, что завис. Но продлить предел перегрузка может не больше чем вдвое — иначе настоящее зависание
@@ -43,6 +46,12 @@ export interface RunWatchdog {
   wait(): void;
   /** Конец ожидания владельца: тишина отсчитывается заново. */
   unwait(): void;
+  /**
+   * Состояние агента по hook движка: permission/question — ожидание владельца, время в оба предела не идёт.
+   * working, finished (конец хода, не процесса) и null снимают только это ожидание и начинают новый отрезок
+   * тишины; live wait и пауза проверки не затрагиваются. Повтор состояния ничего не меняет.
+   */
+  setAgentState(state: AgentState | null): void;
   /** Проверка по часам; срабатывает не больше одного раза. */
   check(): WatchdogSignal | null;
   stop(): void;
@@ -80,6 +89,8 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
   // живая сессия ждёт владельца: ни тишина, ни время запуска не идут; waited — сколько ждали всего
   let waiting = 0;
   let waited = 0;
+  // агент ждёт владельца по hook: флаг, а не счётчик — повтор события не копится
+  let hookWait = false;
   let tripped = false;
   // сколько из запуска и из нынешней тишины машина была перегружена; последняя причина перегрузки
   let excusedRun = 0;
@@ -98,7 +109,7 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
     const now = watchdogEnv.now();
     const dt = Math.max(0, now - lastCheck);
     lastCheck = now;
-    if (waiting > 0) {
+    if (waiting > 0 || hookWait) {
       waited += dt;
       return null;
     }
@@ -150,6 +161,26 @@ export function createRunWatchdog(limits: WatchdogLimits, onTrip: (s: WatchdogSi
     unwait: () => {
       if (waiting > 0) waiting--;
       restartSilence();
+    },
+    setAgentState: (state) => {
+      const next = state === "permission" || state === "question";
+      if (next === hookWait) {
+        return;
+      }
+      if (next) {
+        // прошедшее до вопроса время — рабочее: засчитать его до начала ожидания
+        if (waiting === 0) check();
+        hookWait = true;
+      } else {
+        // прошедшее время вопроса — ожидание
+        if (waiting === 0) {
+          const now = watchdogEnv.now();
+          waited += Math.max(0, now - lastCheck);
+          lastCheck = now;
+        }
+        hookWait = false;
+        restartSilence();
+      }
     },
     check,
     stop: () => {

@@ -406,3 +406,36 @@ test("запуск: три перезапуска тестов с разным �
   assert.equal(task.status, "hold");
   assert.match(task.hold_reason ?? "", /зацикливание: 3 раза подряд один и тот же вызов с тем же ответом без правок файлов \(Bash: node --test test\/a\.test\.ts\)/);
 });
+
+test("детектор: во время hook-ожидания повторы не копятся, серии не склеиваются", () => {
+  const d = createStuckDetector();
+  const step = { type: "step" as const, tool: "Bash", text: "npm test" };
+  assert.equal(d.onEvent(step), null);
+  assert.equal(d.onEvent(step), null);
+  d.setAgentState("permission");
+  d.setAgentState("permission");
+  for (let i = 0; i < 10; i++) assert.equal(d.onEvent(step), null);
+  assert.equal(d.onResult("npm test", 1, "fail"), null);
+  assert.equal(d.onResult("npm test", 1, "fail"), null);
+  assert.equal(d.onResult("npm test", 1, "fail"), null);
+  d.setAgentState("working");
+  assert.equal(d.onEvent(step), null, "после ответа серия с нуля (1)");
+  assert.equal(d.onEvent(step), null, "2");
+  assert.equal(d.onEvent(step)?.kind, "tool", "3 — защита действует");
+});
+
+test("детектор: настоящий цикл без hooks ловится как прежде, finished не ожидание", () => {
+  const d = createStuckDetector();
+  d.setAgentState("finished");
+  d.setAgentState(null);
+  const step = { type: "step" as const, tool: "Bash", text: "npm test" };
+  d.onEvent(step);
+  d.onEvent(step);
+  assert.equal(d.onEvent(step)?.count, 3);
+  const f = createStuckDetector();
+  f.onResult("x", 1, "e");
+  f.onResult("x", 1, "e");
+  f.setAgentState("question");
+  f.setAgentState("working");
+  assert.equal(f.onResult("x", 1, "e"), null, "провалы до вопроса не склеены с после");
+});

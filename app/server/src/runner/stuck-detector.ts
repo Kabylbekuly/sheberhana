@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { EngineEvent } from "@sheberhana/shared";
+import type { AgentState, EngineEvent } from "@sheberhana/shared";
 import type { ToolAnswer } from "../engines/types.ts";
 
 // StuckDetector: следит за ходом запуска и ловит зацикливание — один и тот же провал команды
@@ -32,6 +32,12 @@ export interface StuckDetector {
   onToolResult(answer: ToolAnswer): StuckSignal | null;
   /** Итог команды (проверки, теста): ненулевой выход с выводом; ноль сбрасывает счёт провалов. */
   onResult(command: string, exitCode: number | null, output: string): StuckSignal | null;
+  /**
+   * Состояние агента по hook движка. permission/question — ожидание владельца: вызовы не копятся, серии
+   * сбрасываются при входе и выходе, чтобы не склеить вызовы до вопроса и после ответа. Остальное (working,
+   * finished, null) — не ожидание. Повтор того же состояния ничего не меняет.
+   */
+  setAgentState(state: AgentState | null): void;
   /** Уже сработавший сигнал (первый). */
   readonly signal: StuckSignal | null;
 }
@@ -101,6 +107,14 @@ export function createStuckDetector(opts: { limit?: number } = {}): StuckDetecto
   // движок сообщает ответы инструментов: повтор судится по ответу, а не по одному вызову
   let answers = false;
 
+  // агент ждёт владельца (hook permission/question): повторы не копятся
+  let hookWait = false;
+  const resetSeries = () => {
+    series = { ...NO_SERIES };
+    lastFail = "";
+    fails = 0;
+  };
+
   const fire = (s: StuckSignal) => {
     fired ??= s;
     return fired;
@@ -120,8 +134,15 @@ export function createStuckDetector(opts: { limit?: number } = {}): StuckDetecto
     get signal() {
       return fired;
     },
+    setAgentState(state) {
+      const next = state === "permission" || state === "question";
+      if (next === hookWait) return;
+      hookWait = next;
+      resetSeries();
+    },
     onEvent(ev) {
       if (fired) return fired;
+      if (hookWait) return null;
       if (ev.type !== "step") return null;
       const tool = ev.tool ?? "";
       if (EDIT_TOOLS.test(tool)) {
@@ -143,6 +164,7 @@ export function createStuckDetector(opts: { limit?: number } = {}): StuckDetecto
     },
     onToolResult(a) {
       if (fired) return fired;
+      if (hookWait) return null;
       answers = true;
       if (`${a.tool}\u0000${a.key.trim()}` !== series.key) return null;
       if (UNFINISHED.test(a.text.trim())) {
@@ -163,6 +185,7 @@ export function createStuckDetector(opts: { limit?: number } = {}): StuckDetecto
     },
     onResult(command, exitCode, output) {
       if (fired) return fired;
+      if (hookWait) return null;
       if (exitCode === 0) {
         lastFail = "";
         fails = 0;

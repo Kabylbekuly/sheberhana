@@ -292,3 +292,92 @@ test("запуск: машина перегружена — 25 мин тишин
   assert.equal(notes[0]!.who, "sheber");
   assert.match(notes[0]!.text, /машина перегружена \(давление памяти высокое/);
 });
+
+test("сторож: ожидание по hook не копит ни max, ни тишину; working начинает отрезок заново", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 120, silentMin: 25 }, () => {});
+  t.after(() => w.stop());
+  c.at += 10 * MIN;
+  w.setAgentState("permission");
+  c.at += 300 * MIN;
+  assert.equal(w.check(), null, "ожидание сверх max и silent");
+  w.setAgentState("permission");
+  c.at += 300 * MIN;
+  assert.equal(w.check(), null, "повтор уведомления идемпотентен");
+  w.setAgentState("working");
+  c.at += 24 * MIN;
+  assert.equal(w.check(), null, "новый отрезок тишины");
+  c.at += 1 * MIN;
+  assert.equal(w.check()?.kind, "silent", "после working защита действует");
+});
+
+test("сторож: время до вопроса в max засчитано, время вопроса нет", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 120, silentMin: 0 }, () => {});
+  t.after(() => w.stop());
+  c.at += 100 * MIN;
+  w.setAgentState("question");
+  c.at += 500 * MIN;
+  w.setAgentState("working");
+  c.at += 19 * MIN;
+  assert.equal(w.check(), null);
+  c.at += 1 * MIN;
+  assert.equal(w.check()?.reason, "шёл дольше 120 мин");
+});
+
+test("сторож: снятие hook-ожидания не снимает live wait и паузу проверки", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 120, silentMin: 25 }, () => {});
+  t.after(() => w.stop());
+  w.wait();
+  w.setAgentState("question");
+  w.setAgentState("question");
+  c.at += 400 * MIN;
+  w.setAgentState(null);
+  c.at += 400 * MIN;
+  assert.equal(w.check(), null, "live wait держит");
+  w.unwait();
+  c.at += 24 * MIN;
+  assert.equal(w.check(), null);
+  c.at += 1 * MIN;
+  assert.equal(w.check()?.kind, "silent");
+
+  const w2 = createRunWatchdog({ maxMin: 0, silentMin: 25 }, () => {});
+  t.after(() => w2.stop());
+  w2.pause();
+  w2.setAgentState("permission");
+  w2.setAgentState("working");
+  c.at += 100 * MIN;
+  assert.equal(w2.check(), null, "пауза проверки держит");
+  w2.resume();
+  c.at += 25 * MIN;
+  assert.equal(w2.check()?.kind, "silent");
+});
+
+test("сторож: finished не отключает сторожа, null снимает ожидание", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 0, silentMin: 25 }, () => {});
+  t.after(() => w.stop());
+  w.setAgentState("permission");
+  w.setAgentState("finished");
+  c.at += 25 * MIN;
+  assert.equal(w.check()?.kind, "silent");
+  const w2 = createRunWatchdog({ maxMin: 0, silentMin: 25 }, () => {});
+  t.after(() => w2.stop());
+  w2.setAgentState("question");
+  w2.setAgentState(null);
+  c.at += 25 * MIN;
+  assert.equal(w2.check()?.kind, "silent");
+});
+
+test("сторож: без hooks прежние пределы, перегрузка продлевает как раньше", (t) => {
+  const c = fakeClock(t);
+  const w = createRunWatchdog({ maxMin: 0, silentMin: 25 }, () => {}, { overloaded: () => "тесты" });
+  t.after(() => w.stop());
+  c.at += 24 * MIN;
+  w.check();
+  c.at += 1 * MIN;
+  assert.equal(w.check(), null, "отсрочка перегрузкой");
+  c.at += 25 * MIN;
+  assert.equal(w.check()?.kind, "silent", "двойной предел");
+});
