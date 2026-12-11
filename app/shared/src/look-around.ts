@@ -87,6 +87,8 @@ export const LookSuggestionSchema = z.object({
   status: LookStatusSchema,
   /** Итог нажатия кнопки (успех или причина отказа). */
   result: z.string().optional(),
+  /** Строки подробностей (необязательно; старые предложения без них). */
+  detail: z.array(z.string()).optional(),
   created: DateTimeSecSchema,
 });
 export type LookSuggestion = z.infer<typeof LookSuggestionSchema>;
