@@ -22,17 +22,13 @@ import type { EngineRun } from "./worker-claim.ts";
 import { getLiveWaitMin, getRunMaxMin, getRunSilentLimitMin } from "../db/settings.ts";
 import { liveRun, openLive } from "./live-session.ts";
 import { createRunWatchdog } from "./run-watchdog.ts";
-import { createStuckDetector } from "./stuck-detector.ts";
-import type { StuckSignal } from "./stuck-detector.ts";
-import { STOPPED, prepareJob } from "./worker-context.ts";
-import type { WorkerCtx } from "./worker-context.ts";
+import { createStuckDetector, type StuckSignal } from "./stuck-detector.ts";
+import { STOPPED, prepareJob, type WorkerCtx } from "./worker-context.ts";
 import type { Launch } from "./worker-limit.ts";
 import { resolveAccount } from "./account-retry.ts";
-import { agentStates } from "./agent-state.ts";
+import { agentStates, type AgentStateChannel } from "./agent-state.ts";
 import { cliGate } from "./cli-gate.ts";
-import type { AgentStateChannel } from "./agent-state.ts";
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
-
 // файл и строка лога запуска, округление стоимости — в worker-log.ts (потолок строк); прежние импорты отсюда работают
 import { logLine, roundCost, runLogPath } from "./worker-log.ts";
 export { logLine, roundCost, runLogPath };

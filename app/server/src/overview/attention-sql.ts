@@ -1,3 +1,5 @@
+import { CLOSED_PLAN_SQL } from "../kb/plan-questions.ts";
+
 // Запросы и разбор строк для «Ждёт меня» (overview/attention.ts): SQL по видам пунктов и мелкие разборщики.
 
 // Значимое событие: для задачи в hold — последняя пауза, для new/work — последнее событие без note/usage.
@@ -81,7 +83,8 @@ export const KB_QUESTIONS_SQL = `
 SELECT q.id, q.project_id, p.name AS project_name, q.text, q.asked_by, q.created, q.plan_id
 FROM kb_questions q
 JOIN projects p ON p.id = q.project_id AND p.archived = 0
-WHERE q.status = 'open' AND (?1 IS NULL OR q.project_id = ?1)`;
+WHERE q.status = 'open' AND (?1 IS NULL OR q.project_id = ?1)
+  AND (q.plan_id IS NULL OR NOT EXISTS (SELECT 1 FROM plans p WHERE p.id = q.plan_id AND p.project_id = q.project_id AND ${CLOSED_PLAN_SQL}))`;
 
 // Запросы внешних ИИ (ключ MCP в режиме ask), ждущие «Разрешить» / «Отклонить». Без проекта (create_project) —
 // project_id 0 и пустое имя проекта; в списке по проекту такие не показываются. Проект в архиве запрос не прячет:

@@ -3,6 +3,7 @@ import { AutoplayStateSchema, AutoplayUpdateSchema } from "@sheberhana/shared";
 import type { DatabaseSync } from "node:sqlite";
 import { setAuditMeta } from "../core/audit.ts";
 import { BoardError } from "../core/errors.ts";
+import { closePlanQuestions } from "../kb/plan-questions.ts";
 import { expireDue, getAutoplay, migrateLookUntils, setAutoplay } from "../autoplay/service.ts";
 import type { ApiContext } from "./context.ts";
 import { parseBody } from "./errors.ts";
@@ -36,6 +37,8 @@ export function registerAutoplay(app: FastifyInstance, deps: AutoplayApiDeps, op
     try {
       migrateLookUntils(db);
       expireDue(db, now());
+      // заодно: вопросы к отклонённым и целиком влитым планам закрываются «по умолчанию»
+      closePlanQuestions(db);
     } catch (e) {
       console.error(`автоплей: проход по срокам не удался: ${e instanceof Error ? e.message : String(e)}`);
     }
