@@ -308,6 +308,11 @@ export {
   ReliabilitySourceSchema,
   LastFailureSchema,
   EngineReliabilitySchema,
+  FAIL_RULE_PROBE_HOURS,
+  FailRuleSettingsSchema,
+  DEFAULT_FAIL_RULE,
+  failRuleOf,
+  FailRuleStatSchema,
 } from "./fallback.ts";
 export type {
   FallbackLink,
@@ -322,6 +327,8 @@ export type {
   ReliabilitySource,
   LastFailure,
   EngineReliability,
+  FailRuleSettings,
+  FailRuleStat,
 } from "./fallback.ts";
 // ── ./work-doc.ts
 export {
