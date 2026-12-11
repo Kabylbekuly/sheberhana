@@ -1,4 +1,4 @@
-import type { LensFinding, Task, Workflow } from "@sheberhana/shared";
+import { isDocArea, type LensFinding, type Task, type Workflow } from "@sheberhana/shared";
 import type { CheckResult } from "../runner/check.ts";
 import { chainLensesFor } from "./lenses.ts";
 import { getProject } from "../db/projects.ts";
@@ -72,6 +72,9 @@ export interface DoneResult {
 /** Запись журнала о закрытии задачи на доверии. */
 export const TRUSTED_NOTE = "готово (задача на доверии: проверка check не запускалась)";
 
+/** Запись журнала о закрытии документной задачи: check не гоняется, решает владелец. */
+export const DOC_NOTE = "готово (документ ждёт владельца: проверка check не запускалась)";
+
 /** Запись журнала о закрытии задачи без коммитов сверх основной ветки: слияния нет, задача сразу влита. */
 export const EMPTY_NOTE = "готово: изменений нет — коммитов сверх основной ветки нет, задача считается влитой без слияния";
 
@@ -108,19 +111,21 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
   let output = "";
   let flaky: string[] = [];
   let emptyDone = false;
-  const strictTests = detail.strict_tests === true;
+  // документная задача (TEXT, MARKETING): check не гоняется даже при галочке, закрытие всегда ждёт владельца в review
+  const docTask = isDocArea(detail.area);
+  const strictTests = detail.strict_tests === true && !docTask;
   if (!opts.force && !strictTests) {
     // задача на доверии (решение владельца 09.12.2026): без «Итога», критериев, WORKFLOW и проверки check —
     // только чистое дерево и коммит в ветке
     if ((await opts.guards.isClean()) === false) {
       throw new BoardError("conflict", `${id}: есть незакоммиченные изменения — сначала git commit`);
     }
-    if (opts.guards.committed && (await opts.guards.committed()) === false) {
+    if (!docTask && opts.guards.committed && (await opts.guards.committed()) === false) {
       // решение владельца 11.12.2026: без коммитов сверх основной ветки сливать нечего — сразу влита, мимо очереди
       emptyDone = true;
       note = EMPTY_NOTE;
     } else {
-      note = TRUSTED_NOTE;
+      note = docTask ? DOC_NOTE : TRUSTED_NOTE;
     }
   } else if (!opts.force) {
     if (!reportOk(detail.body)) {
@@ -253,13 +258,13 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
     let t: Task;
     if (emptyDone && !opts.force && !strictTests) {
       t = move(projectId, id, ["work"], { status: "done", merged: "-", lenses_pending: false }, notWork);
-    } else if (opts.review) {
+    } else if (opts.review || docTask) {
       t = move(projectId, id, ["work"], { status: "review", reviewer: "", ...pending }, notWork);
       note = `готово, ждёт проверки${note.slice("готово".length)}`;
     } else {
       t = move(projectId, id, ["work"], { status: "done", ...pending }, notWork);
     }
-    log.event(projectId, id, t.owner || "?", note, opts.review ? "to_review" : "done");
+    log.event(projectId, id, t.owner || "?", note, opts.review || docTask ? "to_review" : "done");
     if (flaky.length) log.event(projectId, id, "sheber", `нестабильные тесты: ${flaky.join("; ")} — прошли при отдельном повторе, повтор всей проверки прошёл`, "note");
     if (lenses.length > 0) {
       const next = opts.review ? "проверка" : "слияние";
