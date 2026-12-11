@@ -2,7 +2,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Complexity, EngineEvent, ModelSource, Run, Usage } from "@sheberhana/shared";
-import { usageLine } from "../core/budget.ts";
+import { engineProvider } from "@sheberhana/shared";
+import { priceUsage, usageLine } from "../core/budget.ts";
+import { getModelByKey } from "../db/agents.ts";
 import type { EventBus } from "../core/bus.ts";
 import { nowSecond } from "../core/time.ts";
 import { finishRun, getRun, insertRun, insertUsage, setRunSession } from "../db/runs.ts";
@@ -305,8 +307,11 @@ export async function runLead(deps: LeadRunDeps, spec: LeadRunSpec): Promise<Lea
     const seconds = Math.max(0, Math.round((Date.now() - t0) / 1000));
     let saved: Usage | null = null;
     if (usage) {
-      const { type: _t, ...fields } = usage;
-      saved = { run_id: run.id, ...fields };
+      // движок цену не сообщил (Codex, Antigravity) — считаем по каталогу моделей
+      const priced = priceUsage(usage, getModelByKey(db, engineProvider(spec.engine), usage.model));
+      const { type: _t, ...fields } = { ...usage, cost_usd: priced.cost_usd };
+      // как getUsage: источник «engine» в записи не показываем, чтобы ответ совпадал с базой
+      saved = { run_id: run.id, ...fields, ...(priced.cost_source !== "engine" ? { cost_source: priced.cost_source } : {}) };
       insertUsage(db, saved);
     }
 
