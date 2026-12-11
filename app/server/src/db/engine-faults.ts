@@ -57,6 +57,14 @@ export function markEngineFault(
   return fault;
 }
 
+/** Снять пометку движка (без модели) или пары движок/модель; возвращает, была ли пометка. */
+export function clearEngineFault(db: DatabaseSync, engine: string, model?: string | null): boolean {
+  const key = faultKey(engine, model);
+  if (getSetting(db, key) === undefined) return false;
+  db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+  return true;
+}
+
 /** Все сохранённые пометки (битые пропускаются), по порядку `time` от новых. */
 export function listEngineFaults(db: DatabaseSync): EngineFault[] {
   const rows = db.prepare("SELECT key, value FROM settings WHERE substr(key, 1, ?) = ? ORDER BY key").all(PREFIX.length, PREFIX);
