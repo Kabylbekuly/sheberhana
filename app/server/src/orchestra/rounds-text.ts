@@ -18,6 +18,14 @@ export const PHASE_DONE = { need: "Часть «что нужно» законч
 /** Столько ходов подряд без ответа у одной роли — чат на паузу, а не трата раундов впустую. */
 export const MAX_ROLE_FAILURES = 2;
 export const ROLE_FAILED_TEXT = "Пауза:";
+/** Пометка в тексте паузы по лимиту движка: «после» — время, когда оркестр продолжится сам. */
+export const LIMIT_RETRY_MARK = "Лимит движка: продолжу сам после ";
+/** Системное сообщение о повторе после сброса лимита; по числу таких сообщений считаются автоповторы подряд. */
+export const AUTO_RETRY_TEXT = "Автоповтор после сброса лимита движка";
+/** Столько раз подряд оркестр продолжается сам; потом — как раньше, ждёт владельца. */
+export const MAX_AUTO_RETRIES = 3;
+/** Время сброса лимита неизвестно (движок его не назвал) — пробуем снова через столько минут. */
+export const LIMIT_RETRY_FALLBACK_MIN = 30;
 export const IDEA_SECTIONS = ["Суть", "За", "Против", "Идеи", "Открытые вопросы", "Вывод"];
 
 export function nextFileName(round: number): string {
@@ -164,4 +172,26 @@ export function ideaSummaryText(
     "## Решения чата", decisions.join("\n") || "Не зафиксированы.",
     ...(questions.length ? ["### Неотвеченные вопросы чата", ...questions] : []),
   ].join("\n\n");
+}
+
+/** Когда продолжить после паузы по лимиту: время из пометки в тексте паузы или null (пауза не по лимиту). */
+export function limitRetryAt(text: string): Date | null {
+  if (!text.startsWith(ROLE_FAILED_TEXT)) return null;
+  const at = text.indexOf(LIMIT_RETRY_MARK);
+  if (at < 0) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(text.slice(at + LIMIT_RETRY_MARK.length));
+  if (!m) return null;
+  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [number, number, number, number, number, number];
+  return new Date(y, mo - 1, d, h, mi, s);
+}
+
+/** Сколько автоповторов уже было подряд: с последнего слова владельца или «Продолжить». */
+export function autoRetryCount(messages: OrchestraMessage[]): number {
+  let n = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.author === "owner" || isContinue(m)) break;
+    if (m.kind === "system" && m.text.startsWith(AUTO_RETRY_TEXT)) n += 1;
+  }
+  return n;
 }

@@ -21,8 +21,9 @@ import type { EngineAdapter } from "../engines/types.ts";
 import { chooseModel } from "../routing/choose.ts";
 import type { ReplyDeps, ReplyEngine } from "./reply.ts";
 import { moderatorTurn, presetSpeakers, roundsDir, sopAcked, speakTurns, stuckRoles } from "./rounds-step.ts";
-import type { Speaker, StepDeps } from "./rounds-step.ts";
+import type { Speaker, StepDeps, StuckInfo } from "./rounds-step.ts";
 import { ENTER_TEXT, PHASE_DONE, RESTART_TEXT, ROLE_FAILED_TEXT, SUMMARY_READY_TEXT, WAIT_OWNER_TEXT } from "./rounds-text.ts";
+import { AUTO_RETRY_TEXT, LIMIT_RETRY_FALLBACK_MIN, LIMIT_RETRY_MARK, MAX_AUTO_RETRIES, autoRetryCount, limitRetryAt } from "./rounds-text.ts";
 import { buildSummaryText, chatPart, errorText, ideaSummaryText, partSpent, phaseOfChat } from "./rounds-text.ts";
 import { isTeamApproved, runTeam, teamDir } from "./team.ts";
 
@@ -60,6 +61,8 @@ export interface OrchestraRunner {
   stop(orchestraId: number): Promise<void>;
   /** После перезапуска сервиса: оркестры в `running` продолжаются. */
   resumeAll(): void;
+  /** Тик: оркестры на паузе по лимиту движка, у которых время сброса прошло, продолжаются сами (не больше MAX_AUTO_RETRIES подряд). */
+  retryLimitPaused(now?: Date): void;
   /** Кто сейчас пишет в чате оркестра: ключи ролей, `orchestrator` — во время хода модератора. */
   writing(orchestraId: number): string[];
   idle(): Promise<void>;
@@ -281,9 +284,17 @@ export function createOrchestraRunner(deps: RoundsDeps): OrchestraRunner {
       if (signal.aborted) return;
 
       // роль не отвечает: лимит движка или сбои подряд — пауза, владелец чинит и жмёт «Продолжить»
-      const stuck = stuckRoles(stepDeps, results, roleFailures);
+      const why: StuckInfo = { limit: false, other: false, until: null, unknownUntil: false };
+      const stuck = stuckRoles(stepDeps, results, roleFailures, why);
       if (stuck.length > 0 && statusOf(id) === "running") {
-        say(getOrchestra(db, id)!, build, `${ROLE_FAILED_TEXT} ${stuck.join("; ")}. Устраните причину и нажмите «Продолжить».`, round);
+        // пауза только из-за лимита движка и автоповторы не исчерпаны — пометка, когда продолжится само
+        let auto = "";
+        if (why.limit && !why.other && autoRetryCount(listOrchestraMessages(db, build.id)) < MAX_AUTO_RETRIES) {
+          const fallback = new Date(Date.now() + LIMIT_RETRY_FALLBACK_MIN * 60_000);
+          const at = why.until !== null && !why.unknownUntil ? why.until : fallback;
+          auto = ` ${LIMIT_RETRY_MARK}${nowSecond(at)}.`;
+        }
+        say(getOrchestra(db, id)!, build, `${ROLE_FAILED_TEXT} ${stuck.join("; ")}. Устраните причину и нажмите «Продолжить».${auto}`, round);
         setStatus(id, build.id, "paused");
         return;
       }
@@ -410,17 +421,41 @@ export function createOrchestraRunner(deps: RoundsDeps): OrchestraRunner {
     }
   }
 
+  function retryLimitPaused(now: Date = new Date()): void {
+    if (closed) return;
+    const rows = db.prepare("SELECT id FROM orchestras WHERE status = 'paused' ORDER BY id").all();
+    for (const row of rows) {
+      const id = Number(row.id);
+      const o = getOrchestra(db, id);
+      const build = latestOrchestraBuild(db, id);
+      if (!o || !build || o.status !== "paused" || live.has(id) || !isTeamApproved(db, build)) continue;
+      const messages = listOrchestraMessages(db, build.id);
+      const lastSystem = [...messages].reverse().find((m) => m.kind === "system");
+      const at = lastSystem ? limitRetryAt(lastSystem.text) : null;
+      if (!at || at > now || autoRetryCount(messages) >= MAX_AUTO_RETRIES) continue;
+      const round = messages.reduce((max, m) => Math.max(max, m.round), 0);
+      say(o, build, `${AUTO_RETRY_TEXT} (${autoRetryCount(messages) + 1} из ${MAX_AUTO_RETRIES}): лимит мог сброситься, чат продолжается.`, round);
+      setStatus(id, build.id, "running");
+      kick(id);
+    }
+  }
+
   const writing = (id: number): string[] => [...(typing.get(id) ?? [])];
 
   async function idle(): Promise<void> {
     while (live.size > 0) await Promise.all([...live.values()].map((a) => a.done));
   }
 
+  /** Раз в минуту смотрим паузы по лимиту; таймер не держит процесс. */
+  const retryTimer = setInterval(() => retryLimitPaused(), 60_000);
+  retryTimer.unref();
+
   async function stopAll(): Promise<void> {
     closed = true;
+    clearInterval(retryTimer);
     for (const a of live.values()) a.ctrl.abort();
     await idle();
   }
 
-  return { start, kick, ownerMessage, stop, resumeAll, writing, idle, stopAll };
+  return { start, kick, ownerMessage, stop, resumeAll, retryLimitPaused, writing, idle, stopAll };
 }

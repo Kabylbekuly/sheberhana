@@ -250,6 +250,16 @@ export function speakTurns(
   );
 }
 
+/** Из-за чего пауза: лимит движка (и когда он сбросится), иная причина; по ней решается, продолжаться ли самому. */
+export interface StuckInfo {
+  limit: boolean;
+  other: boolean;
+  /** Самое позднее названное движком время сброса. */
+  until: Date | null;
+  /** Хоть у одного лимита время сброса не названо. */
+  unknownUntil: boolean;
+}
+
 /**
  * Кто не отвечает: лимит движка или сбои подряд (счёт — в `roleFailures`, ответ сбрасывает его).
  * Возвращает причины паузы; пусто — раунд продолжается.
@@ -258,6 +268,7 @@ export function stuckRoles(
   deps: Pick<StepDeps, "engineFor">,
   results: { role: OrchestraRole; res: ReplyResult }[],
   roleFailures: Map<string, number>,
+  info?: StuckInfo,
 ): string[] {
   const stuck: string[] = [];
   for (const { role, res } of results) {
@@ -274,8 +285,17 @@ export function stuckRoles(
       /* без движка — только счёт сбоев */
     }
     const limit = engine !== undefined && res.error ? detectEngineLimit(engine, res.error) : null;
-    if (limit) stuck.push(`${role.title} — движок ${engine} упёрся в лимит расхода`);
-    else if (n >= MAX_ROLE_FAILURES) stuck.push(`${role.title} не ответила ${n} раза подряд`);
+    if (limit) {
+      stuck.push(`${role.title} — движок ${engine} упёрся в лимит расхода`);
+      if (info) {
+        info.limit = true;
+        if (limit.until === null) info.unknownUntil = true;
+        else if (info.until === null || limit.until > info.until) info.until = limit.until;
+      }
+    } else if (n >= MAX_ROLE_FAILURES) {
+      stuck.push(`${role.title} не ответила ${n} раза подряд`);
+      if (info) info.other = true;
+    }
   }
   return stuck;
 }
