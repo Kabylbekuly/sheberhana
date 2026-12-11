@@ -17,16 +17,20 @@ Claude Code берут их по одной, каждый в своей ветк
 
 Нужны macOS, Node.js 24+, git и [Claude Code](https://claude.com/claude-code) CLI, в котором выполнен вход.
 
+<!-- npx-after-publish -->
 ```bash
-npx sheberhana
+git clone https://github.com/Kabylbekuly/sheberhana.git
+cd sheberhana/app
+npm link
+sheberhana install
 ```
 
-Команда проверит машину, поставит и запустит локальный сервис и откроет доску в браузере. На пустой главной кнопка
-«Попробовать на демо-проекте» за несколько минут покажет весь путь — задача, агент, проверка, влито.
+`sheberhana install` проверит машину, поставит и запустит локальный сервис и откроет доску в браузере. На пустой главной
+кнопка «Попробовать на демо-проекте» за несколько минут покажет весь путь — задача, агент, проверка, влито.
 
-Дальше: `sheberhana status`, `sheberhana open`, `sheberhana update`, `sheberhana doctor` (`npm i -g sheberhana` —
-чтобы писать без `npx`). Установка из исходников, все команды, Telegram, оценка Jev, где лежат данные и документы —
-[на сайте](https://kabylbekuly.github.io/sheberhana/ru/#install).
+<!-- npx-after-publish -->
+Дальше: `sheberhana status`, `sheberhana open`, `sheberhana update`, `sheberhana doctor`. Все команды, Telegram, оценка
+Jev, где лежат данные и документы — [на сайте](https://kabylbekuly.github.io/sheberhana/ru/#install).
 
 ## Участие
 

@@ -66,6 +66,9 @@ npm run desktop:dist   # app/desktop/dist/Sheberhana-<версия>-arm64.dmg
 
 ### Пакет npm: `npx sheberhana`
 
+<!-- npx-after-publish -->
+Пакет ещё не опубликован в npm: до публикации ставьте из исходников (`git clone`, `npm link` в `app/`, `sheberhana install`) — см. сайт. Механизм пакета описан ниже.
+
 Установка одной командой — `npx sheberhana` (то же, что `npx sheberhana install`; другие команды — `npx sheberhana <команда>`,
 постоянная — `npm i -g sheberhana`). Node не исполняет TypeScript внутри `node_modules`, поэтому `bin/sheberhana` пакета
 (`bin/bootstrap.js`) копирует приложение в `~/.sheberhana/app/<версия>-<сборка>` (`SHEBERHANA_HOME` — в свою папку):

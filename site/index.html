@@ -171,22 +171,26 @@
 
       <section class="wrap" aria-labelledby="install">
         <h2 id="install">Install</h2>
-        <pre><code><span class="prompt">$ </span>npx sheberhana</code></pre>
+        <!-- npx-after-publish -->
+        <div class="prose">
+          <p>The npm package is not published yet, so for now install from the source:</p>
+        </div>
+        <pre><code><span class="prompt">$ </span>git clone https://github.com/Kabylbekuly/sheberhana.git
+<span class="prompt">$ </span>cd sheberhana/app
+<span class="prompt">$ </span>npm link
+<span class="prompt">$ </span>sheberhana install</code></pre>
         <div class="prose">
           <p>
-            That is the whole install. It first checks Node, git and Claude Code and says what to install if something is
-            missing. Then it copies the app to <code>~/.sheberhana/app/&lt;version&gt;</code> (Node does not run TypeScript
-            from <code>node_modules</code>), installs the service’s dependencies there, registers and starts the launchd
-            service, and opens the board in your browser, signed in. The site comes prebuilt in the package. It is safe to
-            run again.
+            <!-- npx-after-publish -->That is the whole install. It first checks Node, git and Claude Code and says what to install if something is
+            missing. Then it installs the dependencies, builds the site, registers and starts the launchd service, and opens
+            the board in your browser, signed in. It is safe to run again.
           </p>
           <p>
             The service and the site share one address, <code>http://127.0.0.1:4310</code>, reachable only from this
             computer. The service starts at login and restarts after a crash, so you don’t need to keep a terminal open.
           </p>
           <p>
-            The other commands work the same way (<code>npx sheberhana status</code>). To type just
-            <code>sheberhana</code>, install the command once: <code>npm i -g sheberhana</code>.
+            <!-- npx-after-publish -->The other commands work the same way (<code>sheberhana status</code>).
           </p>
         </div>
 
@@ -204,10 +208,6 @@
         </p>
 
         <h3 class="sub" id="from-source">From source</h3>
-        <pre><code><span class="prompt">$ </span>git clone https://github.com/Kabylbekuly/sheberhana.git
-<span class="prompt">$ </span>cd sheberhana/app
-<span class="prompt">$ </span>npm link
-<span class="prompt">$ </span>sheberhana install</code></pre>
         <p class="requirements">
           <code>npm link</code> puts the <code>sheberhana</code> command on your PATH; without it, run
           <code>bin/sheberhana install</code> from <code>app/</code>. From a clone, <code>install</code> also builds the
@@ -324,8 +324,8 @@
         <div class="prose">
           <p>
             Everything is in <code>~/.sheberhana</code>: the SQLite database, settings, the local access token, the Telegram
-            bot token (<code>telegram-token</code>), the service log (<code>server.log</code>) and, after
-            <code>npx sheberhana</code>, the app itself (<code>app/</code>; older versions are not removed yet).
+            bot token (<code>telegram-token</code>), the service log (<code>server.log</code>). The app itself is the clone's <code>app/</code> folder;
+            <!-- npx-after-publish -->after the npm package is published, <code>npx sheberhana</code> copies it to <code>~/.sheberhana/app/</code> (older versions are not removed yet).
           </p>
           <p>
             Database backups go to <code>~/.sheberhana/backups/</code>: daily, plus one before every migration. The folder can

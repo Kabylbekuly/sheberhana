@@ -68,6 +68,9 @@ The build has no Apple signature or notarization (ad-hoc only), so on the first 
 
 ### npm package: `npx sheberhana`
 
+<!-- npx-after-publish -->
+The npm package is not published yet: until it is, install from the source (`git clone`, `npm link` in `app/`, `sheberhana install`) — see the site. The package mechanism is described below.
+
 One-command install — `npx sheberhana` (the same as `npx sheberhana install`; other commands — `npx sheberhana <command>`,
 a permanent install — `npm i -g sheberhana`). Node does not run TypeScript inside `node_modules`, so the package's
 `bin/sheberhana` (`bin/bootstrap.js`) copies the app to `~/.sheberhana/app/<version>-<build>` (`SHEBERHANA_HOME` — into its
