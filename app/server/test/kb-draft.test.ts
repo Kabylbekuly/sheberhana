@@ -132,9 +132,9 @@ test("черновик без kb/ — failed с причиной", async (t) => 
 
 test("три плана идут, четвёртый — conflict с номерами идущих (и черновик, и обычный)", async (t) => {
   const s = await setup(t, { fake: createFakeAdapter({ delayMs: 5 }) });
-  const a = await s.planner.startKbDraft(s.pid, idea("FAKE_PLAN_SLOW"));
-  const b = await s.planner.startKbDraft(s.pid, idea("FAKE_PLAN_SLOW"));
-  const c = await s.planner.start(s.pid, { goal: "FAKE_PLAN_SLOW" });
+  const a = await s.planner.startKbDraft(s.pid, idea("FAKE_PLAN_SLOW a"));
+  const b = await s.planner.startKbDraft(s.pid, idea("FAKE_PLAN_SLOW b"));
+  const c = await s.planner.start(s.pid, { goal: "FAKE_PLAN_SLOW c" });
   const conflict = (e: unknown) =>
     e instanceof BoardError && e.code === "conflict" && e.message === `в проекте уже идут 3 плана (№${a.id}, №${b.id}, №${c.id})`;
   await assert.rejects(s.planner.startKbDraft(s.pid, idea("ещё")), conflict);

@@ -34,7 +34,7 @@ function input(agents: PickCandidate[], history: PickInput["history"] = [], comp
 const n = (agent_id: number): { agent_id: number; complexity: Complexity } => ({ agent_id, complexity: "normal" });
 
 test("очередь: дольше всех не бравший задачу этой сложности — первым, не бравший ни разу — раньше всех", () => {
-  const a = [cand(1, "claude", "mid"), cand(2, "qwen", "strong"), cand(3, "codex", "strong")];
+  const a = [cand(1, "claude", "mid"), cand(2, "qwen", "mid"), cand(3, "codex", "mid")];
   assert.equal(pickAgent(input(a)).agent?.agent.id, 1, "все равны — меньший id");
   assert.equal(pickAgent(input(a, [n(1)])).agent?.agent.id, 2);
   assert.equal(pickAgent(input(a, [n(1), n(2)])).agent?.agent.id, 3);
@@ -47,7 +47,7 @@ test("очередь: дольше всех не бравший задачу э�
 
 test("загрузка движка главнее очереди; равная загрузка — снова очередь", () => {
   const free = cand(1, "claude", "mid", 0.5);
-  const qwen = cand(2, "qwen", "strong", 1 / 3);
+  const qwen = cand(2, "qwen", "mid", 1 / 3);
   assert.equal(pickAgent(input([free, qwen], [n(2)])).agent?.agent.id, 2, "qwen брал недавно, но он свободнее");
   // 2 из 6 и 1 из 3 — одна загрузка (сравнение по процентам, без хвостов дробей)
   const claude = cand(1, "claude", "mid", 2 / 6);

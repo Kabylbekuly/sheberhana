@@ -168,3 +168,53 @@ test("совместимость: при пустых правилах — ка�
   }
   assert.equal(cases, 2 * 3 * 2 * 5);
 });
+
+const CATALOG = [
+  { provider: "anthropic", engine: "claude", model_id: "claude-opus-5-5", tier: "strong", price_input: 15.1, price_output: 75.2 },
+  { provider: "anthropic", engine: "claude", model_id: "claude-sonnet-5-5", tier: "mid", price_input: 3.1, price_output: 15.2 },
+  { provider: "anthropic", engine: "claude", model_id: "claude-haiku-5-5", tier: "cheap", price_input: 1.1, price_output: 5.2 },
+  { provider: "anthropic", engine: "claude", model_id: "claude-haiku-old", tier: "cheap", price_input: 2.3, price_output: 9.4 },
+  { provider: "google", engine: "gemini", model_id: "gemini-flash", tier: "cheap", price_input: 0.1, price_output: 0.2 },
+] satisfies NonNullable<ChoiceInput["catalog"]>;
+const GEMINI_RULE = { engine: "gemini", model: "gemini-pro" };
+
+test("смена движка: правило другого движка → модель движка запуска по уровню из каталога", () => {
+  const n = chooseModel(input({ project: { ...NONE, normal: GEMINI_RULE }, catalog: CATALOG }));
+  assert.equal(n.engine, "claude");
+  assert.equal(n.model, "claude-sonnet-5-5");
+  assert.equal(n.level, "normal");
+  assert.equal(
+    n.reason,
+    "правило уровня «обычная» для claude: модель класса mid из каталога → claude-sonnet-5-5 (правило проекта для gemini пропущено: движок запуска claude)",
+  );
+  const h = chooseModel(input({ base: "hard", level: "hard", global: { ...NONE, hard: GEMINI_RULE }, catalog: CATALOG }));
+  assert.equal(h.model, "claude-opus-5-5");
+});
+
+test("смена движка: easy → самая дешёвая модель движка", () => {
+  const e = chooseModel(input({ base: "easy", level: "easy", project: { ...NONE, easy: GEMINI_RULE }, catalog: CATALOG }));
+  assert.equal(e.model, "claude-haiku-5-5");
+  assert.match(choiceLine(e), /^модель: claude claude-haiku-5-5 — правило уровня «лёгкая» для claude/);
+});
+
+test("смена движка: правило области другого движка тоже ведёт в каталог", () => {
+  const a = chooseModel(input({ area: "web", projectByArea: { WEB: GEMINI_RULE }, catalog: CATALOG }));
+  assert.equal(a.model, "claude-sonnet-5-5");
+  assert.match(a.reason, /правило области WEB \(проект\) для gemini пропущено/);
+});
+
+test("смена движка: в каталоге нет подходящего → engine_default с причиной", () => {
+  const rules = { ...NONE, normal: GEMINI_RULE };
+  const d = chooseModel(input({ project: rules, catalog: CATALOG.filter((m) => m.tier !== "mid") }));
+  assert.deepEqual(d, {
+    engine: "claude",
+    source: "engine_default",
+    reason: "модель движка claude по умолчанию: правило проекта для gemini пропущено: движок запуска claude",
+  });
+  assert.equal(chooseModel(input({ project: rules, catalog: [] })).model, undefined);
+});
+
+test("без пропущенного правила каталог не используется", () => {
+  assert.equal(chooseModel(input({ catalog: CATALOG })).model, undefined);
+  assert.equal(chooseModel(input({ project: { ...NONE, normal: OPUS }, catalog: CATALOG })).model, "claude-opus-5-5");
+});

@@ -1,5 +1,5 @@
 import type { Task } from "@sheberhana/shared";
-import { listActiveAgents } from "../db/agents.ts";
+import { listActiveAgents, listModels } from "../db/agents.ts";
 import { getTask, listEvents, listTasks } from "../db/tasks.ts";
 import { ensureReviewWorktree } from "../git/worktree.ts";
 import { UNVERIFIED, needsVerifier, verifyRoundDone } from "../core/verify-agent.ts";
@@ -51,7 +51,7 @@ export async function verifyClosed(ctx: WorkerCtx, id: string, exec: { engine: s
 
   for (const e of new Set(listActiveAgents(db).map((a) => a.engine))) await engineInstalled(opts.engines, e, ctx.probes);
   const all = pickCandidates(db, (e) => (ctx.probes.get(e) ?? false) && !engineBusy(db, e), (e) => ctx.activeHit(e)?.until, (e) => engineLoadShare(db, e));
-  const pick = pickVerifier(all, exec);
+  const pick = pickVerifier(all, exec, listModels(db));
   if (!pick.agent) return skip(`нет свободного другого агента-проверяющего — ${pick.reason}`);
   const agent = pick.agent.agent;
   const te: EngineRun = agentEngine(task, agent);
