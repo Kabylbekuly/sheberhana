@@ -175,6 +175,8 @@ export const AttentionKindSchema = z.enum([
   "plan_failed",
   "hold",
   "engine_limit",
+  /** Установленный CLI движка старее требуемой версии (engine — имя движка; cli_* — версии и команда обновления). */
+  "cli_outdated",
   /** Запуск исполнителя давно молчит (нет вывода silent_minutes минут); who — имя исполнителя, run_id — номер запуска. */
   "run_silent",
   "budget_stop",
@@ -213,6 +215,10 @@ export const AttentionItemSchema = z.object({
   /** stalled, run_silent: движок и модель (последнего) запуска по задаче; cost_drift: движок, чей расход сверялся. */
   engine: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
+  /** cli_outdated: установленная и требуемая версия CLI, команда обновления. */
+  cli_installed: z.string().optional(),
+  cli_required: z.string().optional(),
+  cli_update_command: z.string().optional(),
   /** stalled: изменённых файлов в рабочей копии (git status --porcelain); null — копии нет или git не ответил. */
   changed_files: Count.nullable().optional(),
   /** idea_waiting: ключ идеи, чего она ждёт и ссылки на чат, оркестр, план. */

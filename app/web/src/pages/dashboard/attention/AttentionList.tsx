@@ -64,6 +64,7 @@ const BLOCK_OF: Record<AttentionKind, AttentionBlock> = {
   check_failed: "fails",
   plan_failed: "fails",
   engine_limit: "fails",
+  cli_outdated: "fails",
   budget_stop: "fails",
   automation_off: "fails",
   run_silent: "fails",

@@ -74,6 +74,7 @@ export const ATTENTION_KIND_LABEL: Record<AttentionKind, string> = {
   plan_failed: "планирование не удалось",
   hold: "пауза",
   engine_limit: "лимит движка",
+  cli_outdated: "CLI устарел",
   run_silent: "нет вывода",
   budget_stop: "потолок расхода",
   automation_off: "автоматизация выключена",
