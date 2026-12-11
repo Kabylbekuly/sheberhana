@@ -121,7 +121,8 @@ export function chooseModel(i: ChoiceInput): ModelChoice {
       skipped.push(`${RULE_NAME[source]} для ${r.engine} пропущено: движок запуска ${engine}`);
       return null;
     }
-    return { engine, model: r.model, source, level: i.level, reason: `${RULE_NAME[source]}: ${label} → ${r.model}${raised}` };
+    const note = skipped.length ? ` (${skipped.join("; ")})` : "";
+    return { engine, model: r.model, source, level: i.level, reason: `${RULE_NAME[source]}: ${label} → ${r.model}${raised}${note}` };
   }
 
   for (const source of MODEL_PRECEDENCE) {

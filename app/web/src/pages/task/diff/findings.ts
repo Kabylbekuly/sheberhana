@@ -6,6 +6,7 @@ export const LENS_LABEL: Record<LensKey, string> = {
   security: "безопасность",
   errors: "ошибки",
   tests: "тесты",
+  editor: "редактор",
 };
 
 /** Подписи серьёзности находок линз. */

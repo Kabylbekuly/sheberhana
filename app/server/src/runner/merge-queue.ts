@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { MergeResult, Project, Task } from "@sheberhana/shared";
+import { isDocArea, type MergeResult, type Project, type Task } from "@sheberhana/shared";
 import { BoardError } from "../core/errors.ts";
 import { LENSES_PENDING } from "../core/review.ts";
 import type { Board } from "../core/board.ts";
@@ -259,7 +259,7 @@ export function createMergeQueue(deps: {
           verify: async (dir) => {
             flaky = undefined;
             // задача без галочки «Тесты» (на доверии): очередь слияния тестов не гоняет
-            if (task.strict_tests !== true) return { ok: true, output: "" };
+            if (task.strict_tests !== true || isDocArea(task.area)) return { ok: true, output: "" };
             // то же дерево уже проверено (при done или прошлым слиянием; с merge_check — только им) — тесты не запускаем
             const tree = await treeOf(dir);
             const tag = mergeCmd || undefined;

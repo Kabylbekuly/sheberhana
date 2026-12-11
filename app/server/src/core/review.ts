@@ -1,4 +1,4 @@
-import type { Task } from "@sheberhana/shared";
+import { isDocArea, type Task } from "@sheberhana/shared";
 import { taskSection } from "./taskfile.ts";
 import { needsVerifier } from "./verify-agent.ts";
 
@@ -62,6 +62,8 @@ export function pickReview(all: Task[], agent: string, area?: string): Task | nu
     if (area && t.area !== area) continue;
     if (t.reviewer) continue;
     if (t.lenses_pending) continue;
+    // документную задачу (TEXT, MARKETING) принимает только владелец
+    if (isDocArea(t.area)) continue;
     if (t.owner === agent) continue;
     // задачу с галочкой «Проверка другим агентом» проверяет выбранный агент (runner/worker-verify.ts), не первый свободный
     if (needsVerifier(t)) continue;

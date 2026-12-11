@@ -1,4 +1,4 @@
-import { COMPLEXITY_LABEL, TaskIdSchema, defaultVerifyAgent } from "@sheberhana/shared";
+import { COMPLEXITY_LABEL, TaskIdSchema, defaultVerifyAgent, isDocArea } from "@sheberhana/shared";
 import type { ComplexityEstimateRequest, CreateTask, Task, UpdateTask } from "@sheberhana/shared";
 import { getProject } from "../db/projects.ts";
 import { deletePlanDrafts, getTask, insertTask, listPlanTasks, listTasks, updateTask } from "../db/tasks.ts";
@@ -26,6 +26,8 @@ export function createOp(core: BoardCore, projectId: number, data: CreateTask, o
     if (getTask(db, projectId, data.id)) throw new BoardError("conflict", `${data.id} уже существует`);
     if (data.parent_id !== undefined) checkParent(projectId, data.id, data.parent_id);
     const { sprint, area } = idParts(data.id);
+    // документная задача (TEXT, MARKETING) — текст, а не код: проверки кода (check) не нужны и строгие тесты не включаются
+    const doc = isDocArea(area);
     const time = now();
     const task: Task = {
       id: data.id,
@@ -38,7 +40,7 @@ export function createOp(core: BoardCore, projectId: number, data: CreateTask, o
       branch: `task/${data.id}`,
       scope: data.scope ?? [],
       depends_on: data.depends_on ?? [],
-      check: data.check !== undefined && data.check !== "" ? data.check : project.check,
+      check: doc ? "" : data.check !== undefined && data.check !== "" ? data.check : project.check,
       cost: 0,
       tokens: 0,
       returns: 0,
@@ -63,7 +65,7 @@ export function createOp(core: BoardCore, projectId: number, data: CreateTask, o
       auto = `сложность предложена автоматически: ${est.reason}`;
     }
     // галочки строгости: нет — задача на доверии; «проверка другим агентом» сама при сложности hard
-    task.strict_tests = data.strict_tests === true;
+    task.strict_tests = !doc && data.strict_tests === true;
     task.strict_security = data.strict_security === true;
     task.verify_agent = data.verify_agent ?? defaultVerifyAgent(task.complexity);
     const t = insertTask(db, task, body);

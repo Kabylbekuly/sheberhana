@@ -156,6 +156,21 @@ open it, check it and press **Edit and send to work**.
 - List only the files that are really needed.
 - If context matters (a link to a screen, a sample API response, a decision that was already made), write it in "Context".
 
+### Tasks that are not code: TEXT and MARKETING
+
+There are two areas for texts and plans: **TEXT** — texts, posts, descriptions; **MARKETING** — plans, analysis, mailings,
+promotion plans. Such a task is a document task: its result is text, not code.
+
+- **Result** — one file `docs/<name>.md` in the project's repository. There is no code, so the code check is not run,
+  and strict tests are not switched on.
+- **Model** — taken for the area from the project settings. If the engine fails, the task moves to the fallback (Claude).
+- **Lens** — one, "Editor". It reads the text, and serious findings send it back to the agent.
+- **Closing** — only by you. The task waits in "Waiting for me" (the "Accept" block). The document is visible in the task
+  card and in the chat. Press **Accept** — the task joins the merge queue.
+
+You can start such a task from the project chat: write, for example, "draft a promotion plan", and the agent creates a task
+in the MARKETING area. The document goes into the open repository, so do not write keys, tokens or internal plans in it.
+
 ## 6. Start the work
 
 - **One task:** **Start now** on the task page or in the card's "…" menu. If it can't be started, the site says why right
