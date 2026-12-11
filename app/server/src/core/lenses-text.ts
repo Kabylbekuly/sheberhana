@@ -4,6 +4,7 @@ import {
   DEFAULT_REVIEW_LENSES_FROM,
   FindingSeveritySchema,
   formatReturnMessage,
+  isDocArea,
 } from "@sheberhana/shared";
 import type { LensFinding, LensKey, Project, ReturnComment, Task } from "@sheberhana/shared";
 import { chainComplexity, chainMiddle, chainStrictSecurity } from "./rules.ts";
@@ -26,8 +27,9 @@ export const LENS_INSTRUCTIONS: Record<LensKey, string> = {
     "Линза tests — тесты: проверяют ли новые и изменённые тесты именно это изменение; какое новое поведение или ветка ошибки " +
     "осталось без теста; тесты, которые пройдут и при сломанном коде.",
   editor:
-    "Линза editor — редактура текста: ясность и точность формулировок, опечатки и грамматика, соответствие документу задачи, " +
-    "противоречия внутри текста и с фактами из задачи.",
+    "Линза editor — редактура текста документа (строки Markdown). Смотри только файлы документа, код проекта не проверяй. " +
+    "Ясность и точность формулировок; факты: цифры, имена и источники не выдуманы и не противоречат задаче; тон соответствует цели и " +
+    "читателю; орфография и грамматика; структура (заголовки, порядок, повторы); противоречия внутри текста.",
 };
 
 export const LENS_LABEL: Record<LensKey, string> = {
@@ -49,8 +51,9 @@ export function isBlocking(f: Pick<LensFinding, "severity">): boolean {
  */
 export function lensesFor(
   project: Pick<Project, "review_lenses" | "review_lenses_from">,
-  task: Pick<Task, "complexity" | "strict_security">,
+  task: Pick<Task, "complexity" | "strict_security"> & { area?: string },
 ): LensKey[] {
+  if (task.area && isDocArea(task.area)) return ["editor"];
   const list = project.review_lenses ?? DEFAULT_REVIEW_LENSES;
   return task.strict_security === true && list.includes("security") ? ["security"] : [];
 }
@@ -61,7 +64,7 @@ export function lensesFor(
  */
 export function chainLensesFor(project: Pick<Project, "review_lenses" | "review_lenses_from">, task: Task, all: Task[]): LensKey[] {
   if (chainMiddle(task, all)) return [];
-  return lensesFor(project, { complexity: chainComplexity(task, all), strict_security: chainStrictSecurity(task, all) });
+  return lensesFor(project, { complexity: chainComplexity(task, all), strict_security: chainStrictSecurity(task, all), area: task.area });
 }
 
 /** Память линзы для повторного круга (core/lens-memory.ts). */
