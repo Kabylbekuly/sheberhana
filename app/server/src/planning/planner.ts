@@ -23,6 +23,8 @@ import { KB_PROPOSALS_DIR } from "../kb/proposals.ts";
 import { chooseModel } from "../routing/choose.ts";
 import type { ModelChoice } from "../routing/choose.ts";
 import { agentInstruction } from "../runner/worker.ts";
+import { pickFreeEngine, pickLeadAgent, withSkipped } from "./lead-pick.ts";
+import type { LeadPick } from "./lead-pick.ts";
 import { runLead } from "./lead-run.ts";
 import { DEFAULT_MAX_TURNS, LEAD, background, gitState, message } from "./planner-collect.ts";
 import type { Active, PlanCtx } from "./planner-collect.ts";
@@ -176,12 +178,10 @@ export function createPlanner(deps: PlannerDeps) {
   }
 
   /** Агент-техлид: первый по id агент с ролью techlead; нет роли или агента — undefined. */
-  function techleadAgent(): Agent | undefined {
+  function techleadAgent(): LeadPick {
     const role = getRoleByKey(db, TECHLEAD_ROLE);
-    if (!role) return undefined;
-    return listActiveAgents(db)
-      .filter((a) => a.role_id === role.id)
-      .sort((a, b) => a.id - b.id)[0];
+    if (!role) return { skipped: [] };
+    return pickLeadAgent(db, listActiveAgents(db).filter((a) => a.role_id === role.id));
   }
 
   /**
@@ -189,7 +189,7 @@ export function createPlanner(deps: PlannerDeps) {
    * Движок и модель не переданы — запускает агент-техлид (его движок, модель и инструкция); нет такого — как обычное планирование.
    */
   function startQuickTask(projectId: number, data: QuickTaskRequest): Promise<Plan> {
-    const agent = data.engine === undefined && data.model === undefined ? techleadAgent() : undefined;
+    const { agent, skipped } = data.engine === undefined && data.model === undefined ? techleadAgent() : { agent: undefined, skipped: [] };
     const instruction = agent ? agentInstruction(db, agent) : "";
     return launch(
       projectId,
@@ -199,6 +199,7 @@ export function createPlanner(deps: PlannerDeps) {
         engine: agent ? agent.engine : data.engine,
         model: agent ? agent.model : data.model,
         agent,
+        skipped,
         parallel: data.parallel,
       },
       async ({ project, dir, kb }) => {
@@ -227,12 +228,12 @@ export function createPlanner(deps: PlannerDeps) {
    * `parallel` по умолчанию 2; задание строит `req.prompt`.
    */
   function startOrchestraPlan(projectId: number, req: OrchestraPlanRequest): Promise<Plan> {
-    const agent = techleadAgent();
+    const { agent, skipped } = techleadAgent();
     const instruction = agent ? agentInstruction(db, agent) : "";
     const parallel = req.parallel ?? 2;
     return launch(
       projectId,
-      { kind: "task", goal: req.goal, engine: agent?.engine, model: agent?.model, agent, parallel },
+      { kind: "task", goal: req.goal, engine: agent?.engine, model: agent?.model, agent, skipped, parallel },
       async ({ project, dir, kb }) => {
         const tasks = listTasks(db, projectId);
         const sprint = nextSprint(tasks);
@@ -263,6 +264,8 @@ export function createPlanner(deps: PlannerDeps) {
     maxTurns?: number | undefined;
     /** Агент, от имени которого идёт запуск (техлид быстрой задачи); нет — служебный lead. */
     agent?: Agent | undefined;
+    /** Пары техлидов, пропущенные правилом сбоев. */
+    skipped?: string[] | undefined;
     /** Рой (быстрая задача): исполнителей одновременно. */
     parallel?: number | undefined;
   }
@@ -287,7 +290,14 @@ export function createPlanner(deps: PlannerDeps) {
     if (dup) throw new BoardError("conflict", `По этой цели уже есть план №${dup.id} (${dup.status})`);
     const busy = runningPlans(db, projectId);
     if (busy.length >= MAX_RUNNING_PLANS) throw busyPlansError(busy);
-    const engine = pickEngine(projectId, spec.engine);
+    let engine = pickEngine(projectId, spec.engine);
+    const skipped = [...(spec.skipped ?? [])];
+    // выбор владельца (engine в запросе) и агента правило не трогает; свободный выбор обходит отключённые пары
+    if (spec.engine === undefined && !spec.agent) {
+      const free = pickFreeEngine(db, Object.keys(engines), engine, (e) => pickModel(projectId, e).model);
+      engine = free.engine;
+      skipped.push(...free.skipped);
+    }
     const adapter = engines[engine]!;
     let choice = pickModel(projectId, engine, spec.model);
     const agentName = spec.agent?.name ?? LEAD;
@@ -297,6 +307,7 @@ export function createPlanner(deps: PlannerDeps) {
         reason: spec.model !== undefined ? `агент ${spec.agent.name}: модель ${spec.model}` : `агент ${spec.agent.name}: ${choice.reason}`,
       };
     }
+    choice = { ...choice, reason: withSkipped(choice.reason, skipped) };
     const maxTurns = spec.maxTurns ?? DEFAULT_MAX_TURNS;
 
     let plan: Plan;
