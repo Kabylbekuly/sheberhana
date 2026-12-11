@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { AgentStats } from "./AgentStats.tsx";
 import { ComplexityReport } from "./ComplexityReport.tsx";
 import { UsageReconcile } from "./UsageReconcile.tsx";
 import { PlanUsageSection } from "./PlanUsageSection.tsx";
@@ -413,6 +414,7 @@ export function UsagePage() {
       </section>
 
       <ComplexityReport project={project} />
+      <AgentStats period={period} project={project} />
       {overview.data?.reconcile_available ? <UsageReconcile /> : null}
     </Page>
   );
