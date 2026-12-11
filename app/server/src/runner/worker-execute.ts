@@ -5,6 +5,7 @@ import type { Agent, EngineEvent, Project, Task } from "@sheberhana/shared";
 import { priceUsage, usageLine } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
 import { getModelByKey, listModels } from "../db/agents.ts";
+import { recordTransition } from "../db/agent-transitions.ts";
 import { indexRun, indexTask } from "../search/indexer.ts";
 import { saveLimitSnapshots } from "../db/quota.ts";
 import { registerProcess } from "../memory/runtime.ts";
@@ -199,7 +200,13 @@ export async function launch(
     if (channel?.close()) ctx.state();
     detector?.setAgentState(null);
     watchdog?.setAgentState(null);
-    const mine = states.open(pid, name, run.id);
+    const mine = states.open(pid, name, run.id, (runId, state, at) => {
+      try {
+        recordTransition(db, runId, state, at);
+      } catch (e) {
+        opts.log(`${id}: не удалось записать переход состояния: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
     channel = mine;
     job.onAgentState = (u) => {
       if (!mine.update(u)) return;
