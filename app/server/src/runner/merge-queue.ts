@@ -23,6 +23,7 @@ import type { ConflictResolver } from "./rebase.ts";
 import { keepAwake as sharedKeepAwake } from "./keep-awake.ts";
 import type { KeepAwake } from "./keep-awake.ts";
 import { createPrProcessor } from "./pr-loop.ts";
+import { splitGrownFiles } from "./line-growth.ts";
 import {
   SINCE_KEEP,
   failureSignature,
@@ -314,6 +315,7 @@ export function createMergeQueue(deps: {
           await upkeepKb(projectId, project.path, task, changed);
           countMerge(project, task);
           if (out.kind === "merged") await syncEpics(project);
+          await splitGrownFiles(db, board, project, task, changed);
           if (out.sync) {
             const s = out.sync;
             if (s.pulled) board.note(projectId, id, "sheber", `перед слиянием подтянуты новые коммиты из origin/${branch}`);
