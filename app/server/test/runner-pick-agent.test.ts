@@ -94,8 +94,18 @@ test("rotate: кандидаты — исполнители роли по обл
   let r = pickAgent(input({ agents: ALL }));
   assert.equal(r.agent?.agent.id, 1);
   assert.equal(r.reason, "по роли backend, чередование моделей");
-  // haiku (cheap) дешевле нужного mid — не кандидат, даже без запусков
+  // haiku (cheap) дешевле нужного mid — не кандидат; opus (strong) — только для сложных, пока есть mid
   r = pickAgent(input({ agents: ALL, history: [{ agent_id: 1, complexity: "normal" }] }));
+  assert.equal(r.agent?.agent.id, 1);
+  // на сложной задаче strong в очереди: sonnet уже брал — очередь opus
+  r = pickAgent(
+    input({
+      agents: ALL,
+      task: { area: "SERVER", complexity: "hard" },
+      ruled: { engine: "claude", model: "opus", level: "hard", base: "hard" },
+      history: [{ agent_id: 1, complexity: "hard" }],
+    }),
+  );
   assert.equal(r.agent?.agent.id, 2);
   // запуски другой сложности не считаются
   r = pickAgent(input({ agents: ALL, history: [{ agent_id: 1, complexity: "hard" }] }));
