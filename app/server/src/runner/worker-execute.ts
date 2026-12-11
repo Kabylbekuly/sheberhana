@@ -32,7 +32,6 @@ import { cliGate } from "./cli-gate.ts";
 // файл и строка лога запуска, округление стоимости — в worker-log.ts (потолок строк); прежние импорты отсюда работают
 import { logLine, roundCost, runLogPath } from "./worker-log.ts";
 export { logLine, roundCost, runLogPath };
-
 /** Ошибка продолжения сессии CLI («No conversation found with session ID …», codex «thread/resume failed: no rollout»). */
 const SESSION_ERROR = /session|conversation|сесси|thread\/resume|rollout/i;
 

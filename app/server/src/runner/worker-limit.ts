@@ -1,7 +1,8 @@
 import { nowSecond } from "../core/time.ts";
 import { usageLine } from "../core/budget.ts";
 import { engineLimit, setLimitHit } from "../db/quota.ts";
-import { getUsage } from "../db/runs.ts";
+import { activeEngineFaults, clearEngineFault, markEngineFault } from "../db/engine-faults.ts";
+import { getRun, getUsage } from "../db/runs.ts";
 import { getTask, updateTask } from "../db/tasks.ts";
 import { detectEngineLimit } from "../engines/limit.ts";
 import type { EngineEvent } from "@sheberhana/shared";
@@ -22,10 +23,35 @@ export function limitHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: st
   return res.limit;
 }
 
+/** Движок отказал: «Unknown model "<id>"». */
+const UNKNOWN_MODEL = /Unknown model\s+["']([^"']+)["']/i;
+/** На сколько отключается пара движок/модель после отказа «модель не известна». */
+const UNKNOWN_MODEL_FAULT_MS = 6 * 3600_000;
+
 function detectHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: string): string | null {
   const { db } = ctx;
   const found = detectEngineLimit(engine, res.endError);
-  if (!found) return authHit(ctx, engine, res, taskId);
+  if (!found) {
+    const unknown = UNKNOWN_MODEL.exec(res.endError)?.[1];
+    if (unknown) {
+      const now = new Date();
+      markEngineFault(db, {
+        engine,
+        model: unknown,
+        reason: `модель ${unknown} не известна движку ${engine} — отключена; проверьте --list-models и вход`,
+        until: nowSecond(new Date(now.getTime() + UNKNOWN_MODEL_FAULT_MS)),
+      }, now);
+    }
+    const auth = authHit(ctx, engine, res, taskId);
+    // удачный запуск пары (есть usage, отказа нет) снимает её пометку
+    if (!auth && !unknown && res.usage) {
+      const model = getRun(db, res.runId)?.model;
+      // снимаем только свою пометку «модель не известна», чужие (сбой окружения) не трогаем
+      const own = model ? activeEngineFaults(db).find((f) => f.engine === engine && f.model === model && f.reason.includes("не известна движку")) : undefined;
+      if (model && own) clearEngineFault(db, engine, model);
+    }
+    return auth;
+  }
   const now = new Date();
   const known = found.until !== null;
   const until = found.until ?? new Date(now.getTime() + engineLimit(db, engine).window_hours * 3600_000);

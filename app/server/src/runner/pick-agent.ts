@@ -3,6 +3,7 @@ import { COMPLEXITY_LABEL, DEFAULT_PLAN_THRESHOLD_PCT, engineProvider } from "@s
 import type { Agent, Complexity, Model, ModelTier, Project } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 import { listActiveAgents, listModels } from "../db/agents.ts";
+import { activeEngineFaults } from "../db/engine-faults.ts";
 import { getReliabilitySettings } from "../db/fallback.ts";
 import { engineLimitShare } from "../db/quota.ts";
 import { listRoles } from "../db/roles.ts";
@@ -313,6 +314,7 @@ export function pickCandidates(
   const roles = new Map(listRoles(db).map((r) => [r.id, r]));
   const models = listModels(db);
   const reliability = engineReliability(db, getReliabilitySettings(db));
+  const faults = activeEngineFaults(db);
   const loads = new Map<string, number>();
   const plans = new Map<string, number | undefined>();
   const loadOf = (engine: string): number => {
@@ -327,7 +329,16 @@ export function pickCandidates(
       ? (same.find((m) => m.engine === agent.engine || m.provider === engineProvider(agent.engine)) ?? same[0])
       : undefined;
     const c: PickCandidate = { agent, installed: installed(agent.engine) };
-    const until = limitUntil(agent.engine, agent.model ?? undefined);
+    let until = limitUntil(agent.engine, agent.model ?? undefined);
+    // сбойный движок или пара движок/модель: до конца пометки не берётся (позднейший из сроков)
+    for (const f of faults) {
+      if (f.engine === agent.engine && (f.model === undefined || f.model === (agent.model ?? undefined)) && (!until || f.until > until)) until = f.until;
+    }
+    // модель есть в каталоге, но не у движка агента: пропуск без записи в базу
+    if (agent.model && same.length > 0 && !engineHasModel(models, agent.engine, agent.model)) {
+      const far = nowSecond(new Date(Date.now() + 6 * 3600_000));
+      if (!until || far > until) until = far;
+    }
     if (until) c.limit_until = until;
     // только true: у надёжных поля нет, как у прочих необязательных сведений
     if (isUnreliable(reliability, agent.engine, agent.model)) c.unreliable = true;
