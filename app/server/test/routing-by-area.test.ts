@@ -154,7 +154,13 @@ test("API: правила проекта — by_area и итоговый вид 
 
   const v0 = ProjectRoutingViewSchema.parse((await app.inject({ method: "GET", url, headers: AUTH })).json());
   assert.equal(v0.override.by_area, undefined);
-  assert.deepEqual(v0.effective.by_area, { WEB: { rule: OPUS, from: "global" }, DOCS: { rule: OPUS, from: "global" } });
+  const gem = { engine: "antigravity", model: "gemini-4-neon-high" };
+  assert.deepEqual(v0.effective.by_area, {
+    TEXT: { rule: gem, from: "global" },
+    MARKETING: { rule: gem, from: "global" },
+    WEB: { rule: OPUS, from: "global" },
+    DOCS: { rule: OPUS, from: "global" },
+  });
 
   const own = { rules: v0.override.rules, escalate_after: null, by_area: { docs: OPUS } };
   const res = await app.inject({ method: "PUT", url, headers: AUTH, payload: own });
