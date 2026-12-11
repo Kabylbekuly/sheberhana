@@ -1,7 +1,7 @@
 import { nowSecond } from "../core/time.ts";
 import { usageLine } from "../core/budget.ts";
 import { engineLimit, setLimitHit } from "../db/quota.ts";
-import { clearEngineFault, markEngineFault } from "../db/engine-faults.ts";
+import { activeEngineFaults, clearEngineFault, markEngineFault } from "../db/engine-faults.ts";
 import { getRun, getUsage } from "../db/runs.ts";
 import { getTask, updateTask } from "../db/tasks.ts";
 import { detectEngineLimit } from "../engines/limit.ts";
@@ -46,7 +46,9 @@ function detectHit(ctx: WorkerCtx, engine: string, res: Launch, taskId: string):
     // удачный запуск пары (есть usage, отказа нет) снимает её пометку
     if (!auth && !unknown && res.usage) {
       const model = getRun(db, res.runId)?.model;
-      if (model) clearEngineFault(db, engine, model);
+      // снимаем только свою пометку «модель не известна», чужие (сбой окружения) не трогаем
+      const own = model ? activeEngineFaults(db).find((f) => f.engine === engine && f.model === model && f.reason.includes("не известна движку")) : undefined;
+      if (model && own) clearEngineFault(db, engine, model);
     }
     return auth;
   }
