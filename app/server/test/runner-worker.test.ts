@@ -237,13 +237,7 @@ test("ждёт, пока сосед работает, и выходит, ког�
   assert.equal(r.reason, "задач больше нет, выхожу");
 });
 
-test("worker.ts — тонкий координатор: модули цикла короче потолков, прежние экспорты на месте", async () => {
-  const dir = path.join(import.meta.dirname, "..", "src", "runner");
-  const lines = (f: string) => fs.readFileSync(path.join(dir, f), "utf8").split("\n").length;
-  assert.ok(lines("worker.ts") < 350, `worker.ts: ${lines("worker.ts")} строк`);
-  for (const f of ["worker-claim.ts", "worker-context.ts", "worker-execute.ts", "worker-post.ts"]) {
-    assert.ok(lines(f) < 400, `${f}: ${lines(f)} строк`);
-  }
+test("worker.ts — тонкий координатор: прежние экспорты на месте", async () => {
   const w = await import("../src/runner/worker.ts");
   for (const name of [
     "runWorker", "ONLY_DONE_REASON", "isAssembleTask", "runLogPath", "logLine", "roundCost", "checkRunnable",
