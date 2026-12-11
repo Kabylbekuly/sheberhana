@@ -63,7 +63,7 @@ async function setup(t: { after: (fn: () => void) => void }) {
   });
 
   /** Влитая задача: ветка task/<id> правит shared.txt и (по желанию) свой файл, слияние --no-ff в main. */
-  const merge = async (id: string, o: { updated?: string; complexity?: Complexity; extra?: boolean } = {}) => {
+  const merge = async (id: string, o: { updated?: string; complexity?: Complexity; extra?: boolean; area?: string } = {}) => {
     await g("checkout", "-q", "-b", `task/${id}`);
     fs.writeFileSync(path.join(repo, "shared.txt"), `${id}\n`);
     if (o.extra) fs.writeFileSync(path.join(repo, `${id}.txt`), "a\nb\n");
@@ -74,7 +74,7 @@ async function setup(t: { after: (fn: () => void) => void }) {
     await g("branch", "-D", `task/${id}`);
     const sha = (await g("rev-parse", "HEAD")).stdout.trim();
     const parent = (await g("rev-parse", "HEAD^1")).stdout.trim();
-    insertTask(db, mkTask(pid, id, sha, o.updated ?? T0, o.complexity), BODY);
+    insertTask(db, { ...mkTask(pid, id, sha, o.updated ?? T0, o.complexity), ...(o.area ? { area: o.area } : {}) }, BODY);
     addEvent(db, pid, id, T0, "dev-1", "взял в работу");
     return { sha, parent };
   };
@@ -140,6 +140,20 @@ test("pickExamTasks: свежие первыми, поровну по сложн
   const hard = await pickExamTasks(c.db, project, 5, "hard");
   assert.deepEqual(hard.map((i) => i.task_id), ["SPR-1-SERVER-H2", "SPR-1-SERVER-H1"]);
   assert.deepEqual(await pickExamTasks(c.db, project, 5, "normal"), []);
+});
+
+test("pickExamTasks: area оставляет только задачи своего вида, чужого вида нет — пусто, без area — все", async (t) => {
+  const c = await setup(t);
+  await c.merge("SPR-1-SERVER-S1", { updated: "2026-11-20 10:00" });
+  await c.merge("SPR-1-WEB-W1", { updated: "2026-11-21 10:00", area: "WEB" });
+  await c.merge("SPR-1-WEB-W2", { updated: "2026-11-22 10:00", area: "WEB" });
+  const project = getProject(c.db, c.pid)!;
+  const web = await pickExamTasks(c.db, project, 10, undefined, "WEB");
+  assert.deepEqual(web.map((i) => i.task_id), ["SPR-1-WEB-W2", "SPR-1-WEB-W1"]);
+  assert.deepEqual(web.map((i) => i.area), ["WEB", "WEB"]);
+  assert.deepEqual((await pickExamTasks(c.db, project, 10, undefined, "SERVER")).map((i) => i.task_id), ["SPR-1-SERVER-S1"]);
+  assert.deepEqual(await pickExamTasks(c.db, project, 10, undefined, "CORE"), []);
+  assert.equal((await pickExamTasks(c.db, project, 10)).length, 3);
 });
 
 test("экзамен на поддельном движке: копия от родителя слияния, задание без итога, доска не меняется, check и сравнение, копия удалена", async (t) => {
@@ -382,6 +396,7 @@ test("экзамен: остановка, нет задач, неизвестн�
   await assert.rejects(r.start(c.pid, { engine: "fake", model: "m", size: 5 }), /Нет влитых задач/);
   await assert.rejects(r.start(c.pid, { engine: "nope", model: "m", size: 5 }), /Нет движка nope/);
   await c.merge("SPR-1-SERVER-STOP");
+  await assert.rejects(r.start(c.pid, { engine: "fake", model: "m", size: 5, area: "WEB" }), /Нет влитых задач вида WEB/);
   const e = await r.start(c.pid, { engine: "fake", model: "m", size: 5 });
   const stopped = (await r.stop(e.id))!;
   assert.equal(stopped.status, "stopped");
