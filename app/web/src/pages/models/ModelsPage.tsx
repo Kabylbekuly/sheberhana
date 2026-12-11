@@ -375,6 +375,9 @@ function EngineStatus({ info }: { info: EngineInfo }) {
       />
       <span>{info.installed ? t("установлен") : t("не установлен")}</span>
       {info.version ? <span className="font-mono text-xs text-muted-foreground">{info.version}</span> : null}
+      {info.outdated && info.required_version ? (
+        <span className="text-xs text-warning">{t("нужна ≥")} {info.required_version}</span>
+      ) : null}
     </span>
   );
 }
@@ -546,6 +549,11 @@ function EnginesSummary({
                       <>
                         <Badge className="bg-success text-success-foreground">{t("установлен")}</Badge>
                         {e.version ? <span className="font-mono text-xs text-muted-foreground">{e.version}</span> : null}
+                        {e.outdated && e.required_version ? (
+                          <Badge variant="outline" className="border-warning text-warning">
+                            {t("нужна ≥")} {e.required_version}
+                          </Badge>
+                        ) : null}
                       </>
                     ) : (
                       <>

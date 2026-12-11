@@ -35,6 +35,7 @@ import { MergeDialog, mergeAndRate, type MergeRating } from "../../task/TaskRati
 import { useTaskPanelState } from "../../task/panel-navigation.tsx";
 import { ReturnDialog } from "./ReturnDialog.tsx";
 import { GitGuardCard } from "./GitGuardCard.tsx";
+import { CliUpdateButton } from "./CliUpdateButton.tsx";
 import { clearDrafts } from "../../task/diff/drafts.ts";
 import { returnTask } from "../../task/diff/api.ts";
 import { chatUrl } from "../../chats/labels.ts";
@@ -845,6 +846,7 @@ function ItemView({ item, first, children }: { item: AttentionItem; first: boole
     );
   }
   if (item.kind === "git_guard") return <GitGuardCard item={item} />;
+  if (item.kind === "cli_outdated") return <CliUpdateButton item={item} />;
   if (item.kind === "mcp_request" && item.mcp_request_id !== undefined) return <McpRequestCard item={item} first={first} />;
   return (
     <AttentionRow item={item} first={first}>
