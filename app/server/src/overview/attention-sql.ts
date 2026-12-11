@@ -1,3 +1,4 @@
+import type { DatabaseSync } from "node:sqlite";
 import { CLOSED_PLAN_SQL } from "../kb/plan-questions.ts";
 
 // Запросы и разбор строк для «Ждёт меня» (overview/attention.ts): SQL по видам пунктов и мелкие разборщики.
@@ -89,13 +90,30 @@ WHERE q.status = 'open' AND (?1 IS NULL OR q.project_id = ?1)
   AND (q.plan_id IS NULL OR NOT EXISTS (SELECT 1 FROM plans p WHERE p.id = q.plan_id AND p.project_id = q.project_id AND ${CLOSED_PLAN_SQL}))`;
 
 // Запросы внешних ИИ (ключ MCP в режиме ask), ждущие «Разрешить» / «Отклонить». Без проекта (create_project) —
-// project_id 0 и пустое имя проекта; в списке по проекту такие не показываются. Проект в архиве запрос не прячет:
-// pending ждёт решения, пока владелец его не примет или не отклонит.
+// project_id 0 и пустое имя проекта; в списке по проекту такие не показываются. Истёкшие (старше 72 ч или проект в
+// архиве) не показываются, даже пока проход expireMcpRequests их не пометил; запрос без проекта истекает только по возрасту.
+// Время created — локальное «ГГГГ-ММ-ДД ЧЧ:ММ:СС», как datetime('now','localtime').
+const MCP_LIVE_SQL = `r.status = 'pending' AND r.created >= datetime('now', 'localtime', '-72 hours') AND COALESCE(p.archived, 0) = 0`;
+
 export const MCP_REQUESTS_SQL = `
 SELECT r.id, r.key_name, r.tool, r.args, r.project_id, r.created, p.name AS project_name
 FROM mcp_requests r
 LEFT JOIN projects p ON p.id = r.project_id
-WHERE r.status = 'pending' AND (?1 IS NULL OR r.project_id = ?1)`;
+WHERE ${MCP_LIVE_SQL} AND (?1 IS NULL OR r.project_id = ?1)`;
+
+/** Проход истечения: pending старше 72 ч или с архивным проектом → rejected с пометкой «истёк». Возвращает число запросов. */
+export function expireMcpRequests(db: DatabaseSync): number {
+  const res = db
+    .prepare(
+      `UPDATE mcp_requests AS r
+       SET status = 'rejected', result = 'истёк', decided = datetime('now', 'localtime')
+       WHERE r.status = 'pending' AND (
+         r.created < datetime('now', 'localtime', '-72 hours')
+         OR EXISTS (SELECT 1 FROM projects p WHERE p.id = r.project_id AND p.archived <> 0))`,
+    )
+    .run();
+  return Number(res.changes);
+}
 
 const GOAL_MAX = 120;
 
