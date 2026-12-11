@@ -4,7 +4,7 @@ import { budgetOver } from "../core/budget.ts";
 import { BoardError } from "../core/errors.ts";
 import { pickReview } from "../core/review.ts";
 import { takeBlocker } from "../core/rules.ts";
-import { getAgent, listActiveAgents } from "../db/agents.ts";
+import { getAgent, listActiveAgents, listModels } from "../db/agents.ts";
 import { getProject } from "../db/projects.ts";
 import { effectiveRouting, getProjectRouting, getRouting, routeHistory } from "../db/routing.ts";
 import { usageSince } from "../db/runs.ts";
@@ -310,6 +310,7 @@ export function chooseFor(s: EngineSource, task: Task): { choice: ModelChoice; e
     area: fresh.area,
     projectByArea: own.by_area,
     globalByArea: global.by_area,
+    catalog: listModels(db),
   });
   return { choice, esc };
 }
