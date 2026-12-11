@@ -186,7 +186,7 @@ export function createLensRunner(deps: LensRunnerDeps) {
     if (!task || !project || !task.lenses_pending) return { stopped: false, findings: [] };
     // флаг уже стоит: решение «запускать» принято при закрытии; у конца цепочки сложность — по всей стопке
     const tasks = listTasks(db, pid);
-    const lenses = lensesFor(project, { complexity: chainComplexity(task, tasks), strict_security: chainStrictSecurity(task, tasks) });
+    const lenses = lensesFor(project, { complexity: chainComplexity(task, tasks), strict_security: chainStrictSecurity(task, tasks), area: task.area });
     const notes: string[] = [];
     let all: LensFinding[] = [];
     let patch: string | null = null;
