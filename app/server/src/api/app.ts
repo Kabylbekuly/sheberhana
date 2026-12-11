@@ -42,6 +42,7 @@ import { createAutomations, poolActions } from "../core/automations.ts";
 import { createScheduler } from "../runner/scheduler.ts";
 import { authenticateUser, registerUserGuard } from "../auth/guard.ts";
 import { withLoginCommand } from "../rooms/telegram-login.ts";
+import { traceDb } from "../stall/probe.ts";
 import { registerSlowLog } from "./slow-log.ts";
 
 export interface BuildAppOptions {
@@ -238,7 +239,8 @@ export function buildApp(
   });
   const scheduler = automationsSchedule ? createScheduler({ tick: (d) => automations.tick(d) }) : undefined;
 
-  registerSlowLog(app);
+  traceDb(db);
+  registerSlowLog(app, { db, runners: () => pool.listAll() });
 
   app.addHook("onRequest", async (req, reply) => {
     // /api/events проверяет токен сам (заголовок или ?token=)

@@ -1,5 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { monitorEventLoopDelay } from "node:perf_hooks";
+import type { DatabaseSync } from "node:sqlite";
+import type { Runner } from "@sheberhana/shared";
+import { addStall } from "../db/stall-journal.ts";
+import { STALL_MIN_MS } from "../look-around/rules.ts";
+import { checkSlotStats } from "../runner/check-slots.ts";
+import { attachRouteTracking } from "../stall/probe.ts";
+import { buildSnapshot, explainCause } from "../stall/snapshot.ts";
 
 // Медленные ответы и остановки сервиса — в журнал службы, `sheberhana logs` (журнал помех № 15). Сервис однопоточный:
 // пока один ответ считается синхронно, не отвечает никто. Пишется ответ дольше секунды — шаблоном маршрута, а не
@@ -11,6 +18,12 @@ export interface SlowLogOptions {
   slowMs?: number;
   /** Как часто сверять остановки цикла событий, мс. */
   everyMs?: number;
+  /** База для журнала остановок; без неё снимки не пишутся. */
+  db?: DatabaseSync;
+  /** Исполнители для снимка. */
+  runners?: () => Runner[];
+  /** С какой длительности остановки писать случай в журнал, мс (по умолчанию STALL_MIN_MS). */
+  journalMs?: number;
 }
 
 /** Долгие по природе: живое соединение событий (WebSocket) и потоки text/event-stream. */
@@ -46,6 +59,9 @@ export function clearStalls(): void {
 export function registerSlowLog(app: FastifyInstance, opts: SlowLogOptions = {}): void {
   const log = opts.log ?? ((line: string) => console.warn(line));
   const slowMs = opts.slowMs ?? 1000;
+  const journalMs = opts.journalMs ?? STALL_MIN_MS;
+  const db = opts.db;
+  if (db) attachRouteTracking(app);
   app.addHook("onResponse", async (req, reply) => {
     const ms = reply.elapsedTime;
     const route = req.routeOptions?.url;
@@ -61,6 +77,15 @@ export function registerSlowLog(app: FastifyInstance, opts: SlowLogOptions = {})
     delay.reset();
     if (max >= slowMs) noteStall(max);
     if (max >= slowMs) log(`сервис стоял ${Math.round(max)} мс: синхронная работа или нехватка памяти машины держали все ответы`);
+    if (db && max >= journalMs) {
+      try {
+        const now = Date.now();
+        const snapshot = buildSnapshot({ now, runners: opts.runners ?? (() => []), checks: () => checkSlotStats() });
+        addStall(db, { at: now, ms: max, snapshot, cause: explainCause(snapshot) });
+      } catch (err) {
+        log(`журнал остановок: не записан случай — ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
   }, opts.everyMs ?? 60_000);
   timer.unref();
   app.addHook("onClose", async () => {
