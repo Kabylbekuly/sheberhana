@@ -1,5 +1,7 @@
 import fs from "node:fs/promises";
-import { getTask, getTaskDetail } from "../db/tasks.ts";
+import path from "node:path";
+import { getTask, getTaskDetail, listEvents } from "../db/tasks.ts";
+import { git } from "../git/exec.ts";
 import { clip, confidentChoice, pct } from "../routing/jev.ts";
 import type { JevClient } from "../routing/jev.ts";
 import type { WorkerCtx } from "./worker-context.ts";
@@ -14,6 +16,10 @@ export interface WorkerJev {
   /** Jev: разбор выхода без закрытия; нет — как раньше: повтор на другом движке, затем пауза. */
   jev?: JevClient | undefined;
 }
+
+/** Маркер в журнале: автоповтор после сбоя окружения уже был. */
+export const ENV_RETRY_MARK = "автоповтор после сбоя окружения";
+const ENV_WAIT_NOTE = "окружение ещё не восстановлено";
 
 /** Сколько конца лога запуска видит Jev. */
 const JEV_LOG_TAIL = 6000;
@@ -74,11 +80,39 @@ export async function pauseByJev(ctx: WorkerCtx, id: string, res: Launch): Promi
     return true;
   }
   if (c.choice === "env_failure") {
-    board.hold(pid, id, `сбой окружения, повтор на другом движке не поможет — проверь рабочую копию и инструменты (${how})`, "auto");
-    opts.log(`${id} → hold (сбой окружения, ${how})`);
+    const retried = listEvents(db, pid, id).some((e) => e.text.includes(ENV_RETRY_MARK));
+    if (retried) {
+      board.hold(pid, id, `сбой окружения, повтор на другом движке не поможет — проверь рабочую копию и инструменты (${how})`, "auto");
+      opts.log(`${id} → hold (сбой окружения, ${how})`);
+      return true;
+    }
+    board.note(pid, id, "sheber", `${ENV_RETRY_MARK}: ${name} вышел из-за окружения (${how})`);
+    board.release(pid, id, `сбой окружения — один повтор после восстановления (${how})`);
+    opts.log(`${id} → new (сбой окружения, один повтор, ${how})`);
     return true;
   }
   if (c.choice === "forgot_to_close") board.note(pid, id, "sheber", `${name} вышел, не закрыв задачу: работа выглядит сделанной (${how})`);
   return false;
 }
 
+
+/**
+ * Проба перед стартом повторной задачи (в журнале есть маркер автоповтора): рабочая копия цела и зависимости на месте.
+ * Только читает. Не прошла — задача возвращается в new с заметкой, исполнитель берёт следующую; true = не стартовать.
+ */
+export async function envStillBroken(ctx: WorkerCtx, id: string, wt: string): Promise<boolean> {
+  const { db, board, pid, opts } = ctx;
+  if (!listEvents(db, pid, id).some((e) => e.text.includes(ENV_RETRY_MARK))) return false;
+  let ok = (await git(wt, ["rev-parse", "--is-inside-work-tree"])).code === 0;
+  if (ok) {
+    const hasApp = await fs.access(path.join(wt, "app", "package.json")).then(() => true, () => false);
+    if (hasApp) ok = await fs.access(path.join(wt, "app", "node_modules")).then(() => true, () => false);
+  }
+  if (ok) return false;
+  // заметка один раз на задачу: исполнитель берёт её снова на каждом круге, журнал не засоряем
+  if (!listEvents(db, pid, id).some((e) => e.text.startsWith(`${ENV_WAIT_NOTE}:`))) board.note(pid, id, "sheber", `${ENV_WAIT_NOTE}: задача остаётся в new`);
+  board.release(pid, id, ENV_WAIT_NOTE);
+  opts.log(`${id}: ${ENV_WAIT_NOTE}`);
+  await new Promise((r) => setTimeout(r, opts.pollMs));
+  return true;
+}
