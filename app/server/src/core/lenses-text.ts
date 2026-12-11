@@ -25,9 +25,17 @@ export const LENS_INSTRUCTIONS: Record<LensKey, string> = {
   tests:
     "Линза tests — тесты: проверяют ли новые и изменённые тесты именно это изменение; какое новое поведение или ветка ошибки " +
     "осталось без теста; тесты, которые пройдут и при сломанном коде.",
+  editor:
+    "Линза editor — редактура текста: ясность и точность формулировок, опечатки и грамматика, соответствие документу задачи, " +
+    "противоречия внутри текста и с фактами из задачи.",
 };
 
-export const LENS_LABEL: Record<LensKey, string> = { security: "безопасность", errors: "ошибки", tests: "тесты" };
+export const LENS_LABEL: Record<LensKey, string> = {
+  security: "безопасность",
+  errors: "ошибки",
+  tests: "тесты",
+  editor: "редактор",
+};
 
 /** Строже minor — задача возвращается исполнителю. */
 export function isBlocking(f: Pick<LensFinding, "severity">): boolean {

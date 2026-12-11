@@ -15,7 +15,7 @@ export const ComplexitySchema = z.enum(["easy", "normal", "hard"]);
 export type Complexity = z.infer<typeof ComplexitySchema>;
 
 /** Линзы «охотников за багами»: узкие проверяющие только на чтение перед проверкой или слиянием сложной задачи. */
-export const LensKeySchema = z.enum(["security", "errors", "tests"]);
+export const LensKeySchema = z.enum(["security", "errors", "tests", "editor"]);
 export type LensKey = z.infer<typeof LensKeySchema>;
 export const DEFAULT_REVIEW_LENSES: LensKey[] = ["security", "errors", "tests"];
 /** С какой сложности задачи линзы включаются по умолчанию. */
