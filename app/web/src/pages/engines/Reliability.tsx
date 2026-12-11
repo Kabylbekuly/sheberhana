@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FAILURE_KINDS, reliabilityKey, type EngineReliability, type FailureKind, type ReliabilityOverride, type ReliabilitySettings } from "@sheberhana/shared";
+import { FAILURE_KINDS, failRuleOf, reliabilityKey, type EngineReliability, type FailureKind, type ReliabilityOverride, type ReliabilitySettings } from "@sheberhana/shared";
+import { FailRuleBadges, FailRuleCell, FailRuleForm } from "./FailRule.tsx";
 import { getEngineReliability, updateReliabilitySettings, type EngineReliabilityView } from "../../api/engines.ts";
 import { qk } from "../../api.ts";
 import { t } from "@/i18n";
@@ -48,6 +49,7 @@ function StateBadge({ item }: { item: EngineReliability }) {
         <Badge className="bg-success text-success-foreground">{t("надёжный")}</Badge>
       )}
       {manual ? <span className="text-xs text-muted-foreground">{t("вручную")}</span> : null}
+      <FailRuleBadges item={item} />
     </div>
   );
 }
@@ -167,6 +169,7 @@ function ReliabilityTable({ view }: { view: EngineReliabilityView }) {
           <TableHead>{t("Модель")}</TableHead>
           <TableHead>{t("Запусков")}</TableHead>
           <TableHead>{t("Сбоев (доля)")}</TableHead>
+          <TableHead>{t("Сбои за {days} дн.", { days: failRuleOf(view.settings).days })}</TableHead>
           <TableHead>{t("Виды")}</TableHead>
           <TableHead>{t("Серия без сбоев")}</TableHead>
           <TableHead>{t("Состояние")}</TableHead>
@@ -182,6 +185,9 @@ function ReliabilityTable({ view }: { view: EngineReliabilityView }) {
             </TableCell>
             <TableCell className="align-top">{item.runs}</TableCell>
             <TableCell className="align-top">{`${item.failures} (${percent(item.share)})`}</TableCell>
+            <TableCell className="align-top">
+              <FailRuleCell item={item} />
+            </TableCell>
             <TableCell className="whitespace-normal align-top">
               <Kinds item={item} />
             </TableCell>
@@ -213,6 +219,11 @@ export function Reliability() {
           "Сбои исполнителей по паре движок+модель за последние запуски. «Ненадёжный» не берёт сложные задачи и уступает место следующему звену запасной цепочки.",
         )}
       </p>
+      <p className="m-0 text-muted-foreground">
+        {t(
+          "Пара с долей сбоев выше порога правила не получает задачи кода и планы; раз в сутки ей даётся одна лёгкая пробная задача. Лимит, вход и перегрузка машины сбоями не считаются.",
+        )}
+      </p>
       {q.isPending ? (
         <LoadingState />
       ) : q.isError ? (
@@ -222,6 +233,8 @@ export function Reliability() {
           <ReliabilityTable view={q.data} />
           <h3 className="m-0 text-base font-semibold">{t("Порог «ненадёжный»")}</h3>
           <ThresholdForm key={s ? `${s.window}/${s.min_runs}/${s.max_failure_share}` : ""} settings={q.data.settings} />
+          <h3 className="m-0 text-base font-semibold">{t("Правило сбоев")}</h3>
+          <FailRuleForm key={JSON.stringify(failRuleOf(q.data.settings))} settings={q.data.settings} />
         </>
       )}
     </section>
