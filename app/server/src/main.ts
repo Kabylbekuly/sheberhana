@@ -16,6 +16,7 @@ import { createClaudeApiAdapter } from "./engines/claude-api.ts";
 import { createClaudeAdapter } from "./engines/claude.ts";
 import { codexHomeDir, createCodexAdapter } from "./engines/codex.ts";
 import { createQwenAdapter } from "./engines/qwen.ts";
+import { startCliVersionCache } from "./engines/cli-versions.ts";
 import { withModelLists } from "./engines/list-models.ts";
 import type { EngineAdapter } from "./engines/types.ts";
 import { ensureHome, sheberhanaHome } from "./home.ts";
@@ -190,6 +191,8 @@ if (import.meta.main) {
     );
   }
   console.log(`sheberhana: ${url}`);
+  // версии CLI движков: probe сейчас и раз в 30 минут (только рабочий сервис, не тесты start())
+  startCliVersionCache(createEngines(home));
   const dist = webDistDir();
   if (hasSite(dist)) console.log(`сайт: ${url}`);
   else console.log(`сайт не собран (${dist}): npm run build в app/ или npm run dev — http://127.0.0.1:4311`);
