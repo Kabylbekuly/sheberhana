@@ -107,7 +107,44 @@ export type Deps = {
   log(line: string): void;
   /** Сколько ждать /api/health после запуска, мс. */
   healthTimeoutMs?: number;
+  /** Положить ссылки команд в каталог dir на файл target; не задан — ссылки не ставятся. */
+  linkCommands?(dir: string, target: string): LinkResult[];
 };
+
+export type LinkResult = { name: string; state: "created" | "updated" | "same" | "foreign"; link: string };
+
+/** Имена команд, доступных из ~/.local/bin: оба ведут на bin/sheberhana. */
+export const LINK_NAMES = ["sheberhana", "sheber"];
+
+/** Ссылки команд: свою прежнюю (на …/bin/sheberhana) обновляем, чужой файл не трогаем. Ошибки ФС — Fail. */
+export function linkCommandFiles(dir: string, target: string, names: string[] = LINK_NAMES): LinkResult[] {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (e) {
+    throw new Fail(`не удалось создать ${dir}: ${(e as Error).message}`);
+  }
+  return names.map((name) => {
+    const link = path.join(dir, name);
+    let old: string | undefined;
+    try {
+      old = fs.readlinkSync(link);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") old = undefined;
+      else if (code === "EINVAL") return { name, state: "foreign" as const, link }; // обычный файл
+      else throw new Fail(`не удалось прочитать ${link}: ${(e as Error).message}`);
+    }
+    if (old === target) return { name, state: "same" as const, link };
+    if (old !== undefined && !/(^|\/)bin\/sheberhana$/.test(old)) return { name, state: "foreign" as const, link };
+    try {
+      if (old !== undefined) fs.unlinkSync(link);
+      fs.symlinkSync(target, link);
+    } catch (e) {
+      throw new Fail(`не удалось положить ссылку ${link}: ${(e as Error).message}`);
+    }
+    return { name, state: old === undefined ? ("created" as const) : ("updated" as const), link };
+  });
+}
 
 type Ctx = Deps & { port: number; home: string; url: string; plist: string; logFile: string };
 
@@ -358,6 +395,26 @@ async function doctor(c: Ctx): Promise<number> {
   return m.ok ? 0 : 1;
 }
 
+/** Копия во временной папке (npx) исчезнет — ссылка на неё повисла бы. */
+function temporaryApp(c: Ctx): boolean {
+  return /(^|\/)_npx(\/|$)/.test(c.appDir) || c.appDir.startsWith(os.tmpdir() + path.sep);
+}
+
+function linkCommands(c: Ctx): void {
+  if (!c.linkCommands) return;
+  if (packaged(c) && temporaryApp(c)) return;
+  const dir = path.join(c.userHome, ".local", "bin");
+  try {
+    const res = c.linkCommands(dir, path.join(c.appDir, "bin", "sheberhana"));
+    const ok = res.filter((r) => r.state !== "foreign");
+    if (ok.length) c.log(`команды ${ok.map((r) => r.name).join(", ")}: ${dir}`);
+    for (const r of res) if (r.state === "foreign") c.log(`${r.link} уже занят чужим файлом — не трогаю`);
+  } catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    c.log(`ссылки на команды не положены: ${e.message}`);
+  }
+}
+
 async function install(c: Ctx, a: Args): Promise<void> {
   const major = Number(c.nodeVersion.split(".")[0]);
   if (!(major >= 24)) throw new Fail(`нужен Node.js 24 или новее, сейчас ${c.nodeVersion}`);
@@ -376,6 +433,7 @@ async function install(c: Ctx, a: Args): Promise<void> {
   const old = await reload(c, changed);
   const h = await waitHealth(c, old);
   c.log(`sheberhana ${h.version} работает: ${c.url}; лог — ${c.logFile}`);
+  linkCommands(c);
   if (packaged(c)) c.log("команда: npx sheberhana <команда> (status, open, logs, update…); постоянная — npm i -g sheberhana");
   await openSite(c);
 }
@@ -402,6 +460,7 @@ async function update(c: Ctx, a: Args): Promise<void> {
   const old = await reload(c, changed);
   const after = (await waitHealth(c, old)).version;
   c.log(`версия: ${before} → ${after}`);
+  linkCommands(c);
 }
 
 async function start(c: Ctx): Promise<void> {
@@ -755,6 +814,7 @@ export function realDeps(): Deps {
     writeSecretFile: (file, data) => writeSecretFileAtomic(file, data),
     readSecretInput: (prompt) => readSecret(process.stdin, (s) => process.stderr.write(s), prompt),
     now: () => new Date(),
+    linkCommands: (dir, target) => linkCommandFiles(dir, target),
     writeFile: (file, data) => {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, data);
