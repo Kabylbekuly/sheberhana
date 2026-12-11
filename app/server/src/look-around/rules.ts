@@ -1,5 +1,5 @@
 import { LOOK_AROUND_MAX } from "@sheberhana/shared";
-import type { LookAction, LookRule, LookSuggestion } from "@sheberhana/shared";
+import type { LookAction, LookRule, LookSuggestion, StallCase } from "@sheberhana/shared";
 import { autopilotOff } from "./facts.ts";
 import type { LookFacts } from "./facts.ts";
 
@@ -66,7 +66,7 @@ function cand(
   rule: LookRule,
   key: string,
   base: { project_id: number; project_name: string; task_id?: string | null },
-  s: { title: string; why: string; ask: string; action: LookAction; score: number; fingerprint: string },
+  s: { title: string; why: string; ask: string; action: LookAction; score: number; fingerprint: string; detail?: string[] },
 ): Candidate {
   return {
     id: `${rule}:${key}`,
@@ -291,6 +291,22 @@ export function planLimitRule(f: LookFacts): Candidate[] {
   return out;
 }
 
+/** До 5 строк о случае остановки: запрос, запрос к БД, слоты проверок, исполнители. */
+function stallDetail(c: StallCase): string[] {
+  const sn = c.snapshot;
+  const sec = (ms: number) => `${(ms / 1000).toFixed(1)} с`;
+  const out: string[] = [];
+  const req = [...sn.active_requests.map((r) => ({ ...r, ms: r.running_ms })), ...sn.recent_handlers].sort((a, b) => b.ms - a.ms)[0];
+  if (req) out.push(`Маршрут: ${req.method} ${req.route} — ${sec(req.ms)}`);
+  const q = [...sn.queries].sort((a, b) => b.ms - a.ms)[0];
+  if (q) out.push(`Запрос к БД: ${q.sql} — ${Math.round(q.ms)} мс`);
+  const { full, fast } = sn.checks;
+  out.push(`Проверки: полные ${full.running}/${full.limit} (ждут ${full.waiting}), быстрые ${fast.running}/${fast.limit} (ждут ${fast.waiting})`);
+  const working = sn.runners.filter((r) => !r.idle).length;
+  out.push(`Исполнители: работают ${working} из ${sn.runners.length}`);
+  return out.slice(0, 5);
+}
+
 export function slowRule(f: LookFacts): Candidate[] {
   const now = f.now.getTime();
   const recent = f.stalls.filter((s) => s.at >= now - STALL_WINDOW_MS && s.ms >= STALL_MIN_MS);
@@ -298,10 +314,15 @@ export function slowRule(f: LookFacts): Candidate[] {
   const worst = Math.max(...recent.map((s) => s.ms));
   const last = Math.max(...recent.map((s) => s.at));
   const n = recent.length;
+  const cases = f.stallCases.filter((c) => c.at >= now - STALL_WINDOW_MS);
+  const top = cases.reduce<(typeof cases)[number] | null>((m, c) => (m === null || c.ms > m.ms ? c : m), null);
+  const cause = top?.cause.trim() ?? "";
+  const detail = top ? stallDetail(top) : [];
   return [
     cand("slow_service", "service", { project_id: 0, project_name: "" }, {
       title: "Служба долго отвечает",
-      why: `За последний час сервис ${n} ${plural(n, "раз", "раза", "раз")} стоял дольше ${STALL_MIN_MS / 1000} с, дольше всего — ${(worst / 1000).toFixed(1)} с: в это время не отвечали ни сайт, ни исполнители.`,
+      why: `За последний час сервис ${n} ${plural(n, "раз", "раза", "раз")} стоял дольше ${STALL_MIN_MS / 1000} с, дольше всего — ${(worst / 1000).toFixed(1)} с: в это время не отвечали ни сайт, ни исполнители.${cause ? ` Причина: ${cause}` : ""}`,
+      ...(detail.length > 0 ? { detail } : {}),
       ask: "Перезапустить службу, когда очередь освободится?",
       action: { kind: "restart_when_free", project_id: 0 },
       score: 40 + Math.min(n * 2, 20),

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { LOOK_AROUND_INTERVAL_MIN, LookAroundSchema, LookSuggestionSchema } from "@sheberhana/shared";
-import type { LookAround, LookAroundSettings, LookRun, LookSuggestion, Runner, Task } from "@sheberhana/shared";
+import type { LookAround, LookAroundSettings, LookRun, LookSuggestion, Runner, StallCase, Task } from "@sheberhana/shared";
 import { actRetry } from "../autopilot/act-retry.ts";
 import type { ServiceStall } from "../api/slow-log.ts";
 import type { Board } from "../core/board.ts";
@@ -58,6 +58,7 @@ export interface LookDeps {
   startTask: (projectId: number, id: string) => { runner: string };
   resetFuse: (projectId: number) => { resumed: string[] };
   stalls?: () => ServiceStall[];
+  stallCases?: () => StallCase[];
   probe?: ConflictProbe;
   /** Перезапуск службы (выход с кодом, по которому launchd поднимет её снова); null — служба не под launchd. */
   restart?: (() => void) | null;
@@ -134,7 +135,7 @@ export function createLookAround(deps: LookDeps) {
   }
 
   async function facts(): Promise<LookFacts> {
-    const base = collectFacts({ db, runners: deps.listRunners(), stalls: deps.stalls?.() ?? [], now: now() });
+    const base = collectFacts({ db, runners: deps.listRunners(), stalls: deps.stalls?.() ?? [], stallCases: deps.stallCases?.() ?? [], now: now() });
     const conflicts = await collectConflicts(db, base, deps.probe ?? gitConflictProbe);
     return { ...base, conflicts };
   }
