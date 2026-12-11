@@ -91,8 +91,7 @@ export async function launch(
   const stuckAbort = new AbortController();
   const detector = role === "worker" ? createStuckDetector() : null;
   let stuck: StuckSignal | null = null;
-  // задача на доверии (без галочек строгости): зацикливание только записывается в журнал, запуск идёт дальше, паузы нет;
-  // сторож запуска (предел времени и тишины) прерывает всегда
+  // задача на доверии: зацикливание только в журнал, паузы нет; сторож запуска (время и тишина) прерывает всегда
   const trusted = isTrusted(task);
   // запись в журнал задачи — справка: запуск из-за неё не роняем (задачу могли убрать)
   const note = (m: string) => {
@@ -116,8 +115,7 @@ export async function launch(
     opts.log(`${id}: ${s.reason}`);
     stuckAbort.abort();
   };
-  // сторож запуска: предел времени и тишины (run-watchdog.ts), срабатывает тем же путём, что детектор;
-  // пока машина перегружена, пределы продлеваются — отсрочка видна в журнале задачи
+  // сторож запуска (run-watchdog.ts): путь тот же, что у детектора; при перегрузке пределы продлеваются, отсрочка — в журнале
   const watchdog = detector
     ? createRunWatchdog(
         { maxMin: getRunMaxMin(db), silentMin: getRunSilentLimitMin(db) },
@@ -168,10 +166,9 @@ export async function launch(
     model_reason: choice.reason,
     account_id: account,
   });
-  // pid процесса — в запись запуска: после падения сервиса по нему снимем сироту (runner/restart.ts)
-  // и в реестр памяти (memory/runtime.ts): новая попытка заменяет регистрацию, finally освобождает
+  // pid — в запись запуска (сирота после падения: runner/restart.ts) и в реестр памяти (memory/runtime.ts; finally освобождает)
   let releaseOwner = () => {};
-  // пауза по памяти (memory-pause.ts): живая группа запуска; интервалы паузы не идут в seconds и сторож
+  // пауза по памяти (memory-pause.ts): интервалы паузы не идут в seconds и сторож
   const mp = launchPause(opts.memoryPause, { runId: run.id, signal, log: opts.log, changed: (p) => { watchdog?.setMemoryPaused(p); ctx.state(); } });
   job.onStart = (procPid) => {
     mp.start(procPid);
@@ -370,8 +367,7 @@ export async function launch(
     `${status}, код ${exitCode ?? "—"}${endError ? `: ${endError}` : ""} · ` +
       (saved ? usageLine(te.engine, { ...saved, cost_usd: roundCost(saved.cost_usd) }, seconds) : `расход неизвестен · ${seconds} с`),
   );
-  // модель правит «Итог» и отметки в файле: body забираем и без done; проверяющий файл не правит —
-  // его копия устарела, если reject дописал замечания в тело (проверка другим агентом)
+  // модель правит «Итог» и отметки: body забираем и без done; у проверяющего копия устарела (reject дописал замечания)
   const body = role === "reviewer" ? null : await readTaskBody(taskFile);
   if (body !== null && getTask(db, pid, id) && body !== getTaskDetail(db, pid, id)!.body) {
     board.update(pid, id, { body });
