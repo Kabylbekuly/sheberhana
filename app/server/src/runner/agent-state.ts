@@ -1,4 +1,4 @@
-import type { AgentStateSnapshot, AgentStateUpdate } from "@sheberhana/shared";
+import type { AgentState, AgentStateSnapshot, AgentStateUpdate } from "@sheberhana/shared";
 import { nextAgentState } from "@sheberhana/shared";
 import type { EventBus } from "../core/bus.ts";
 import { nowSecond } from "../core/time.ts";
@@ -14,9 +14,12 @@ export interface AgentStateChannel {
   close(): boolean;
 }
 
+/** Приёмник смены состояния (только при смене, не на повтор); его сбой запуск не роняет. */
+export type TransitionSink = (runId: number, state: AgentState, at: string) => void;
+
 export interface AgentStates {
   /** Новая попытка запуска исполнителя: прежний канал и снимок исполнителя снимаются. */
-  open(projectId: number, name: string, runId: number): AgentStateChannel;
+  open(projectId: number, name: string, runId: number, onTransition?: TransitionSink): AgentStateChannel;
   get(projectId: number, name: string): AgentStateSnapshot | undefined;
   /** Убрать снимок и отключить текущий канал (новая задача, остановка, ошибка); true — что-то было. */
   clear(projectId: number, name: string): boolean;
@@ -28,11 +31,11 @@ interface Slot {
   snapshot?: AgentStateSnapshot;
 }
 
-function createAgentStates(): AgentStates {
+export function createAgentStates(): AgentStates {
   const slots = new Map<string, Slot>();
   const key = (projectId: number, name: string) => `${projectId}\0${name}`;
   return {
-    open(projectId, name, runId) {
+    open(projectId, name, runId, onTransition) {
       const k = key(projectId, name);
       const slot: Slot = { token: {}, runId };
       slots.set(k, slot);
@@ -42,7 +45,16 @@ function createAgentStates(): AgentStates {
           if (!current()) return false;
           const state = nextAgentState(slot.snapshot?.state ?? null, { kind: "update", update: u });
           if (state === null) return false;
-          slot.snapshot = { state, source: u.source, run_id: runId, updated_at: nowSecond() };
+          const changed = slot.snapshot?.state !== state;
+          const at = nowSecond();
+          slot.snapshot = { state, source: u.source, run_id: runId, updated_at: at };
+          if (changed) {
+            try {
+              onTransition?.(runId, state, at);
+            } catch {
+              /* запись истории — не повод терять сигнал */
+            }
+          }
           return true;
         },
         close() {
