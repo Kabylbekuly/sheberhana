@@ -131,6 +131,9 @@ export function fallbackNote(link: FallbackLink, k: number, n: number, r: number
   return `${RETRY_NOTE_PREFIX}${link.engine}${model} (запасная цепочка: звено ${k} из ${n}, попытка ${r} из ${retries}): ${reason}`;
 }
 
+/** Потолок запусков по запасной цепочке (повторов после последнего «снята с hold») — дальше нужна проверка владельца. */
+export const MAX_CHAIN_RUNS = 3;
+
 export type FallbackFailure = { kind: "quit" } | { kind: "start"; text: string };
 
 /**
@@ -170,6 +173,9 @@ export async function moveAlongFallback(
   const texts = (getTaskDetail(db, pid, id)?.events ?? []).map((e) => e.text);
   const origin = chainOrigin(texts, te.engine);
   const { links, retries, configured } = resolveFallback(db, pid, opts.engines, origin);
+  if (chainNotes(texts).length >= MAX_CHAIN_RUNS) {
+    return { moved: false, text: `потолок: ${MAX_CHAIN_RUNS} запуска по запасной цепочке — нужна проверка владельца`, retried: true };
+  }
   const step = lastChainStep(texts);
   const pos = linkIndex(links, te.engine, curModel);
   const cur = pos >= 0 ? links[pos]! : undefined;
@@ -179,7 +185,8 @@ export async function moveAlongFallback(
   const usable = (l: FallbackLink) => usableEngine(ctx, l.engine, l.model ?? (l.engine === te.engine ? curModel : undefined));
   let next = -1;
   let r = 1;
-  if (pos >= 0 && attempt < retries && (await usable(links[pos]!))) {
+  // после «не запустился» (нет usage) тот же движок не перезапускаем — сразу следующее звено
+  if (failure.kind !== "start" && pos >= 0 && attempt < retries && (await usable(links[pos]!))) {
     next = pos;
     r = attempt + 1;
   } else {
