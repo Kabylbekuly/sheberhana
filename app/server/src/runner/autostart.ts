@@ -8,6 +8,7 @@ import { isFreeScope, takeBlocker } from "../core/rules.ts";
 import { budgetOver } from "../core/budget.ts";
 import { nowSecond } from "../core/time.ts";
 import { autoplayLapsed, expireProject } from "../autoplay/service.ts";
+import { engineFaulty } from "../db/engine-faults.ts";
 import { getFuse } from "../db/fuse.ts";
 import { getProject, listProjects } from "../db/projects.ts";
 import { activeLimitHits } from "../db/quota.ts";
@@ -140,9 +141,12 @@ export function createAutoStart(deps: AutoStartDeps) {
     // только запускаемые сейчас: задача, чьи движки все заняты (engine_concurrency), исполнителя не поднимает
     const unprobed = new Set<string>();
     const src = autoEngineSource(db, pool, projectId, unprobed);
-    const available = all.filter(
-      (t) => t.status === "new" && !isFreeScope(t.scope) && takeBlocker(t, all) === null && startableEngine(src, t) !== null,
-    ).length;
+    // движок, помеченный сбойным (предохранитель движка), задачу запускаемой не делает
+    const available = all.filter((t) => {
+      if (t.status !== "new" || isFreeScope(t.scope) || takeBlocker(t, all) !== null) return false;
+      const engine = startableEngine(src, t);
+      return engine !== null && !engineFaulty(db, engine);
+    }).length;
     if (unprobed.size > 0 && pool.probeEngine) afterProbe(projectId, [...unprobed]);
     if (available === 0) return 0;
     const runners = liveOf(projectId).filter((r) => r.name !== exiting);
