@@ -7,6 +7,8 @@ import { LookActResultSchema, LookAroundSchema, LookAroundSettingsSchema } from 
 import type { Runner } from "@sheberhana/shared";
 import type { ApiContext } from "./context.ts";
 import { parseBody } from "./errors.ts";
+import { listStalls } from "../db/stall-journal.ts";
+import { STALL_WINDOW_MS } from "../look-around/rules.ts";
 import { recentStalls } from "./slow-log.ts";
 import { actorOf } from "./users.ts";
 import { setAuditMeta } from "../core/audit.ts";
@@ -94,6 +96,7 @@ export function register(app: FastifyInstance, ctx: ApiContext): void {
     startTask: (pid, id) => autoStart.startTask(pid, id),
     resetFuse: (pid) => autoStart.resetFuse(pid),
     stalls: () => recentStalls(),
+    stallCases: () => listStalls(db, STALL_WINDOW_MS, Date.now()),
     busy: () => busyReasons(db, pool.listAll()),
     restart: underLaunchd
       ? () => {
