@@ -172,21 +172,26 @@
 
       <section class="wrap" aria-labelledby="install">
         <h2 id="install">Установка</h2>
-        <pre><code><span class="prompt">$ </span>npx sheberhana</code></pre>
+        <!-- npx-after-publish -->
+        <div class="prose">
+          <p>Пакет в npm пока не опубликован, поэтому ставьте из исходников:</p>
+        </div>
+        <pre><code><span class="prompt">$ </span>git clone https://github.com/Kabylbekuly/sheberhana.git
+<span class="prompt">$ </span>cd sheberhana/app
+<span class="prompt">$ </span>npm link
+<span class="prompt">$ </span>sheberhana install</code></pre>
         <div class="prose">
           <p>
-            Это вся установка. Сначала она проверяет Node, git и Claude Code и говорит, что поставить, если чего-то нет.
-            Затем копирует приложение в <code>~/.sheberhana/app/&lt;версия&gt;</code> (Node не исполняет TypeScript из
-            <code>node_modules</code>), ставит там зависимости сервиса, регистрирует службу launchd, запускает её и
-            открывает сайт со входом. Сайт в пакете уже собран. Команду можно повторять.
+            <!-- npx-after-publish -->Это вся установка. Сначала она проверяет Node, git и Claude Code и говорит, что поставить, если чего-то нет.
+            Затем ставит зависимости, собирает сайт, регистрирует службу launchd, запускает её и открывает сайт со входом.
+            Команду можно повторять.
           </p>
           <p>
             Сайт и сервис — на одном адресе <code>http://127.0.0.1:4310</code>, только с этого компьютера. Служба
             поднимается сама при входе в систему и после падения: терминал держать открытым не нужно.
           </p>
           <p>
-            Остальные команды — так же (<code>npx sheberhana status</code>). Чтобы писать просто <code>sheberhana</code>,
-            поставьте команду один раз: <code>npm i -g sheberhana</code>.
+            <!-- npx-after-publish -->Остальные команды — так же (<code>sheberhana status</code>).
           </p>
         </div>
 
@@ -204,10 +209,6 @@
         </p>
 
         <h3 class="sub" id="from-source">Из исходников</h3>
-        <pre><code><span class="prompt">$ </span>git clone https://github.com/Kabylbekuly/sheberhana.git
-<span class="prompt">$ </span>cd sheberhana/app
-<span class="prompt">$ </span>npm link
-<span class="prompt">$ </span>sheberhana install</code></pre>
         <p class="requirements">
           <code>npm link</code> кладёт команду <code>sheberhana</code> в PATH (без него вызывайте
           <code>bin/sheberhana install</code> из папки <code>app/</code>). Из клона <code>install</code> ещё и собирает
@@ -323,8 +324,8 @@
         <div class="prose">
           <p>
             Всё — в <code>~/.sheberhana</code>: база SQLite, настройки, локальный токен, токен бота Telegram
-            (<code>telegram-token</code>), лог сервиса (<code>server.log</code>), а после <code>npx sheberhana</code> — и
-            само приложение в <code>app/</code> (старые версии пока не удаляются).
+            (<code>telegram-token</code>), лог сервиса (<code>server.log</code>). Само приложение — папка <code>app/</code> клона;
+            <!-- npx-after-publish -->после выхода пакета в npm <code>npx sheberhana</code> кладёт его в <code>~/.sheberhana/app/</code> (старые версии пока не удаляются).
           </p>
           <p>
             Копии базы — в <code>~/.sheberhana/backups/</code>: суточные и одна перед каждой миграцией. Папку можно сменить
