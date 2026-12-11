@@ -17,16 +17,20 @@ merged into main through a queue. You answer the agents' questions and approve. 
 
 You need macOS, Node.js 24+, git and the [Claude Code](https://claude.com/claude-code) CLI, signed in.
 
+<!-- npx-after-publish -->
 ```bash
-npx sheberhana
+git clone https://github.com/Kabylbekuly/sheberhana.git
+cd sheberhana/app
+npm link
+sheberhana install
 ```
 
-It checks the machine, installs and starts the local service, and opens the board in your browser. On the empty board,
-**Try it on a demo project** shows the whole path — task, agent, check, merged — in a few minutes.
+`sheberhana install` checks the machine, installs and starts the local service, and opens the board in your browser. On
+the empty board, **Try it on a demo project** shows the whole path — task, agent, check, merged — in a few minutes.
 
-Then: `sheberhana status`, `sheberhana open`, `sheberhana update`, `sheberhana doctor` (`npm i -g sheberhana` to type
-them without `npx`). Install from source, all commands, Telegram, where your data lives and the docs are
-[on the site](https://kabylbekuly.github.io/sheberhana/#install).
+<!-- npx-after-publish -->
+Then: `sheberhana status`, `sheberhana open`, `sheberhana update`, `sheberhana doctor`. All commands, Telegram, where your
+data lives and the docs are [on the site](https://kabylbekuly.github.io/sheberhana/#install).
 
 ## Contributing
 
