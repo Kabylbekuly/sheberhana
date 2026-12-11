@@ -270,10 +270,21 @@ export function createPlanner(deps: PlannerDeps) {
   /** Подготовка папки под вид плана: выгрузка базы уже сделана; вернуть задание lead. */
   type Prepare = (o: { project: Project; dir: string; kb: KbExport | null }) => Promise<string>;
 
+  /** План проекта с той же целью (trim, без учёта регистра) в статусе running/ready/approved. */
+  function duplicatePlan(projectId: number, goal: string): Plan | undefined {
+    const norm = (s: string): string => s.trim().toLowerCase();
+    const want = norm(goal);
+    return listPlansByStatus(db, ["running", "ready", "approved"], projectId)
+      .sort((a, b) => a.id - b.id)
+      .find((p) => norm(p.goal) === want);
+  }
+
   async function launch(projectId: number, spec: LaunchSpec, prepare: Prepare): Promise<Plan> {
     const project = getProject(db, projectId);
     if (!project) throw new BoardError("not_found", `Проект ${projectId} не найден`);
     if (project.archived) throw new BoardError("conflict", `Проект «${project.name}» отключён`);
+    const dup = duplicatePlan(projectId, spec.goal);
+    if (dup) throw new BoardError("conflict", `По этой цели уже есть план №${dup.id} (${dup.status})`);
     const busy = runningPlans(db, projectId);
     if (busy.length >= MAX_RUNNING_PLANS) throw busyPlansError(busy);
     const engine = pickEngine(projectId, spec.engine);
