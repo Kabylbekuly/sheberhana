@@ -29,6 +29,7 @@ import type { WorkerCtx } from "./worker-context.ts";
 import type { Launch } from "./worker-limit.ts";
 import { resolveAccount } from "./account-retry.ts";
 import { agentStates } from "./agent-state.ts";
+import { cliGate } from "./cli-gate.ts";
 import type { AgentStateChannel } from "./agent-state.ts";
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 
@@ -59,6 +60,15 @@ export async function launch(
     const { model: _drop, ...rest } = te;
     te = rest;
     board.note(pid, id, "sheber", `модель ${fit.dropped} не для движка ${te.engine} — запуск на модели движка по умолчанию`);
+  }
+  // CLI движка старее, чем нужно модели: не стартуем и не тратим попытку — причина на агенте, задача возвращается
+  const cliReason = cliGate(db, te.engine, te.model);
+  if (cliReason) {
+    opts.log(`${id}: ${cliReason}`);
+    board.note(pid, id, "sheber", cliReason);
+    ctx.state({ reason: cliReason });
+    if (role === "worker") board.release(pid, id, cliReason);
+    return { exitCode: null, usage: null, seconds: 0, endError: "", runId: 0, noAccount: true };
   }
   // аккаунт выбирается здесь, по состоянию на сейчас, и записывается в запуск и задание; общего активного аккаунта нет
   const first = resolveAccount(db, te, tried);

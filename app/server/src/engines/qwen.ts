@@ -1,5 +1,6 @@
 import type { SandboxMode } from "@sheberhana/shared";
-import { claudeArgs, createClaudeAdapter } from "./claude.ts";
+import { execFile } from "node:child_process";
+import { claudeArgs, claudeProcessEnv as processEnv, createClaudeAdapter } from "./claude.ts";
 import type { EngineAdapter, EngineJob } from "./types.ts";
 
 /**
@@ -69,5 +70,21 @@ const LEGACY = (): SandboxMode => "legacy";
 export function createQwenAdapter({ bin = "qwen", env = process.env, sandboxExec }: QwenAdapterOptions = {}): EngineAdapter {
   // живого ввода stream-json у Qwen Code не проверяли: вопрос владельцу — продолжением сессии по id (live-session.ts)
   const base = createClaudeAdapter({ bin, env, sandboxExec, sandboxMode: LEGACY, name: "qwen", argsFor: qwenArgs, liveInput: false });
-  return { ...base, chatIsolation: false, mcp: false };
+  return {
+    ...base,
+    chatIsolation: false,
+    mcp: false,
+    probe() {
+      return new Promise((resolve) => {
+        execFile(bin, ["--version"], { env: processEnv(env, {}), timeout: 10_000 }, (err, stdout) => {
+          if (err && (err as NodeJS.ErrnoException).code === "ENOENT") {
+            resolve({ installed: false, message: "команда qwen не установлена" });
+            return;
+          }
+          const version = String(stdout).trim().split("\n")[0] ?? "";
+          resolve(version ? { installed: true, version } : { installed: true });
+        });
+      });
+    },
+  };
 }

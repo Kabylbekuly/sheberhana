@@ -22,6 +22,8 @@ import { startBlocker } from "../runner/autostart.ts";
 import { parseFuseTasks } from "../db/fuse.ts";
 import { FUSE_WHO, fuseCause, fuseText } from "../runner/fuse.ts";
 import { gitGuardItems } from "./attention-git.ts";
+import { cliOutdatedItems } from "./attention-cli.ts";
+import { nowSecond } from "../core/time.ts";
 import { costDriftItems } from "../quota/drift.ts";
 import { changedFiles } from "./changed-files.ts";
 import { silentRunItems } from "./silent-runs.ts";
@@ -403,6 +405,7 @@ export function listAttention(db: DatabaseSync, opts: { runners: Runner[]; proje
   );
   items.push(...gitGuardItems(db, opts.project));
   items.push(...costDriftItems(db, { ...(opts.project === undefined ? {} : { project: opts.project }), now }));
+  if (opts.project === undefined) items.push(...cliOutdatedItems(db, nowSecond(now)));
 
   // По важности вида (вопросы первыми, сбои stalled последними); вопросы — по убыванию blocks;
   // внутри — новые сначала; дальше — для устойчивого порядка.

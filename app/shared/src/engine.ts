@@ -62,6 +62,10 @@ export const EngineInfoSchema = z.object({
   installed: z.boolean(),
   version: z.string().optional(),
   message: z.string().optional(),
+  /** Минимальная требуемая версия CLI, устарел ли установленный, команда обновления. */
+  required_version: z.string().optional(),
+  outdated: z.boolean().optional(),
+  update_command: z.string().optional(),
 });
 export type EngineInfo = z.infer<typeof EngineInfoSchema>;
 
@@ -77,3 +81,11 @@ export const EnginePingResultSchema = z.object({
   usage: UsageFieldsSchema.optional(),
 });
 export type EnginePingResult = z.infer<typeof EnginePingResultSchema>;
+
+export const EngineCliUpdateResultSchema = z.object({
+  name: z.string(),
+  ok: z.boolean(),
+  message: z.string(),
+  version: z.string().optional(),
+});
+export type EngineCliUpdateResult = z.infer<typeof EngineCliUpdateResultSchema>;

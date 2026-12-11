@@ -1,0 +1,6 @@
+{
+  "claude": { "update_command": "claude update", "rules": [] },
+  "codex": { "update_command": "npm install -g @openai/codex@latest", "rules": [] },
+  "qwen": { "update_command": "npm install -g @qwen-code/qwen-code@latest", "rules": [] },
+  "agy": { "rules": [] }
+}
