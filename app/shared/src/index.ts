@@ -399,8 +399,9 @@ export {
   EngineInfoSchema,
   EnginePingSchema,
   EnginePingResultSchema,
+  EngineCliUpdateResultSchema,
 } from "./engine.ts";
-export type { EngineEvent, LimitWindow, EngineInfo, EnginePing, EnginePingResult } from "./engine.ts";
+export type { EngineEvent, LimitWindow, EngineInfo, EnginePing, EnginePingResult, EngineCliUpdateResult } from "./engine.ts";
 // ── ./plan.ts
 export {
   PlanStatusSchema,
