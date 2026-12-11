@@ -32,11 +32,9 @@ import { agentStates } from "./agent-state.ts";
 import { cliGate } from "./cli-gate.ts";
 import type { AgentStateChannel } from "./agent-state.ts";
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
-
 // файл и строка лога запуска, округление стоимости — в worker-log.ts (потолок строк); прежние импорты отсюда работают
 import { logLine, roundCost, runLogPath } from "./worker-log.ts";
 export { logLine, roundCost, runLogPath };
-
 /** Ошибка продолжения сессии CLI («No conversation found with session ID …», codex «thread/resume failed: no rollout»). */
 const SESSION_ERROR = /session|conversation|сесси|thread\/resume|rollout/i;
 
@@ -91,8 +89,7 @@ export async function launch(
   const stuckAbort = new AbortController();
   const detector = role === "worker" ? createStuckDetector() : null;
   let stuck: StuckSignal | null = null;
-  // задача на доверии (без галочек строгости): зацикливание только записывается в журнал, запуск идёт дальше, паузы нет;
-  // сторож запуска (предел времени и тишины) прерывает всегда
+  // на доверии: зацикливание только в журнал, паузы нет; сторож запуска (предел времени и тишины) прерывает всегда
   const trusted = isTrusted(task);
   // запись в журнал задачи — справка: запуск из-за неё не роняем (задачу могли убрать)
   const note = (m: string) => {
@@ -116,8 +113,7 @@ export async function launch(
     opts.log(`${id}: ${s.reason}`);
     stuckAbort.abort();
   };
-  // сторож запуска: предел времени и тишины (run-watchdog.ts), срабатывает тем же путём, что детектор;
-  // пока машина перегружена, пределы продлеваются — отсрочка видна в журнале задачи
+  // сторож запуска (run-watchdog.ts): предел времени и тишины, тот же путь, что у детектора; под перегрузкой пределы продлеваются
   const watchdog = detector
     ? createRunWatchdog(
         { maxMin: getRunMaxMin(db), silentMin: getRunSilentLimitMin(db) },
@@ -168,8 +164,7 @@ export async function launch(
     model_reason: choice.reason,
     account_id: account,
   });
-  // pid процесса — в запись запуска: после падения сервиса по нему снимем сироту (runner/restart.ts)
-  // и в реестр памяти (memory/runtime.ts): новая попытка заменяет регистрацию, finally освобождает
+  // pid — в запись запуска (после падения сервиса по нему снимем сироту) и в реестр памяти (memory/runtime.ts); finally освобождает
   let releaseOwner = () => {};
   // пауза по памяти (memory-pause.ts): живая группа запуска; интервалы паузы не идут в seconds и сторож
   const mp = launchPause(opts.memoryPause, { runId: run.id, signal, log: opts.log, changed: (p) => { watchdog?.setMemoryPaused(p); ctx.state(); } });
