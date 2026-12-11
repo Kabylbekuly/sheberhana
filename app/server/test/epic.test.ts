@@ -434,3 +434,45 @@ test("владелец вернул влитую в ветку родителя 
   assert.match(ra.message, /большая задача SPR-1-X-EPIC: влита в main/);
   assert.equal(await s.show("main", `${A}.txt`), `${A}\nfix\n`);
 });
+
+test("check_fast падает и на чистой ветке эпика: одна задача-починка, подзадачи не возвращаются, дубля нет", async (t) => {
+  const s = await setup(t, { chain_mode: true, check_fast: "test ! -f poison.txt || { echo POISON-FOUND; exit 1; }" });
+  // основная ветка уже красная: ветка эпика (от неё) красная и без подзадач
+  fs.writeFileSync(path.join(s.repo, "poison.txt"), "x\n");
+  await gitOk(s.repo, ["add", "."]);
+  await gitOk(s.repo, ["commit", "-q", "-m", "poison"]);
+  s.epic();
+  await s.work(A);
+  await s.work(C);
+
+  const ra = await s.queue.mergeOne(s.pid, A);
+  assert.equal(ra.result, "skipped", ra.message);
+  assert.match(ra.message, /задача-починка SPR-1-FIX-REPAIR_EPIC/);
+  assert.equal(s.task(A).status, "done", "подзадача не возвращена");
+  assert.equal(isLanded(s.task(A)), false);
+  const repairs = () => s.all().filter((x) => x.id.includes("-REPAIR_"));
+  assert.equal(repairs().length, 1);
+  const rep = repairs()[0]!;
+  assert.equal(rep.parent_id, P);
+  assert.match(getTaskDetail(s.db, s.pid, rep.id)?.body ?? "", /POISON-FOUND/);
+  assert.ok(!s.notes(A).some((n) => n.includes("СЛИЯНИЕ НЕ ПРОШЛО")));
+
+  const rc = await s.queue.mergeOne(s.pid, C);
+  assert.equal(rc.result, "skipped", rc.message);
+  assert.match(rc.message, /уже есть/);
+  assert.equal(s.task(C).status, "done");
+  assert.equal(repairs().length, 1, "второе падение не плодит дубль");
+  // временная копия чистой ветки убрана
+  assert.equal(fs.existsSync(path.join(path.dirname(s.repo), path.basename(s.repo) + "-wt", ".clean")), false);
+});
+
+test("check_fast падает из-за подзадачи, чистая ветка эпика проходит: возврат подзадаче, починки нет", async (t) => {
+  const s = await setup(t, { chain_mode: true, check_fast: "test ! -f bad.txt" });
+  s.epic();
+  await s.work(A, "bad.txt", "bad\n");
+  const r = await s.queue.mergeOne(s.pid, A);
+  assert.equal(r.result, "bounced", r.message);
+  assert.equal(s.task(A).status, "new");
+  assert.equal(s.all().filter((x) => x.id.includes("-REPAIR_")).length, 0);
+  assert.ok(s.notes(A).some((n) => n.includes("СЛИЯНИЕ НЕ ПРОШЛО")));
+});
