@@ -32,7 +32,6 @@ import { agentStates } from "./agent-state.ts";
 import { cliGate } from "./cli-gate.ts";
 import type { AgentStateChannel } from "./agent-state.ts";
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
-
 // файл и строка лога запуска, округление стоимости — в worker-log.ts (потолок строк); прежние импорты отсюда работают
 import { logLine, roundCost, runLogPath } from "./worker-log.ts";
 export { logLine, roundCost, runLogPath };
@@ -168,8 +167,7 @@ export async function launch(
     model_reason: choice.reason,
     account_id: account,
   });
-  // pid процесса — в запись запуска: после падения сервиса по нему снимем сироту (runner/restart.ts)
-  // и в реестр памяти (memory/runtime.ts): новая попытка заменяет регистрацию, finally освобождает
+  // pid процесса — в запись запуска (снять сироту после падения, runner/restart.ts) и в реестр памяти (memory/runtime.ts): новая попытка заменяет регистрацию, finally освобождает
   let releaseOwner = () => {};
   // пауза по памяти (memory-pause.ts): живая группа запуска; интервалы паузы не идут в seconds и сторож
   const mp = launchPause(opts.memoryPause, { runId: run.id, signal, log: opts.log, changed: (p) => { watchdog?.setMemoryPaused(p); ctx.state(); } });
@@ -346,7 +344,6 @@ export async function launch(
     exitCode = signal.aborted || stuck ? null : 1;
     emit(signal.aborted || stuck ? { type: "end", exit_code: null, error: STOPPED } : { type: "end", exit_code: 1, error: "поток событий кончился без end" });
   }
-  // TS не видит присваивания в замыкании onStuck
   const stuckSignal = stuck as StuckSignal | null;
   if (stuckSignal && !signal.aborted) {
     endError = stuckSignal.reason;
@@ -370,8 +367,7 @@ export async function launch(
     `${status}, код ${exitCode ?? "—"}${endError ? `: ${endError}` : ""} · ` +
       (saved ? usageLine(te.engine, { ...saved, cost_usd: roundCost(saved.cost_usd) }, seconds) : `расход неизвестен · ${seconds} с`),
   );
-  // модель правит «Итог» и отметки в файле: body забираем и без done; проверяющий файл не правит —
-  // его копия устарела, если reject дописал замечания в тело (проверка другим агентом)
+  // модель правит «Итог» и отметки в файле: body забираем и без done; проверяющий файл не правит (его копия устарела)
   const body = role === "reviewer" ? null : await readTaskBody(taskFile);
   if (body !== null && getTask(db, pid, id) && body !== getTaskDetail(db, pid, id)!.body) {
     board.update(pid, id, { body });
