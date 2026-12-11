@@ -47,6 +47,8 @@ import { recordReviewerStars } from "../ratings/stars.ts";
 import { git } from "../git/exec.ts";
 import { branchExists, isClean, taskDir, taskWorktree } from "../git/worktree.ts";
 import { runCheck } from "../runner/check.ts";
+import { epicParentOf } from "../core/rules.ts";
+import { getCheckSlots } from "../db/settings.ts";
 import { rememberCheckedTree, treeOf } from "../runner/merge-queue.ts";
 import type { AutoStart } from "../runner/autostart.ts";
 import type { Pool } from "../runner/pool.ts";
@@ -100,6 +102,27 @@ async function dropTaskWork(repo: string, id: string): Promise<boolean> {
 }
 
 /** Подключение из папки api/ (app.ts). */
+const SYNC_GIT_TIMEOUT_MS = 60_000;
+
+/**
+ * Подзадача эпика перед done: влить ветку эпика в ветку задачи (merge, не rebase) и прогнать check_fast на сведённом
+ * дереве. Ветки эпика ещё нет — сводить не с чем, ok. Конфликт — merge --abort, дерево остаётся чистым.
+ */
+export async function syncEpicBranch(db: DatabaseSync, p: Project, dir: string, epicBranch: string): Promise<{ ok: boolean; output: string }> {
+  const opts = { timeoutMs: SYNC_GIT_TIMEOUT_MS };
+  const has = await git(dir, ["rev-parse", "--verify", "--quiet", `refs/heads/${epicBranch}`], opts);
+  if (has.code !== 0) return { ok: true, output: "" };
+  const m = await git(dir, ["merge", "--no-edit", epicBranch], opts);
+  if (m.code !== 0) {
+    await git(dir, ["merge", "--abort"], opts);
+    return { ok: false, output: `конфликт слияния с веткой ${epicBranch}:\n${m.stdout}${m.stderr}` };
+  }
+  const fast = (p.check_fast ?? "").trim().replaceAll("{main}", epicBranch);
+  if (fast === "") return { ok: true, output: "" };
+  const r = await runCheck(dir, fast, { kind: "fast", lines: 40, limit: () => getCheckSlots(db, "fast") });
+  return { ok: r.ok, output: r.output };
+}
+
 export function register(app: FastifyInstance, ctx: ApiContext): void {
   registerTasks(app, { db: ctx.db, board: ctx.board, autoStart: ctx.autoStart, pool: ctx.pool });
 }
@@ -318,6 +341,8 @@ export function registerTasks(
     const task = getTask(db, p.id, id);
     const check = task?.check ?? "";
     const dir = () => taskDir(p.path, id);
+    const epicParent = task ? epicParentOf(task, listTasks(db, p.id)) : undefined;
+    const epicBranch = epicParent ? `task/${epicParent.id}` : "";
     const res = await board.done(p.id, id, {
       force: data.force,
       review: p.review,
@@ -331,6 +356,7 @@ export function registerTasks(
         },
         rules: () => doneRules(dir(), p.main_branch),
         committed: () => hasBranchCommits(dir(), p.main_branch),
+        ...(epicBranch ? { syncEpic: () => syncEpicBranch(db, p, dir(), epicBranch) } : {}),
       },
     });
     return TaskSchema.parse(res.task);

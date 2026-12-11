@@ -27,6 +27,12 @@ export interface DoneGuards {
    * только коммит и чистое дерево. Нет поля — не проверяется (ручной done через API).
    */
   committed?(): Promise<boolean>;
+  /**
+   * Подзадача эпика в живой сессии: влить ветку эпика в рабочую копию задачи (merge) и прогнать check_fast.
+   * Зовётся до остальных проверок. ok=false — конфликт или падение: done отказывает, задача остаётся в work.
+   * Нет поля — не эпик (или ручной done через API): поведение прежнее.
+   */
+  syncEpic?(): Promise<{ ok: boolean; output: string }>;
 }
 
 export interface DoneRules {
@@ -80,6 +86,21 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
   if (isHumanTask(detail)) throw new BoardError("conflict", `${id} — задача для человека: закрывается кнопкой «Готово» (done-human)`);
   const early = openChildrenError(projectId, id);
   if (early) throw early;
+  if (!opts.force && opts.guards.syncEpic) {
+    const sync = await opts.guards.syncEpic();
+    if (!sync.ok) {
+      const tail = failTail(sync.output);
+      op((log) => {
+        const t = getTask(db, projectId, id);
+        if (!t || t.status !== "work") throw new BoardError("conflict", notWork);
+        const summary = failSummary(sync.output);
+        log.event(projectId, id, "sheber", `закрытие отклонено: ветку эпика не удалось свести с веткой задачи${summary ? ` — ${summary}` : ""}`, "note");
+        log.changed(t);
+      });
+      const head = `${id} не закрыта: ветка большой задачи не сведена с веткой задачи (конфликт слияния или падение быстрой проверки). Разберись в ветке задачи и повтори done, либо sheber hold с причиной`;
+      throw new BoardError("conflict", tail ? `${head}\n${failTail(sync.output)}` : head);
+    }
+  }
   let note: string;
   let output = "";
   let flaky: string[] = [];
