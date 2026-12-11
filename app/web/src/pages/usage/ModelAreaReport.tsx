@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApplyRuleProposalSchema } from "@sheberhana/shared";
 import type { RuleProposal } from "@sheberhana/shared";
@@ -8,6 +9,7 @@ import { ErrorState, LoadingState } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { modelLabel } from "../ratings/exam-bits.ts";
+import { ExamSeriesDialog, ExamSeriesProgress } from "./ExamSeriesDialog.tsx";
 import { applyRuleProposal, getExamReport, getRuleProposals } from "./model-area-api.ts";
 
 const usd = (v: number) => `$${v.toFixed(2)}`;
@@ -16,6 +18,7 @@ const percent = (v: number | null) => (v === null ? "—" : `${Math.round(v * 10
 /** Раздел «Модели по видам работы»: экзамен и факт рядом, предложения правил с кнопкой «Применить». */
 export function ModelAreaReport({ project }: { project?: number }) {
   const client = useQueryClient();
+  const [seriesOpen, setSeriesOpen] = useState(false);
   const enabled = project !== undefined;
   const report = useQuery({
     queryKey: ["model-area-report", project],
@@ -49,6 +52,22 @@ export function ModelAreaReport({ project }: { project?: number }) {
       <h2 id="model-area-title" className="m-0 text-base font-semibold">
         {t("Модели по видам работы")}
       </h2>
+      {enabled ? (
+        <div className="flex flex-col gap-2">
+          <div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setSeriesOpen(true)}>
+              {t("Серия экзаменов")}
+            </Button>
+          </div>
+          {!seriesOpen ? <ExamSeriesProgress project={project} /> : null}
+          <ExamSeriesDialog
+            project={project}
+            areas={[...new Set((report.data ?? []).map((r) => r.area))]}
+            open={seriesOpen}
+            onOpenChange={setSeriesOpen}
+          />
+        </div>
+      ) : null}
       {!enabled ? (
         <p className="m-0 text-sm text-muted-foreground">{t("Выберите проект, чтобы увидеть модели по видам работы.")}</p>
       ) : null}
