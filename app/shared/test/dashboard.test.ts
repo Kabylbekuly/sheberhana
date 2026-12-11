@@ -137,6 +137,7 @@ test("AttentionListSchema и StopAllResultSchema", () => {
     "plan_failed",
     "hold",
     "engine_limit",
+    "cli_outdated",
     "run_silent",
     "budget_stop",
     "automation_off",
