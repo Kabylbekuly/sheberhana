@@ -26,6 +26,8 @@ import {
 import { createLensRunner } from "../src/core/lenses.ts";
 import type { EngineAdapter, EngineJob } from "../src/engines/types.ts";
 import { git, gitOk } from "../src/git/exec.ts";
+import type { ExecResult } from "../src/git/exec.ts";
+import { advanceMain, setAdvancePauseMs } from "../src/git/merge.ts";
 import { taskWorktree } from "../src/git/worktree.ts";
 import { chainStartBranch } from "../src/runner/chain.ts";
 import { epicAfterDone } from "../src/runner/epic-worker.ts";
@@ -433,4 +435,175 @@ test("владелец вернул влитую в ветку родителя 
   const ra = await s.queue.mergeOne(s.pid, A);
   assert.match(ra.message, /большая задача SPR-1-X-EPIC: влита в main/);
   assert.equal(await s.show("main", `${A}.txt`), `${A}\nfix\n`);
+});
+
+test("check_fast падает и на чистой ветке эпика: одна задача-починка, подзадачи не возвращаются, дубля нет", async (t) => {
+  const s = await setup(t, { chain_mode: true, check_fast: "test ! -f poison.txt || { echo POISON-FOUND; exit 1; }" });
+  // основная ветка уже красная: ветка эпика (от неё) красная и без подзадач
+  fs.writeFileSync(path.join(s.repo, "poison.txt"), "x\n");
+  await gitOk(s.repo, ["add", "."]);
+  await gitOk(s.repo, ["commit", "-q", "-m", "poison"]);
+  s.epic();
+  await s.work(A);
+  await s.work(C);
+
+  const ra = await s.queue.mergeOne(s.pid, A);
+  assert.equal(ra.result, "skipped", ra.message);
+  assert.match(ra.message, /задача-починка SPR-1-FIX-REPAIR_EPIC/);
+  assert.equal(s.task(A).status, "done", "подзадача не возвращена");
+  assert.equal(isLanded(s.task(A)), false);
+  const repairs = () => s.all().filter((x) => x.id.includes("-REPAIR_"));
+  assert.equal(repairs().length, 1);
+  const rep = repairs()[0]!;
+  assert.equal(rep.parent_id, P);
+  assert.match(getTaskDetail(s.db, s.pid, rep.id)?.body ?? "", /POISON-FOUND/);
+  assert.ok(!s.notes(A).some((n) => n.includes("СЛИЯНИЕ НЕ ПРОШЛО")));
+
+  const rc = await s.queue.mergeOne(s.pid, C);
+  assert.equal(rc.result, "skipped", rc.message);
+  assert.match(rc.message, /уже есть/);
+  assert.equal(s.task(C).status, "done");
+  assert.equal(repairs().length, 1, "второе падение не плодит дубль");
+  // временная копия чистой ветки убрана
+  assert.equal(fs.existsSync(path.join(path.dirname(s.repo), path.basename(s.repo) + "-wt", ".clean")), false);
+});
+
+test("check_fast падает из-за подзадачи, чистая ветка эпика проходит: возврат подзадаче, починки нет", async (t) => {
+  const s = await setup(t, { chain_mode: true, check_fast: "test ! -f bad.txt" });
+  s.epic();
+  await s.work(A, "bad.txt", "bad\n");
+  const r = await s.queue.mergeOne(s.pid, A);
+  assert.equal(r.result, "bounced", r.message);
+  assert.equal(s.task(A).status, "new");
+  assert.equal(s.all().filter((x) => x.id.includes("-REPAIR_")).length, 0);
+  assert.ok(s.notes(A).some((n) => n.includes("СЛИЯНИЕ НЕ ПРОШЛО")));
+});
+
+const X = "SPR-1-X-OTHER";
+
+test("после слияния в main ветка открытого эпика содержит main", async (t) => {
+  const s = await setup(t);
+  s.epic();
+  await s.work(A);
+  assert.equal((await s.queue.mergeOne(s.pid, A)).result, "merged");
+  assert.equal(await s.show(`task/${P}`, "other.txt"), null);
+  s.mk(X, { scope: ["other.txt"] });
+  await s.work(X, "other.txt", "other\n");
+  const r = await s.queue.mergeOne(s.pid, X);
+  assert.equal(r.result, "merged", r.message);
+  assert.equal(await s.show(`task/${P}`, "other.txt"), "other\n");
+  assert.equal(await s.show(`task/${P}`, `${A}.txt`), `${A}\n`, "работа подзадачи в ветке эпика сохранена");
+  assert.equal((await git(s.repo, ["merge-base", "--is-ancestor", "refs/heads/main", `refs/heads/task/${P}`])).code, 0);
+  assert.ok(s.notes(P).some((n) => n.includes("подтянут в ветку")));
+  // временная копия убрана
+  assert.equal(fs.existsSync(path.join(path.dirname(s.repo), path.basename(s.repo) + "-wt", ".sync")), false);
+});
+
+test("конфликт main с веткой эпика: одна задача на разрешение, второй раз не плодится, ветка эпика цела", async (t) => {
+  const s = await setup(t);
+  s.epic();
+  await s.work(A, "base.txt", "from-epic\n");
+  assert.equal((await s.queue.mergeOne(s.pid, A)).result, "merged");
+  const before = (await gitOk(s.repo, ["rev-parse", `refs/heads/task/${P}`])).stdout.trim();
+  s.mk(X, { scope: ["base.txt"] });
+  await s.work(X, "base.txt", "from-main\n");
+  assert.equal((await s.queue.mergeOne(s.pid, X)).result, "merged");
+  const fixes = () => s.all().filter((x) => x.id.includes("-SYNC_"));
+  assert.equal(fixes().length, 1);
+  const fix = fixes()[0]!;
+  assert.equal(fix.id, "SPR-1-FIX-SYNC_EPIC");
+  assert.equal(fix.parent_id, P);
+  assert.equal(fix.status, "new");
+  assert.equal((await gitOk(s.repo, ["rev-parse", `refs/heads/task/${P}`])).stdout.trim(), before);
+  // ещё одно слияние в main — конфликт тот же, дубля нет
+  const Y = "SPR-1-X-THIRD";
+  s.mk(Y, { scope: ["third.txt"] });
+  await s.work(Y, "third.txt", "y\n");
+  assert.equal((await s.queue.mergeOne(s.pid, Y)).result, "merged");
+  assert.equal(fixes().length, 1);
+  assert.ok(s.notes(P).filter((n) => n.includes("задача на разрешение")).length === 1);
+  assert.equal(fs.existsSync(path.join(path.dirname(s.repo), path.basename(s.repo) + "-wt", ".sync")), false);
+});
+
+/** Запуск git, где первые n вызовов update-ref/merge --ff-only падают с «cannot lock ref». */
+function lockyExec(n: number) {
+  const calls = { total: 0, failed: 0 };
+  const exec = {
+    opts: {},
+    git: async (cwd: string, args: string[], opts?: Parameters<typeof git>[2]): Promise<ExecResult> => {
+      const adv = args[0] === "update-ref" || (args[0] === "merge" && args[1] === "--ff-only");
+      if (adv) {
+        calls.total++;
+        if (calls.failed < n) {
+          calls.failed++;
+          return { code: 128, stdout: "", stderr: "fatal: cannot lock ref 'refs/heads/main': Unable to create 'main.lock'", timedOut: false } as ExecResult;
+        }
+      }
+      return git(cwd, args, opts);
+    },
+  };
+  return { exec, calls };
+}
+
+async function advanceFixture(t: { after: (fn: () => void) => void }) {
+  const s = await setup(t);
+  const old = (await gitOk(s.repo, ["rev-parse", "main"])).stdout.trim();
+  await gitOk(s.repo, ["checkout", "-q", "-b", "side"]);
+  fs.writeFileSync(path.join(s.repo, "n.txt"), "n\n");
+  await gitOk(s.repo, ["add", "."]);
+  await gitOk(s.repo, ["commit", "-q", "-m", "n"]);
+  const sha = (await gitOk(s.repo, ["rev-parse", "HEAD"])).stdout.trim();
+  return { s, old, sha };
+}
+
+test("cannot lock ref один раз: продвижение удаётся со второй попытки", async (t) => {
+  const prev = setAdvancePauseMs(0);
+  t.after(() => setAdvancePauseMs(prev));
+  const { s, old, sha } = await advanceFixture(t);
+  const { exec, calls } = lockyExec(1);
+  const r = await advanceMain(s.repo, "main", old, sha, exec);
+  assert.equal(r.ok, true, r.detail);
+  assert.equal(calls.total, 2);
+  assert.equal((await gitOk(s.repo, ["rev-parse", "main"])).stdout.trim(), sha);
+});
+
+test("cannot lock ref постоянно: ровно 3 попытки и отказ; другая ошибка — без повтора", async (t) => {
+  const prev = setAdvancePauseMs(0);
+  t.after(() => setAdvancePauseMs(prev));
+  const { s, old, sha } = await advanceFixture(t);
+  const { exec, calls } = lockyExec(99);
+  const r = await advanceMain(s.repo, "main", old, sha, exec);
+  assert.equal(r.ok, false);
+  assert.match(r.detail, /cannot lock ref/);
+  assert.equal(calls.total, 3);
+  // другая ошибка (старое значение не совпало) — одна попытка
+  let other = 0;
+  const wrong = {
+    opts: {},
+    git: async (cwd: string, args: string[], opts?: Parameters<typeof git>[2]): Promise<ExecResult> => {
+      if (args[0] !== "update-ref") return git(cwd, args, opts);
+      other++;
+      return { code: 1, stdout: "", stderr: "fatal: disk on fire", timedOut: false } as ExecResult;
+    },
+  };
+  const r2 = await advanceMain(s.repo, "main", old, sha, wrong);
+  assert.equal(r2.ok, false);
+  assert.match(r2.detail, /disk on fire/);
+  assert.equal(other, 1);
+});
+
+test("слияние в main при постоянном «cannot lock ref» — ff_failed: задача остаётся в done, ветка цела", async (t) => {
+  const prev = setAdvancePauseMs(0);
+  t.after(() => setAdvancePauseMs(prev));
+  const s = await setup(t);
+  await gitOk(s.repo, ["checkout", "-q", "-b", "other"]);
+  s.mk(X, { scope: ["other.txt"] });
+  await s.work(X, "other.txt", "o\n");
+  // зависший замок ссылки main: update-ref падает с «cannot lock ref»
+  fs.writeFileSync(path.join(s.repo, ".git", "refs", "heads", "main.lock"), "");
+  const r = await s.queue.mergeOne(s.pid, X);
+  assert.equal(r.result, "skipped", r.message);
+  assert.match(r.message, /продвинуть не удалось/);
+  assert.equal(s.task(X).status, "done");
+  assert.equal(isMerged(s.task(X)), false);
 });

@@ -1,5 +1,10 @@
 import { COMPLEXITY_LABEL, MODEL_PRECEDENCE } from "@sheberhana/shared";
-import type { ByArea, Complexity, ModelSource, RoutingRule, RoutingRules } from "@sheberhana/shared";
+import type { ByArea, Complexity, Model, ModelSource, RoutingRule, RoutingRules } from "@sheberhana/shared";
+
+/** Уровень модели каталога по сложности (как LEVEL_TIER в runner/pick-agent.ts). */
+const TIER_BY_LEVEL = { easy: "cheap", normal: "mid", hard: "strong" } as const;
+/** Запись каталога, нужная для выбора. */
+export type CatalogModel = Pick<Model, "provider" | "model_id" | "tier" | "price_input" | "price_output"> & { engine?: string | undefined };
 
 /** Всё, из чего выбирается движок и модель запуска. */
 export interface ChoiceInput {
@@ -18,6 +23,8 @@ export interface ChoiceInput {
   /** Правила областей проекта и общие (ключи в верхнем регистре); нет — как пустые. */
   projectByArea?: ByArea | undefined;
   globalByArea?: ByArea | undefined;
+  /** Каталог моделей: при смене движка из него берётся модель движка запуска по уровню (`tier`). Нет — как раньше. */
+  catalog?: CatalogModel[] | undefined;
 }
 
 /** Выбранные движок и модель с источником и причиной по-русски. */
@@ -73,6 +80,24 @@ export function chooseModel(i: ChoiceInput): ModelChoice {
     };
   }
 
+  /** Модель движка запуска из каталога по уровню; для easy и вообще — самая дешёвая из подходящих. */
+  function fromCatalog(): ModelChoice | null {
+    if (!skipped.length || !i.catalog) return null;
+    const tier = TIER_BY_LEVEL[i.level];
+    const fit = i.catalog
+      .filter((m) => (m.engine ?? m.provider) === engine && m.tier === tier)
+      .sort((a, b) => a.price_input + a.price_output - (b.price_input + b.price_output) || a.model_id.localeCompare(b.model_id));
+    const m = fit[0];
+    if (!m) return null;
+    return {
+      engine,
+      model: m.model_id,
+      source: "engine_default",
+      level: i.level,
+      reason: `правило уровня «${label}» для ${engine}: модель класса ${tier} из каталога → ${m.model_id} (${skipped.join("; ")})${raised}`,
+    };
+  }
+
   const pick: Record<ModelSource, () => ModelChoice | null> = {
     agent: () => (i.agent?.model ? { engine, model: i.agent.model, source: "agent", reason: `модель агента: ${i.agent.model}` } : null),
     task: () => {
@@ -81,11 +106,12 @@ export function chooseModel(i: ChoiceInput): ModelChoice {
     },
     project_rule: () => rule("project_rule", i.project),
     global_rule: () => rule("global_rule", i.global),
-    engine_default: () => ({
-      engine,
-      source: "engine_default",
-      reason: `модель движка ${engine} по умолчанию: ${skipped.length ? skipped.join("; ") : `нет правила для уровня «${label}»`}${raised}`,
-    }),
+    engine_default: () =>
+      fromCatalog() ?? {
+        engine,
+        source: "engine_default",
+        reason: `модель движка ${engine} по умолчанию: ${skipped.length ? skipped.join("; ") : `нет правила для уровня «${label}»`}${raised}`,
+      },
   };
 
   function rule(source: "project_rule" | "global_rule", rules: RoutingRules): ModelChoice | null {

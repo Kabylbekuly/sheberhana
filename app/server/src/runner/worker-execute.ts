@@ -22,15 +22,12 @@ import type { EngineRun } from "./worker-claim.ts";
 import { getLiveWaitMin, getRunMaxMin, getRunSilentLimitMin } from "../db/settings.ts";
 import { liveRun, openLive } from "./live-session.ts";
 import { createRunWatchdog } from "./run-watchdog.ts";
-import { createStuckDetector } from "./stuck-detector.ts";
-import type { StuckSignal } from "./stuck-detector.ts";
-import { STOPPED, prepareJob } from "./worker-context.ts";
-import type { WorkerCtx } from "./worker-context.ts";
+import { createStuckDetector, type StuckSignal } from "./stuck-detector.ts";
+import { STOPPED, prepareJob, type WorkerCtx } from "./worker-context.ts";
 import type { Launch } from "./worker-limit.ts";
 import { resolveAccount } from "./account-retry.ts";
-import { agentStates } from "./agent-state.ts";
+import { agentStates, type AgentStateChannel } from "./agent-state.ts";
 import { cliGate } from "./cli-gate.ts";
-import type { AgentStateChannel } from "./agent-state.ts";
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
 // файл и строка лога запуска, округление стоимости — в worker-log.ts (потолок строк); прежние импорты отсюда работают
 import { logLine, roundCost, runLogPath } from "./worker-log.ts";
@@ -89,15 +86,11 @@ export async function launch(
   const stuckAbort = new AbortController();
   const detector = role === "worker" ? createStuckDetector() : null;
   let stuck: StuckSignal | null = null;
-  // на доверии: зацикливание только в журнал, паузы нет; сторож запуска (предел времени и тишины) прерывает всегда
+  // задача на доверии: зацикливание только в журнал, паузы нет; сторож запуска (время и тишина) прерывает всегда
   const trusted = isTrusted(task);
   // запись в журнал задачи — справка: запуск из-за неё не роняем (задачу могли убрать)
   const note = (m: string) => {
-    try {
-      board.note(pid, id, "sheber", m);
-    } catch {
-      /* справка */
-    }
+    try { board.note(pid, id, "sheber", m); } catch { /* справка */ }
   };
   let stuckNoted = false;
   const onStuck = (s: StuckSignal | null) => {
@@ -113,7 +106,7 @@ export async function launch(
     opts.log(`${id}: ${s.reason}`);
     stuckAbort.abort();
   };
-  // сторож запуска (run-watchdog.ts): предел времени и тишины, тот же путь, что у детектора; под перегрузкой пределы продлеваются
+  // сторож запуска (run-watchdog.ts): путь тот же, что у детектора; при перегрузке пределы продлеваются, отсрочка — в журнале
   const watchdog = detector
     ? createRunWatchdog(
         { maxMin: getRunMaxMin(db), silentMin: getRunSilentLimitMin(db) },
@@ -164,9 +157,9 @@ export async function launch(
     model_reason: choice.reason,
     account_id: account,
   });
-  // pid — в запись запуска (после падения сервиса по нему снимем сироту) и в реестр памяти (memory/runtime.ts); finally освобождает
+  // pid — в запись запуска (сирота после падения: runner/restart.ts) и в реестр памяти (memory/runtime.ts; finally освобождает)
   let releaseOwner = () => {};
-  // пауза по памяти (memory-pause.ts): живая группа запуска; интервалы паузы не идут в seconds и сторож
+  // пауза по памяти (memory-pause.ts): интервалы паузы не идут в seconds и сторож
   const mp = launchPause(opts.memoryPause, { runId: run.id, signal, log: opts.log, changed: (p) => { watchdog?.setMemoryPaused(p); ctx.state(); } });
   job.onStart = (procPid) => {
     mp.start(procPid);
@@ -341,7 +334,6 @@ export async function launch(
     exitCode = signal.aborted || stuck ? null : 1;
     emit(signal.aborted || stuck ? { type: "end", exit_code: null, error: STOPPED } : { type: "end", exit_code: 1, error: "поток событий кончился без end" });
   }
-  // TS не видит присваивания в замыкании onStuck
   const stuckSignal = stuck as StuckSignal | null;
   if (stuckSignal && !signal.aborted) {
     endError = stuckSignal.reason;
@@ -365,7 +357,7 @@ export async function launch(
     `${status}, код ${exitCode ?? "—"}${endError ? `: ${endError}` : ""} · ` +
       (saved ? usageLine(te.engine, { ...saved, cost_usd: roundCost(saved.cost_usd) }, seconds) : `расход неизвестен · ${seconds} с`),
   );
-  // модель правит «Итог» и отметки в файле: body забираем и без done; проверяющий файл не правит — его копия устарела, если reject дописал замечания в тело (проверка другим агентом)
+  // модель правит «Итог» и отметки: body забираем и без done; у проверяющего копия устарела (reject дописал замечания)
   const body = role === "reviewer" ? null : await readTaskBody(taskFile);
   if (body !== null && getTask(db, pid, id) && body !== getTaskDetail(db, pid, id)!.body) {
     board.update(pid, id, { body });

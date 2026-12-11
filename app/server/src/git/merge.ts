@@ -128,13 +128,37 @@ async function refSha(repo: string, ref: string, short = false): Promise<string>
  * слияние задач — прежний запуск без предела (PLAIN_GIT).
  */
 export async function advanceMain(repo: string, main: string, old: string, sha: string, exec: GitExec): Promise<{ ok: boolean; via: "ff" | "ref"; detail: string }> {
+  let last = await advanceOnce(repo, main, old, sha, exec);
+  // «cannot lock ref» — соседний git держит ссылку: повторяем до ADVANCE_TRIES раз с короткой паузой; другие ошибки — сразу
+  for (let n = 1; !last.ok && last.lock && n < ADVANCE_TRIES; n++) {
+    await new Promise((r) => setTimeout(r, advancePauseMs));
+    last = await advanceOnce(repo, main, old, sha, exec);
+  }
+  return { ok: last.ok, via: last.via, detail: last.detail };
+}
+
+/** Сколько всего попыток продвинуть ветку при «cannot lock ref». */
+export const ADVANCE_TRIES = 3;
+let advancePauseMs = 150;
+/** Пауза между попытками (мс); в тестах — 0. Возвращает прежнее значение. */
+export function setAdvancePauseMs(ms: number): number {
+  const old = advancePauseMs;
+  advancePauseMs = ms;
+  return old;
+}
+
+async function advanceOnce(repo: string, main: string, old: string, sha: string, exec: GitExec): Promise<{ ok: boolean; via: "ff" | "ref"; detail: string; lock: boolean }> {
   const where = await mainWorktree(repo, main, exec);
   if (where !== null && samePath(where, repo)) {
     const ff = await exec.git(repo, ["merge", "--ff-only", sha], exec.opts);
-    return { ok: ff.code === 0, via: "ff", detail: execDetail(ff) };
+    return { ok: ff.code === 0, via: "ff", detail: execDetail(ff), lock: isLockError(ff) };
   }
   const u = await exec.git(repo, ["update-ref", "-m", "sheberhana: merge into " + main, "refs/heads/" + main, sha, old], exec.opts);
-  return { ok: u.code === 0, via: "ref", detail: execDetail(u) };
+  return { ok: u.code === 0, via: "ref", detail: execDetail(u), lock: isLockError(u) };
+}
+
+function isLockError(r: ExecResult): boolean {
+  return r.code !== 0 && /cannot lock ref/i.test(r.stdout + "\n" + r.stderr);
 }
 
 function execDetail(r: ExecResult): string {

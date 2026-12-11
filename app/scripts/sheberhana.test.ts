@@ -185,7 +185,7 @@ test("аргументы: неизвестная команда, ключ, ли�
 
 // ---- очередь ----
 
-test("очередь: живые исполнители, work, review, done без merged — заняты; hold, new, влитые done и мёртвые — нет", () => {
+test("очередь: живые исполнители, work, review — заняты; hold, new, любые done и мёртвые — нет", () => {
   assert.deepEqual(busyReasons([], []), []);
   const reasons = busyReasons(
     [
@@ -205,7 +205,6 @@ test("очередь: живые исполнители, work, review, done бе
     "исполнитель auto-1 (проект 1) — SPR-1-A-X",
     "SPR-1-A-W — work",
     "SPR-1-A-R — review",
-    "SPR-1-A-D — done, не влита",
   ]);
 });
 
@@ -447,9 +446,9 @@ test("stop: bootout; при занятой очереди — отказ; не �
   const f = fake({ loaded: true, files: { [PLIST]: "x" } });
   assert.equal(await main(["stop"], f.deps), 0);
   assert.deepEqual(f.steps(), ["launchctl bootout gui/501/dev.sheberhana.service"]);
-  const g = fake({ loaded: true, files: { [PLIST]: "x" }, tasks: [{ id: "SPR-1-A-D", project_id: 1, status: "done" }] });
+  const g = fake({ loaded: true, files: { [PLIST]: "x" }, tasks: [{ id: "SPR-1-A-W", project_id: 1, status: "work" }] });
   assert.equal(await main(["stop"], g.deps), 1);
-  assert.match(g.out(), /SPR-1-A-D — done, не влита/);
+  assert.match(g.out(), /SPR-1-A-W — work/);
   const h = fake({ files: { [PLIST]: "x" } });
   assert.equal(await main(["stop"], h.deps), 0);
   assert.match(h.out(), /не запущена/);
