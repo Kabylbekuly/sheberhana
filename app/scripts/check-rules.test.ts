@@ -10,6 +10,8 @@ import {
   checkRules,
   checkVersions,
   countLines,
+  loadBaseline,
+  writeBaseline,
   findLongFiles,
   formatOffenders,
   isExcluded,
@@ -121,8 +123,10 @@ test("checkRules: проверяет и потолок строк, и верси
 
   fs.writeFileSync(path.join(dir, "server", "src", "big.ts"), "const a = 1;\n".repeat(6));
   const tooLong = checkRules(dir, 5);
-  assert.equal(tooLong.ok, false);
-  assert.match(tooLong.errors[0]!, /big\.ts: 6 строк/);
+  assert.equal(tooLong.ok, true);
+  assert.deepEqual(tooLong.errors, []);
+  assert.equal(tooLong.warnings.length, 1);
+  assert.match(tooLong.warnings[0]!, /^ПРЕДУПРЕЖДЕНИЕ: .*big\.ts: 6 строк \(новый файл длиннее 5\)/);
 
   fs.rmSync(path.join(dir, "server", "src"), { recursive: true, force: true });
   const noSrc = checkRules(dir, 5);
@@ -130,7 +134,7 @@ test("checkRules: проверяет и потолок строк, и верси
   assert.match(noSrc.errors[0]!, /не найдено файлов/);
 });
 
-test("CLI check-rules.ts: проходит на реальном app/ и падает с кодом 1 на нарушениях", async (t) => {
+test("CLI check-rules.ts: проходит на реальном app/ и на длинном файле предупреждает, на версиях падает с кодом 1", async (t) => {
   const real = await runCli([]);
   assert.equal(real.code, 0, real.stderr);
   assert.match(real.stdout, /check-rules: ok \(\d+ файл\., версия \d+\.\d+\.\d+\)/);
@@ -139,6 +143,46 @@ test("CLI check-rules.ts: проходит на реальном app/ и пад�
   fs.writeFileSync(path.join(bad, "server", "src", "huge.ts"), "x\n".repeat(MAX_LINES + 1));
   const fail = await runCli([bad]);
   assert.equal(fail.code, 1);
-  assert.match(fail.stderr, /huge\.ts: 501 строк/);
+  assert.match(fail.stdout, /ПРЕДУПРЕЖДЕНИЕ: .*huge\.ts: 501 строк/);
   assert.match(fail.stderr, /server\/package\.json: версия 9\.9\.9 расходится с app\/package\.json \(1\.2\.3\)/);
+});
+
+test("база длин: рост сверх базы — предупреждение, равно базе — тихо, меньше — тихо; версии всё равно ошибка", (t) => {
+  const dir = mkApp(t);
+  const big = path.join(dir, "server", "src", "big.ts");
+  fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+  fs.writeFileSync(big, "x\n".repeat(7));
+  writeBaseline(dir, 5);
+  assert.deepEqual(loadBaseline(dir), { "big.ts": 7 });
+
+  const same = checkRules(dir, 5);
+  assert.equal(same.ok, true);
+  assert.deepEqual(same.warnings, []);
+
+  fs.writeFileSync(big, "x\n".repeat(8));
+  const grown = checkRules(dir, 5);
+  assert.equal(grown.ok, true);
+  assert.equal(grown.warnings.length, 1);
+  assert.match(grown.warnings[0]!, /big\.ts: 8 строк \(было 7\)/);
+
+  fs.writeFileSync(big, "x\n".repeat(6));
+  assert.deepEqual(checkRules(dir, 5).warnings, []);
+
+  fs.writeFileSync(path.join(dir, "server", "package.json"), JSON.stringify({ version: "9.9.9" }));
+  fs.writeFileSync(big, "x\n".repeat(8));
+  const bad = checkRules(dir, 5);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.warnings.length, 1);
+});
+
+test("CLI --write-baseline пишет базу, после неё длинный файл молчит", async (t) => {
+  const dir = mkApp(t);
+  fs.writeFileSync(path.join(dir, "server", "src", "huge.ts"), "x\n".repeat(MAX_LINES + 3));
+  fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+  const w = await runCli([dir, "--write-baseline"]);
+  assert.equal(w.code, 0, w.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "scripts", "line-baseline.json"), "utf8")), { "huge.ts": MAX_LINES + 3 });
+  const r = await runCli([dir]);
+  assert.equal(r.code, 0);
+  assert.doesNotMatch(r.stdout, /ПРЕДУПРЕЖДЕНИЕ/);
 });
