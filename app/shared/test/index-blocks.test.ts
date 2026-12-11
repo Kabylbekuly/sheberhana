@@ -11,6 +11,8 @@ import { join } from "node:path";
 
 const INDEX_URL = new URL("../src/index.ts", import.meta.url);
 
+const PART_URLS = ["a", "b", "c", "d"].map((n) => new URL(`../src/index-${n}.ts`, import.meta.url));
+
 const LABEL_RE = /^\/\/ ── (\.\/[\w.-]+\.ts)$/;
 const EXPORT_START_RE = /^export (type )?(\{|\*)/;
 const FROM_RE = /\bfrom "([^"]+)";\s*$/;
@@ -75,10 +77,13 @@ function checkIndexBlocks(text: string): string[] {
 }
 
 test("index.ts: каждый блок экспорта стоит под уникальной меткой своего модуля", () => {
-  const text = readFileSync(INDEX_URL, "utf8");
-  assert.deepEqual(checkIndexBlocks(text), []);
-  const labels = text.split("\n").filter((l) => LABEL_RE.test(l));
-  assert.ok(labels.length >= 30, `меток ${labels.length}`);
+  let labels = 0;
+  for (const url of [INDEX_URL, ...PART_URLS]) {
+    const text = readFileSync(url, "utf8");
+    assert.deepEqual(checkIndexBlocks(text), [], url.pathname);
+    labels += text.split("\n").filter((l) => LABEL_RE.test(l)).length;
+  }
+  assert.ok(labels >= 30, `меток ${labels}`);
 });
 
 test("index.ts импортируется без ошибки", async () => {
