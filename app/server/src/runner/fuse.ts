@@ -7,6 +7,8 @@ import { eventKind } from "../core/event-kind.ts";
 import { nowSecond } from "../core/time.ts";
 import { addFuseTask, clearFuse, getFuse, tripFuse } from "../db/fuse.ts";
 import type { ProjectFuse } from "../db/fuse.ts";
+import { markEngineFault } from "../db/engine-faults.ts";
+import { lastWorkerRun } from "../db/runs.ts";
 import { getTask } from "../db/tasks.ts";
 
 // Предохранитель очереди проекта (журнал помех № 11). Раньше одна общая поломка клала на паузу всю очередь:
@@ -31,6 +33,12 @@ const TECH_RE = [
   /^молчал \d+ мин/,
   /^сбой окружения/,
 ];
+
+/** Из технических — сбои движка (а не проекта): при двух подряд помечается движок, не проект. */
+const ENGINE_RE = [/^движок \S+ не запустился/, /завершился, не закрыв задачу/, /завершился, не вынеся решения/, /^молчал \d+ мин/, /^сбой окружения/];
+
+/** На сколько помечается сбойный движок: 2 часа. */
+const ENGINE_FUSE_MS = 2 * 3600_000;
 
 /** События, после которых «подряд» обрывается: агент или проверка дошли до итога — очередь работает. */
 const PROGRESS = new Set<TaskEventKind>(["hold", "check_failed", "done", "to_review", "approve", "reject", "merged", "bounced"]);
@@ -129,14 +137,25 @@ export function createFuse(deps: FuseDeps) {
   // последняя техническая пауза проекта с начала «подряд»; в памяти: после перезапуска сервиса счёт заново
   const last = new Map<number, { cause: string; task: string }>();
 
+  /** Движок сбоя: назван в причине «движок X не запустился», иначе — по последнему запуску исполнителя; не определился — null. */
+  function faultyEngineOf(pid: number, id: string, reason: string): string | null {
+    if (/^проверяющий /.test(reason)) return null;
+    const named = /^движок (\S+) не запустился/.exec(reason)?.[1];
+    if (named) return named;
+    return lastWorkerRun(db, pid, id)?.engine ?? null;
+  }
+
   function onTechHold(pid: number, id: string, text: string): void {
-    const cause = fuseCause(text, id);
-    if (cause === null) {
+    const baseCause = fuseCause(text, id);
+    if (baseCause === null) {
       last.delete(pid);
       return;
     }
     const reason = text.replace(/^HOLD:\s*/, "").trim();
-    const tripped = getFuse(db, pid);
+    // движковая причина с известным движком — счёт по паре причина+движок, а стоп — только этого движка
+    const engine = ENGINE_RE.some((re) => re.test(reason)) ? faultyEngineOf(pid, id, reason) : null;
+    const cause = engine === null ? baseCause : `${baseCause}\u0000${engine}`;
+    const tripped = engine === null ? getFuse(db, pid) : null;
     if (tripped) {
       // соседний исполнитель упал на том же, пока предохранитель срабатывал: задача — в тот же список
       if (tripped.cause !== cause || tripped.tasks.includes(id)) return;
@@ -150,6 +169,16 @@ export function createFuse(deps: FuseDeps) {
       return;
     }
     last.delete(pid);
+    if (engine !== null) {
+      markEngineFault(db, { engine, reason: baseCause, until: nowSecond(new Date(Date.now() + ENGINE_FUSE_MS)) });
+      board.note(
+        pid,
+        id,
+        FUSE_WHO,
+        `вторая задача подряд упала так же, как ${prev.task}, — движок ${engine} помечен сбойным на 2 ч; остальные движки и автоплей работают`,
+      );
+      return;
+    }
     if (!tripFuse(db, { project_id: pid, cause, reason, tasks: [prev.task, id], tripped: nowSecond() })) return;
     board.note(
       pid,
