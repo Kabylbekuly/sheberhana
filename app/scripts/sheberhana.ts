@@ -74,7 +74,6 @@ export function busyReasons(runners: RunnerInfo[], tasks: TaskInfo[]): string[] 
   }
   for (const t of tasks) {
     if (t.status === "work" || t.status === "review") out.push(`${t.id} — ${t.status}`);
-    else if (t.status === "done" && !t.merged) out.push(`${t.id} — done, не влита`);
   }
   return out;
 }

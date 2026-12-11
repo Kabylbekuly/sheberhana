@@ -40,10 +40,10 @@ export function busyReasons(db: ApiContext["db"], runners: Runner[]): string[] {
   const rows = db
     .prepare(
       `SELECT t.id, t.status FROM tasks t JOIN projects p ON p.id = t.project_id
-       WHERE p.archived = 0 AND (t.status IN ('work', 'review') OR (t.status = 'done' AND (t.merged IS NULL OR t.merged = '')))`,
+       WHERE p.archived = 0 AND t.status IN ('work', 'review')`,
     )
     .all() as { id: string; status: string }[];
-  for (const r of rows) out.push(`${r.id} — ${r.status === "done" ? "done, не влита" : r.status}`);
+  for (const r of rows) out.push(`${r.id} — ${r.status}`);
   return out;
 }
 
