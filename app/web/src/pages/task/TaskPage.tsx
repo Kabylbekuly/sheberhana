@@ -27,6 +27,7 @@ import { TaskLinks } from "./links/TaskLinks.tsx";
 import { TaskDecisions } from "./TaskDecisions.tsx";
 import { RunsPanel } from "./runs/RunsPanel.tsx";
 import { Journal } from "./Journal.tsx";
+import { DocResult } from "./DocResult.tsx";
 import { Subtasks } from "./Subtasks.tsx";
 import { TaskRating } from "./TaskRating.tsx";
 import { useTaskActions } from "./TaskActions.tsx";
@@ -306,6 +307,7 @@ function TaskView({ pid, task, tasks, parentTitle, tab, selectTab, side, selectS
               </AlertDescription>
             </Alert>
           ) : null}
+          <DocResult pid={pid} task={task} />
           {task.parent_id ? null : <Subtasks pid={pid} task={task} />}
           <Tabs value={tab} onValueChange={selectTab} className="gap-3">
             <TabsList aria-label={t("Разделы задачи")}>

@@ -6,7 +6,7 @@ import {
   ProjectRoutingSchema,
   RoutingSettingsSchema,
 } from "@sheberhana/shared";
-import type { EffectiveRouting, ProjectRouting, RoutingSettings } from "@sheberhana/shared";
+import type { ByArea, EffectiveRouting, ProjectRouting, RoutingSettings } from "@sheberhana/shared";
 import { eventKind } from "../core/event-kind.ts";
 import type { HistoryRow } from "../routing/escalate.ts";
 import { getSetting, setSetting } from "./settings.ts";
@@ -23,7 +23,16 @@ function readParsed<T>(raw: string | undefined, parse: (v: unknown) => T | undef
   }
 }
 
-/** Общие правила сервиса; нет строки, битый JSON или не схема — значения по умолчанию. */
+/**
+ * Правила областей по умолчанию: документные задачи делает Gemini (движок antigravity, самая сильная модель каталога).
+ * Нет движка в сервисе — chooseModel пропускает правило и берёт правило сложности (Claude).
+ */
+export const DEFAULT_AREA_RULES: ByArea = {
+  TEXT: { engine: "antigravity", model: "gemini-4-neon-high" },
+  MARKETING: { engine: "antigravity", model: "gemini-4-neon-high" },
+};
+
+/** Общие правила сервиса; нет строки, битый JSON или не схема — значения по умолчанию. Умолчания областей — в effectiveRouting/withAreaDefaults. */
 export function getRouting(db: DatabaseSync): RoutingSettings {
   return readParsed(
     getSetting(db, GLOBAL_KEY),
@@ -33,6 +42,11 @@ export function getRouting(db: DatabaseSync): RoutingSettings {
     },
     DEFAULT_ROUTING,
   );
+}
+
+/** Правила областей с умолчаниями под явными: явное правило той же области главнее. */
+export function withAreaDefaults(byArea: ByArea | undefined): ByArea {
+  return { ...DEFAULT_AREA_RULES, ...(byArea ?? {}) };
 }
 
 export function setRouting(db: DatabaseSync, s: RoutingSettings): void {
@@ -69,7 +83,7 @@ export function effectiveRouting(global: RoutingSettings, project: ProjectRoutin
     escalate_from: fromProject ? "project" : "global",
   };
   const byArea: NonNullable<EffectiveRouting["by_area"]> = {};
-  for (const [k, rule] of Object.entries(global.by_area ?? {})) byArea[k] = { rule, from: "global" };
+  for (const [k, rule] of Object.entries(withAreaDefaults(global.by_area))) byArea[k] = { rule, from: "global" };
   for (const [k, rule] of Object.entries(project.by_area ?? {})) byArea[k] = { rule, from: "project" };
   if (Object.keys(byArea).length) out.by_area = byArea;
   return out;

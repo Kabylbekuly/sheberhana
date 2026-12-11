@@ -4,6 +4,7 @@ import type { TaskStatus } from "@sheberhana/shared";
 
 import { cn } from "@/lib/utils";
 import { StatusBadge, TaskId } from "@/components/app";
+import { DocResult } from "../../../pages/task/DocResult.tsx";
 import { CardFrame, TaskLink } from "./shared.tsx";
 
 /** Что карточке нужно от задачи: ID, заголовок, статус; исполнитель — если известен. */
@@ -12,6 +13,8 @@ export interface TaskCardTask {
   title: string;
   status: TaskStatus;
   owner?: string | null;
+  /** Область задачи: у документной (TEXT, MARKETING) в карточке виден документ. */
+  area?: string;
 }
 
 export interface TaskCardViewProps {
@@ -93,6 +96,7 @@ export function TaskCardView({ pid, task, label, icon, note, missing, dense, chi
     >
       {task ? <Line pid={pid} task={task} /> : missing}
       {children}
+      {task?.area ? <DocResult pid={pid} task={{ id: task.id, area: task.area, status: task.status }} compact /> : null}
     </CardFrame>
   );
 }
