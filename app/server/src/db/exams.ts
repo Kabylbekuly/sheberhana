@@ -14,6 +14,10 @@ export type ExamRow = {
   model: string;
   size: number;
   complexity: Complexity | null;
+  /** Вид работы; у старых экзаменов null. */
+  area: string | null;
+  /** Серия экзаменов; у старых null. */
+  series_id: number | null;
   budget_usd: number;
   status: ExamStatus;
   reason: string;
@@ -21,9 +25,9 @@ export type ExamRow = {
   finished: string | null;
 };
 
-export type NewExamItem = { task_id: string; title: string; complexity: Complexity; merged: string };
+export type NewExamItem = { task_id: string; title: string; complexity: Complexity; merged: string; area?: string | null };
 
-export type NewExam = Omit<ExamRow, "id" | "status" | "reason" | "finished"> & { items: NewExamItem[] };
+export type NewExam = Omit<ExamRow, "id" | "status" | "reason" | "finished" | "area" | "series_id"> & { area?: string | null; series_id?: number | null } & { items: NewExamItem[] };
 
 /** Итог прогона одной задачи экзамена. */
 export type ExamItemResult = Partial<
@@ -45,6 +49,8 @@ function toExam(r: Row): ExamRow {
     model: String(r.model),
     size: Number(r.size),
     complexity: r.complexity == null ? null : ComplexitySchema.parse(r.complexity),
+    area: str(r.area),
+    series_id: numOrNull(r.series_id),
     budget_usd: Number(r.budget_usd),
     status: ExamStatusSchema.parse(r.status),
     reason: String(r.reason),
@@ -60,6 +66,7 @@ function toItem(r: Row): ExamItem {
     task_id: String(r.task_id),
     title: String(r.title),
     complexity: ComplexitySchema.parse(r.complexity),
+    area: str(r.area),
     merged: String(r.merged),
     status: ExamItemStatusSchema.parse(r.status),
     outcome: r.outcome == null ? null : ExamOutcomeSchema.parse(r.outcome),
@@ -85,15 +92,15 @@ export function insertExam(db: DatabaseSync, e: NewExam): ExamRow {
   return withTx(db, () => {
     const res = db
       .prepare(
-        `INSERT INTO exams (project_id, engine, model, size, complexity, budget_usd, status, started)
-         VALUES (?, ?, ?, ?, ?, ?, 'running', ?)`,
+        `INSERT INTO exams (project_id, engine, model, size, complexity, area, series_id, budget_usd, status, started)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)`,
       )
-      .run(e.project_id, e.engine, e.model, e.size, e.complexity, e.budget_usd, e.started);
+      .run(e.project_id, e.engine, e.model, e.size, e.complexity, e.area ?? null, e.series_id ?? null, e.budget_usd, e.started);
     const id = Number(res.lastInsertRowid);
     const ins = db.prepare(
-      "INSERT INTO exam_items (exam_id, task_id, title, complexity, merged, position) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO exam_items (exam_id, task_id, title, complexity, area, merged, position) VALUES (?, ?, ?, ?, ?, ?, ?)",
     );
-    e.items.forEach((it, i) => ins.run(id, it.task_id, it.title, it.complexity, it.merged, i));
+    e.items.forEach((it, i) => ins.run(id, it.task_id, it.title, it.complexity, it.area ?? null, it.merged, i));
     return getExam(db, id)!;
   });
 }
@@ -191,4 +198,43 @@ export function examSummary(db: DatabaseSync, filter: { examId?: number; project
       }),
     )
     .sort((a, b) => a.engine.localeCompare(b.engine) || a.model.localeCompare(b.model) || order(a.complexity) - order(b.complexity));
+}
+
+export type ExamAreaSummaryRow = {
+  area: string;
+  engine: string;
+  model: string;
+  passed: number;
+  total: number;
+  avg_file_match: number | null;
+  avg_cost_usd: number;
+  avg_seconds: number;
+};
+
+/**
+ * Сводка «вид работы × движок × модель» по прогнанным задачам (done и error) проекта.
+ * Задачи без area (старые экзамены) не входят.
+ */
+export function examAreaSummary(db: DatabaseSync, projectId: number): ExamAreaSummaryRow[] {
+  const rows = db
+    .prepare(
+      `SELECT i.area AS area, e.engine AS engine, e.model AS model,
+         SUM(i.passed) AS passed, COUNT(*) AS total, AVG(i.file_match) AS fm, AVG(i.cost_usd) AS cost, AVG(i.seconds) AS seconds
+       FROM exam_items i JOIN exams e ON e.id = i.exam_id
+       WHERE e.project_id = ? AND i.status IN ('done', 'error') AND i.area IS NOT NULL
+       GROUP BY i.area, e.engine, e.model`,
+    )
+    .all(projectId);
+  return rows
+    .map((r): ExamAreaSummaryRow => ({
+      area: String(r.area),
+      engine: String(r.engine),
+      model: String(r.model),
+      passed: Number(r.passed),
+      total: Number(r.total),
+      avg_file_match: r.fm == null ? null : Math.round(Number(r.fm) * 10000) / 10000,
+      avg_cost_usd: Math.round(Number(r.cost) * 10000) / 10000,
+      avg_seconds: Math.round(Number(r.seconds) * 10) / 10,
+    }))
+    .sort((a, b) => a.area.localeCompare(b.area) || a.engine.localeCompare(b.engine) || a.model.localeCompare(b.model));
 }
