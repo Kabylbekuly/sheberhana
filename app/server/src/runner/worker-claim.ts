@@ -8,9 +8,10 @@ import { getAgent, listActiveAgents, listModels } from "../db/agents.ts";
 import { getProject } from "../db/projects.ts";
 import { effectiveRouting, getProjectRouting, getRouting, routeHistory } from "../db/routing.ts";
 import { usageSince } from "../db/runs.ts";
-import { getTask, listTasks } from "../db/tasks.ts";
+import { getTask, listTasks, updateTask } from "../db/tasks.ts";
 import { branchExists } from "../git/worktree.ts";
 import { chooseModel } from "../routing/choose.ts";
+import { estimateComplexity } from "../routing/estimate.ts";
 import type { ModelChoice } from "../routing/choose.ts";
 import { escalate, historyItems } from "../routing/escalate.ts";
 import type { Escalation } from "../routing/escalate.ts";
@@ -119,6 +120,23 @@ export interface EngineSource {
   installed?(engine: string): boolean;
   /** Действующий лимит движка до этого момента. */
   limitUntil?(engine: string, model?: string): string | undefined;
+  /** Заметка в журнал задачи (оценка сложности); нет — оценка только сохраняется. */
+  note?(taskId: string, text: string): void;
+}
+
+/**
+ * Свежая задача с обязательной сложностью: если её нет — оценивается по данным задачи и сохраняется
+ * (с пометкой complexity_auto и заметкой). Заданная сложность не меняется.
+ */
+export function ensureComplexity(s: EngineSource, task: Task): Task {
+  const fresh = getTask(s.db, s.pid, task.id) ?? task;
+  if (fresh.complexity) return fresh;
+  const row = s.db.prepare("SELECT body FROM tasks WHERE project_id = ? AND id = ?").get(s.pid, fresh.id);
+  const body = typeof row?.body === "string" ? row.body : "";
+  const est = estimateComplexity({ title: fresh.title, body, scope: fresh.scope, depends_on: fresh.depends_on });
+  const saved = updateTask(s.db, s.pid, fresh.id, { complexity: est.level, complexity_auto: true });
+  s.note?.(fresh.id, `сложность оценена автоматически: ${est.reason}`);
+  return saved;
 }
 
 /** Пробы движков агентов — тем же engineInstalled, что у pickFor: выбор задачи и запуск видят одно «установлен». */
@@ -134,6 +152,7 @@ function sourceOf(ctx: WorkerCtx): EngineSource {
     ...(ctx.agent ? { agent: ctx.agent } : {}),
     installed: (e) => ctx.probes.get(e) ?? Object.hasOwn(ctx.opts.engines, e),
     limitUntil: (e, m) => ctx.activeHit(e, m)?.until,
+    note: (id, text) => void ctx.board.note(ctx.pid, id, "sheber", text),
   };
 }
 
@@ -163,7 +182,7 @@ export function startableEngine(s: EngineSource, task: Task): string | null {
   if (s.agent || task.pr_return_owner) return null;
   const proj = getProject(db, pid);
   if (!proj || (proj.agent_pick ?? "off") === "off") return null;
-  const fresh = getTask(db, pid, task.id) ?? task;
+  const fresh = ensureComplexity(s, task);
   const agents = pickCandidates(
     db,
     (e) => s.installed?.(e) ?? true,
@@ -296,7 +315,7 @@ export function choose(ctx: WorkerCtx, task: Task): { choice: ModelChoice; esc: 
 /** Как choose, но без исполнителя: база, проект, движок по умолчанию и агент — из `s`. */
 export function chooseFor(s: EngineSource, task: Task): { choice: ModelChoice; esc: Escalation } {
   const { db, pid } = s;
-  const fresh = getTask(db, pid, task.id) ?? task;
+  const fresh = ensureComplexity(s, task);
   const global = getRouting(db);
   const own = getProjectRouting(db, pid);
   const eff = effectiveRouting(global, own);
@@ -341,7 +360,7 @@ export async function pickFor(
   if (kind === "worker" && task.pr_return_owner) return prReturnAgent(db, pid, task);
   const proj = getProject(db, pid) ?? ctx.project;
   if ((proj.agent_pick ?? "off") === "off") return undefined;
-  const fresh = getTask(db, pid, task.id) ?? task;
+  const fresh = ensureComplexity(sourceOf(ctx), task);
   await probeAgentEngines(ctx);
   // загрузка движка — без сессии, уже занятой под эту задачу
   const load = (e: string) => engineLoadShare(db, e, e === held ? 1 : 0);

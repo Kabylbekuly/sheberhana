@@ -255,8 +255,8 @@ test("черновик базы знаний: без планировщика �
   assert.equal(plan.status, "running");
   assert.equal(plan.goal, "FAKE_PLAN_SLOW");
   // второй и третий черновики идут параллельно, четвёртый — отказ по пределу
-  assert.equal((await s.call("POST", `${s.base}/draft`, { idea: "FAKE_PLAN_SLOW" })).statusCode, 201);
-  assert.equal((await s.call("POST", `${s.base}/draft`, { idea: "FAKE_PLAN_SLOW" })).statusCode, 201);
+  assert.equal((await s.call("POST", `${s.base}/draft`, { idea: "FAKE_PLAN_SLOW b" })).statusCode, 201);
+  assert.equal((await s.call("POST", `${s.base}/draft`, { idea: "FAKE_PLAN_SLOW c" })).statusCode, 201);
   const full = await s.call("POST", `${s.base}/draft`, { idea: "ещё" });
   assert.equal(full.statusCode, 409);
   assert.match(full.body, /в проекте уже идут 3 плана/);

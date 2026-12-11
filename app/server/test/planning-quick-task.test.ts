@@ -306,7 +306,7 @@ test("ID главной задачи уже занят — подзадачи н
   const s = await setup(t);
   const first = await s.quick({ text: TEXT, engine: "quick" });
   assert.equal(first.status, "ready", first.error);
-  const second = await s.quick({ text: TEXT, engine: "quick" });
+  const second = await s.quick({ text: `${TEXT}\nЕщё раз.`, engine: "quick" });
   assert.equal(second.status, "failed");
   assert.match(second.error, new RegExp(`главная задача ${MAIN} не создана`));
   assert.ok(second.file_errors.some((e) => e.text === `ID ${MAIN} уже занят в проекте`));

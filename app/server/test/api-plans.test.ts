@@ -68,8 +68,10 @@ async function setup(t: T) {
   const base = `/api/projects/${p.id}`;
   const post = (url: string, payload?: unknown) => app.inject({ method: "POST", url: base + url, ...(payload !== undefined ? { payload: payload as object } : {}) });
   const get = (url: string) => app.inject({ method: "GET", url: base + url });
+  let readyN = 0;
   const ready = async () => {
-    const res = await post("/plans", { goal: "Сделать два файла" });
+    // одна цель не запускается дважды — каждому плану своя
+    const res = await post("/plans", { goal: readyN++ === 0 ? "Сделать два файла" : `Сделать два файла ${readyN}` });
     assert.equal(res.statusCode, 201);
     await planner.idle();
     return PlanSchema.parse(res.json());
@@ -127,7 +129,7 @@ test("неверное тело — 400; три плана идут, четвё�
   }
   const slow = [];
   for (let i = 0; i < 3; i++) {
-    const res = await s.post("/plans", { goal: "FAKE_PLAN_SLOW" });
+    const res = await s.post("/plans", { goal: `FAKE_PLAN_SLOW ${i}` });
     assert.equal(res.statusCode, 201, res.body);
     slow.push(PlanSchema.parse(res.json()));
   }
@@ -143,7 +145,7 @@ test("неверное тело — 400; три плана идут, четвё�
   assert.equal(PlanSchema.parse(stopped.json()).status, "stopped");
   assert.equal((await s.post(`/plans/${slow[0]!.id}/stop`)).statusCode, 409);
   // место освободилось — новый план запускается
-  assert.equal((await s.post("/plans", { goal: "FAKE_PLAN_SLOW" })).statusCode, 201);
+  assert.equal((await s.post("/plans", { goal: "FAKE_PLAN_SLOW 3" })).statusCode, 201);
 });
 
 test("approve: задачи в new, план approved, повторно — 409", async (t) => {
