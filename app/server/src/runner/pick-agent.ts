@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { COMPLEXITY_LABEL, DEFAULT_PLAN_THRESHOLD_PCT, engineProvider } from "@sheberhana/shared";
-import type { Agent, Complexity, ModelTier, Project } from "@sheberhana/shared";
+import type { Agent, Complexity, Model, ModelTier, Project } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 import { listActiveAgents, listModels } from "../db/agents.ts";
 import { getReliabilitySettings } from "../db/fallback.ts";
@@ -267,15 +267,20 @@ export function pickAgent(i: PickInput): PickResult {
  * чем исполнитель `exec`, с установленным движком без лимита. Режим agent_pick не важен: галочка — решение владельца.
  * Сначала роль REVIEW_ROLE, затем наименее загруженный движок, надёжная пара, меньший id. Нет такого — null с причиной.
  */
-export function pickVerifier(agents: PickCandidate[], exec: { engine: string; model?: string }): PickResult {
+export function pickVerifier(agents: PickCandidate[], exec: { engine: string; model?: string }, catalog: Model[] = []): PickResult {
   const reviewers = agents.filter((c) => c.agent.role === "reviewer");
   if (reviewers.length === 0) return { agent: null, reason: "нет агентов-проверяющих" };
   const other = reviewers.filter((c) => c.agent.engine !== exec.engine || (c.agent.model ?? "") !== (exec.model ?? ""));
   const execLabel = [exec.engine, exec.model].filter(Boolean).join(" ");
-  if (other.length === 0) return { agent: null, reason: `все проверяющие на том же движке и модели, что исполнитель (${execLabel})` };
   const usable = other.filter((c) => c.installed && !c.limit_until);
+  const tried =
+    other.length === 0
+      ? `все проверяющие на том же движке и модели, что исполнитель (${execLabel})`
+      : "у проверяющих на другом движке или модели движок не установлен, занят или под лимитом";
   if (usable.length === 0) {
-    return { agent: null, reason: "у проверяющих на другом движке или модели движок не установлен, занят или под лимитом" };
+    const fb = fallbackVerifier(reviewers, exec, catalog);
+    if (fb) return { agent: fb, reason: `исполнитель на ${execLabel}; запасной: тот же движок, другая модель ${fb.agent.model}` };
+    return { agent: null, reason: `${tried}; запасной (тот же движок, другая модель из каталога) не нашёлся` };
   }
   const rank = (c: PickCandidate): number[] => [
     c.role_key === REVIEW_ROLE ? 0 : 1,
@@ -290,6 +295,27 @@ export function pickVerifier(agents: PickCandidate[], exec: { engine: string; mo
     return 0;
   })[0]!;
   return { agent: best, reason: `исполнитель на ${execLabel}` };
+}
+
+/**
+ * Запасной проверяющий: агент роли проверяющего на движке исполнителя (установленный, без лимита), которому подставлена
+ * модель из каталога этого движка, не равная модели исполнителя. Только подписка (cli), чтобы запасной выбор не уходил в платный API. Уровень strong — только если иных моделей нет.
+ */
+function fallbackVerifier(reviewers: PickCandidate[], exec: { engine: string; model?: string }, catalog: Model[]): PickCandidate | null {
+  const base = reviewers
+    .filter((c) => c.agent.engine === exec.engine && c.installed && !c.limit_until)
+    .sort((a, b) => (a.role_key === REVIEW_ROLE ? 0 : 1) - (b.role_key === REVIEW_ROLE ? 0 : 1) || a.agent.id - b.agent.id)[0];
+  if (!base) return null;
+  const models = catalog.filter(
+    (m) =>
+      (m.engine === exec.engine || m.provider === engineProvider(exec.engine)) && m.connection === "cli" && m.model_id !== (exec.model ?? ""),
+  );
+  const pick = models.find((m) => m.tier !== "strong") ?? models[0];
+  if (!pick) return null;
+  const c: PickCandidate = { ...base, agent: { ...base.agent, model: pick.model_id }, tier: pick.tier ?? null };
+  delete c.limit_until;
+  if (pick.name) c.model_name = pick.name;
+  return c;
 }
 
 // --- загрузка из базы
