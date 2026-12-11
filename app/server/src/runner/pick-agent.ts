@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { COMPLEXITY_LABEL, DEFAULT_PLAN_THRESHOLD_PCT, engineProvider } from "@sheberhana/shared";
-import type { Agent, Complexity, ModelTier, Project } from "@sheberhana/shared";
+import type { Agent, Complexity, Model, ModelTier, Project } from "@sheberhana/shared";
 import { nowSecond } from "../core/time.ts";
 import { listActiveAgents, listModels } from "../db/agents.ts";
 import { getReliabilitySettings } from "../db/fallback.ts";
@@ -241,7 +241,6 @@ export function pickAgent(i: PickInput): PickResult {
     if (sel.fit.length > 0) {
       return pick(sel.fit, `${who}, ${what}, уровень ${need}${sel.raised}${sel.note}${skipNote}`);
     }
-    // подходящих нет — самый сильный из доступных на движке
     const top = Math.max(...fit.map((c) => (c.tier ? tierIndex(c.tier) : -1)));
     const best = fit.filter((c) => (c.tier ? tierIndex(c.tier) : -1) === top);
     return pick(best, `${who}, ${what}: на ${i.task.engine} нет модели уровня ${need}, взят ${TIER_ORDER[top]}${skipNote}`);
@@ -267,29 +266,34 @@ export function pickAgent(i: PickInput): PickResult {
  * чем исполнитель `exec`, с установленным движком без лимита. Режим agent_pick не важен: галочка — решение владельца.
  * Сначала роль REVIEW_ROLE, затем наименее загруженный движок, надёжная пара, меньший id. Нет такого — null с причиной.
  */
-export function pickVerifier(agents: PickCandidate[], exec: { engine: string; model?: string }): PickResult {
+export function pickVerifier(agents: PickCandidate[], exec: { engine: string; model?: string }, catalog: Model[] = []): PickResult {
   const reviewers = agents.filter((c) => c.agent.role === "reviewer");
   if (reviewers.length === 0) return { agent: null, reason: "нет агентов-проверяющих" };
   const other = reviewers.filter((c) => c.agent.engine !== exec.engine || (c.agent.model ?? "") !== (exec.model ?? ""));
   const execLabel = [exec.engine, exec.model].filter(Boolean).join(" ");
-  if (other.length === 0) return { agent: null, reason: `все проверяющие на том же движке и модели, что исполнитель (${execLabel})` };
   const usable = other.filter((c) => c.installed && !c.limit_until);
+  const tried = other.length === 0 ? `все проверяющие на том же движке и модели, что исполнитель (${execLabel})` : "у проверяющих на другом движке или модели движок не установлен, занят или под лимитом";
   if (usable.length === 0) {
-    return { agent: null, reason: "у проверяющих на другом движке или модели движок не установлен, занят или под лимитом" };
+    const fb = fallbackVerifier(reviewers, exec, catalog);
+    if (fb) return { agent: fb, reason: `исполнитель на ${execLabel}; запасной: тот же движок, другая модель ${fb.agent.model}` };
+    return { agent: null, reason: `${tried}; запасной (тот же движок, другая модель из каталога) не нашёлся` };
   }
-  const rank = (c: PickCandidate): number[] => [
-    c.role_key === REVIEW_ROLE ? 0 : 1,
-    Math.round((c.load ?? 0) * 100),
-    c.unreliable ? 1 : 0,
-    c.agent.id,
-  ];
-  const best = [...usable].sort((a, b) => {
-    const x = rank(a);
-    const y = rank(b);
-    for (let n = 0; n < x.length; n++) if (x[n] !== y[n]) return x[n]! - y[n]!;
-    return 0;
-  })[0]!;
+  const key = (c: PickCandidate): string => [c.role_key === REVIEW_ROLE ? 0 : 1, Math.round((c.load ?? 0) * 100), c.unreliable ? 1 : 0, c.agent.id].map((n) => String(n).padStart(9, "0")).join();
+  const best = [...usable].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0))[0]!;
   return { agent: best, reason: `исполнитель на ${execLabel}` };
+}
+
+/** Запасной проверяющий: reviewer на движке исполнителя с моделью из каталога (cli, не модель исполнителя; strong — если иных нет). */
+function fallbackVerifier(reviewers: PickCandidate[], exec: { engine: string; model?: string }, catalog: Model[]): PickCandidate | null {
+  const base = reviewers
+    .filter((c) => c.agent.engine === exec.engine && c.installed && !c.limit_until)
+    .sort((a, b) => (a.role_key === REVIEW_ROLE ? 0 : 1) - (b.role_key === REVIEW_ROLE ? 0 : 1) || a.agent.id - b.agent.id)[0];
+  if (!base) return null;
+  const models = catalog.filter((m) => (m.engine === exec.engine || m.provider === engineProvider(exec.engine)) && m.connection === "cli" && m.model_id !== (exec.model ?? ""));
+  const pick = models.find((m) => m.tier !== "strong") ?? models[0];
+  if (!pick) return null;
+  const { limit_until: _l, ...rest } = base;
+  return { ...rest, agent: { ...base.agent, model: pick.model_id }, tier: pick.tier ?? null, ...(pick.name ? { model_name: pick.name } : {}) };
 }
 
 // --- загрузка из базы
