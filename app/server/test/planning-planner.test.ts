@@ -115,9 +115,9 @@ test("обычный план: ready, черновики, запуск lead с �
 
 test("три плана идут одновременно; четвёртый — conflict с номерами идущих; другой проект независим; stop → stopped", async (t) => {
   const s = await setup(t);
-  const a = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW"));
-  const b = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW"));
-  const c = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW"));
+  const a = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW a"));
+  const b = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW b"));
+  const c = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW c"));
   assert.deepEqual([a.status, b.status, c.status], ["running", "running", "running"]);
   await rejects(
     s.planner.start(s.pid, goal("ещё")),
@@ -142,7 +142,7 @@ test("три плана идут одновременно; четвёртый �
   assert.equal(listTasks(s.db, s.pid).length, 0);
   await rejects(s.planner.stop(s.pid, a.id), "conflict");
   // место освободилось — четвёртый план запускается
-  const d = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW"));
+  const d = await s.planner.start(s.pid, goal("FAKE_PLAN_SLOW d"));
   assert.equal(d.status, "running");
 });
 
