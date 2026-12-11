@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { EngineEvent } from "@sheberhana/shared";
+import type { EngineEvent, Task } from "@sheberhana/shared";
 import { CreateProjectSchema, CreateTaskSchema, DEFAULT_RELIABILITY_SETTINGS } from "@sheberhana/shared";
 import { openDb } from "../src/db/index.ts";
 import { insertProject } from "../src/db/projects.ts";
-import { getTask, listEvents } from "../src/db/tasks.ts";
+import { addEvent, getTask, insertTask, listEvents } from "../src/db/tasks.ts";
+import { finishRun, insertRun } from "../src/db/runs.ts";
 import { setLimitHit } from "../src/db/quota.ts";
 import { setFallback, setProjectFallback, setReliabilitySettings } from "../src/db/fallback.ts";
 import { nowSecond } from "../src/core/time.ts";
@@ -358,4 +359,75 @@ test("цепочка по умолчанию: лимит ненадёжного 
   assert.match(s.notes()[0]!, /^повтор на claude \(запасная цепочка: звено 1 из 3, попытка 1 из 1\): лимит движка antigravity/);
   assert.equal(getTask(s.db, s.pid, ID)!.engine, "claude");
   assert.equal(getTask(s.db, s.pid, ID)!.status, "hold");
+});
+
+// ---------- правило сбоев: отключённая пара в запасной цепочке ----------
+
+let failSeq = 0;
+/** Четыре законченных запуска пары двое суток назад, `fails` из них — «вышел, не закрыв». */
+function pairRuns(db: ReturnType<typeof openDb>, pid: number, engine: string, model: string | undefined, fails: number): void {
+  for (let k = 0; k < 4; k++) {
+    const id = `SPR-1-A-F${++failSeq}`;
+    const at = new Date(Date.now() - 48 * 3600_000 + failSeq * 1000);
+    const task: Task = {
+      id, project_id: pid, title: "t", sprint: 1, area: "A", priority: "P1", status: "done", branch: `task/${id}`,
+      scope: [], depends_on: [], check: "", cost: 0, tokens: 0, returns: 0, created: nowSecond(at).slice(0, 16), updated: nowSecond(at).slice(0, 16),
+    };
+    insertTask(db, task, "");
+    const r = insertRun(db, { project_id: pid, task_id: id, agent: "auto-1", role: "worker", engine, ...(model ? { model } : {}), started: nowSecond(at) });
+    const end = nowSecond(new Date(at.getTime() + 30_000));
+    finishRun(db, r.id, { finished: end, status: "ok", exit_code: 0, seconds: 30 });
+    if (k < fails) addEvent(db, pid, id, end.slice(0, 16), "sheber", "auto-1 завершился, не закрыв задачу");
+  }
+}
+const FAIL_RULE = { enabled: true, days: 7, min_runs: 3, max_failure_share: 0.2 };
+
+test("правило сбоев: цепочка не начинается с отключённой пары и пропускает её, пока есть другие звенья", async (t) => {
+  const s = await setup(t);
+  const engines = { a: {}, b: {}, c: {} };
+  const names = () => fallbackLinks(s.db, s.pid, engines, "a").links.map((l) => (l.model ? `${l.engine}:${l.model}` : l.engine));
+  setReliabilitySettings(s.db, { ...DEFAULT_RELIABILITY_SETTINGS, fail_rule: FAIL_RULE });
+  setFallback(s.db, { links: [{ engine: "a" }, { engine: "b", model: "m1" }, { engine: "b", model: "m2" }, { engine: "c" }], retries: 1 });
+  assert.deepEqual(names(), ["a", "b:m1", "b:m2", "c"]);
+  // пара a/ (движок без модели): 3 сбоя из 4; пара b/m1: 2 из 4; b/m2 и c — без сбоев
+  pairRuns(s.db, s.pid, "a", undefined, 3);
+  pairRuns(s.db, s.pid, "b", "m1", 2);
+  pairRuns(s.db, s.pid, "b", "m2", 0);
+  pairRuns(s.db, s.pid, "c", undefined, 0);
+  assert.deepEqual(names(), ["b:m2", "c"], "отключённые пары убраны, порядок остальных прежний");
+  // правило выключено — цепочка как задана
+  setReliabilitySettings(s.db, { ...DEFAULT_RELIABILITY_SETTINGS, fail_rule: { ...FAIL_RULE, enabled: false } });
+  assert.deepEqual(names(), ["a", "b:m1", "b:m2", "c"]);
+  // слово владельца «надёжный» возвращает звено
+  setReliabilitySettings(s.db, { ...DEFAULT_RELIABILITY_SETTINGS, fail_rule: FAIL_RULE, overrides: { "a/": "reliable" } });
+  assert.deepEqual(names(), ["a", "b:m2", "c"]);
+  // отключены все звенья — цепочка как задана
+  setReliabilitySettings(s.db, { ...DEFAULT_RELIABILITY_SETTINGS, fail_rule: FAIL_RULE });
+  pairRuns(s.db, s.pid, "b", "m2", 4);
+  pairRuns(s.db, s.pid, "c", undefined, 4);
+  assert.deepEqual(names(), ["a", "b:m1", "b:m2", "c"]);
+});
+
+test("правило сбоев: звено без модели отключено, когда отключены все пары его движка с запусками", async (t) => {
+  const s = await setup(t);
+  const engines = { a: {}, b: {}, c: {} };
+  const names = () => fallbackLinks(s.db, s.pid, engines, "a").links.map((l) => l.engine);
+  setReliabilitySettings(s.db, { ...DEFAULT_RELIABILITY_SETTINGS, fail_rule: FAIL_RULE });
+  setFallback(s.db, { links: [{ engine: "a" }, { engine: "b" }, { engine: "c" }], retries: 1 });
+  pairRuns(s.db, s.pid, "b", "m1", 3);
+  assert.deepEqual(names(), ["a", "c"]);
+  // у движка появилась пара без сбоев — звено без модели снова в цепочке
+  pairRuns(s.db, s.pid, "b", "m2", 0);
+  assert.deepEqual(names(), ["a", "b", "c"]);
+});
+
+test("правило сбоев: после сбоя задача идёт мимо отключённого звена на следующее", async (t) => {
+  const s = await setup(t);
+  setReliabilitySettings(s.db, { ...DEFAULT_RELIABILITY_SETTINGS, fail_rule: FAIL_RULE });
+  setFallback(s.db, { links: [{ engine: "a" }, { engine: "b" }, { engine: "c" }], retries: 1 });
+  pairRuns(s.db, s.pid, "b", undefined, 3);
+  await runWorker(s.opts({ a: quitting("a", s.runs), b: quitting("b", s.runs), c: quitting("c", s.runs) }));
+  assert.equal(s.runs.includes("b"), false, s.runs.join(","));
+  assert.deepEqual(s.runs.slice(0, 2), ["a", "c"]);
+  assert.match(s.notes()[0]!, /^повтор на c \(запасная цепочка: звено 2 из 2, попытка 1 из 1\)/);
 });

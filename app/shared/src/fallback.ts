@@ -72,6 +72,25 @@ export const ReliabilityKeySchema = z
   .max(RELIABILITY_KEY_MAX)
   .regex(/^[a-z][a-z0-9_-]{0,31}\/.*$/);
 
+/** Пробная задача для сбойной пары раз в сутки (часы между пробами). */
+export const FAIL_RULE_PROBE_HOURS = 24;
+
+/** Правило «сбойная пара не получает задачи кода и планы»: выключатель, окно в днях, минимум запусков, порог. */
+export const FailRuleSettingsSchema = z.object({
+  enabled: z.boolean(),
+  days: z.number().int().min(1).max(30),
+  min_runs: z.number().int().min(1).max(500),
+  max_failure_share: z.number().min(0).max(1),
+});
+export type FailRuleSettings = z.infer<typeof FailRuleSettingsSchema>;
+
+export const DEFAULT_FAIL_RULE: FailRuleSettings = {
+  enabled: true,
+  days: 7,
+  min_runs: 20,
+  max_failure_share: 0.2,
+};
+
 /** Настройки оценки надёжности движков и ручные переопределения (ключ `engine_reliability` в `settings`). */
 export const ReliabilitySettingsSchema = z.object({
   window: z.number().int().min(5).max(100).default(20),
@@ -83,6 +102,8 @@ export const ReliabilitySettingsSchema = z.object({
       message: `не более ${RELIABILITY_OVERRIDES_MAX} ключей в overrides`,
     })
     .default(() => ({})),
+  /** Необязательно: без поля действует DEFAULT_FAIL_RULE (см. failRuleOf). */
+  fail_rule: FailRuleSettingsSchema.optional(),
 });
 export type ReliabilitySettings = z.infer<typeof ReliabilitySettingsSchema>;
 export type ReliabilitySettingsInput = z.input<typeof ReliabilitySettingsSchema>;
@@ -93,6 +114,11 @@ export const DEFAULT_RELIABILITY_SETTINGS: ReliabilitySettings = {
   max_failure_share: 0.25,
   overrides: {},
 };
+
+/** Правило сбоев из настроек надёжности: сохранённое или DEFAULT_FAIL_RULE. */
+export function failRuleOf(settings: ReliabilitySettings): FailRuleSettings {
+  return settings.fail_rule ?? { ...DEFAULT_FAIL_RULE };
+}
 
 export const FAILURE_KINDS = ["start", "quit", "stuck", "max_turns", "network"] as const;
 export const FailureKindSchema = z.enum(FAILURE_KINDS);
@@ -111,6 +137,17 @@ export type LastFailure = z.infer<typeof LastFailureSchema>;
 
 const Count = z.number().int().min(0);
 
+/** Состояние правила сбоев для пары движок+модель за окно правила. */
+export const FailRuleStatSchema = z.object({
+  days: z.number().int(),
+  runs: Count,
+  failures: Count,
+  share: z.number().min(0).max(1),
+  off: z.boolean(),
+  probe_due: z.boolean(),
+});
+export type FailRuleStat = z.infer<typeof FailRuleStatSchema>;
+
 /** Сводка надёжности пары движок+модель. */
 export const EngineReliabilitySchema = z.object({
   engine: EngineNameSchema,
@@ -123,5 +160,6 @@ export const EngineReliabilitySchema = z.object({
   unreliable: z.boolean(),
   source: ReliabilitySourceSchema,
   last_failure: LastFailureSchema.optional(),
+  rule: FailRuleStatSchema.optional(),
 });
 export type EngineReliability = z.infer<typeof EngineReliabilitySchema>;

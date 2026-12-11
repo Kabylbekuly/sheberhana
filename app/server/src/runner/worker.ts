@@ -13,7 +13,7 @@ import { ensureReviewWorktree } from "../git/worktree.ts";
 import { exhaustedReason, raiseNote } from "../routing/escalate.ts";
 import type { ClockSample } from "./keep-awake.ts";
 import { moveOnLimit } from "./fallback.ts";
-import { agentBudgetOver, agentTakes, byRule, choose, engineOf, engineWait, nextTask, noTasks, othersBusy, peerWorking, pickFor, pickedChoice, takeOnlyReview, waitForNew } from "./worker-claim.ts";
+import { agentBudgetOver, agentTakes, byRule, choose, engineOf, engineWait, nextTask, noTasks, othersBusy, peerWorking, pickFor, pickedChoice, takeOnlyReview, waitForNew, withRule } from "./worker-claim.ts";
 import type { Claim } from "./worker-claim.ts";
 import { holdEngine } from "./capacity.ts";
 import type { MemoryPauseOptions } from "./memory-pause.ts";
@@ -296,9 +296,10 @@ async function runTask(ctx: WorkerCtx, task: Task, claim: Claim): Promise<void> 
     );
     if (lesson === "written" || lesson === "repeated") opts.log(`${id}: урок из возврата записан`);
   }
-  const picked = await pickFor(ctx, "worker", task, ruled, esc.level, claim.engine);
+  const skip: { rule?: string } = {}; // строка правила сбоев от выбора агента — в model_reason
+  const picked = await pickFor(ctx, "worker", task, ruled, esc.level, claim.engine, skip);
   const who = picked ?? ctx.agent;
-  const choice = picked ? pickedChoice(ruled, picked) : ruled;
+  const choice = picked ? pickedChoice(ruled, picked, skip.rule) : { ...ruled, reason: withRule(ruled.reason, skip.rule) };
   const te = engineOf(task, choice);
   const busy = claim.move(te.engine, ctx.db); // агент увёл на другой движок, а тот у предела — задача в new
   if (busy) return void board.release(pid, id, busy);

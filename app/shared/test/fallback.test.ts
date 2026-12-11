@@ -1,13 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_FAIL_RULE,
   DEFAULT_FALLBACK,
   DEFAULT_RELIABILITY_SETTINGS,
   EMPTY_PROJECT_FALLBACK,
   EngineReliabilitySchema,
+  FAIL_RULE_PROBE_HOURS,
   FAILURE_KINDS,
   FALLBACK_LINKS_MAX,
   FALLBACK_MODEL_MAX,
+  FailRuleSettingsSchema,
   FallbackChainSchema,
   FallbackLinkSchema,
   FallbackSourceSchema,
@@ -21,6 +24,7 @@ import {
   ReliabilityOverrideSchema,
   ReliabilitySettingsSchema,
   ReliabilitySourceSchema,
+  failRuleOf,
   reliabilityKey,
 } from "../src/index.ts";
 
@@ -284,4 +288,67 @@ test("FailureKindSchema и EngineReliabilitySchema", () => {
     ["last_failure", "text"],
     "too_big",
   );
+});
+
+test("FailRuleSettingsSchema: поля, границы и умолчания правила сбоев", () => {
+  assert.deepEqual(DEFAULT_FAIL_RULE, { enabled: true, days: 7, min_runs: 20, max_failure_share: 0.2 });
+  assert.equal(FAIL_RULE_PROBE_HOURS, 24);
+
+  assert.deepEqual(FailRuleSettingsSchema.parse(DEFAULT_FAIL_RULE), DEFAULT_FAIL_RULE);
+  assert.ok(FailRuleSettingsSchema.safeParse({ enabled: false, days: 1, min_runs: 1, max_failure_share: 0 }).success);
+  assert.ok(FailRuleSettingsSchema.safeParse({ enabled: true, days: 30, min_runs: 500, max_failure_share: 1 }).success);
+
+  assertFailAt(FailRuleSettingsSchema, { ...DEFAULT_FAIL_RULE, days: 0 }, ["days"], "too_small");
+  assertFailAt(FailRuleSettingsSchema, { ...DEFAULT_FAIL_RULE, days: 31 }, ["days"], "too_big");
+  assertFailAt(FailRuleSettingsSchema, { ...DEFAULT_FAIL_RULE, days: 2.5 }, ["days"], "invalid_type");
+  assertFailAt(FailRuleSettingsSchema, { ...DEFAULT_FAIL_RULE, min_runs: 0 }, ["min_runs"], "too_small");
+  assertFailAt(FailRuleSettingsSchema, { ...DEFAULT_FAIL_RULE, min_runs: 501 }, ["min_runs"], "too_big");
+  assertFailAt(FailRuleSettingsSchema, { ...DEFAULT_FAIL_RULE, max_failure_share: 1.5 }, ["max_failure_share"], "too_big");
+  assertFailAt(FailRuleSettingsSchema, { ...DEFAULT_FAIL_RULE, max_failure_share: -0.1 }, ["max_failure_share"], "too_small");
+  assertFailAt(FailRuleSettingsSchema, { ...DEFAULT_FAIL_RULE, enabled: "yes" }, ["enabled"], "invalid_type");
+});
+
+test("failRuleOf: без fail_rule — умолчания, с fail_rule — сохранённое", () => {
+  const withoutRule = ReliabilitySettingsSchema.parse({});
+  assert.equal("fail_rule" in withoutRule, false);
+  assert.deepEqual(failRuleOf(withoutRule), { enabled: true, days: 7, min_runs: 20, max_failure_share: 0.2 });
+  assert.deepEqual(failRuleOf(DEFAULT_RELIABILITY_SETTINGS), DEFAULT_FAIL_RULE);
+
+  // Возвращается копия: правка результата не меняет умолчания
+  const copy = failRuleOf(withoutRule);
+  copy.days = 30;
+  assert.equal(DEFAULT_FAIL_RULE.days, 7);
+
+  const saved = { enabled: false, days: 14, min_runs: 33, max_failure_share: 0.35 };
+  const withRule = ReliabilitySettingsSchema.parse({ fail_rule: saved });
+  assert.deepEqual(failRuleOf(withRule), saved);
+
+  assertFailAt(ReliabilitySettingsSchema, { fail_rule: { ...saved, days: 31 } }, ["fail_rule", "days"], "too_big");
+});
+
+test("ReliabilitySettingsSchema: старые настройки без fail_rule разбираются как раньше", () => {
+  const old = { window: 30, min_runs: 6, max_failure_share: 0.3, overrides: { "claude/": "reliable" } };
+  assert.deepEqual(ReliabilitySettingsSchema.parse(old), old);
+});
+
+test("EngineReliabilitySchema: сводка с rule и без него", () => {
+  const base = {
+    engine: "claude",
+    model: "claude-opus-5-5",
+    runs: 25,
+    failures: 2,
+    share: 0.08,
+    streak: 0,
+    kinds: {},
+    unreliable: false,
+    source: "auto",
+  };
+  assert.deepEqual(EngineReliabilitySchema.parse(base), base);
+
+  const rule = { days: 7, runs: 25, failures: 2, share: 0.08, off: false, probe_due: false };
+  assert.deepEqual(EngineReliabilitySchema.parse({ ...base, rule }), { ...base, rule });
+
+  assertFailAt(EngineReliabilitySchema, { ...base, rule: { ...rule, share: 1.5 } }, ["rule", "share"], "too_big");
+  assertFailAt(EngineReliabilitySchema, { ...base, rule: { ...rule, runs: -1 } }, ["rule", "runs"], "too_small");
+  assertFailAt(EngineReliabilitySchema, { ...base, rule: { ...rule, off: "no" } }, ["rule", "off"], "invalid_type");
 });

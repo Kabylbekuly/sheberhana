@@ -166,6 +166,20 @@ export default {
   "Сбои исполнителей по паре движок+модель за последние запуски. «Ненадёжный» не берёт сложные задачи и уступает место следующему звену запасной цепочки.":
     "Runner failures per engine+model pair over the latest runs. An “unreliable” one doesn't take complex tasks and yields to the next link of the fallback chain.",
   "Порог «ненадёжный»": "“Unreliable” threshold",
+  "{failures} из {runs} ({share}%)": "{failures} of {runs} ({share}%)",
+  "отключена правилом": "disabled by rule",
+  "ждёт пробную задачу": "awaiting probe task",
+  "Правило сохранено": "Rule saved",
+  "Правило не сохранено": "Rule not saved",
+  "Сохранить правило": "Save rule",
+  "Правило включено": "Rule enabled",
+  "Окно, дней": "Window, days",
+  "Порог доли сбоев, %": "Failure share threshold, %",
+  "окно — 1–30 дней, минимум запусков — 1–500, порог — 0–100%": "window 1–30 days, minimum runs 1–500, threshold 0–100%",
+  "Сбои за {days} дн.": "Failures over {days} d.",
+  "Правило сбоев": "Failure rule",
+  "Пара с долей сбоев выше порога правила не получает задачи кода и планы; раз в сутки ей даётся одна лёгкая пробная задача. Лимит, вход и перегрузка машины сбоями не считаются.":
+    "A pair whose failure share is above the rule threshold gets no code tasks or plans; once a day it gets one light probe task. Limits, login and machine overload do not count as failures.",
 
   // выбор модели (routing/)
   "если модель задана у самого агента, она главнее всего": "if the agent itself has a model set, it wins over everything",

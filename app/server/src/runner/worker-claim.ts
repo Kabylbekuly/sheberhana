@@ -22,11 +22,12 @@ import { getPlanThreshold } from "../quota/plan-usage.ts";
 import { enginePlanPct, runAccountId } from "./account-select.ts";
 import { engineInstalled, engineLoadShare, pickAgent, pickCandidates, pickHistory, pickLine, rememberPick } from "./pick-agent.ts";
 import type { PickInput } from "./pick-agent.ts";
+import { failSafeChoice } from "./pick-fail-rule.ts";
 import type { WorkerCtx } from "./worker-context.ts";
 import { agentEngine, choiceInput } from "./worker-engine.ts";
 import type { EngineRun } from "./worker-engine.ts";
 
-export { AGENT_ENGINE_WINS, AGENT_MODEL_WINS, agentEngine, byRule, engineOf, pickedChoice, taskEngine } from "./worker-engine.ts";
+export { AGENT_ENGINE_WINS, AGENT_MODEL_WINS, agentEngine, byRule, engineOf, pickedChoice, taskEngine, withRule } from "./worker-engine.ts";
 export type { EngineRun } from "./worker-engine.ts";
 
 // Что берёт исполнитель: выбор задачи (блокеры, лимиты движков, фильтр only), потолки агента, ожидание соседей, выбор модели и агента.
@@ -331,7 +332,8 @@ export function chooseFor(s: EngineSource, task: Task): { choice: ModelChoice; e
     globalByArea: withAreaDefaults(global.by_area),
     catalog: listModels(db),
   });
-  return { choice, esc };
+  // пара правил сложности отключена правилом сбоев — запуск на запасной паре (pick-fail-rule.ts)
+  return { choice: failSafeChoice(db, choice, fresh.status, (e) => s.installed?.(e) ?? true), esc };
 }
 
 /** Агент прежнего рабочего запуска задачи — его продолжает возврат PR; нет — undefined. */
@@ -353,6 +355,8 @@ export async function pickFor(
   level: Complexity,
   /** Движок, чья сессия уже занята под задачу: прочие движки у предела engine_concurrency пропускаются. */
   held?: string,
+  /** Сюда кладётся строка правила сбоев (пропуск пар, проба) — для model_reason запуска. */
+  out?: { rule?: string },
 ): Promise<Agent | undefined> {
   const { db, board, pid, opts } = ctx;
   if (ctx.agent) return undefined;
@@ -383,6 +387,7 @@ export async function pickFor(
     pickLine(r) +
     busy.map((e) => `; ${e} — все сессии заняты (engine_concurrency), пропущен`).join("") +
     (loads.length > 0 ? `; загрузка: ${loads.map(([e, l]) => `${e} ${Math.round(l * 100)}%`).join(", ")}` : "");
+  if (out && r.rule) out.rule = r.rule;
   board.note(pid, task.id, "sheber", line);
   opts.log(`${task.id}: ${line}`);
   return r.agent?.agent;
