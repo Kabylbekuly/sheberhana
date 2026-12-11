@@ -42,7 +42,14 @@ function fakeJev(choice: string, confidence: number) {
   return { client, asked };
 }
 
-async function run(t: { after: (fn: () => void) => void }, jev: JevClient | undefined, say: string) {
+interface RunOpts {
+  /** В репозитории есть app/package.json, а node_modules нет: проба окружения не проходит. */
+  brokenEnv?: boolean;
+  /** Остановить исполнителя через столько мс. */
+  stopMs?: number;
+}
+
+async function run(t: { after: (fn: () => void) => void }, jev: JevClient | undefined, say: string, o: RunOpts = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sheber-jevexit-")));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const repo = path.join(root, "proj");
@@ -51,6 +58,10 @@ async function run(t: { after: (fn: () => void) => void }, jev: JevClient | unde
   await gitOk(repo, ["config", "user.email", "t@example.com"]);
   await gitOk(repo, ["config", "user.name", "Test"]);
   fs.writeFileSync(path.join(repo, "a.txt"), "line\n");
+  if (o.brokenEnv) {
+    fs.mkdirSync(path.join(repo, "app"));
+    fs.writeFileSync(path.join(repo, "app", "package.json"), "{}\n");
+  }
   await gitOk(repo, ["add", "-A"]);
   await gitOk(repo, ["commit", "-q", "-m", "init"]);
   const db = openDb(":memory:");
@@ -58,6 +69,20 @@ async function run(t: { after: (fn: () => void) => void }, jev: JevClient | unde
   const bus = new EventBus();
   const board = createBoard({ db, bus });
   board.create(pid, CreateTaskSchema.parse({ id: ID, title: "Выбрать базу", scope: ["src/"] }));
+  const ac = new AbortController();
+  if (o.stopMs) {
+    const timer = setTimeout(() => ac.abort(), o.stopMs);
+    t.after(() => clearTimeout(timer));
+  }
+  const engine = quitting(say);
+  let launches = 0;
+  const counted: EngineAdapter = {
+    name: "quit",
+    run(...a) {
+      launches++;
+      return engine.run(...a);
+    },
+  };
   await runWorker({
     db,
     board,
@@ -65,19 +90,19 @@ async function run(t: { after: (fn: () => void) => void }, jev: JevClient | unde
     projectId: pid,
     name: "w1",
     engine: "quit",
-    engines: { quit: quitting(say) },
+    engines: { quit: counted },
     review: false,
     budget: {},
     runStart: "2000-01-01 00:00:00",
     pollMs: 20,
-    signal: new AbortController().signal,
+    signal: ac.signal,
     peers: () => [],
     setIdle: () => {},
     log: () => {},
     logsDir: path.join(root, "logs"),
     jev,
   });
-  return { task: getTask(db, pid, ID)!, texts: listEvents(db, pid, ID).map((e) => e.text) };
+  return { launches, task: getTask(db, pid, ID)!, texts: listEvents(db, pid, ID).map((e) => e.text) };
 }
 
 test("Jev: агент ждёт владельца — пауза-вопрос с его репликой, без фразы «не закрыв задачу»", async (t) => {
@@ -92,11 +117,25 @@ test("Jev: агент ждёт владельца — пауза-вопрос с
   assert.match(state.run_log_tail, / text Какую базу брать:\\nsqlite или postgres\?/);
 });
 
-test("Jev: сбой окружения — пауза без счёта в неудачи модели", async (t) => {
+test("Jev: первый сбой окружения — возврат в new с маркером, пока проба не проходит; без паузы", async (t) => {
+  const r = await run(t, fakeJev("env_failure", 0.85).client, "npm install: EACCES", { brokenEnv: true, stopMs: 1500 });
+  assert.equal(r.task.status, "new");
+  assert.ok(!r.task.hold_reason);
+  assert.equal(r.launches, 1);
+  assert.ok(r.texts.some((x) => x.includes("автоповтор после сбоя окружения")));
+  assert.equal(r.texts.filter((x) => x === "окружение ещё не восстановлено: задача остаётся в new").length, 1);
+  assert.ok(!r.texts.some((x) => x.includes("не закрыв задачу") && x.startsWith("возвращена")));
+  assert.ok(!r.texts.some((x) => x.startsWith("возвращена в new: сбой окружения") && x.includes("не закрыв задачу")));
+});
+
+test("Jev: сбой окружения повторился — прежняя пауза, повтор был один", async (t) => {
   const r = await run(t, fakeJev("env_failure", 0.85).client, "npm install: EACCES");
+  assert.equal(r.launches, 2);
   assert.equal(r.task.status, "hold");
   assert.match(r.task.hold_reason ?? "", /^сбой окружения, повтор на другом движке не поможет/);
-  assert.ok(!(r.task.hold_reason ?? "").includes("завершился, не закрыв задачу"));
+  assert.ok(!(r.task.hold_reason ?? "").includes("не закрыв задачу"));
+  assert.equal(r.texts.filter((x) => x.includes("автоповтор после сбоя окружения")).length, 1);
+  assert.ok(r.texts.some((x) => x.startsWith("возвращена в new: сбой окружения")));
 });
 
 test("Jev: не доделал, не уверен или нет Jev — как раньше", async (t) => {

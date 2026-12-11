@@ -24,8 +24,8 @@ import type { WorkerCtx } from "./worker-context.ts";
 import { launchRotating } from "./account-retry.ts";
 import { type WorkerJev, afterReview, afterWork, unreview } from "./worker-post.ts";
 import { type ScreenshotDeps, screenshotsAfterWork, waitScreenshots } from "./screenshots.ts";
+import { envStillBroken } from "./worker-jev.ts";
 import { verifyOrphan } from "./worker-verify.ts";
-
 // Цикл одного исполнителя — перенос `cmd_worker` и `review_task` из kit/sheber:
 // (проверить чужую) → взять (worker-claim) → рабочая копия и задание (worker-context) →
 // движок и расход (worker-execute) → разбор итога (worker-post) → следующая.
@@ -286,7 +286,7 @@ async function runTask(ctx: WorkerCtx, task: Task, claim: Claim): Promise<void> 
   // проект — свежий из базы: владелец мог поправить setup, основную ветку или команды после запуска исполнителя
   const proj = ctx.fresh();
   const prepared = await prepareWorktree(ctx, id, proj);
-  if (!prepared) return;
+  if (!prepared || (await envStillBroken(ctx, id, prepared.wt))) return;
   const { wt, warn } = prepared;
   // задачу вернули: урок из возврата — до нового задания, чтобы он попал и в него; без модели — пропуск
   if (task.returns > 0) {
