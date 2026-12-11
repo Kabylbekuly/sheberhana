@@ -203,7 +203,7 @@ test("надёжность: строки, доля, виды, серия и бе
   expect(within(codex).getByRole("button", { name: /Как считает сервис/ })).toBeTruthy();
   const few = rowOf("claude-opus-5-5");
   expect(within(few).getByText("мало данных")).toBeTruthy();
-  expect(within(few).getByText("—")).toBeTruthy();
+  expect(within(few).getAllByText("—")).toHaveLength(2);
 });
 
 test("надёжность: пустой список", async () => {
