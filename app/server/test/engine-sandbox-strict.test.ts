@@ -22,6 +22,7 @@ import {
 } from "../src/engines/sandbox-strict.ts";
 import type { EngineAdapter, EngineJob } from "../src/engines/types.ts";
 import { runCheck } from "../src/runner/check.ts";
+import { nestedTest } from "./nested.ts";
 
 // Строгий профиль песочницы (SPR-62): текст профиля, режим из настройки на каждый запуск, проводка в claude и проверку.
 // Настоящий Seatbelt — внизу, пропуск по той же пробе, что в engine-sandbox.test.ts (вложенная песочница при sheber done).
@@ -508,7 +509,7 @@ function inStrict(o: { home: string; user: string; cwd: string; taskFile?: strin
 const TRY = "const fs=require('fs');const [op,p]=process.argv.slice(1);try{op==='r'?fs.readFileSync(p):fs.appendFileSync(p,'');process.exit(0)}catch(e){console.error(e.code);process.exit(e.code==='EPERM'?3:4)}";
 
 // Корень — в домашней папке: временные папки строгий профиль открывает на запись, и запрет «вне списка» там не виден.
-test("настоящий Seatbelt, strict: запись в рабочую копию, tmp, git commit — работает; основная копия, .git/config, hooks, вне списка — EPERM", { skip: REAL_SKIP }, (t) => {
+nestedTest("настоящий Seatbelt, strict: запись в рабочую копию, tmp, git commit — работает; основная копия, .git/config, hooks, вне списка — EPERM", { skip: REAL_SKIP }, (t) => {
   const root = tmp(t, os.homedir());
   const { repo, wt, taskFile } = repoSetup(root);
   const o = { home: path.join(root, "qhome"), user: path.join(root, "user"), cwd: wt, taskFile };
@@ -541,7 +542,7 @@ test("настоящий Seatbelt, strict: запись в рабочую коп
   assert.ok(!fs.existsSync(path.join(repo, ".git", "hooks", "pre-commit")) && !fs.existsSync(path.join(root, "outside.txt")));
 });
 
-test("настоящий Seatbelt, strict + claude-home: связка ключей и ~/.claude не читаются и не пишутся; своя папка проекта пишется, чужая — нет; токен не читается", { skip: REAL_SKIP }, async (t) => {
+nestedTest("настоящий Seatbelt, strict + claude-home: связка ключей и ~/.claude не читаются и не пишутся; своя папка проекта пишется, чужая — нет; токен не читается", { skip: REAL_SKIP }, async (t) => {
   const root = tmp(t, os.homedir());
   const home = path.join(root, "qhome");
   const user = path.join(root, "user");
@@ -575,7 +576,7 @@ test("настоящий Seatbelt, strict + claude-home: связка ключе
   assert.equal(node("r", path.join(home, "claude-oauth-token")), 3, "файл токена не читается");
 });
 
-test("настоящий Seatbelt, strict: ключи и база доски не читаются, соседний файл читается", { skip: REAL_SKIP }, (t) => {
+nestedTest("настоящий Seatbelt, strict: ключи и база доски не читаются, соседний файл читается", { skip: REAL_SKIP }, (t) => {
   const root = tmp(t, os.homedir());
   const home = path.join(root, "qhome");
   const user = path.join(root, "user");
@@ -589,7 +590,7 @@ test("настоящий Seatbelt, strict: ключи и база доски н�
   assert.equal(inStrict(o, process.execPath, ["-e", TRY, "r", path.join(home, "neighbour")]).status, 0);
 });
 
-test("настоящий Seatbelt, strict + аккаунт B: своё состояние пишется; состояние и токен A, токен B, default и accounts.json не читаются", { skip: REAL_SKIP }, async (t) => {
+nestedTest("настоящий Seatbelt, strict + аккаунт B: своё состояние пишется; состояние и токен A, токен B, default и accounts.json не читаются", { skip: REAL_SKIP }, async (t) => {
   const root = tmp(t, os.homedir());
   const home = path.join(root, "qhome");
   const user = path.join(root, "user");

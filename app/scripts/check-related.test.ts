@@ -362,3 +362,20 @@ test("ключ кэша: @sheberhana/shared тянет все shared/src/**", ()
   files["shared/src/deep/other.ts"] = "export const y = 2;";
   assert.notEqual(key(), base);
 });
+
+test("вложенные тесты: внутри исполнителя тест только из nestedTest не отбирается, снаружи и при слиянии — отбирается", () => {
+  const files = {
+    ...SERVER,
+    "server/test/seatbelt.test.ts": `${imp("../src/runner/pick-agent.ts")}\nnestedTest("a", () => {});`,
+    "server/test/mixed.test.ts": `${imp("../src/runner/pick-agent.ts")}\nnestedTest("a", () => {});\ntest("b", () => {});`,
+  };
+  const picked = (opts?: { skipNested?: boolean }) =>
+    planRelated(["app/server/src/runner/pick-agent.ts"], fakeTree(files), 2, "app/", EXTRA_TEST_RULES, opts)
+      .steps.map(showStep)
+      .join("\n");
+  const inside = picked({ skipNested: true });
+  assert.ok(!inside.includes("seatbelt.test.ts"), inside);
+  assert.ok(inside.includes("mixed.test.ts"), "смешанный файл идёт: обычные тесты нужны");
+  assert.ok(picked({ skipNested: false }).includes("seatbelt.test.ts"));
+  assert.ok(picked().includes("seatbelt.test.ts"));
+});
