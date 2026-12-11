@@ -10,6 +10,7 @@ import type { EngineAdapter } from "../engines/types.ts";
 import { git } from "../git/exec.ts";
 import { engineReliability, isUnreliable } from "../routing/reliability.ts";
 import { RETRY_NOTE_PREFIX, engineHasModel, engineInstalled, pickCandidates, retryEngineOrder } from "./pick-agent.ts";
+import { dropFailingLinks } from "./pick-fail-rule.ts";
 import { deferForLimit } from "./worker-claim.ts";
 import type { EngineRun } from "./worker-claim.ts";
 import type { WorkerCtx } from "./worker-context.ts";
@@ -39,7 +40,8 @@ function resolveFallback(
     : [current, ...retryEngineOrder(current, freeNames, pickCandidates(db, () => true))]
         .filter((e) => !isPaid(e))
         .map((engine) => ({ engine }));
-  const links = base.filter((l) => Object.hasOwn(engines, l.engine));
+  // пара, отключённая правилом сбоев, в цепочку не входит, пока есть другие звенья
+  const links = dropFailingLinks(db, base.filter((l) => Object.hasOwn(engines, l.engine)));
   if (links.length > 0) {
     const rel = engineReliability(db, getReliabilitySettings(db));
     if (isUnreliable(rel, links[0]!.engine, links[0]!.model)) {
@@ -54,7 +56,8 @@ function resolveFallback(
  * Звенья действующей цепочки проекта pid. Цепочка не настроена — `[current] + retryEngineOrder(...)` без моделей,
  * пропуская платные движки (`paid: true`); в явно настроенной цепочке платные звенья остаются.
  * Звенья с движком, которого нет в сервисе, пропускаются; ненадёжное звено не стоит первым — первым ставится
- * первое надёжное, порядок остальных сохраняется.
+ * первое надёжное, порядок остальных сохраняется. Звенья пар, отключённых правилом сбоев (pick-fail-rule.ts),
+ * пропускаются, пока в цепочке есть другие.
  */
 export function fallbackLinks(
   db: DatabaseSync,

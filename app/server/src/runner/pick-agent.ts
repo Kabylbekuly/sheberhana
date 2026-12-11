@@ -11,6 +11,7 @@ import { getEngineConcurrency } from "../db/settings.ts";
 import { engineSessions } from "./capacity.ts";
 import { engineReliability, isUnreliable } from "../routing/reliability.ts";
 import type { EngineAdapter } from "../engines/types.ts";
+import { markFailRule, pickWithFailRule } from "./pick-fail-rule.ts";
 
 // Выбор агента безымянным исполнителем перед задачей (настройка проекта agent_pick).
 // pickAgent — чистая функция; загрузка кандидатов и истории из базы — ниже, отдельно.
@@ -66,6 +67,10 @@ export interface PickCandidate {
   limit_until?: string;
   /** Пара движок+модель агента помечена «ненадёжный» (routing/reliability.ts); нет — надёжная. */
   unreliable?: boolean;
+  /** Пара отключена правилом сбоев: строка failRuleNote (pick-fail-rule.ts); нет — не отключена. */
+  rule_off?: string;
+  /** Отключённой паре пора дать пробную лёгкую задачу (раз в сутки). */
+  probe_due?: boolean;
   /**
    * Загрузка движка агента сейчас, 0..1 (engineLoadShare): доля занятых сессий или доля лимита — что больше.
    * Нет — 0. Выбор берёт сначала наименее загруженный движок.
@@ -105,6 +110,8 @@ export interface PickResult {
   agent: PickCandidate | null;
   /** Причина одной строкой для журнала. */
   reason: string;
+  /** Часть причины о правиле сбоев (пропуск, проба) — дописывается в runs.model_reason. */
+  rule?: string;
 }
 
 const tierIndex = (t: ModelTier): number => TIER_ORDER.indexOf(t);
@@ -120,8 +127,12 @@ export function pickLine(r: PickResult): string {
   return r.agent ? `Агент: ${pickLabel(r.agent)} (${r.agent.agent.name}) — ${r.reason}` : `Агент: без агента — ${r.reason}`;
 }
 
-/** Агент для задачи по правилам режима; off — всегда без агента. */
+/** Агент для задачи по правилам режима; off — всегда без агента. Пары, отключённые правилом сбоев, — pick-fail-rule.ts. */
 export function pickAgent(i: PickInput): PickResult {
+  return pickWithFailRule(i, pickByMode);
+}
+
+function pickByMode(i: PickInput): PickResult {
   const mode = i.project.agent_pick ?? "off";
   if (mode === "off") return { agent: null, reason: "выбор агента выключен" };
 
@@ -321,7 +332,7 @@ export function pickCandidates(
     if (!loads.has(engine)) loads.set(engine, load(engine));
     return loads.get(engine)!;
   };
-  return listActiveAgents(db).map((agent) => {
+  const cands = listActiveAgents(db).map((agent) => {
     const role = agent.role_id !== undefined ? roles.get(agent.role_id) : undefined;
     // модель каталога: того же движка (или поставщика), иначе любая с этим id — как подписи рейтинга
     const same = models.filter((m) => m.model_id === agent.model);
@@ -361,6 +372,7 @@ export function pickCandidates(
     }
     return c;
   });
+  return markFailRule(db, cands);
 }
 
 /** Сколько выбор агента живёт в памяти процесса, пока его запуск не записан в runs. */
@@ -390,6 +402,11 @@ function memoOf(db: DatabaseSync): Record<PickRole, PickMemo[]> {
     pickMemory.set(db, m);
   }
   return m;
+}
+
+/** Выборы роли запуска из памяти процесса (ещё без записи запуска или недавние). */
+export function pickMemos(db: DatabaseSync, role: PickRole): readonly PickMemo[] {
+  return memoOf(db)[role];
 }
 
 /**

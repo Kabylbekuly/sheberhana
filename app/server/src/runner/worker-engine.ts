@@ -42,16 +42,22 @@ export function byRule(c: ModelChoice): boolean {
   return c.source === "project_rule" || c.source === "global_rule";
 }
 
+/** Причина выбора со строкой правила сбоев (пропуск пар, проба) — она уходит в runs.model_reason. */
+export function withRule(reason: string, rule?: string): string {
+  return rule ? `${reason}; ${rule}` : reason;
+}
+
 /**
  * Выбор модели для агента, выбранного безымянному исполнителю: движок и модель агента.
  * Источник и уровень — как у выбора по правилам, если это правило: так повышение при неудачах
  * считает и эти запуски (в rotate следующий уровень даёт агента с моделью дороже); иначе — «agent».
+ * `rule` — строка правила сбоев от выбора агента, дописывается к причине.
  */
-export function pickedChoice(ruled: ModelChoice, a: Agent): ModelChoice {
+export function pickedChoice(ruled: ModelChoice, a: Agent, rule?: string): ModelChoice {
   const out: ModelChoice = {
     engine: a.engine,
     source: byRule(ruled) || ruled.source === "task" ? ruled.source : "agent",
-    reason: `агент «${a.name}»: ${a.model ? `модель ${a.model}` : `модель движка ${a.engine} по умолчанию`}`,
+    reason: withRule(`агент «${a.name}»: ${a.model ? `модель ${a.model}` : `модель движка ${a.engine} по умолчанию`}`, rule),
   };
   if (a.model) out.model = a.model;
   if (ruled.level) out.level = ruled.level;
