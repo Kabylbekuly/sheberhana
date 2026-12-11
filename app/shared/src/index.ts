@@ -1691,3 +1691,5 @@ export * from "./run-search.ts";
 export * from "./agent-stats.ts";
 // ── ./stall.ts
 export * from "./stall.ts";
+// ── ./doc-work.ts
+export * from "./doc-work.ts";
