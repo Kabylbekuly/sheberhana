@@ -32,7 +32,6 @@ import { agentStates } from "./agent-state.ts";
 import { cliGate } from "./cli-gate.ts";
 import type { AgentStateChannel } from "./agent-state.ts";
 // Запуск движка: запись запуска, поток событий в лог и шину, сон компьютера, расход и лимиты.
-
 // файл и строка лога запуска, округление стоимости — в worker-log.ts (потолок строк); прежние импорты отсюда работают
 import { logLine, roundCost, runLogPath } from "./worker-log.ts";
 export { logLine, roundCost, runLogPath };
@@ -96,11 +95,7 @@ export async function launch(
   const trusted = isTrusted(task);
   // запись в журнал задачи — справка: запуск из-за неё не роняем (задачу могли убрать)
   const note = (m: string) => {
-    try {
-      board.note(pid, id, "sheber", m);
-    } catch {
-      /* справка */
-    }
+    try { board.note(pid, id, "sheber", m); } catch { /* справка */ }
   };
   let stuckNoted = false;
   const onStuck = (s: StuckSignal | null) => {
