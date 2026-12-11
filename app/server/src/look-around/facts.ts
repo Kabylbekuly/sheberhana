@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { AUTOPILOT_WHO, DEFAULT_MAX_RUNNERS } from "@sheberhana/shared";
-import type { AttentionItem, PlanProvider, Runner, Task } from "@sheberhana/shared";
+import type { AttentionItem, PlanProvider, Runner, StallCase, Task } from "@sheberhana/shared";
 import type { ServiceStall } from "../api/slow-log.ts";
 import { effectiveFallback, getFallback, getProjectFallback } from "../db/fallback.ts";
 import { getFuse } from "../db/fuse.ts";
@@ -68,6 +68,8 @@ export interface LookFacts {
   plans: PlanProvider[];
   threshold: number;
   stalls: ServiceStall[];
+  /** Случаи остановки из журнала за час (со снимком причины); без журнала — пусто. */
+  stallCases: StallCase[];
   conflicts: ConflictFact[];
   /** Другое звено запасной цепочки проекта для движка engine (не тот же движок, без активного лимита). */
   altLink: (projectId: number, engine: string) => AltLink | null;
@@ -100,6 +102,7 @@ export interface CollectDeps {
   db: DatabaseSync;
   runners: Runner[];
   stalls: ServiceStall[];
+  stallCases?: StallCase[];
   now?: Date;
 }
 
@@ -165,7 +168,7 @@ export function collectFacts(deps: CollectDeps): Omit<LookFacts, "conflicts"> {
     status: str(r.status),
   }));
 
-  return { now, attention, unmerged, projects, plans, threshold, stalls: deps.stalls, altLink, pinned };
+  return { now, attention, unmerged, projects, plans, threshold, stalls: deps.stalls, stallCases: deps.stallCases ?? [], altLink, pinned };
 }
 
 /** Есть ли пункт «автопилот выключен сервисом» по проекту. */

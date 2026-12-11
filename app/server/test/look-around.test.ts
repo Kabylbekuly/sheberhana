@@ -53,6 +53,7 @@ function facts(over: Partial<LookFacts> = {}): LookFacts {
     plans: [],
     threshold: 90,
     stalls: [],
+    stallCases: [],
     conflicts: [],
     altLink: () => null,
     pinned: [],

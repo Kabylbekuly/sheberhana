@@ -1689,3 +1689,5 @@ export * from "./process-memory.ts";
 export * from "./run-search.ts";
 // ── ./agent-stats.ts
 export * from "./agent-stats.ts";
+// ── ./stall.ts
+export * from "./stall.ts";

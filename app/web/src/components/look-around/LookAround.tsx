@@ -56,6 +56,13 @@ function Suggestion({ s, m }: { s: LookSuggestion; m: ReturnType<typeof useLookM
         {s.project_name ? <span className="text-xs text-muted-foreground">{s.project_name}</span> : null}
       </div>
       <p className="m-0 text-sm break-words text-muted-foreground">{s.why}</p>
+      {s.detail && s.detail.length > 0 ? (
+        <ul data-detail className="m-0 list-disc pl-5 text-xs break-words text-muted-foreground">
+          {s.detail.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
       {s.status === "open" ? (
         <div className="flex flex-wrap items-center gap-2 sm:gap-1.5">
           {open ? (

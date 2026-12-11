@@ -130,3 +130,17 @@ test("значок в строке состояния: число открыты
   expect(link.getAttribute("href")).toBe("/#look-around");
   expect(within(link).getByText("2")).toBeTruthy();
 });
+
+test("detail: строки списком под «почему»; без detail списка нет", async () => {
+  mockApi({
+    "GET /api/look-around": look({
+      suggestions: [sug({ detail: ["Маршрут: GET /api/tasks", "Запрос: SELECT 1"] }), sug({ id: "x:2", title: "Другое" })],
+    }),
+  });
+  show(<LookAroundBlock />);
+  const withDetail = (await screen.findByText("Очередь «Jaqyn» простаивает 22 ч")).closest("li")!;
+  const lines = withDetail.querySelectorAll("[data-detail] li");
+  expect(Array.from(lines).map((l) => l.textContent)).toEqual(["Маршрут: GET /api/tasks", "Запрос: SELECT 1"]);
+  const without = screen.getByText("Другое").closest("li")!;
+  expect(without.querySelector("[data-detail]")).toBeNull();
+});
