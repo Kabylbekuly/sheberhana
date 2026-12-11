@@ -199,7 +199,7 @@ test("закреплённая задача без настроенной цеп
   assert.ok(r.reason.startsWith("лимит движка:"), r.reason);
 });
 
-test("попытка звена при лимите не тратится: на новом звене все retries попыток", async (t) => {
+test("попытка звена при лимите не тратится: на новом звене попытка 1; после сбоя старта тот же движок не повторяется", async (t) => {
   const s = await setup(t);
   setFallback(s.db, { links: [{ engine: "codex" }, { engine: "b" }], retries: 2 });
   s.mk(A);
@@ -207,9 +207,8 @@ test("попытка звена при лимите не тратится: на 
   const heads = s.notes().map((x) => x.slice(0, x.indexOf("): ") + 1));
   assert.deepEqual(heads, [
     "повтор на b (запасная цепочка: звено 2 из 2, попытка 1 из 2)",
-    "повтор на b (запасная цепочка: звено 2 из 2, попытка 2 из 2)",
   ]);
-  assert.equal(s.runsOn("b"), 2);
+  assert.equal(s.runsOn("b"), 1);
   assert.equal(s.runsOn("codex"), 1);
   assert.equal(getTask(s.db, s.pid, A)!.status, "hold");
 });
