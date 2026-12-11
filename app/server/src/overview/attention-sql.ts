@@ -76,7 +76,9 @@ SELECT pl.id, pl.project_id, p.name AS project_name, pl.goal, pl.status, pl.erro
 FROM plans pl
 JOIN projects p ON p.id = pl.project_id AND p.archived = 0
 WHERE pl.status IN ('ready', 'failed') AND (?1 IS NULL OR pl.project_id = ?1)
-  AND NOT EXISTS (SELECT 1 FROM idea_archives ia WHERE ia.idea_key = ('plan:' || pl.id))`;
+  AND NOT EXISTS (SELECT 1 FROM idea_archives ia WHERE ia.idea_key = ('plan:' || pl.id))
+  AND (pl.status <> 'failed' OR NOT EXISTS (
+    SELECT 1 FROM plans nx WHERE nx.project_id = pl.project_id AND nx.id > pl.id AND TRIM(nx.goal) = TRIM(pl.goal)))`;
 
 // Открытые вопросы владельцу из базы знаний.
 export const KB_QUESTIONS_SQL = `
