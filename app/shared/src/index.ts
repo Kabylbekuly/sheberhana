@@ -983,8 +983,15 @@ export {
   ExamItemSchema,
   ExamSummaryRowSchema,
   ExamSchema,
+  StartExamSeriesSchema,
+  ExamSeriesStatusSchema,
+  ExamSeriesSchema,
+  ModelAreaReportRowSchema,
+  ModelAreaReportSchema,
+  RuleProposalSchema,
+  ApplyRuleProposalSchema,
 } from "./exam.ts";
-export type { StartExam, ExamStatus, ExamItemStatus, ExamOutcome, ExamItem, ExamSummaryRow, Exam } from "./exam.ts";
+export type { StartExam, ExamStatus, ExamItemStatus, ExamOutcome, ExamItem, ExamSummaryRow, Exam, StartExamSeries, ExamSeriesStatus, ExamSeries, ModelAreaReportRow, ModelAreaReport, RuleProposal, ApplyRuleProposal } from "./exam.ts";
 // ── ./mcp.ts
 export {
   McpLevelSchema,
