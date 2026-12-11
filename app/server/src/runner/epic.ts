@@ -7,7 +7,11 @@ import { LANDED_MARK, chainComplexity, chainStrictSecurity, epicComplete, epicKi
 import { getCheckSlots } from "../db/settings.ts";
 import { listTasks, updateTask } from "../db/tasks.ts";
 import { mergeTaskBranch } from "../git/merge.ts";
-import { dropTaskWorktree, ensureBranch } from "../git/worktree.ts";
+import { dropTaskWorktree, ensureBranch, worktreeBase } from "../git/worktree.ts";
+import { ensureRepairTask } from "../core/board-merge.ts";
+import { git, sh } from "../git/exec.ts";
+import fs from "node:fs";
+import path from "node:path";
 import { runCheck } from "./check.ts";
 
 // Большая задача в режиме цепочки (chain_mode): родитель и подзадачи — одна единица работы.
@@ -30,6 +34,31 @@ export function lastKid(kids: Task[]): Task | undefined {
 /** Хвост вывода проверки для журнала. */
 function tail(output: string, lines = 15): string {
   return output.split("\n").filter((l) => l.trim() !== "").slice(-lines).join("\n");
+}
+
+/**
+ * Быстрая проверка на чистой ветке эпика (временная копия без ветки подзадачи). null — проверять нечем (fast пуст)
+ * или копию не удалось подготовить: тогда подзадачу возвращаем как раньше.
+ */
+async function checkCleanBranch(db: DatabaseSync, project: Project, into: string, fast: string): Promise<{ ok: boolean; output: string } | null> {
+  if (fast === "") return null;
+  const dir = path.join(worktreeBase(project.path), ".clean");
+  try {
+    if (fs.existsSync(dir)) await git(project.path, ["worktree", "remove", "--force", dir]);
+    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    const r = await git(project.path, ["worktree", "add", "--detach", dir, `refs/heads/${into}`]);
+    if (r.code !== 0 || !fs.existsSync(dir)) return null;
+    if (project.setup && project.setup.trim() !== "") await sh(dir, project.setup);
+    const c = await runCheck(dir, fast, { kind: "fast", lines: 40, limit: () => getCheckSlots(db, "fast") });
+    return { ok: c.ok, output: c.output };
+  } catch {
+    return null;
+  } finally {
+    await git(project.path, ["worktree", "remove", "--force", dir]).catch(() => undefined);
+    if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    await git(project.path, ["worktree", "prune"]).catch(() => undefined);
+  }
 }
 
 /**
@@ -78,8 +107,18 @@ export async function landInParent(o: { db: DatabaseSync; board: Board; project:
       }
       case "check_failed": {
         const reason = `после слияния с веткой большой задачи ${into} быстрая проверка не проходит`;
+        const detail0 = [out.failed?.length ? `упали: ${out.failed.join("; ")}` : "", tail(out.output)].filter((s) => s !== "").join("\n");
+        // красная и чистая ветка эпика — подзадача не виновата: одна задача-починка на эпик, возврата нет
+        const clean = await checkCleanBranch(db, project, into, fast);
+        if (clean && !clean.ok) {
+          const { task: repair, created } = ensureRepairTask(db, board, pid, parent, into, tail(clean.output, 40));
+          const text = `быстрая проверка падает и на чистой ветке ${into} — не из-за этой подзадачи; ${created ? "заведена" : "уже есть"} задача-починка ${repair.id}, подзадача остаётся в done и вольётся после неё`;
+          board.note(pid, id, "sheber", detail0 ? `${text}\n${detail0}` : text);
+          if (created) board.note(pid, parent.id, "sheber", `проверка в ветке ${into} красная и без подзадач: заведена ${repair.id}`);
+          return { id, result: "skipped", message: text };
+        }
         board.bounce(pid, id, reason, into);
-        const detail = [out.failed?.length ? `упали: ${out.failed.join("; ")}` : "", tail(out.output)].filter((s) => s !== "").join("\n");
+        const detail = detail0;
         if (detail) board.note(pid, id, "sheber", `быстрая проверка в ветке ${into} не прошла — ${detail}`);
         return { id, result: "bounced", message: out.output ? `${reason}\n${out.output}` : reason };
       }
