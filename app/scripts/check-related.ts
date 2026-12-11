@@ -97,6 +97,8 @@ export interface RelatedOpts {
   budgetMs?: number;
   /** Тест с тем же ключом уже прошёл — пропустить (только node-тесты, не сканеры). */
   cached?: (test: string) => boolean;
+  /** Внутри исполнителя без SHEBER_RUN_NESTED=1: тесты только из nestedTest пропускаются сами — не отбираем их. */
+  skipNested?: boolean;
 }
 
 /** Тесты шага плана: что запускать с репортёром времён и что писать в кэш при успехе. */
@@ -127,6 +129,8 @@ export interface PassCache {
 
 const IMPORT_RE = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["'`]([^"'`]+)["'`]/g;
 const SCANNER_RE = /["'`]\.\.\/src(\/[^"'`]*)?["'`]|["'`]\.\.["'`]\s*,\s*["'`]src["'`]/;
+/** Тест, где все случаи объявлены через nestedTest (ни одного обычного test(...)). */
+export const onlyNested = (text: string): boolean => /\bnestedTest\(/.test(text) && !/^\s*test(?:\.\w+)?\(/m.test(text);
 const isTest = (f: string) => /\.test\.tsx?$/.test(f);
 const stem = (f: string) => path.posix.basename(f).replace(/(\.test)?\.tsx?$/, "");
 
@@ -403,6 +407,7 @@ export function planRelated(
     const cands = new Map<string, number>(related.prio);
     for (const t of areaExtra) if (!cands.has(t)) cands.set(t, 4);
     for (const t of rootAll) if (!cands.has(t)) cands.set(t, 4);
+    if (opts?.skipNested) for (const t of [...cands.keys()]) if (onlyNested(tree.read(t))) cands.delete(t);
     const cacheable = new Set([...cands.keys()].filter((t) => !isScanner(tree.read(t))));
     if (opts?.cached) {
       for (const t of [...cands.keys()]) {
@@ -551,7 +556,7 @@ function main(): number {
     timings = readTimings(appDir);
     pass = noCache ? { version: 1, tests: {} } : readPassCache(appDir);
     const cached = noCache ? undefined : (t: string) => pass.tests[t] === testCacheKey(tree!, t, lockHash);
-    plan = planRelated(files, tree, workers, "app/", EXTRA_TEST_RULES, { timings, budgetMs, cached });
+    plan = planRelated(files, tree, workers, "app/", EXTRA_TEST_RULES, { timings, budgetMs, cached, skipNested: process.env.SHEBERHANA_SANDBOXED === "1" && process.env.SHEBER_RUN_NESTED !== "1" });
     const estimate = estimateMs((plan.tests ?? []).flatMap((m) => m.tests), timings, workers);
     console.log("check-related:");
     console.log(`  потоков: ${workers}`);

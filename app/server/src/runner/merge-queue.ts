@@ -17,12 +17,13 @@ import { mergeTaskBranch } from "../git/merge.ts";
 import { removeTaskWorktree, worktreeBase } from "../git/worktree.ts";
 import { epicComplete, epicKids, epicParentOf, isEpicParent, isLanded, isMerged, unmergedAncestors } from "../core/rules.ts";
 import { branchInMain, chainMergePlan, type ChainStack } from "./chain.ts";
-import { bounceEpic, finishEpic, landInParent, parentBranch, startEpicCheck } from "./epic.ts";
+import { bounceEpic, finishEpic, landInParent, parentBranch, startEpicCheck, syncEpicBranches } from "./epic.ts";
 import { runCheck, type CheckResult } from "./check.ts";
 import type { ConflictResolver } from "./rebase.ts";
 import { keepAwake as sharedKeepAwake } from "./keep-awake.ts";
 import type { KeepAwake } from "./keep-awake.ts";
 import { createPrProcessor } from "./pr-loop.ts";
+import { splitGrownFiles } from "./line-growth.ts";
 import {
   SINCE_KEEP,
   failureSignature,
@@ -224,6 +225,15 @@ export function createMergeQueue(deps: {
     }
   }
 
+  // После слияния в main (под замком очереди): подтянуть main в ветки открытых эпиков; сбой слияние не ломает.
+  async function syncEpics(project: Project): Promise<void> {
+    try {
+      await syncEpicBranches({ db, board, project });
+    } catch (e) {
+      console.error(`sheberhana: синхронизация веток эпиков проекта ${project.id}: ${errText(e)}`);
+    }
+  }
+
   // Одна задача. Исключение git не пробрасывается — это результат skipped.
   async function mergeTask(projectId: number, task: Task, automatic = false, signal?: AbortSignal): Promise<MergeResult> {
     const project = getProject(db, projectId);
@@ -304,6 +314,8 @@ export function createMergeQueue(deps: {
           board.markMerged(projectId, id, out.sha, branch);
           await upkeepKb(projectId, project.path, task, changed);
           countMerge(project, task);
+          if (out.kind === "merged") await syncEpics(project);
+          await splitGrownFiles(db, board, project, task, changed);
           if (out.sync) {
             const s = out.sync;
             if (s.pulled) board.note(projectId, id, "sheber", `перед слиянием подтянуты новые коммиты из origin/${branch}`);

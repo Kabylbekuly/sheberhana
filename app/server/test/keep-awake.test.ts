@@ -20,6 +20,7 @@ import type { AwakeChild, ClockSample, KeepAwakeDeps } from "../src/runner/keep-
 import { createMergeQueue } from "../src/runner/merge-queue.ts";
 import { createPool } from "../src/runner/pool.ts";
 import { runWorker } from "../src/runner/worker.ts";
+import { nestedTest } from "./nested.ts";
 
 // Проверки запускают настоящую shell-команду. Чужую песочницу не выдаём за свою
 // и не включаем разрешение запуска без защиты ради зелёного теста.
@@ -180,7 +181,7 @@ test("during снимает удержание и при ошибке; shutdown 
   assert.equal(s.k.holds(), 0);
 });
 
-test("проверка держит caffeinate, пока идёт", { skip: checkSkip }, async () => {
+nestedTest("проверка держит caffeinate, пока идёт", { skip: checkSkip }, async () => {
   const s = mac();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sheber-awake-check-"));
   try {
@@ -270,7 +271,7 @@ test("сон между шагами: разрыв настенных и мон�
   assert.equal(w.tick(), null); // пустой шаг
 });
 
-test("исполнитель пишет в журнал задачи «компьютер спал N мин»", { skip: checkSkip }, async (t) => {
+nestedTest("исполнитель пишет в журнал задачи «компьютер спал N мин»", { skip: checkSkip }, async (t) => {
   const s = await project(t);
   let calls = 0;
   // третий замер — после сна на 25 минут: настенные часы ушли, монотонные нет

@@ -335,7 +335,6 @@ export async function launch(
     exitCode = signal.aborted || stuck ? null : 1;
     emit(signal.aborted || stuck ? { type: "end", exit_code: null, error: STOPPED } : { type: "end", exit_code: 1, error: "поток событий кончился без end" });
   }
-  // TS не видит присваивания в замыкании onStuck
   const stuckSignal = stuck as StuckSignal | null;
   if (stuckSignal && !signal.aborted) {
     endError = stuckSignal.reason;

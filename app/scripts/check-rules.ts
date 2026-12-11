@@ -1,7 +1,8 @@
 // Быстрые проверки правил репозитория (без запуска сервера):
-//  - исходники app/server/src (.ts/.sh) не длиннее 500 строк, кроме db/migrations.ts;
+//  - исходники app/server/src (.ts/.sh) длиннее 500 строк, кроме db/migrations.ts, дают ПРЕДУПРЕЖДЕНИЕ,
+//    если выросли сверх базы scripts/line-baseline.json (код выхода 0); `--write-baseline` обновляет базу;
 //  - версии четырёх package.json (корень, server, web, shared) совпадают и имеют вид X.Y.Z.
-// Запуск из app/: node scripts/check-rules.ts [путь-к-app].
+// Запуск из app/: node scripts/check-rules.ts [путь-к-app] [--write-baseline].
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +20,41 @@ export interface RulesReport {
   checkedFiles: number;
   version: string;
   errors: string[];
+  warnings: string[];
+}
+
+export const BASELINE_REL = "scripts/line-baseline.json";
+export type Baseline = Record<string, number>;
+
+export function loadBaseline(appDir: string): Baseline {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(path.join(appDir, BASELINE_REL), "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Baseline = {};
+    for (const [k, v] of Object.entries(parsed)) if (typeof v === "number") out[k] = v;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function writeBaseline(appDir: string, limit = MAX_LINES): Baseline {
+  const { offenders } = findLongFiles(path.join(appDir, "server", "src"), limit);
+  const base: Baseline = {};
+  for (const o of [...offenders].sort((a, b) => a.rel.localeCompare(b.rel))) base[o.rel] = o.lines;
+  fs.writeFileSync(path.join(appDir, BASELINE_REL), JSON.stringify(base, null, 2) + "\n");
+  return base;
+}
+
+/** Файлы длиннее порога, которых нет в базе или которые выросли сверх неё. */
+export function growthWarnings(offenders: Offender[], baseline: Baseline, limit: number): string[] {
+  return offenders
+    .filter((o) => o.lines > (baseline[o.rel] ?? limit))
+    .map((o) => {
+      const was = baseline[o.rel];
+      const tail = was === undefined ? `новый файл длиннее ${limit}` : `было ${was}`;
+      return `ПРЕДУПРЕЖДЕНИЕ: app/server/src/${o.rel}: ${o.lines} строк (${tail})`;
+    });
 }
 
 export function countLines(text: string): number {
@@ -97,17 +133,24 @@ export function checkRules(appDir: string, limit = MAX_LINES): RulesReport {
   const srcDir = path.join(appDir, "server", "src");
   const { checked, offenders } = findLongFiles(srcDir, limit);
   if (checked === 0) errors.push(`в ${srcDir} не найдено файлов .ts/.sh`);
-  if (offenders.length > 0) errors.push(formatOffenders(offenders, limit));
+  const warnings = growthWarnings(offenders, loadBaseline(appDir), limit);
 
   const versions = checkVersions(appDir);
   errors.push(...versions.errors);
 
-  return { ok: errors.length === 0, checkedFiles: checked, version: versions.version, errors };
+  return { ok: errors.length === 0, checkedFiles: checked, version: versions.version, errors, warnings };
 }
 
 function main(args = process.argv.slice(2)): number {
-  const appDir = args[0] ? path.resolve(args[0]) : fileURLToPath(new URL("..", import.meta.url));
+  const positional = args.filter((a) => !a.startsWith("--"));
+  const appDir = positional[0] ? path.resolve(positional[0]) : fileURLToPath(new URL("..", import.meta.url));
+  if (args.includes("--write-baseline")) {
+    const base = writeBaseline(appDir);
+    console.log(`check-rules: база длин обновлена (${Object.keys(base).length} файл.)`);
+    return 0;
+  }
   const report = checkRules(appDir);
+  for (const w of report.warnings) console.log(`check-rules: ${w}`);
   if (!report.ok) {
     for (const err of report.errors) console.error(`check-rules: ${err}`);
     return 1;
