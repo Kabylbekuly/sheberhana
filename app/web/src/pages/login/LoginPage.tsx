@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, LoadingState } from "@/components/app";
 import { getMe, qk } from "../../api.ts";
 import { redeemLoginLink } from "../../api/me.ts";
+import { getCliHint } from "../../api/cli-hint.ts";
 import { BareScreen } from "../../auth/screens.tsx";
 
 /** Текст ошибки ссылки: код одноразовый и живёт 10 минут. */
@@ -63,22 +64,50 @@ export function LoginPage() {
     };
   }, [code, client, navigate]);
 
+  // Подсказка с полным путём — только когда вход не удался; ошибка запроса = подсказки нет.
+  const [command, setCommand] = useState<string | null>(null);
+  useEffect(() => {
+    if (state !== "failed") return;
+    let alive = true;
+    void (async () => {
+      try {
+        const hint = await getCliHint();
+        if (alive) setCommand(hint.command);
+      } catch {
+        if (alive) setCommand(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [state]);
+
   return (
     <BareScreen title={t("Вход")}>
       {state === "pending" ? (
         <LoadingState text={t("вхожу по ссылке…")} />
       ) : (
-        <EmptyState
-          title={t("Не удалось войти")}
-          description={LINK_FAILED}
-          action={
-            <Button asChild variant="outline">
-              <Link to="/" className="text-foreground! no-underline">
-                {t("На главную")}
-              </Link>
-            </Button>
-          }
-        />
+        <>
+          <EmptyState
+            title={t("Не удалось войти")}
+            description={LINK_FAILED}
+            action={
+              <Button asChild variant="outline">
+                <Link to="/" className="text-foreground! no-underline">
+                  {t("На главную")}
+                </Link>
+              </Button>
+            }
+          />
+          {command !== null && (
+            <div className="mt-4 text-center text-sm">
+              <p>{t("Или выполните в терминале на этом компьютере:")}</p>
+              <pre data-testid="cli-command" className="mt-2 overflow-x-auto rounded bg-muted p-2 font-mono text-xs">
+                {command}
+              </pre>
+            </div>
+          )}
+        </>
       )}
     </BareScreen>
   );
