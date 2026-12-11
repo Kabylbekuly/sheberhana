@@ -14,6 +14,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { AgentStats } from "./AgentStats.tsx";
 import { ComplexityReport } from "./ComplexityReport.tsx";
+import { ModelAreaReport } from "./ModelAreaReport.tsx";
 import { UsageReconcile } from "./UsageReconcile.tsx";
 import { PlanUsageSection } from "./PlanUsageSection.tsx";
 import { UsageSummary } from "./UsageSummary.tsx";
@@ -414,6 +415,7 @@ export function UsagePage() {
       </section>
 
       <ComplexityReport project={project} />
+      <ModelAreaReport project={project} />
       <AgentStats period={period} project={project} />
       {overview.data?.reconcile_available ? <UsageReconcile /> : null}
     </Page>

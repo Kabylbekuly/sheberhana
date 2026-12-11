@@ -123,9 +123,11 @@ export async function pickExamTasks(
   project: Project,
   size: number,
   complexity?: Complexity,
+  area?: string,
 ): Promise<NewExamItem[]> {
   const merged = listTasks(db, project.id, { status: ["done", "old"] })
     .filter((t) => t.merged !== undefined && SHA_RE.test(t.merged))
+    .filter((t) => !area || t.area === area)
     .filter((t) => !complexity || (t.complexity ?? "normal") === complexity)
     .sort((a, b) => (a.updated === b.updated ? b.id.localeCompare(a.id) : a.updated < b.updated ? 1 : -1));
   const buckets = new Map<Complexity, Task[]>(COMPLEXITY_ORDER.map((l) => [l, []]));
@@ -139,7 +141,7 @@ export async function pickExamTasks(
       while (b.length > 0) {
         const t = b.shift()!;
         if ((await mergeBase(project.path, t.merged!)) === null) continue;
-        out.push({ task_id: t.id, title: t.title, complexity: level, merged: t.merged! });
+        out.push({ task_id: t.id, title: t.title, complexity: level, area: t.area, merged: t.merged! });
         break;
       }
     }
@@ -250,9 +252,14 @@ export function createExamRunner(deps: ExamRunnerDeps) {
     starting = true;
     let exam: ExamRow;
     try {
-      const items = await pickExamTasks(db, project, req.size, req.complexity);
+      const items = await pickExamTasks(db, project, req.size, req.complexity, req.area);
       if (items.length === 0) {
-        throw new BoardError("bad_request", "Нет влитых задач с коммитом слияния — экзаменовать не на чем");
+        throw new BoardError(
+          "bad_request",
+          req.area
+            ? `Нет влитых задач вида ${req.area} с коммитом слияния — экзаменовать не на чем`
+            : "Нет влитых задач с коммитом слияния — экзаменовать не на чем",
+        );
       }
       exam = insertExam(db, {
         project_id: projectId,
@@ -260,6 +267,7 @@ export function createExamRunner(deps: ExamRunnerDeps) {
         model: req.model,
         size: req.size,
         complexity: req.complexity ?? null,
+        area: req.area ?? null,
         budget_usd: req.budget_usd ?? EXAM_DEFAULT_BUDGET_USD,
         started: nowSecond(),
         items,

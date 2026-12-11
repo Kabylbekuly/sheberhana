@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ComplexitySchema, TaskIdSchema } from "./task.ts";
+import { RoutingRuleSchema } from "./routing.ts";
 
 // своё, а не из run.ts: routing.ts берёт отсюда сводку, а run.ts сам импортирует routing.ts — без цикла
 const DateTimeSecSchema = z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
@@ -15,11 +16,15 @@ export const EXAM_DEFAULT_BUDGET_USD = 10;
 /** Общий предел исполнителей на машину: экзамен ждёт, пока живых исполнителей пула и экзаменов меньше. */
 export const EXAM_MACHINE_SLOTS = 2;
 
+const AreaSchema = z.string().regex(/^[A-Z][A-Z0-9_]*$/);
+
 export const StartExamSchema = z.object({
   engine: z.string().trim().min(1),
   model: z.string().trim().min(1),
   size: z.number().int().min(EXAM_SIZE_MIN).max(EXAM_SIZE_MAX),
   complexity: ComplexitySchema.optional(),
+  /** Вид работы (area задач): экзамен только на задачах этого вида. */
+  area: AreaSchema.optional(),
   budget_usd: z.number().positive().max(1000).optional(),
 });
 export type StartExam = z.infer<typeof StartExamSchema>;
@@ -41,6 +46,8 @@ export const ExamItemSchema = z.object({
   task_id: TaskIdSchema,
   title: z.string(),
   complexity: ComplexitySchema,
+  /** Вид работы задачи; у старых данных null. */
+  area: z.string().nullable().optional(),
   /** Коммит слияния задачи; база экзамена — его первый родитель. */
   merged: z.string(),
   status: ExamItemStatusSchema,
@@ -86,6 +93,9 @@ export const ExamSchema = z.object({
   model: z.string(),
   size: Count,
   complexity: ComplexitySchema.nullable(),
+  area: z.string().nullable().optional(),
+  /** Серия, в которой запущен экзамен; у старых экзаменов null. */
+  series_id: z.number().int().nullable().optional(),
   budget_usd: z.number().min(0),
   status: ExamStatusSchema,
   reason: z.string(),
@@ -96,3 +106,80 @@ export const ExamSchema = z.object({
   summary: z.array(ExamSummaryRowSchema),
 });
 export type Exam = z.infer<typeof ExamSchema>;
+
+
+const ModelPairSchema = z.object({ engine: z.string().trim().min(1), model: z.string().trim().min(1) });
+
+/** Серия экзаменов: каждая модель × каждый вид работы, с общим потолком расхода. */
+export const StartExamSeriesSchema = z.object({
+  models: z.array(ModelPairSchema).min(1).max(6),
+  /** Пусто или не задано — все виды с достаточным числом влитых задач. */
+  areas: z.array(AreaSchema).optional(),
+  size: z.number().int().min(EXAM_SIZE_MIN).max(EXAM_SIZE_MAX).default(EXAM_SIZE_MIN),
+  budget_usd: z.number().positive().max(1000).default(EXAM_DEFAULT_BUDGET_USD),
+});
+export type StartExamSeries = z.infer<typeof StartExamSeriesSchema>;
+
+export const ExamSeriesStatusSchema = z.enum(["running", "finished", "stopped", "failed"]);
+export type ExamSeriesStatus = z.infer<typeof ExamSeriesStatusSchema>;
+
+export const ExamSeriesSchema = z.object({
+  id: z.number().int(),
+  project_id: z.number().int(),
+  models: z.array(ModelPairSchema),
+  areas: z.array(z.string()),
+  size: Count,
+  budget_usd: z.number().min(0),
+  status: ExamSeriesStatusSchema,
+  reason: z.string(),
+  cost_usd: z.number().min(0),
+  exam_ids: z.array(z.number().int()),
+  started: DateTimeSecSchema,
+  finished: DateTimeSecSchema.nullable(),
+});
+export type ExamSeries = z.infer<typeof ExamSeriesSchema>;
+
+/** Отчёт «вид работы × модель»: экзамен и реальные задачи рядом; null — данных нет. */
+export const ModelAreaReportRowSchema = z.object({
+  area: z.string(),
+  engine: z.string(),
+  model: z.string(),
+  exam: z
+    .object({
+      passed: Count,
+      total: Count,
+      avg_file_match: z.number().min(0).max(1).nullable(),
+      avg_cost_usd: z.number().min(0),
+      avg_seconds: z.number().min(0),
+    })
+    .nullable(),
+  real: z
+    .object({
+      tasks: Count,
+      avg_returns: z.number().min(0),
+      avg_cost_usd: z.number().min(0),
+      avg_seconds: z.number().min(0),
+    })
+    .nullable(),
+});
+export type ModelAreaReportRow = z.infer<typeof ModelAreaReportRowSchema>;
+
+export const ModelAreaReportSchema = z.array(ModelAreaReportRowSchema);
+export type ModelAreaReport = z.infer<typeof ModelAreaReportSchema>;
+
+/** Предложение правила by_area. z.lazy: routing.ts импортирует этот файл, цикл. */
+export const RuleProposalSchema = z.object({
+  area: z.string(),
+  engine: z.string(),
+  model: z.string(),
+  current: z.lazy(() => RoutingRuleSchema).nullable(),
+  reason: z.string(),
+});
+export type RuleProposal = z.infer<typeof RuleProposalSchema>;
+
+export const ApplyRuleProposalSchema = z.object({
+  area: AreaSchema,
+  engine: z.string().trim().min(1),
+  model: z.string().trim().min(1),
+});
+export type ApplyRuleProposal = z.infer<typeof ApplyRuleProposalSchema>;
