@@ -5,6 +5,7 @@ import { EngineInfoSchema, EnginePingResultSchema, EnginePingSchema, connectionA
 import type { EngineInfo, EnginePingResult } from "@sheberhana/shared";
 import { BoardError } from "../core/errors.ts";
 import { getModelByKey } from "../db/agents.ts";
+import { cliStatus } from "../engines/cli-versions.ts";
 import { pingEngine } from "../engines/ping.ts";
 import type { EngineAdapter } from "../engines/types.ts";
 import { parseBody } from "./errors.ts";
@@ -28,6 +29,14 @@ export function registerEngines(app: FastifyInstance, { db, engines, pingTimeout
     const out: EngineInfo = { name, installed: p.installed };
     if (p.version !== undefined) out.version = p.version;
     if (p.message !== undefined) out.message = p.message;
+    if (p.installed && p.version !== undefined) {
+      const s = cliStatus(db, name, { installed: true, version: p.version });
+      if (s) {
+        out.required_version = s.required;
+        out.outdated = true;
+        if (s.update_command !== null) out.update_command = s.update_command;
+      }
+    }
     return out;
   }
 
