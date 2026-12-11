@@ -1,8 +1,17 @@
 import { execFile } from "node:child_process";
-import { codexProcessEnv } from "./codex.ts";
 
 // Обновление CLI движка. Команду берёт вызывающий только из cli-requirements.json (update_command): пользовательский
 // ввод в неё не попадает. Занятый движок не обновляется; второй вызов, пока идёт первый, отказывает.
+
+/** Окружение без токенов и SHEBERHANA_* (не из codex.ts: тот тянет модуль с top-level await, а api/ грузится через require). */
+function cleanEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(base)) {
+    if (v === undefined || k.startsWith("SHEBERHANA_") || /TOKEN/i.test(k)) continue;
+    env[k] = v;
+  }
+  return env;
+}
 
 export const UPDATE_TIMEOUT_MS = 10 * 60_000;
 const TAIL_LINES = 20;
@@ -37,7 +46,7 @@ export const runShell: CliRun = (command, timeoutMs) =>
     execFile(
       "/bin/sh",
       ["-c", command],
-      { env: codexProcessEnv(process.env, {}), timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
+      { env: cleanEnv(process.env), timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
       (err, stdout, stderr) => {
         const output = `${String(stdout)}\n${String(stderr)}`;
         if (err) {

@@ -139,3 +139,9 @@ test("updateCli: busy → не запущено; бросок run → ok:false �
 test("outputTail: последние строки без пустых", () => {
   assert.equal(outputTail("a\n\nb\nc\n", 2), "b\nc");
 });
+
+test("маршрут грузится синхронным require (автозагрузка api/): без top-level await в цепочке импортов", () => {
+  const require = createRequire(import.meta.url);
+  const mod = require("../src/api/engine-cli-update.ts") as Record<string, unknown>;
+  assert.equal(typeof mod.register, "function");
+});
