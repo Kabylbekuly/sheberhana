@@ -206,6 +206,13 @@ export function pickAgent(i: PickInput): PickResult {
       fit = unknown;
       note = `; уровень модели неизвестен, других на уровне ${need} нет`;
     }
+    // дорогая модель (strong) — только для сложных: для остальных уровней она в запасе, пока есть кандидаты ниже
+    if (need !== "strong") {
+      const cheaper = fit.filter((c) => c.tier !== "strong");
+      if (cheaper.length > 0 && cheaper.length < fit.length) {
+        fit = cheaper;
+      }
+    }
     let raised = "";
     if (i.ruled.level !== i.ruled.base) {
       if (known.length > 0) {

@@ -25,8 +25,8 @@ function setup() {
   const board = createBoard({ db, bus: new EventBus() });
   const model = (id: string, tier: ModelTier) =>
     insertModel(db, { provider: "fake", model_id: id, engine: "fake", name: id, tier, connection: "cli", price_input: 0, price_output: 0, price_cache_read: 0, price_cache_write: 0 });
-  model("fable", "strong");
-  model("opus", "strong");
+  model("fable", "mid");
+  model("opus", "mid");
   model("sonnet", "mid");
   const agent = (name: string, role: Agent["role"], roleKey: string, m: string) =>
     insertAgent(db, { name, role, engine: "fake", model: m, allowed_commands: [], role_id: getRoleByKey(db, roleKey)!.id });
