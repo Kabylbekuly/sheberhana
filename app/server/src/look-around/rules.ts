@@ -117,7 +117,7 @@ export function unmergedRule(f: LookFacts): Candidate[] {
         title: one ? `${one.task_id} закрыта, но не влита` : `${n} ${tasksWord(n)} «${p.project_name}» закрыты, но не влиты`,
         why:
           `${one ? "Ждёт слияния" : "Самая старая ждёт слияния"} ${ageText(oldest)}. ` +
-          "Пока закрытые задачи не влиты, служба не перезапускается без --force, а зависимые задачи не стартуют.",
+          "Пока закрытые задачи не влиты, зависимые задачи не стартуют.",
         ask: one ? `Влить ${one.task_id}?` : `Влить все ${n}?`,
         action: one ? { kind: "merge", project_id: pid, task_id: one.task_id } : { kind: "merge", project_id: pid },
         score: 80 + Math.min(oldest / 3600_000, 15) + Math.min(n, 5),

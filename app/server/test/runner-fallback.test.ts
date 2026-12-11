@@ -22,6 +22,7 @@ import { chainOrigin, fallbackLinks, fallbackNote, lastChainStep, linkIndex } fr
 // Запасная цепочка: после сбоя задача проходит звенья по порядку, на каждом — retries попыток.
 
 const ID = "SPR-1-A-CHAIN";
+const CAPPED = "повтор невозможен: потолок: 3 запуска по запасной цепочке — нужна проверка владельца";
 const EXHAUSTED = "повтор невозможен: других движков нет (запасная цепочка исчерпана)";
 
 async function setup(t: { after: (fn: () => void) => void }) {
@@ -96,35 +97,33 @@ function broken(name: string, runs: string[]): EngineAdapter {
 
 const QUIT_REASON = /: прошлый запуск \w+ вышел, не закрыв задачу; в рабочей копии \d+ изменённых файлов — проверь их, доделай и закрой$/;
 
-test("цепочка из трёх звеньев с retries 2: две попытки на звене, потом следующее; исчерпана — пауза", async (t) => {
+test("цепочка из трёх звеньев с retries 2: две попытки на звене, потом следующее; потолок трёх повторов — пауза", async (t) => {
   const s = await setup(t);
   setFallback(s.db, { links: [{ engine: "a" }, { engine: "b" }, { engine: "c" }], retries: 2 });
   const r = await runWorker(s.opts({ a: quitting("a", s.runs), b: quitting("b", s.runs), c: quitting("c", s.runs) }));
   assert.equal(r.reason, "задач больше нет, выхожу");
-  assert.deepEqual(s.runs, ["a", "a", "b", "b", "c", "c"]);
+  assert.deepEqual(s.runs, ["a", "a", "b", "b"]);
   const heads = s.notes().map((x) => x.slice(0, x.indexOf("): ") + 1));
   assert.deepEqual(heads, [
     "повтор на a (запасная цепочка: звено 1 из 3, попытка 2 из 2)",
     "повтор на b (запасная цепочка: звено 2 из 3, попытка 1 из 2)",
     "повтор на b (запасная цепочка: звено 2 из 3, попытка 2 из 2)",
-    "повтор на c (запасная цепочка: звено 3 из 3, попытка 1 из 2)",
-    "повтор на c (запасная цепочка: звено 3 из 3, попытка 2 из 2)",
   ]);
   for (const n of s.notes()) assert.match(n, QUIT_REASON);
   assert.match(s.notes()[1]!, /: прошлый запуск a вышел/);
   const task = getTask(s.db, s.pid, ID)!;
   assert.equal(task.status, "hold");
   assert.equal(task.hold_reason, "w1 завершился, не закрыв задачу");
-  assert.ok(s.texts().includes(EXHAUSTED), s.texts().join("\n"));
+  assert.ok(s.texts().includes(CAPPED), s.texts().join("\n"));
 });
 
-test("сбой старта идёт по цепочке с причиной сбоя в заметке; повторы на том же звене", async (t) => {
+test("сбой старта идёт по цепочке с причиной сбоя в заметке; на том же звене не повторяется", async (t) => {
   const s = await setup(t);
   setFallback(s.db, { links: [{ engine: "a" }, { engine: "b" }], retries: 2 });
   await runWorker(s.opts({ a: broken("a", s.runs), b: quitting("b", s.runs) }));
-  assert.deepEqual(s.runs, ["a", "a", "b", "b"]);
-  assert.equal(s.notes()[0], "повтор на a (запасная цепочка: звено 1 из 2, попытка 2 из 2): движок a не запустился (код 3): упал");
-  assert.equal(s.notes()[1], "повтор на b (запасная цепочка: звено 2 из 2, попытка 1 из 2): движок a не запустился (код 3): упал");
+  assert.deepEqual(s.runs, ["a", "b", "b"]);
+  assert.equal(s.notes()[0], "повтор на b (запасная цепочка: звено 2 из 2, попытка 1 из 2): движок a не запустился (код 3): упал");
+  assert.equal(s.notes()[1], "повтор на b (запасная цепочка: звено 2 из 2, попытка 2 из 2): прошлый запуск b вышел, не закрыв задачу; в рабочей копии 0 изменённых файлов — проверь их, доделай и закрой");
   assert.equal(getTask(s.db, s.pid, ID)!.status, "hold");
 });
 
@@ -282,7 +281,7 @@ test("цепочка по умолчанию: ненадёжный antigravity �
   assert.ok(s.texts().includes(EXHAUSTED), s.texts().join("\n"));
 });
 
-test("цепочка по умолчанию: ненадёжный antigravity при двух попытках и снятии паузы обходит все годные звенья по разу", async (t) => {
+test("цепочка по умолчанию: ненадёжный antigravity при двух попытках и снятии паузы идёт по звеньям до потолка", async (t) => {
   const s = await setup(t);
   setFallback(s.db, { links: [], retries: 2 });
   setReliabilitySettings(s.db, { ...DEFAULT_RELIABILITY_SETTINGS, overrides: { "antigravity/": "unreliable" } });
@@ -294,7 +293,7 @@ test("цепочка по умолчанию: ненадёжный antigravity �
   await runWorker({ ...s.opts(engines), engine: "antigravity" });
   assert.deepEqual(
     s.runs.map((x) => x.split(":")[0]),
-    ["antigravity", "antigravity", "claude", "claude", "codex", "codex"],
+    ["antigravity", "antigravity", "claude", "claude"],
   );
   assert.equal(getTask(s.db, s.pid, ID)!.status, "hold");
 
@@ -314,7 +313,7 @@ test("цепочка по умолчанию: ненадёжный antigravity �
   });
   await runWorker({ ...s.opts(engines), engine: "antigravity" });
   assert.deepEqual(
-    s.runs.slice(6).map((x) => x.split(":")[0]),
+    s.runs.slice(4).map((x) => x.split(":")[0]),
     ["antigravity", "antigravity", "claude", "claude"],
   );
   assert.equal(getTask(s.db, s.pid, ID)!.status, "hold");

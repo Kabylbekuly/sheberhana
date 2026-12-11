@@ -5,6 +5,7 @@ import type { Board } from "../core/board.ts";
 import type { EventBus } from "../core/bus.ts";
 import { BoardError } from "../core/errors.ts";
 import { nowSecond } from "../core/time.ts";
+import { closePlanQuestions } from "../kb/plan-questions.ts";
 import { updatePlan } from "../db/plans.ts";
 import { getProject } from "../db/projects.ts";
 import { getRun, getUsage } from "../db/runs.ts";
@@ -144,5 +145,6 @@ export function discardPlan({ db, board, bus }: PlanOpsDeps, plan: Plan): PlanDi
   const deleted = board.removePlanDrafts(plan.project_id, plan.id);
   const next = updatePlan(db, plan.id, { status: "discarded", updated: nowSecond() });
   bus.emit({ type: "plan.changed", project_id: next.project_id, plan: next });
+  if (closePlanQuestions(db, { planId: plan.id }) > 0) bus.emit({ type: "kb.changed", project_id: plan.project_id, page_id: null });
   return { plan: next, deleted };
 }

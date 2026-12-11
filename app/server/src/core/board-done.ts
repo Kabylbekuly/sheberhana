@@ -72,6 +72,9 @@ export interface DoneResult {
 /** Запись журнала о закрытии задачи на доверии. */
 export const TRUSTED_NOTE = "готово (задача на доверии: проверка check не запускалась)";
 
+/** Запись журнала о закрытии задачи без коммитов сверх основной ветки: слияния нет, задача сразу влита. */
+export const EMPTY_NOTE = "готово: изменений нет — коммитов сверх основной ветки нет, задача считается влитой без слияния";
+
 // Долгие проверки (isClean, check) идут до транзакции, переход — после, с повторной проверкой статуса.
 export async function doneOp(core: BoardCore, projectId: number, id: string, opts: DoneOptions): Promise<DoneResult> {
   const { db, op, needProject, openChildrenError, move } = core;
@@ -104,6 +107,7 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
   let note: string;
   let output = "";
   let flaky: string[] = [];
+  let emptyDone = false;
   const strictTests = detail.strict_tests === true;
   if (!opts.force && !strictTests) {
     // задача на доверии (решение владельца 09.12.2026): без «Итога», критериев, WORKFLOW и проверки check —
@@ -112,9 +116,12 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
       throw new BoardError("conflict", `${id}: есть незакоммиченные изменения — сначала git commit`);
     }
     if (opts.guards.committed && (await opts.guards.committed()) === false) {
-      throw new BoardError("conflict", `${id}: в ветке задачи нет коммитов — закоммить сделанное (git commit), затем done`);
+      // решение владельца 11.12.2026: без коммитов сверх основной ветки сливать нечего — сразу влита, мимо очереди
+      emptyDone = true;
+      note = EMPTY_NOTE;
+    } else {
+      note = TRUSTED_NOTE;
     }
-    note = TRUSTED_NOTE;
   } else if (!opts.force) {
     if (!reportOk(detail.body)) {
       throw new BoardError(
@@ -241,10 +248,12 @@ export async function doneOp(core: BoardCore, projectId: number, id: string, opt
     const project = getProject(db, projectId)!;
     const all = listTasks(db, projectId);
     const middle = chainMiddle(cur, all);
-    const lenses = opts.lenses ? chainLensesFor(project, cur, all) : [];
+    const lenses = opts.lenses && !emptyDone ? chainLensesFor(project, cur, all) : [];
     const pending = { lenses_pending: lenses.length > 0 };
     let t: Task;
-    if (opts.review) {
+    if (emptyDone && !opts.force && !strictTests) {
+      t = move(projectId, id, ["work"], { status: "done", merged: "-", lenses_pending: false }, notWork);
+    } else if (opts.review) {
       t = move(projectId, id, ["work"], { status: "review", reviewer: "", ...pending }, notWork);
       note = `готово, ждёт проверки${note.slice("готово".length)}`;
     } else {

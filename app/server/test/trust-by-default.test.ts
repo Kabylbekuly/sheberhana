@@ -78,10 +78,6 @@ test("done задачи на доверии: без «Итога» и без che
   s.board.take(s.pid, "SPR-1-A-T", "dev");
   const dirty = guards({ clean: false });
   await assert.rejects(s.board.done(s.pid, "SPR-1-A-T", { review: false, guards: dirty.g }), /незакоммиченные изменения/);
-  await assert.rejects(
-    s.board.done(s.pid, "SPR-1-A-T", { review: false, guards: guards({ committed: false }).g }),
-    /в ветке задачи нет коммитов/,
-  );
   // check падает, но на доверии её не зовут; «Итог» пуст (шаблон) — не отказ
   const g = guards({ check: fail });
   const res = await s.board.done(s.pid, "SPR-1-A-T", { review: false, guards: g.g });
