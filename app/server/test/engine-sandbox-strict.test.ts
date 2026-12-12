@@ -635,3 +635,18 @@ test("strictRules: accounts закрыт целиком, состояние св
     assert.deepEqual(strictRules(home, path.join(root, "user"), { cwd: path.join(root, "wt"), claudeHome: bad }).claudeHome, [], bad);
   }
 });
+
+test("strictRules: claude-home аккаунта по умолчанию закрыт для аккаунта B, открыт своему запуску, проверке не упоминается", (t) => {
+  const root = tmp(t);
+  const home = path.join(root, "qhome");
+  const user = path.join(root, "user");
+  const cwd = path.join(root, "wt");
+  const def = path.join(home, "claude-home");
+  const b = strictRules(home, user, { cwd, claudeHome: path.join(home, "accounts", "claude", "b", "state") });
+  assert.ok(b.denyRead.includes(def), "аккаунт B");
+  assert.ok(b.denyRead.indexOf(def) >= 0 && !b.claudeHome.includes(def), "аккаунт B: открыта только своя папка");
+  assert.ok(!strictRules(home, user, { cwd }).denyRead.includes(def), "проверка без claudeHome — как прежде");
+  const own = strictRules(home, user, { cwd, claudeHome: def });
+  assert.ok(!own.denyRead.includes(def), "свой запуск");
+  assert.deepEqual(own.claudeHome, [def]);
+});

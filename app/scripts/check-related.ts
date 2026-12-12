@@ -4,7 +4,8 @@
 //  - app/server, app/shared, app/scripts — тесты, которые импортируют изменённый файл напрямую или через один файл,
 //    тесты с тем же именем (merge-queue.ts → merge-queue*.test.ts), сам изменённый тест; при правке исходников
 //    сервера — ещё тесты, читающие исходники файлами (длина файлов, потолки строк); плюс явные правила EXTRA_TEST_RULES
-//    для сквозных тестов за пределами глубины импортов;
+//    для сквозных тестов за пределами глубины импортов; MANDATORY_TEST_RULES — тесты, которые идут в план всегда,
+//    вне бюджета и кэша (правка shared/src/index*.ts → shared/test/index-blocks.test.ts);
 //  - app/web — тесты той же папки: pages/<экран>/, components/<часть>/, i18n/ и т. п. Граф импортов на сайте не
 //    помогает: все страницы подключены в общие маршруты, и правка любой тянет все тесты. Файлы в корне src/ — тесты
 //    корня src/; помощники тестов (src/test/) и настройки сайта (vite.config.ts, tsconfig) — все тесты сайта;
@@ -79,6 +80,16 @@ export const EXTRA_TEST_RULES: readonly ExtraTestRule[] = [
   { when: "server/src/runner/**", tests: "server/test/scenarios-*.test.ts" },
   { when: "server/src/api/app.ts", tests: "server/test/scenarios-*.test.ts" },
   { when: "server/test/helpers/scenario*.ts", tests: "server/test/scenarios-*.test.ts" },
+];
+
+/**
+ * Обязательные правила: тесты входят в план всегда — не откладываются бюджетом и не пропускаются кэшем.
+ * Нужны там, где тест читает файл по пути (не импортом), и подбор по импортам его не видит:
+ * index-blocks.test.ts проверяет разметку shared/src/index.ts и index-a..d.ts.
+ */
+export const MANDATORY_TEST_RULES: readonly ExtraTestRule[] = [
+  { when: "shared/src/index.ts", tests: "shared/test/index-blocks.test.ts" },
+  { when: "shared/src/index-*.ts", tests: "shared/test/index-blocks.test.ts" },
 ];
 
 /** Что видно из файлов app/: список файлов области и чтение текста (в тестах — подмена). */
@@ -389,6 +400,7 @@ export function planRelated(
   steps.push({ cwd: ".", cmd: ["node", "scripts/check-rules.ts"] });
   if (root.length > 0) reasons.push(`${root.join(", ")} — зависимости или настройки всех областей: все тесты кандидатами, остальное — CI`);
   const extra = matchedExtraTests(files, tree, rules);
+  const mandatory = new Set(matchedExtraTests(files, tree, rules === EXTRA_TEST_RULES ? MANDATORY_TEST_RULES : []));
   let cachedCount = 0;
   let deferredCount = 0;
   let deferredMs = 0;
@@ -400,25 +412,29 @@ export function planRelated(
   ];
   for (const [area, testDir, cwd, scanners] of areas) {
     const mine = files.filter((f) => f.startsWith(`${area}/`));
-    const areaExtra = extra.filter((t) => t.startsWith(testDir));
+    const areaMandatory = [...mandatory].filter((t) => t.startsWith(testDir));
+    const areaExtra = [...new Set([...extra, ...areaMandatory])].filter((t) => t.startsWith(testDir));
     const rootAll = root.length > 0 ? tree.list(area).filter((f) => f.startsWith(testDir) && isTest(f) && tree.exists(f)) : [];
     if (mine.length === 0 && areaExtra.length === 0 && rootAll.length === 0) continue;
     const related = mine.length > 0 ? nodeRelated(tree, area, testDir, mine, scanners) : { tests: [], hubs: [], prio: new Map<string, number>() };
     const cands = new Map<string, number>(related.prio);
     for (const t of areaExtra) if (!cands.has(t)) cands.set(t, 4);
+    for (const t of areaMandatory) cands.set(t, 0);
     for (const t of rootAll) if (!cands.has(t)) cands.set(t, 4);
     if (opts?.skipNested) for (const t of [...cands.keys()]) if (onlyNested(tree.read(t))) cands.delete(t);
-    const cacheable = new Set([...cands.keys()].filter((t) => !isScanner(tree.read(t))));
+    const cacheable = new Set([...cands.keys()].filter((t) => !isScanner(tree.read(t)) && !mandatory.has(t)));
     if (opts?.cached) {
       for (const t of [...cands.keys()]) {
-        if (cacheable.has(t) && opts.cached(t)) {
+        if (cacheable.has(t) && !mandatory.has(t) && opts.cached(t)) {
           cands.delete(t);
           cacheable.delete(t);
           cachedCount++;
         }
       }
     }
-    const { taken, deferred } = budgetTake(cands, timings, budgetMs, workers);
+    const bt = budgetTake(cands, timings, budgetMs, workers);
+    const taken = [...new Set([...bt.taken, ...areaMandatory])].sort();
+    const deferred = bt.deferred.filter((t) => !mandatory.has(t));
     deferredCount += deferred.length;
     deferredMs += estimateMs(deferred, timings, workers);
     reasons.push(

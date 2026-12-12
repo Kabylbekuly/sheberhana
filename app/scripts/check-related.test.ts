@@ -379,3 +379,34 @@ test("вложенные тесты: внутри исполнителя тес�
   assert.ok(picked({ skipNested: false }).includes("seatbelt.test.ts"));
   assert.ok(picked().includes("seatbelt.test.ts"));
 });
+
+const SHARED_INDEX: Record<string, string> = {
+  "shared/src/index.ts": "export const x = 1;",
+  "shared/src/index-b.ts": "export const y = 1;",
+  "shared/src/other.ts": "export const z = 1;",
+  "shared/test/index-blocks.test.ts": `fs.readFileSync(new URL("../src/index.ts", import.meta.url));`,
+  "shared/test/other.test.ts": imp("../src/other.ts"),
+  "shared/test/slow.test.ts": imp("../src/index.ts"),
+};
+
+const sharedTests = (plan: ReturnType<typeof planRelated>) => plan.tests.filter((t) => t.kind === "node").flatMap((t) => t.tests);
+
+test("правка shared/src/index.ts и index-b.ts всегда берёт index-blocks.test.ts", () => {
+  for (const f of ["app/shared/src/index.ts", "app/shared/src/index-b.ts"]) {
+    assert.ok(sharedTests(planRelated([f], fakeTree(SHARED_INDEX))).includes("shared/test/index-blocks.test.ts"), f);
+  }
+});
+
+test("index-blocks.test.ts входит в план при крошечном бюджете и при кэше «прошёл»", () => {
+  const timings: TimingsStore = { version: 1, files: { "shared/test/slow.test.ts": { ms: 60000 }, "shared/test/index-blocks.test.ts": { ms: 60000 } } as never };
+  for (const budgetMs of [1, 1000]) {
+    const plan = planRelated(["app/shared/src/index.ts"], fakeTree(SHARED_INDEX), 1, "app/", EXTRA_TEST_RULES, { timings, budgetMs, cached: () => true });
+    assert.ok(sharedTests(plan).includes("shared/test/index-blocks.test.ts"), `бюджет ${budgetMs}`);
+    const step = plan.tests.find((t) => t.kind === "node")!;
+    assert.ok(!step.cacheable.includes("shared/test/index-blocks.test.ts"));
+  }
+});
+
+test("правка другого модуля shared не добавляет index-blocks.test.ts", () => {
+  assert.deepEqual(sharedTests(planRelated(["app/shared/src/other.ts"], fakeTree(SHARED_INDEX))), ["shared/test/other.test.ts"]);
+});

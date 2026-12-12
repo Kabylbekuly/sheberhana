@@ -135,7 +135,9 @@ test("сводка до первого обновления: нет данных
 });
 
 test("маршрут: обновление, сводка владельцу, порог; телефону — без причин и тарифа", async () => {
-  const { db, app } = mk();
+  // маршрут разбирает /usage по настоящим часам: образец со сбросом «Dec 11» после 11.12 уже сброшен —
+  // берём тот же вывод со сбросом в далёком году, чтобы тест не зависел от даты прогона
+  const { db, app } = mk(async () => read("claude-usage.txt").replace(/resets Dec 11 at/g, "resets Dec 11, 2099 at"));
   const res = await app.inject({ method: "POST", url: "/api/plan-usage/refresh", headers: AUTH });
   assert.equal(res.statusCode, 200);
   const u = PlanUsageSchema.parse(res.json());
