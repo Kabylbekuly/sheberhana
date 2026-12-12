@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DEFAULT_SANDBOX_MODE, type SandboxMode } from "@sheberhana/shared";
+import { CLAUDE_HOME_DIR } from "./claude-login.ts";
 import { claudeProjectDirName, pathForms, within } from "./sandbox-chat.ts";
 import { ancestorDirs, LAUNCH_SERVICES, LAUNCHD_EXECS, sbplString } from "./sandbox.ts";
 
@@ -214,7 +215,11 @@ export function strictRules(home: string, userHome: string, run: StrictRun): Str
   const git = gitDirs(run.cwd);
   const write = forms([run.cwd, ...STRICT_TMP, os.tmpdir(), ...h(STRICT_HOME_CACHES), ...STRICT_DEV_DIRS, ...(git ? [git.common, git.gitDir] : [])]);
   const writeLit = forms([...STRICT_DEV_FILES]);
-  const denyRead = forms([...h(STRICT_HOME_DENY), ...q(STRICT_SHEBERHANA_DENY)]);
+  // у запуска claude под другим аккаунтом (своя папка состояния) папка состояния аккаунта по умолчанию закрыта:
+  // иначе аккаунт B читал бы сессии и состояние аккаунта по умолчанию. Проверке (без claudeHome) профиль не меняется.
+  const defaultClaudeHome = path.join(path.resolve(home), CLAUDE_HOME_DIR);
+  const otherAccount = run.claudeHome !== undefined && path.resolve(run.claudeHome) !== defaultClaudeHome;
+  const denyRead = forms([...h(STRICT_HOME_DENY), ...q(STRICT_SHEBERHANA_DENY), ...(otherAccount ? [defaultClaudeHome] : [])]);
   const denyReadLit = forms([...h(STRICT_HOME_DENY_FILES), ...sheberhanaHomeFiles(path.resolve(home))]);
   const closed = [...denyRead, ...denyReadLit, ...forms([home])];
   const safe = (ps: string[]) => ps.filter((p) => !closed.some((c) => within(c, p)));
