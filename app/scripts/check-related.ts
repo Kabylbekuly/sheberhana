@@ -23,21 +23,14 @@
 // сбой записи времён или кэша проверку не валит.
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { changedFromBase, ensureDependencies, showStep, type Step } from "./check-affected.ts";
+import { IMPORT_RE, PASS_CACHE_FILE, readPassCache, testCacheKey, writePassCache, type PassCache } from "./check-related-cache.ts";
+export { PASS_CACHE_FILE, readPassCache, testCacheKey, writePassCache, type PassCache };
+import type { Step } from "./check-affected.ts";
 import {
   DEFAULT_TEST_MS,
   estimateMs,
-  mergeTimings,
-  nodeReporterArgs,
-  readNodeReport,
-  readTimings,
-  readVitestReport,
-  vitestReporterArgs,
   workersFor,
-  writeTimings,
   type TimingsStore,
 } from "./test-timings.ts";
 
@@ -128,17 +121,6 @@ export interface RelatedPlan {
   steps: Step[];
   tests?: StepTests[];
 }
-
-/** Ключи успешных прогонов тестов, путь от app/. */
-export const PASS_CACHE_FILE = "node_modules/.cache/sheberhana/test-pass.json";
-
-export interface PassCache {
-  version: 1;
-  /** Путь теста от app/ → ключ содержимого (testCacheKey). */
-  tests: Record<string, string>;
-}
-
-const IMPORT_RE = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["'`]([^"'`]+)["'`]/g;
 const SCANNER_RE = /["'`]\.\.\/src(\/[^"'`]*)?["'`]|["'`]\.\.["'`]\s*,\s*["'`]src["'`]/;
 /** Тест, где все случаи объявлены через nestedTest (ни одного обычного test(...)). */
 export const onlyNested = (text: string): boolean => /\bnestedTest\(/.test(text) && !/^\s*test(?:\.\w+)?\(/m.test(text);
@@ -209,64 +191,6 @@ function isScanner(text: string): boolean {
     .split("\n")
     .filter((l) => !/^\s*import\s|^\s*\}\s*from\s|\bimport\s*\(/.test(l))
     .some((l) => SCANNER_RE.test(l));
-}
-
-/**
- * Ключ теста для кэша: sha256 версии node, lock-хэша и содержимого теста со всеми транзитивными
- * локальными импортами; импорт @sheberhana/shared тянет все shared/src/**. Правка чужого файла ключ не меняет.
- */
-export function testCacheKey(tree: Tree, test: string, lockHash: string): string {
-  const closure = new Map<string, string | null>();
-  const queue = [test];
-  let shared = false;
-  while (queue.length > 0) {
-    const f = queue.pop()!;
-    if (closure.has(f)) continue;
-    if (!tree.exists(f)) {
-      closure.set(f, null);
-      continue;
-    }
-    const text = tree.read(f);
-    closure.set(f, text);
-    for (const m of text.matchAll(IMPORT_RE)) {
-      const spec = m[1]!;
-      if (spec === "@sheberhana/shared" || spec.startsWith("@sheberhana/shared/")) {
-        if (!shared) {
-          shared = true;
-          queue.push(...tree.list("shared/src"));
-        }
-      } else if (spec.startsWith(".")) {
-        queue.push(path.posix.normalize(path.posix.join(path.posix.dirname(f), spec)));
-      }
-    }
-  }
-  const hash = createHash("sha256");
-  hash.update(process.version);
-  hash.update(lockHash);
-  for (const f of [...closure.keys()].sort()) hash.update(JSON.stringify([f, closure.get(f)]));
-  return hash.digest("hex");
-}
-
-/** Нет файла или он битый — пустой кэш. */
-export function readPassCache(appDir: string): PassCache {
-  try {
-    const raw = JSON.parse(fs.readFileSync(path.join(appDir, PASS_CACHE_FILE), "utf8")) as Partial<PassCache> | null;
-    if (!raw || raw.version !== 1 || typeof raw.tests !== "object" || raw.tests === null) return { version: 1, tests: {} };
-    const tests: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw.tests)) if (typeof v === "string") tests[k] = v;
-    return { version: 1, tests };
-  } catch {
-    return { version: 1, tests: {} };
-  }
-}
-
-/** Атомарная запись: временный файл и rename. */
-export function writePassCache(appDir: string, cache: PassCache): void {
-  const dest = path.join(appDir, PASS_CACHE_FILE);
-  const tmp = `${dest}.${process.pid}.tmp`;
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.writeFileSync(tmp, JSON.stringify(cache));
-  fs.renameSync(tmp, dest);
 }
 
 /** Тесты области (node --test) рядом с изменёнными файлами: импорт на глубину 2, то же имя, сам тест. */
@@ -507,115 +431,4 @@ export function diskTree(appDir: string): Tree {
   };
 }
 
-/** Хэш lock-файла из метки ensureDependencies; нет метки — пустая строка (кэш не совпадёт). */
-function lockHashOf(appDir: string): string {
-  try {
-    return fs.readFileSync(path.join(appDir, "node_modules/.sheberhana-lock-hash"), "utf8").trim();
-  } catch {
-    return "";
-  }
-}
-
-/** CHECK_RELATED_BUDGET_S (секунды, 0 выключает), иначе RELATED_BUDGET_MS. */
-function budgetMsFromEnv(env: NodeJS.ProcessEnv): number {
-  const raw = env.CHECK_RELATED_BUDGET_S?.trim();
-  if (raw && /^\d+(\.\d+)?$/.test(raw)) return Number(raw) * 1000;
-  return RELATED_BUDGET_MS;
-}
-
-function main(): number {
-  const appDir = fileURLToPath(new URL("..", import.meta.url));
-  const base = process.argv[2] || "main";
-  const workers = workersFor();
-  const budgetMs = budgetMsFromEnv(process.env);
-  const noCache = process.env.CHECK_RELATED_NO_CACHE === "1";
-  const files = changedFromBase(appDir, base);
-  const git = (args: string[]) => spawnSync("git", args, { cwd: appDir, encoding: "utf8" }).stdout?.trim() || undefined;
-  const common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  const top = git(["rev-parse", "--show-toplevel"]);
-  const source = common && top ? path.join(path.dirname(common), path.relative(top, appDir)) : null;
-  const ensure = (): boolean => {
-    try {
-      ensureDependencies(appDir, source);
-      return true;
-    } catch (error) {
-      console.error(`check-related: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
-    }
-  };
-  let plan: RelatedPlan;
-  let tree: Tree | null = null;
-  let lockHash = "";
-  let timings = readTimings(appDir);
-  let pass = readPassCache(appDir);
-  if (files === null) {
-    console.log(`check-related: не удалось получить изменения против ${base} — все тесты`);
-    if (!ensure()) return 1;
-    plan = { reasons: [], steps: [{ cwd: ".", cmd: ["npm", "run", "typecheck"] }, { cwd: ".", cmd: ["npm", "test"] }] };
-  } else {
-    if (files.some((f) => f.trim().startsWith("app/")) && !ensure()) return 1;
-    const disk = diskTree(appDir);
-    const texts = new Map<string, string>();
-    tree = {
-      list: disk.list,
-      exists: disk.exists,
-      read: (f) => {
-        let text = texts.get(f);
-        if (text === undefined) {
-          text = disk.read(f);
-          texts.set(f, text);
-        }
-        return text;
-      },
-    };
-    lockHash = lockHashOf(appDir);
-    timings = readTimings(appDir);
-    pass = noCache ? { version: 1, tests: {} } : readPassCache(appDir);
-    const cached = noCache ? undefined : (t: string) => pass.tests[t] === testCacheKey(tree!, t, lockHash);
-    plan = planRelated(files, tree, workers, "app/", EXTRA_TEST_RULES, { timings, budgetMs, cached, skipNested: process.env.SHEBERHANA_SANDBOXED === "1" && process.env.SHEBER_RUN_NESTED !== "1" });
-    const estimate = estimateMs((plan.tests ?? []).flatMap((m) => m.tests), timings, workers);
-    console.log("check-related:");
-    console.log(`  потоков: ${workers}`);
-    console.log(`  бюджет: ${budgetMs > 0 ? `${budgetMs / 1000} с` : "выключен"}, оценка тестов: ~${Math.round(estimate / 1000)} с`);
-    for (const r of plan.reasons) console.log(`  - ${r}`);
-  }
-  for (let i = 0; i < plan.steps.length; i++) {
-    const s = plan.steps[i]!;
-    const meta = plan.tests?.find((m) => m.step === i);
-    const cmd = [...s.cmd];
-    let report: string | null = null;
-    if (meta) {
-      report = path.join(appDir, "node_modules/.cache/sheberhana", `report-${i}.json`);
-      try {
-        fs.mkdirSync(path.dirname(report), { recursive: true });
-        fs.rmSync(report, { force: true });
-      } catch {
-        report = null;
-      }
-      if (report) cmd.push(...(meta.kind === "node" ? nodeReporterArgs(report) : vitestReporterArgs(report)));
-    }
-    console.log(showStep(s));
-    const r = spawnSync(cmd[0]!, cmd.slice(1), { cwd: path.join(appDir, s.cwd), stdio: "inherit" });
-    if (meta && report && tree) {
-      try {
-        const fresh = meta.kind === "node" ? readNodeReport(report, s.cwd === "." ? "" : s.cwd, appDir) : readVitestReport(report, appDir);
-        timings = mergeTimings(timings, fresh);
-        writeTimings(appDir, timings);
-      } catch (error) {
-        console.error(`check-related: не удалось записать времена тестов: ${error instanceof Error ? error.message : String(error)}`);
-      }
-      if (r.status === 0 && !noCache && meta.cacheable.length > 0) {
-        try {
-          for (const t of meta.cacheable) pass.tests[t] = testCacheKey(tree, t, lockHash);
-          writePassCache(appDir, pass);
-        } catch (error) {
-          console.error(`check-related: не удалось записать кэш тестов: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      }
-    }
-    if (r.status !== 0) return r.status ?? 1;
-  }
-  return 0;
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main());
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit((await import("./check-related-run.ts")).main());
