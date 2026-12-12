@@ -4,11 +4,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { EngineEvent } from "@sheberhana/shared";
-import { createAntigravityAdapter } from "../src/engines/antigravity.ts";
-import { claudeStrictRun, createClaudeAdapter } from "../src/engines/claude.ts";
-import { prepareClaudeHome } from "../src/engines/claude-login.ts";
-import { deniedPaths, probeSandbox, sandboxed, SANDBOX_MARKER, sandboxProfile, sbplString } from "../src/engines/sandbox.ts";
+import { claudeStrictRun } from "../src/engines/claude.ts";
+import { deniedPaths, sandboxed, SANDBOX_MARKER, sandboxProfile, sbplString } from "../src/engines/sandbox.ts";
 import { chatSandboxRules, claudeProjectDirName, pathForms } from "../src/engines/sandbox-chat.ts";
 import {
   currentSandboxMode,
@@ -20,15 +17,10 @@ import {
   strictProfile,
   strictRules,
 } from "../src/engines/sandbox-strict.ts";
-import type { EngineAdapter, EngineJob } from "../src/engines/types.ts";
-import { runCheck } from "../src/runner/check.ts";
-import { nestedTest } from "./nested.ts";
+import type { EngineJob } from "../src/engines/types.ts";
 
 // Строгий профиль песочницы (SPR-62): текст профиля, режим из настройки на каждый запуск, проводка в claude и проверку.
-// Настоящий Seatbelt — внизу, пропуск по той же пробе, что в engine-sandbox.test.ts (вложенная песочница при sheber done).
-
-const REAL_PROBE = await probeSandbox();
-const REAL_SKIP = REAL_PROBE === "missing" ? "нет /usr/bin/sandbox-exec" : REAL_PROBE === "nested" ? "вложенная песочница недоступна (проверка уже в песочнице)" : false;
+// Проводка — в engine-sandbox-strict-wiring.test.ts, настоящий Seatbelt — в engine-sandbox-strict-real.test.ts.
 
 delete process.env[SANDBOX_MARKER];
 
@@ -268,18 +260,6 @@ test("strict: claude-home открыт после запретов базы, е�
   }
 });
 
-test("проверка runCheck в strict: claude-home не открыт", async (t) => {
-  const root = tmp(t);
-  const sbx = fakeSandbox(root);
-  const home = path.join(root, "qhome");
-  const dir = path.join(root, "wt");
-  fs.mkdirSync(dir);
-  const r = await runCheck(dir, "true", { home, sandboxExec: sbx.exec, sandboxInside: false, allowUnsandboxed: false, sandboxMode: "strict" });
-  assert.equal(r.ok, true, r.output);
-  assert.ok(sbx.argv()[1]!.includes("(deny file-write*)\n"));
-  assert.ok(!sbx.argv()[1]!.includes("claude-home"));
-});
-
 test("strict: путь с кавычкой экранирован через sbplString, с управляющим символом — отказ", (t) => {
   const root = tmp(t);
   const cwd = path.join(root, 'w"q\\');
@@ -374,22 +354,6 @@ test("currentSandboxMode: без источника legacy; источник ч�
   assert.equal(currentSandboxMode(), "legacy", "стек пуст — умолчание");
 });
 
-test("claude: режим не прочитан — отказ запуска (end с ошибкой), claude не запускается", async (t) => {
-  const root = tmp(t);
-  const sbx = fakeSandbox(root);
-  const job = jobIn(root);
-  const a = createClaudeAdapter({
-    bin: "/usr/bin/true", env: { ...process.env, SHEBERHANA_HOME: path.join(root, "qhome") }, sandboxExec: sbx.exec,
-    sandboxMode: () => {
-      throw new SandboxModeError("[sheberhana] отказ запуска: режим песочницы (sandbox_mode) не прочитан — база закрыта");
-    },
-  });
-  const evs = await drain(a, job);
-  const end = evs.find((e) => e.type === "end");
-  assert.ok(end && end.type === "end" && end.exit_code === 1 && /sandbox_mode/.test(end.error ?? ""), JSON.stringify(evs));
-  assert.ok(!fs.existsSync(path.join(root, "argv")), "sandbox-exec не вызывался");
-});
-
 test("claudeStrictRun: strict — данные задания; legacy и ход чата — undefined", () => {
   const ok = () => Promise.resolve({ ok: true, message: "" });
   const job: EngineJob = {
@@ -401,227 +365,8 @@ test("claudeStrictRun: strict — данные задания; legacy и ход 
   assert.equal(claudeStrictRun({ ...job, chatIsolation: { projectDir: "/w", otherProjects: [], allow: [] } }, "strict"), undefined);
 });
 
-// ---------- проводка: claude, claude-api, antigravity, проверка ----------
 
-/** Поддельный sandbox-exec: argv через NUL в файл рядом (кроме пробы probeSandbox), затем команда после `-p <профиль>`. */
-function fakeSandbox(root: string): { exec: string; argv(): string[] } {
-  const exec = path.join(root, "fake-sandbox-exec");
-  const out = path.join(root, "argv");
-  fs.writeFileSync(exec, `#!/bin/sh\n[ "$2" = "(version 1)(allow default)" ] || printf '%s\\0' "$@" > ${JSON.stringify(out)}\nshift 2\nexec "$@"\n`, { mode: 0o755 });
-  return { exec, argv: () => fs.readFileSync(out, "utf8").split("\0").slice(0, -1) };
-}
 
-/** Годный файл долгого токена Claude в SHEBERHANA_HOME (строгий запуск claude без него отказывает). */
-function writeToken(home: string): void {
-  fs.mkdirSync(home, { recursive: true });
-  fs.writeFileSync(path.join(home, "claude-oauth-token"), "sk-ant-oat01-test\n", { mode: 0o600 });
-}
-
-async function drain(a: EngineAdapter, job: EngineJob): Promise<EngineEvent[]> {
-  const evs: EngineEvent[] = [];
-  for await (const e of a.run(job)) evs.push(e);
-  return evs;
-}
-
-function jobIn(root: string): EngineJob {
-  const wt = path.join(root, "wt");
-  fs.mkdirSync(wt, { recursive: true });
-  const tasks = path.join(root, ".tasks");
-  fs.mkdirSync(tasks, { recursive: true });
-  const ok = () => Promise.resolve({ ok: true, message: "" });
-  const taskFile = path.join(tasks, "T-1.md");
-  fs.writeFileSync(taskFile, "# T\n");
-  return {
-    role: "worker", agent: "w1", taskId: "T-1", taskFile, cwd: wt, prompt: "p", maxTurns: 1, mainBranch: "main", allowedCommands: [],
-    session: { note: ok, hold: ok, done: ok, approve: ok, reject: ok }, signal: new AbortController().signal,
-  };
-}
-
-test("claude: режим берётся при каждом запуске — strict даёт строгий профиль, обратно legacy — прежний, без нового адаптера", async (t) => {
-  const root = tmp(t);
-  const sbx = fakeSandbox(root);
-  const home = path.join(root, "qhome");
-  const job = jobIn(root);
-  const env = { ...process.env, SHEBERHANA_HOME: home };
-  writeToken(home);
-  let mode: "legacy" | "strict" = "strict";
-  const a = createClaudeAdapter({ bin: "/usr/bin/true", env, sandboxExec: sbx.exec, sandboxMode: () => mode });
-  await drain(a, job);
-  const strict = strictProfile(deniedPaths(home), strictRules(home, os.homedir(), claudeStrictRun(job, "strict", path.join(home, "claude-home"))!));
-  assert.equal(sbx.argv()[1], strict);
-  mode = "legacy";
-  await drain(a, job);
-  assert.equal(sbx.argv()[1], sandboxProfile(deniedPaths(home)));
-  // ход чата в strict — профиль чата, как прежде
-  mode = "strict";
-  const chat = { projectDir: job.cwd, otherProjects: [], allow: [] };
-  await drain(a, { ...job, readOnly: true, noShell: true, chatIsolation: chat });
-  assert.equal(sbx.argv()[1], sandboxProfile(deniedPaths(home), chatSandboxRules(home, os.homedir(), chat)));
-});
-
-test("claude по умолчанию и antigravity: настройка через источник режима; antigravity остаётся на прежнем профиле", async (t) => {
-  const root = tmp(t);
-  const sbx = fakeSandbox(root);
-  const home = path.join(root, "qhome");
-  const job = jobIn(root);
-  const env = { ...process.env, SHEBERHANA_HOME: home };
-  writeToken(home);
-  t.after(setSandboxModeSource(() => "strict"));
-  await drain(createClaudeAdapter({ bin: "/usr/bin/true", env, sandboxExec: sbx.exec }), job);
-  assert.ok(sbx.argv()[1]!.includes("(deny file-write*)\n"), "claude — строгий");
-  await drain(createAntigravityAdapter({ bin: "/usr/bin/true", env, sandboxExec: sbx.exec }), job);
-  assert.equal(sbx.argv()[1], sandboxProfile(deniedPaths(home)), "antigravity — прежний");
-});
-
-test("проверка runCheck: strict — строгий профиль на рабочую папку, legacy — прежний; режим на каждую проверку", async (t) => {
-  const root = tmp(t);
-  const sbx = fakeSandbox(root);
-  const home = path.join(root, "qhome");
-  const dir = path.join(root, "wt");
-  fs.mkdirSync(dir);
-  let mode: "legacy" | "strict" = "strict";
-  t.after(setSandboxModeSource(() => mode));
-  const opts = { home, sandboxExec: sbx.exec, sandboxInside: false, allowUnsandboxed: false };
-  const r1 = await runCheck(dir, "true", opts);
-  assert.equal(r1.ok, true, r1.output);
-  assert.equal(sbx.argv()[1], strictProfile(deniedPaths(home), strictRules(home, os.homedir(), { cwd: dir })));
-  mode = "legacy";
-  const r2 = await runCheck(dir, "true", opts);
-  assert.equal(r2.ok, true, r2.output);
-  assert.equal(sbx.argv()[1], sandboxProfile(deniedPaths(home)));
-  // явный режим в опциях сильнее настройки
-  await runCheck(dir, "true", { ...opts, sandboxMode: "strict" });
-  assert.ok(sbx.argv()[1]!.includes("(deny file-write*)\n"));
-});
-
-// ---------- настоящий sandbox-exec ----------
-
-/** Команда под строгим профилем настоящего sandbox-exec; код выхода и stderr. */
-function inStrict(o: { home: string; user: string; cwd: string; taskFile?: string }, bin: string, args: string[]): { status: number | null; stderr: string } {
-  const cmd = sandboxed(bin, args, {
-    home: o.home, userHome: o.user, env: { ...GIT_ENV, PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd: o.cwd, warn: () => {},
-    strict: { cwd: o.cwd, ...(o.taskFile ? { taskFile: o.taskFile, taskId: "T-1" } : {}) },
-  });
-  assert.equal(cmd.sandboxed, true);
-  const r = spawnSync(cmd.bin, cmd.args, { cwd: o.cwd, env: GIT_ENV, encoding: "utf8" });
-  return { status: r.status, stderr: r.stderr };
-}
-const TRY = "const fs=require('fs');const [op,p]=process.argv.slice(1);try{op==='r'?fs.readFileSync(p):fs.appendFileSync(p,'');process.exit(0)}catch(e){console.error(e.code);process.exit(e.code==='EPERM'?3:4)}";
-
-// Корень — в домашней папке: временные папки строгий профиль открывает на запись, и запрет «вне списка» там не виден.
-nestedTest("настоящий Seatbelt, strict: запись в рабочую копию, tmp, git commit — работает; основная копия, .git/config, hooks, вне списка — EPERM", { skip: REAL_SKIP }, (t) => {
-  const root = tmp(t, os.homedir());
-  const { repo, wt, taskFile } = repoSetup(root);
-  const o = { home: path.join(root, "qhome"), user: path.join(root, "user"), cwd: wt, taskFile };
-  const node = (op: string, p: string) => inStrict(o, process.execPath, ["-e", TRY, op, p]).status;
-  assert.equal(node("w", path.join(wt, "new.txt")), 0);
-  assert.equal(node("w", path.join(fs.realpathSync(os.tmpdir()), `sheber-strict-${process.pid}`)), 0);
-  fs.rmSync(path.join(fs.realpathSync(os.tmpdir()), `sheber-strict-${process.pid}`), { force: true });
-  assert.equal(node("w", taskFile), 0);
-  assert.equal(node("w", path.join(path.dirname(taskFile), "kb-out", "T-1", "page.md")), 0);
-  assert.equal(inStrict(o, "git", ["add", "new.txt"]).status, 0);
-  assert.equal(inStrict(o, "git", ["commit", "-q", "-m", "x"]).status, 0);
-  assert.equal(node("w", path.join(repo, "README.md")), 3);
-  assert.equal(node("w", path.join(repo, ".git", "config")), 3);
-  assert.equal(node("w", path.join(repo, ".git", "hooks", "pre-commit")), 3);
-  assert.equal(node("w", path.join(repo, ".git", "info", "exclude")), 3);
-  assert.equal(node("w", path.join(repo, ".git", "config.worktree")), 3);
-  assert.equal(node("w", path.join(wt, ".git")), 3, "файл .git рабочей копии");
-  assert.notEqual(inStrict(o, "/bin/mv", [path.join(wt, ".git"), path.join(wt, ".git-old")]).status, 0, "файл .git не переносится");
-  assert.ok(fs.existsSync(path.join(wt, ".git")) && !fs.existsSync(path.join(wt, ".git-old")));
-  assert.equal(node("w", path.join(root, "outside.txt")), 3);
-  assert.equal(node("w", path.join(path.dirname(taskFile), "OTHER-2.md")), 3);
-  assert.equal(node("w", path.join(repo, ".git", "worktrees", "T-1", "commondir")), 3);
-  // ~/.claude владельца закрыт целиком: ни сессии, ни настройки, ни снимки оболочки не пишутся
-  fs.mkdirSync(path.join(o.user, ".claude", "projects"), { recursive: true });
-  fs.mkdirSync(path.join(o.user, ".claude", "shell-snapshots"), { recursive: true });
-  for (const f of [".claude/projects/s.jsonl", ".claude/shell-snapshots/s.sh", ".claude/settings.json", ".claude.json"]) assert.equal(node("w", path.join(o.user, f)), 3, f);
-  assert.notEqual(inStrict(o, "/bin/mkdir", [path.join(o.user, ".claude", "commands")]).status, 0, "~/.claude/commands не создаётся");
-  assert.ok(!fs.existsSync(path.join(o.user, ".claude", "commands")));
-  assert.equal(inStrict(o, "/bin/mv", [path.join(o.user, ".claude"), path.join(o.user, ".claude-old")]).status !== 0, true, "~/.claude не переносится");
-  assert.ok(!fs.existsSync(path.join(repo, ".git", "hooks", "pre-commit")) && !fs.existsSync(path.join(root, "outside.txt")));
-});
-
-nestedTest("настоящий Seatbelt, strict + claude-home: связка ключей и ~/.claude не читаются и не пишутся; своя папка проекта пишется, чужая — нет; токен не читается", { skip: REAL_SKIP }, async (t) => {
-  const root = tmp(t, os.homedir());
-  const home = path.join(root, "qhome");
-  const user = path.join(root, "user");
-  const cwd = path.join(root, "wt");
-  const ch = path.join(home, "claude-home");
-  fs.mkdirSync(cwd, { recursive: true });
-  writeToken(home);
-  const ownProject = await prepareClaudeHome(ch, cwd);
-  const foreign = path.join(ch, "projects", "-Users-someone-other");
-  fs.mkdirSync(foreign, { recursive: true });
-  fs.writeFileSync(path.join(foreign, "s.jsonl"), "чужая сессия");
-  for (const d of [path.join(user, "Library", "Keychains"), path.join(user, ".claude", "projects")]) fs.mkdirSync(d, { recursive: true });
-  const ownerFiles = [path.join(user, "Library", "Keychains", "login.keychain-db"), path.join(user, ".claude", "projects", "m.jsonl"), path.join(user, ".claude.json")];
-  for (const f of ownerFiles) fs.writeFileSync(f, "владелец");
-  const cmd = (args: string[]) => {
-    const c = sandboxed(process.execPath, args, {
-      home, userHome: user, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd, warn: () => {}, strict: { cwd, claudeHome: ch },
-    });
-    assert.equal(c.sandboxed, true);
-    return spawnSync(c.bin, c.args, { cwd, encoding: "utf8" }).status;
-  };
-  const node = (op: string, p: string) => cmd(["-e", TRY, op, p]);
-  for (const f of ownerFiles) {
-    assert.equal(node("r", f), 3, `чтение ${f}`);
-    assert.equal(node("w", f), 3, `запись ${f}`);
-  }
-  assert.equal(node("w", path.join(ch, ".claude.json")), 0, "своё состояние пишется");
-  assert.equal(node("w", path.join(ownProject, "s.jsonl")), 0, "своя папка проекта пишется");
-  assert.equal(node("r", path.join(foreign, "s.jsonl")), 3, "чужая папка проекта не читается");
-  assert.equal(node("w", path.join(foreign, "x.jsonl")), 3, "чужая папка проекта не пишется");
-  assert.equal(node("r", path.join(home, "claude-oauth-token")), 3, "файл токена не читается");
-});
-
-nestedTest("настоящий Seatbelt, strict: ключи и база доски не читаются, соседний файл читается", { skip: REAL_SKIP }, (t) => {
-  const root = tmp(t, os.homedir());
-  const home = path.join(root, "qhome");
-  const user = path.join(root, "user");
-  const cwd = path.join(root, "wt");
-  for (const d of [cwd, path.join(user, ".ssh"), path.join(user, ".config", "gh"), path.join(home, "backups")]) fs.mkdirSync(d, { recursive: true });
-  const files = [path.join(user, ".ssh", "id_ed25519"), path.join(user, ".config", "gh", "hosts.yml"), path.join(user, ".netrc"), path.join(user, ".npmrc"), path.join(user, ".claude.json"), path.join(home, "sheberhana.db"), path.join(home, "sheberhana.db-wal"), path.join(home, "backups", "b.db"), path.join(home, "token")];
-  for (const f of files) fs.writeFileSync(f, "секрет");
-  fs.writeFileSync(path.join(home, "neighbour"), "ok");
-  const o = { home, user, cwd };
-  for (const f of files) assert.equal(inStrict(o, process.execPath, ["-e", TRY, "r", f]).status, 3, f);
-  assert.equal(inStrict(o, process.execPath, ["-e", TRY, "r", path.join(home, "neighbour")]).status, 0);
-});
-
-nestedTest("настоящий Seatbelt, strict + аккаунт B: своё состояние пишется; состояние и токен A, токен B, default и accounts.json не читаются", { skip: REAL_SKIP }, async (t) => {
-  const root = tmp(t, os.homedir());
-  const home = path.join(root, "qhome");
-  const user = path.join(root, "user");
-  const cwd = path.join(root, "wt");
-  fs.mkdirSync(cwd, { recursive: true });
-  const dirOf = (id: string) => path.join(home, "accounts", "claude", id);
-  const files = [path.join(dirOf("a"), "state", "s.json"), path.join(dirOf("a"), "claude-oauth-token"), path.join(dirOf("b"), "claude-oauth-token"), path.join(home, "claude-home", "s.json"), path.join(home, "claude-oauth-token"), path.join(home, "accounts.json")];
-  for (const f of files) {
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, "секрет");
-  }
-  fs.writeFileSync(path.join(home, "accounts.json"), JSON.stringify([{ engine: "claude", id: "a", label: "a", enabled: true }, { engine: "claude", id: "b", label: "b", enabled: true }]));
-  const own = path.join(dirOf("b"), "state");
-  const ownProject = await prepareClaudeHome(own, cwd);
-  const cmd = (args: string[]) => {
-    const c = sandboxed(process.execPath, args, {
-      home, userHome: user, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" }, cwd, warn: () => {},
-      strict: { cwd, claudeHome: own }, account: { engine: "claude", account_id: "b" },
-    });
-    assert.equal(c.sandboxed, true);
-    return spawnSync(c.bin, c.args, { cwd, encoding: "utf8" }).status;
-  };
-  const node = (op: string, p: string) => cmd(["-e", TRY, op, p]);
-  assert.equal(node("w", path.join(own, ".claude.json")), 0, "своё состояние пишется");
-  assert.equal(node("w", path.join(ownProject, "s.jsonl")), 0, "своя папка проекта пишется");
-  for (const f of files) {
-    assert.equal(node("r", f), 3, `чтение ${f}`);
-    assert.equal(node("w", f), 3, `запись ${f}`);
-  }
-  assert.equal(node("w", path.join(dirOf("a"), "state", "new.json")), 3, "в состояние A не пишется");
-});
 
 test("strictRules: accounts закрыт целиком, состояние своего аккаунта открыто обратно, accounts и его предки — нет", (t) => {
   const root = tmp(t);
