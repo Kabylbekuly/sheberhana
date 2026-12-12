@@ -248,7 +248,8 @@ test("итог: заняты все 3 места планов — «Итог н�
   s.fake.gate = new Promise((r) => (release = r));
   const busyIds: number[] = [];
   for (let i = 0; i < 3; i++) {
-    const busy = await s.req("POST", `/api/projects/${s.pid}/plans`, { goal: "Другая работа" });
+    // одна цель не запускается дважды (17af5d5) — каждому занятому месту своя
+    const busy = await s.req("POST", `/api/projects/${s.pid}/plans`, { goal: `Другая работа ${i}` });
     assert.equal(busy.status, 201, JSON.stringify(busy.body));
     busyIds.push((busy.body as { id: number }).id);
   }
