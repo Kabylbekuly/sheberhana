@@ -451,10 +451,14 @@ function Form({ pid, existing, tasks }: { pid: number; existing?: TaskDetail; ta
     }
   }
 
-  useHotkey("mod+enter", () => {
-    if (busy || confirm || !valid()) return;
-    void run(saved);
-  });
+  useHotkey(
+    "mod+enter",
+    () => {
+      if (busy || confirm || !valid()) return;
+      void run(saved);
+    },
+    { label: t("Отправить форму") },
+  );
 
   // то же правило, что у сервиса: пустой scope — исполнитель не возьмёт; пустая «Цель» или «Что сделать» — предупреждение
   const cardIssue = human ? null : incompleteInfo(lines(v.scope), cardIncomplete(lines(v.scope), v.body));

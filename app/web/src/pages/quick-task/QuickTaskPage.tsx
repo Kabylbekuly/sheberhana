@@ -46,7 +46,7 @@ export function QuickTaskPage() {
     if (valid && !send.isPending) send.mutate();
   };
 
-  useHotkey("mod+enter", submit);
+  useHotkey("mod+enter", submit, { label: t("Отправить форму") });
 
   const board = `/p/${pid}`;
   return (

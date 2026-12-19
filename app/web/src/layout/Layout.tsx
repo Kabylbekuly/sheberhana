@@ -41,6 +41,7 @@ import { useEventsStatus } from "../events.ts";
 import { waitingTotal } from "../pages/dashboard/overview/waiting.ts";
 import { useBrowserNotifications } from "../pages/notifications/browser.ts";
 import { CommandPalette } from "./CommandPalette.tsx";
+import { ShortcutsDialog } from "./ShortcutsDialog.tsx";
 import { HeaderStatus } from "./HeaderStatus.tsx";
 import { NotificationsBell } from "./NotificationsBell.tsx";
 import { ALL_BOARD_URL, navGroups, sidebarBottom } from "./nav.ts";
@@ -467,6 +468,7 @@ function Shell({ viewer }: { viewer: Viewer }) {
         {pid !== null && !person ? <AssistantBar pid={pid} pathname={pathname} /> : null}
       </div>
       <CommandPalette open={paletteOpen} onOpenChange={onPaletteChange} pid={menuPid} person={person !== null} />
+      <ShortcutsDialog />
       <Toaster theme={resolved} position="bottom-right" />
     </SidebarProvider>
   );

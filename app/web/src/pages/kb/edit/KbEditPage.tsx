@@ -265,9 +265,13 @@ function Form({
     void save();
   }
 
-  useHotkey("mod+enter", () => {
-    void save();
-  });
+  useHotkey(
+    "mod+enter",
+    () => {
+      void save();
+    },
+    { label: t("Отправить форму") },
+  );
 
   const back = existing ? kbPageUrl(pid, existing.id) : kbUrl(pid);
   const bump = (d: number) => set("position", String(Math.max(0, (Number(v.position) || 0) + d)));
