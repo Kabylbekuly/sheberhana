@@ -39,8 +39,8 @@ export function BoardPage() {
   }, [client, pid, tasksQ.dataUpdatedAt]);
   const waits = useMemo(() => waitMap(pid, waitingQ.data?.tasks), [pid, waitingQ.data]);
 
-  useHotkey("c", () => navigate(`/p/${pid}/tasks/new`), { enabled: valid });
-  useHotkey("/", () => searchRef.current?.focus(), { enabled: valid });
+  useHotkey("c", () => navigate(`/p/${pid}/tasks/new`), { enabled: valid, label: t("Новая задача") });
+  useHotkey("/", () => searchRef.current?.focus(), { enabled: valid, label: t("Найти задачу") });
 
   if (!valid || tasksQ.isError) {
     return (

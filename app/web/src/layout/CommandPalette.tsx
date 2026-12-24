@@ -52,7 +52,7 @@ export function CommandPalette({ open, onOpenChange, pid, person = false }: Comm
   const { state, toggleSidebar } = useSidebar();
   const [search, setSearch] = useState("");
 
-  useHotkey("mod+k", () => onOpenChange(!open));
+  useHotkey("mod+k", () => onOpenChange(!open), { label: t("Поиск и команды"), global: true });
 
   const projects = useQuery({ queryKey: qk.projects(), queryFn: () => listProjects(), enabled: open });
   const tasks = useQuery({

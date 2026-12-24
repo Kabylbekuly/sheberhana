@@ -332,7 +332,7 @@ export function AgentFormPage() {
     run();
   }
 
-  useHotkey("mod+enter", run);
+  useHotkey("mod+enter", run, { label: t("Отправить форму") });
 
   // шапка есть и при загрузке, и при ошибке; имя агента в пути — когда оно уже известно
   const header = <PageHeader object={editing ? existing.data?.name : undefined} />;

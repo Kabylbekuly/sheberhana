@@ -57,4 +57,4 @@ export {
   projectTabUrl,
   type ProjectTab,
 } from "./project-tabs.tsx";
-export { isMac, useHotkey, type HotkeyOptions } from "./hotkeys.ts";
+export { comboKeys, isMac, useHotkey, useHotkeyHint, useHotkeyHints, type HotkeyHint, type HotkeyOptions } from "./hotkeys.ts";
